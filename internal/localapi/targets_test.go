@@ -41,7 +41,7 @@ func targetsFixture(t *testing.T) (*Controller, *targetCatalog, *time.Time, loca
 		t.Fatal(err)
 	}
 	if err := c.store.Update(ctx, 2, func(s *state.State) error {
-		p := s.Profiles[defaultID]
+		p := s.Profiles[s.ActiveProfileID]
 		a, err := p.Attempt.LoginSucceeded(*clock)
 		if err != nil {
 			return err
@@ -50,7 +50,7 @@ func targetsFixture(t *testing.T) (*Controller, *targetCatalog, *time.Time, loca
 		p.Secrets.Access = "native-access"
 		p.Secrets.SessionID = "native-session"
 		p.Secrets.SessionExpiresAt = clock.Add(time.Hour)
-		s.Profiles[defaultID] = p
+		s.Profiles[s.ActiveProfileID] = p
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func targetListRequest(t *testing.T, c *Controller) *clientv0.ListEnrollmentTarg
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &clientv0.ListEnrollmentTargetsRequest{AttemptId: s.Profiles[defaultID].Attempt.AttemptID, Page: &clientv0.PageRequest{PageSize: 1}}
+	return &clientv0.ListEnrollmentTargetsRequest{AttemptId: s.Profiles[s.ActiveProfileID].Attempt.AttemptID, Page: &clientv0.PageRequest{PageSize: 1}}
 }
 
 func TestTargetsOwnerCursorExpiryRevisionAndCatalogBinding(t *testing.T) {
@@ -118,7 +118,7 @@ func TestSelectionReauthorizesAndPersistsOneRegistrationID(t *testing.T) {
 		t.Fatal("cached target replaced current authorization")
 	}
 	s, err := c.store.Load(ctx)
-	if err != nil || s.Profiles[defaultID].Attempt.Phase != enrollment.ChoosingContext || s.Profiles[defaultID].Secrets.RegistrationID != "" {
+	if err != nil || s.Profiles[s.ActiveProfileID].Attempt.Phase != enrollment.ChoosingContext || s.Profiles[s.ActiveProfileID].Secrets.RegistrationID != "" {
 		t.Fatal("denial mutated registration", err)
 	}
 	catalog.err = nil
@@ -130,7 +130,7 @@ func TestSelectionReauthorizesAndPersistsOneRegistrationID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := s.Profiles[defaultID].Secrets.RegistrationID
+	id := s.Profiles[s.ActiveProfileID].Secrets.RegistrationID
 	if !validID(id) {
 		t.Fatal("registration ID not persisted before dispatch")
 	}
@@ -144,7 +144,7 @@ func TestSelectionReauthorizesAndPersistsOneRegistrationID(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err = c.store.Load(ctx)
-	if err != nil || s.Profiles[defaultID].Secrets.RegistrationID != id {
+	if err != nil || s.Profiles[s.ActiveProfileID].Secrets.RegistrationID != id {
 		t.Fatal("selection retry replaced registration ID", err)
 	}
 	req.Mutation.ExpectedRevision = s.Revision

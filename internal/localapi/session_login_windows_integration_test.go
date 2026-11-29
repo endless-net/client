@@ -127,7 +127,7 @@ func TestWindowsSessionLoginOwnerPipeDPAPIAndUIReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := s.Update(ctx, value.Revision, func(value *state.State) error {
-		p := value.Profiles[defaultID]
+		p := value.Profiles[value.ActiveProfileID]
 		p.Attempt.Phase = enrollment.Registered
 		p.Attempt.AccountID = "account"
 		p.Attempt.NetworkID = "network"
@@ -143,7 +143,7 @@ func TestWindowsSessionLoginOwnerPipeDPAPIAndUIReopen(t *testing.T) {
 		p.Secrets.SessionExpiresAt = time.Now().Add(-time.Minute)
 		p.Secrets.RenewalExpiresAt = time.Now().Add(-time.Minute)
 		p.Trust = state.ServerTrust{KeyID: announcement.KeyID, AnnouncementID: announcement.ID, Bundle: announcement.Bundle}
-		value.Profiles[defaultID] = p
+		value.Profiles[value.ActiveProfileID] = p
 		return nil
 	}); err != nil {
 		stop()
@@ -233,7 +233,7 @@ func TestWindowsSessionLoginOwnerPipeDPAPIAndUIReopen(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			p, old := after.Profiles[defaultID], before.Profiles[defaultID]
+			p, old := after.Profiles[after.ActiveProfileID], before.Profiles[before.ActiveProfileID]
 			if !reflect.DeepEqual(old.Secrets, p.Secrets) || !reflect.DeepEqual(old.Attempt, p.Attempt) || !bytes.Equal(old.Keys.IdentityPrivate, p.Keys.IdentityPrivate) || !bytes.Equal(old.Keys.WireGuardPrivate, p.Keys.WireGuardPrivate) {
 				t.Fatal("re-login changed original registration/keys")
 			}

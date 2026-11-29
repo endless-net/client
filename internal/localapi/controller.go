@@ -35,27 +35,27 @@ type Runner interface {
 }
 
 type Config struct {
-	RecentLogs                                        func() []RecentLog
-	LogPageKey                                        [32]byte
-	LogResponseBytes                                  int
-	Revocations                                       RevocationSource
-	Connections                                       ConnectionRunner
-	SessionLogins                                     Runner
-	MaxSessionLogins                                  int
-	ConnectionClock                                   connectivity.Clock
-	ConnectionObservations                            connectivity.ObservationSource
-	WatchInterval                                     time.Duration
-	Targets                                           TargetSource
-	Dashboard                                         DashboardSource
-	TargetPageKey                                     [32]byte
-	Announcements                                     control.Announcements
-	RuntimeID, DefaultProfileID, DefaultControlOrigin string
-	DefaultProfileDisplayName                         string
-	ContractDigest                                    [32]byte
-	Build                                             *clientv0.BuildIdentity
-	MaxRegistrationBytes                              int
-	MaxDisplayNameBytes, MaxHostnameBytes             int
-	Now                                               func() time.Time
+	RecentLogs                            func() []RecentLog
+	LogPageKey                            [32]byte
+	LogResponseBytes                      int
+	Revocations                           RevocationSource
+	Connections                           ConnectionRunner
+	SessionLogins                         Runner
+	MaxSessionLogins                      int
+	ConnectionClock                       connectivity.Clock
+	ConnectionObservations                connectivity.ObservationSource
+	WatchInterval                         time.Duration
+	Targets                               TargetSource
+	Dashboard                             DashboardSource
+	TargetPageKey                         [32]byte
+	Announcements                         control.Announcements
+	RuntimeID, DefaultControlOrigin       string
+	DefaultProfileDisplayName             string
+	ContractDigest                        [32]byte
+	Build                                 *clientv0.BuildIdentity
+	MaxRegistrationBytes                  int
+	MaxDisplayNameBytes, MaxHostnameBytes int
+	Now                                   func() time.Time
 }
 
 type Controller struct {
@@ -101,7 +101,7 @@ func New(store *state.Store, runner Runner, config Config) (*Controller, error) 
 	if (config.Targets == nil) != (config.TargetPageKey == [32]byte{}) {
 		return nil, state.ErrCorrupt
 	}
-	if store == nil || runner == nil || config.Announcements == nil || !validID(config.RuntimeID) || !validID(config.DefaultProfileID) || !validOrigin(config.DefaultControlOrigin) || config.ContractDigest == [32]byte{} || config.Build == nil || config.MaxRegistrationBytes <= 0 || config.MaxDisplayNameBytes <= 0 || config.MaxHostnameBytes <= 0 || strings.TrimSpace(config.DefaultProfileDisplayName) == "" || len(config.DefaultProfileDisplayName) > config.MaxDisplayNameBytes || strings.IndexFunc(config.DefaultProfileDisplayName, unicode.IsControl) >= 0 {
+	if store == nil || runner == nil || config.Announcements == nil || !validID(config.RuntimeID) || !validOrigin(config.DefaultControlOrigin) || config.ContractDigest == [32]byte{} || config.Build == nil || config.MaxRegistrationBytes <= 0 || config.MaxDisplayNameBytes <= 0 || config.MaxHostnameBytes <= 0 || strings.TrimSpace(config.DefaultProfileDisplayName) == "" || len(config.DefaultProfileDisplayName) > config.MaxDisplayNameBytes || strings.IndexFunc(config.DefaultProfileDisplayName, unicode.IsControl) >= 0 {
 		return nil, state.ErrCorrupt
 	}
 	config.Build = proto.Clone(config.Build).(*clientv0.BuildIdentity)
@@ -357,13 +357,15 @@ func (c *Controller) begin(ctx context.Context, p localipc.Principal, req *clien
 			return err
 		}
 		id := profileID(req.Profile, s.ActiveProfileID)
-		if id == "" {
-			id = c.config.DefaultProfileID
-		}
 		profile, ok := s.Profiles[id]
 		if !ok {
-			if len(s.Profiles) != 0 || id != c.config.DefaultProfileID {
+			if id != "" || len(s.Profiles) != 0 {
 				return status.Error(codes.NotFound, "profile not found")
+			}
+			var err error
+			id, err = randomID()
+			if err != nil {
+				return err
 			}
 			profile = state.Profile{ID: id, ControlOrigin: c.config.DefaultControlOrigin, DisplayName: c.config.DefaultProfileDisplayName}
 			s.ActiveProfileID = id

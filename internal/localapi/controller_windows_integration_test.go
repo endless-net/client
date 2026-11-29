@@ -173,7 +173,7 @@ func TestWindowsControllerDurableClaimAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored, err := s.Load(ctx)
-	if err != nil || stored.OwnerSID != sid || stored.Profiles[defaultID].Attempt.Owner != sid {
+	if err != nil || stored.OwnerSID != sid || stored.Profiles[stored.ActiveProfileID].Attempt.Owner != sid {
 		stop()
 		t.Fatal("owner claim not bound to real OS SID", err)
 	}
@@ -213,9 +213,9 @@ func TestWindowsControllerDurableClaimAndRestart(t *testing.T) {
 			t.Fatal(e)
 		}
 		e = s.Update(ctx, stored.Revision, func(s *state.State) error {
-			p := s.Profiles[defaultID]
+			p := s.Profiles[s.ActiveProfileID]
 			p.Trust = state.ServerTrust{KeyID: a.KeyID, AnnouncementID: a.ID, Bundle: a.Bundle}
-			s.Profiles[defaultID] = p
+			s.Profiles[s.ActiveProfileID] = p
 			return nil
 		})
 		if e != nil {

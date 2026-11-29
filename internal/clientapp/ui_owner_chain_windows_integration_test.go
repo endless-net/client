@@ -99,7 +99,7 @@ func TestWindowsUIAgainstActualOwnerChain(t *testing.T) {
 			directory := t.TempDir()
 			resultPath := filepath.Join(directory, "ui-result.json")
 			pipe := runtime.PipeConfig()
-			parameters := map[string]any{"cycle": cycle, "instance": pipe.InstanceID, "sid": pipe.ServerSID, "digest": hex.EncodeToString(digest[:]), "library": filepath.Join(ui, "build/windows/x64/runner/Release/endlessnet_windows_pipe.dll"), "profile": c.DefaultProfileID, "origin": c.ControlOrigin, "journal": journal, "result": resultPath, "browser_simulator": input.BrowserSimulator}
+			parameters := map[string]any{"cycle": cycle, "instance": pipe.InstanceID, "sid": pipe.ServerSID, "digest": hex.EncodeToString(digest[:]), "library": filepath.Join(ui, "build/windows/x64/runner/Release/endlessnet_windows_pipe.dll"), "profile": fixtureProfileID, "origin": c.ControlOrigin, "journal": journal, "result": resultPath, "browser_simulator": input.BrowserSimulator}
 			encoded, err := json.Marshal(parameters)
 			if err != nil {
 				t.Fatal(err)
@@ -136,7 +136,7 @@ func TestWindowsUIAgainstActualOwnerChain(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			profile := stored.Profiles[c.DefaultProfileID]
+			profile := stored.Profiles[stored.ActiveProfileID]
 			if profile.Attempt == nil || result.RequestID != profile.Attempt.RequestID || result.AttemptID != profile.Attempt.AttemptID {
 				t.Fatal("UI correlation is not authoritative")
 			}

@@ -36,7 +36,7 @@ func TestWatchEventsStartsWithCallerFilteredSnapshotAndOrdersVolatileStatus(t *t
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
-	view := connectivity.Observation{Profile: defaultID, Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseConnecting}
+	view := connectivity.Observation{Profile: activeFixtureID(t, c), Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseConnecting}
 	c.config.ConnectionObservations = observationFunction(func() connectivity.Observation { mu.Lock(); defer mu.Unlock(); return view })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -75,7 +75,7 @@ func TestWatchEventsStartsWithCallerFilteredSnapshotAndOrdersVolatileStatus(t *t
 		t.Fatal("watch cancellation did not finish")
 	}
 	s, err := c.store.Load(context.Background())
-	if err != nil || s.Revision != 4 || s.Profiles[defaultID].Connection.Intent != state.IntentConnected {
+	if err != nil || s.Revision != 4 || s.Profiles[s.ActiveProfileID].Connection.Intent != state.IntentConnected {
 		t.Fatal("watch cancellation changed durable intent", err)
 	}
 	// Reconnect has its own sequence and current full snapshot, not replay.
@@ -125,9 +125,10 @@ func TestSlowEventConsumerGetsTypedLimitInsteadOfHiddenDrops(t *testing.T) {
 	if _, err := c.connect(context.Background(), caller, &clientv0.ConnectRequest{Mutation: connectionMutation(3), Async: true}); err != nil {
 		t.Fatal(err)
 	}
+	id := activeFixtureID(t, c)
 	var revision atomic.Uint64
 	c.config.ConnectionObservations = observationFunction(func() connectivity.Observation {
-		return connectivity.Observation{Profile: defaultID, Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseConnected, Local: connectivity.LocalObservation{Known: true, Applied: true, MapRevision: revision.Add(1)}}
+		return connectivity.Observation{Profile: id, Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseConnected, Local: connectivity.LocalObservation{Known: true, Applied: true, MapRevision: revision.Add(1)}}
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()

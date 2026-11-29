@@ -62,7 +62,7 @@ func revocationFixture(t *testing.T) (*Controller, *memory, *revokeSource, local
 		t.Fatal(err)
 	}
 	if err := c.store.Update(t.Context(), 2, func(s *state.State) error {
-		p := s.Profiles[defaultID]
+		p := s.Profiles[s.ActiveProfileID]
 		p.Attempt.Phase = enrollment.Registered
 		p.Attempt.AccountID, p.Attempt.NetworkID, p.Attempt.NodeID = "account", "network", "available"
 		p.Attempt.CredentialEnds = now.Add(time.Hour)

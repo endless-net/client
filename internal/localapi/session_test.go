@@ -36,7 +36,7 @@ func TestGetSessionOwnerExpiryAndPureRead(t *testing.T) {
 		t.Fatal("current user session was not projected independently of Node", err)
 	}
 	*clock = clock.Add(time.Hour)
-	expired, err := c.getSession(ctx, caller, &clientv0.GetSessionRequest{Profile: &clientv0.ProfileRef{ProfileId: defaultID}})
+	expired, err := c.getSession(ctx, caller, &clientv0.GetSessionRequest{Profile: &clientv0.ProfileRef{ProfileId: activeFixtureID(t, c)}})
 	if err != nil || expired.Session.State != clientv0.SessionState_SESSION_STATE_EXPIRED || !expired.Session.ExpiresAt.AsTime().Equal(first.Session.ExpiresAt.AsTime()) {
 		t.Fatal("expiry inferred incorrectly or extended", err)
 	}

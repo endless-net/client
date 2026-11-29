@@ -12,7 +12,7 @@ import (
 func configEnvironment() map[string]string {
 	values := map[string]string{
 		"APPROVAL_BASE":   "https://approval.invalid/devices",
-		"INSTALLATION_ID": "5c2e681d-fcd7-4d72-a85b-d7ac21858992", "DEFAULT_PROFILE_ID": "5e510773-e1cf-440f-9224-d0cdf454a185",
+		"INSTALLATION_ID": "5c2e681d-fcd7-4d72-a85b-d7ac21858992",
 		"STATE_DIRECTORY": `C:\fixture-only\missing-client-state`, "SERVICE_SID": "S-1-5-18", "ALLOWED_SIDS": "S-1-5-18,S-1-5-32-544",
 		"CONTROL_ORIGIN": "https://control.invalid", "PROFILE_DISPLAY_NAME": "Fixture",
 		"CONNECTION_ENDPOINT": "192.0.2.1:51820", "CONNECTION_MTU": "1420", "CONNECTION_ROUTE_METRIC": "7",
@@ -106,7 +106,7 @@ func TestWindowsConfigRejectsInvalidBoundariesWithoutDisclosingValues(t *testing
 	for _, tc := range []struct{ key, value string }{
 		{"APPROVAL_BASE", "http://approval.invalid"}, {"APPROVAL_BASE", "https://user:synthetic-secret@approval.invalid"},
 		{"APPROVAL_BASE", "https://APPROVAL.invalid"}, {"APPROVAL_BASE", "https://approval.invalid/?secret=synthetic-secret"}, {"APPROVAL_BASE", "https://approval.invalid/#secret"},
-		{"INSTALLATION_ID", "00000000-0000-0000-0000-000000000000"}, {"DEFAULT_PROFILE_ID", "bad"},
+		{"INSTALLATION_ID", "00000000-0000-0000-0000-000000000000"},
 		{"SERVICE_SID", "SY"}, {"ALLOWED_SIDS", "S-1-5-18,S-1-5-18"}, {"ALLOWED_SIDS", "S-1-5-18,invalid"},
 		{"CONTROL_ORIGIN", "http://control.invalid"}, {"CONTROL_ORIGIN", "https://user:synthetic-secret@control.invalid"},
 		{"CONTROL_ORIGIN", "https://CONTROL.invalid"}, {"CONTROL_ORIGIN", "https://control.invalid/"}, {"CONTROL_ORIGIN", "https://control.invalid?"},

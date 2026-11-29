@@ -19,7 +19,7 @@ func TestListResourcesBindsCurrentOwnerNetworkAndPathState(t *testing.T) {
 	}
 	c.config.LogPageKey = [32]byte{1}
 	c.config.LogResponseBytes = 65536
-	o := &observedConnection{value: connectivity.Observation{Profile: defaultID, Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseConnected, Local: connectivity.LocalObservation{Known: true, Applied: true, Permission: connectivity.Permission{NewFlows: true}, MapRevision: 3}}}
+	o := &observedConnection{value: connectivity.Observation{Profile: activeFixtureID(t, c), Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseConnected, Local: connectivity.LocalObservation{Known: true, Applied: true, Permission: connectivity.Permission{NewFlows: true}, MapRevision: 3}}}
 	for _, id := range []string{"one", "two"} {
 		o.value.Local.Resources = append(o.value.Local.Resources, &clientv0.Resource{Id: id, NetworkId: "network", DisplayName: "Service " + id, Kind: clientv0.ResourceKind_RESOURCE_KIND_HOST, Availability: &clientv0.Restriction{Availability: clientv0.Availability_AVAILABILITY_AVAILABLE}})
 	}

@@ -174,9 +174,9 @@ func TestWindowsControllerWithNativeLoginWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err = s.Update(ctx, current.Revision, func(s *state.State) error {
-		p := s.Profiles[defaultID]
+		p := s.Profiles[s.ActiveProfileID]
 		p.Trust = state.ServerTrust{KeyID: announcement.KeyID, AnnouncementID: announcement.ID, Bundle: announcement.Bundle}
-		s.Profiles[defaultID] = p
+		s.Profiles[s.ActiveProfileID] = p
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -214,7 +214,7 @@ func TestWindowsControllerWithNativeLoginWorker(t *testing.T) {
 		}
 	}
 	current, err = s.Load(ctx)
-	if err != nil || current.OwnerSID != sid || current.Profiles[defaultID].Secrets.SessionID != "native-session" {
+	if err != nil || current.OwnerSID != sid || current.Profiles[current.ActiveProfileID].Secrets.SessionID != "native-session" {
 		t.Fatal("native session not protected/caller-bound", err)
 	}
 	choices, err := client.ListEnrollmentTargets(ctx, &clientv0.ListEnrollmentTargetsRequest{AttemptId: started.Attempt.AttemptId})

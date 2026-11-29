@@ -116,7 +116,7 @@ func TestOriginalObservationRetriesTrustCASWithinOneBudget(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			original := before.Profiles[defaultID]
+			original := before.Profiles[before.ActiveProfileID]
 			source := observationSource(t, c, now, contentions)
 			c.config.Announcements = source
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -153,7 +153,7 @@ func TestOriginalObservationRetriesTrustCASWithinOneBudget(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			current := after.Profiles[defaultID]
+			current := after.Profiles[after.ActiveProfileID]
 			if len(after.Profiles) != 1 || current.Attempt.Binding != original.Attempt.Binding || !bytes.Equal(current.Keys.IdentityPrivate, original.Keys.IdentityPrivate) || !bytes.Equal(current.Keys.WireGuardPrivate, original.Keys.WireGuardPrivate) || current.Secrets != original.Secrets || !current.Attempt.Deadline.Equal(original.Attempt.Deadline) {
 				t.Fatal("observation retry changed original identity/inputs/deadline")
 			}

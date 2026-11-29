@@ -152,7 +152,7 @@ func prepareOwnerChainState(t *testing.T, c Config, bootstrap []byte) state.Prof
 	if err != nil {
 		t.Fatal(err)
 	}
-	original := stored.Profiles[c.DefaultProfileID]
+	original := stored.Profiles[stored.ActiveProfileID]
 	originalAttempt, err := original.Attempt.LoginSucceeded(time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +162,7 @@ func prepareOwnerChainState(t *testing.T, c Config, bootstrap []byte) state.Prof
 	original.Secrets.SessionID = "6f632fda-9df6-4a2f-999e-7d778d8ef389"
 	original.Secrets.SessionExpiresAt = time.Now().UTC().Add(time.Hour)
 	if err := store.Update(budget(t), stored.Revision, func(next *state.State) error {
-		next.Profiles[c.DefaultProfileID] = original
+		next.Profiles[next.ActiveProfileID] = original
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -193,8 +193,8 @@ func prepareOwnerChainProfile(t *testing.T, c Config, bootstrap []byte) {
 		t.Fatal(err)
 	}
 	if err := store.Update(budget(t), 1, func(next *state.State) error {
-		next.OwnerSID, next.ActiveProfileID = c.ServiceSID, c.DefaultProfileID
-		next.Profiles[c.DefaultProfileID] = state.Profile{ID: c.DefaultProfileID, DisplayName: "Fixture", ControlOrigin: c.ControlOrigin, Trust: state.ServerTrust{KeyID: announcement.KeyID, AnnouncementID: announcement.ID, Bundle: announcement.Bundle}}
+		next.OwnerSID, next.ActiveProfileID = c.ServiceSID, fixtureProfileID
+		next.Profiles[next.ActiveProfileID] = state.Profile{ID: fixtureProfileID, DisplayName: "Fixture", ControlOrigin: c.ControlOrigin, Trust: state.ServerTrust{KeyID: announcement.KeyID, AnnouncementID: announcement.ID, Bundle: announcement.Bundle}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -240,7 +240,7 @@ func completeOwnerChainLogin(t *testing.T, runtime *WindowsRuntime, simulator st
 		if err != nil {
 			t.Fatal("owner-chain login state", err)
 		}
-		profile := stored.Profiles[runtime.config.DefaultProfileID]
+		profile := stored.Profiles[stored.ActiveProfileID]
 		if profile.Attempt != nil && profile.Attempt.Phase == enrollment.ChoosingContext {
 			if !started || profile.Secrets.Access == "" || profile.Secrets.SessionID == "" || profile.Secrets.UserID == "" {
 				t.Fatal("owner-chain login did not issue a real native session")
@@ -369,7 +369,7 @@ func TestWindowsRuntimeAgainstActualOwnerChain(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					original = stored.Profiles[c.DefaultProfileID]
+					original = stored.Profiles[stored.ActiveProfileID]
 					if original.Attempt == nil || original.Attempt.AttemptID != started.Attempt.AttemptId || len(original.Keys.IdentityPrivate) == 0 {
 						t.Fatal("owner-chain Enroll was not durable")
 					}
@@ -393,7 +393,7 @@ func TestWindowsRuntimeAgainstActualOwnerChain(t *testing.T) {
 				if err != nil {
 					t.Fatal("owner-chain protected state read", err)
 				}
-				profile := stored.Profiles[c.DefaultProfileID]
+				profile := stored.Profiles[stored.ActiveProfileID]
 				if profile.Attempt == nil || !reflect.DeepEqual(profile.Keys, original.Keys) || profile.Attempt.Binding != original.Attempt.Binding || !profile.Attempt.Deadline.Equal(original.Attempt.Deadline) {
 					t.Fatal("owner-chain changed original identity or budget")
 				}

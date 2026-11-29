@@ -30,7 +30,7 @@ func TestConfiguration(t *testing.T) {
 	}
 	if first[prefix+"CONTROL_ORIGIN"] != "https://api.endlessnet.ru" ||
 		first[prefix+"APPROVAL_BASE"] != "https://admin.endlessnet.ru/" ||
-		first[prefix+"DEFAULT_PROFILE_ID"] != second[prefix+"DEFAULT_PROFILE_ID"] ||
+		first[prefix+"DEFAULT_PROFILE_ID"] != "" ||
 		first[prefix+"INSTALLATION_ID"] == second[prefix+"INSTALLATION_ID"] {
 		t.Fatal("unexpected installation identity")
 	}
@@ -86,7 +86,7 @@ func TestWiXTransactions(t *testing.T) {
 			tmp := t.TempDir()
 			o := renderOptions{bundle: filepath.Join(tmp, "client"), output: filepath.Join(tmp, "out"),
 				actions: filepath.Join(tmp, "actions.dll"), version: "v0.9.0",
-				service: map[string]string{prefix + "CONNECTION_LISTEN_PORT": "51820", prefix + "DEFAULT_PROFILE_ID": "profile",
+				service: map[string]string{prefix + "CONNECTION_LISTEN_PORT": "51820",
 					prefix + "CONTROL_ORIGIN": "https://example.org", prefix + "LOG_LEVEL": "literal[$X]"}}
 			if err := os.Mkdir(o.bundle, 0o755); err != nil {
 				t.Fatal(err)
@@ -107,7 +107,7 @@ func TestWiXTransactions(t *testing.T) {
 				}
 				o.icon = filepath.Join(tmp, "icon.ico")
 				putFile(t, o.icon, []byte("icon"))
-				o.policy = map[string]any{"schema": float64(1), "profile_id": "profile", "control_origin": "https://example.org"}
+				o.policy = map[string]any{"schema": float64(1), "control_origin": "https://example.org"}
 			} else {
 				o.cli = filepath.Join(o.bundle, "endlessnet.exe")
 				putFile(t, filepath.Join(o.bundle, "private.log"), []byte("should not ship"))

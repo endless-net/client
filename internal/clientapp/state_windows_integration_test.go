@@ -19,6 +19,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+const fixtureProfileID = "5e510773-e1cf-440f-9224-d0cdf454a185"
+
 func stateFixtureConfig(t *testing.T) Config {
 	t.Helper()
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
@@ -84,12 +86,12 @@ func seedState(t *testing.T, c Config) state.State {
 		if err != nil {
 			return err
 		}
-		a, err := enrollment.New(enrollment.Binding{AttemptID: "487fb261-c50e-4fad-8e3a-47622509959b", RequestID: "b8c8f430-ce98-444d-84c5-61dcd346b4b5", ProfileID: c.DefaultProfileID, Owner: c.ServiceSID, ControlOrigin: c.ControlOrigin, DeviceKeyHash: fingerprint}, time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC))
+		a, err := enrollment.New(enrollment.Binding{AttemptID: "487fb261-c50e-4fad-8e3a-47622509959b", RequestID: "b8c8f430-ce98-444d-84c5-61dcd346b4b5", ProfileID: fixtureProfileID, Owner: c.ServiceSID, ControlOrigin: c.ControlOrigin, DeviceKeyHash: fingerprint}, time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC))
 		if err != nil {
 			return err
 		}
-		s.OwnerSID, s.ActiveProfileID = c.ServiceSID, c.DefaultProfileID
-		s.Profiles[c.DefaultProfileID] = state.Profile{ID: c.DefaultProfileID, DisplayName: "Fixture", ControlOrigin: c.ControlOrigin, Keys: keys, Attempt: &a, Secrets: state.RemoteSecrets{RequestProof: "fixture-request-proof-00000000000000000"}}
+		s.OwnerSID, s.ActiveProfileID = c.ServiceSID, fixtureProfileID
+		s.Profiles[s.ActiveProfileID] = state.Profile{ID: fixtureProfileID, DisplayName: "Fixture", ControlOrigin: c.ControlOrigin, Keys: keys, Attempt: &a, Secrets: state.RemoteSecrets{RequestProof: "fixture-request-proof-00000000000000000"}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -194,7 +196,7 @@ func TestProtectedStateFxMigratesLegacyWithoutChangingIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if current.Version != state.CurrentVersion || current.Revision != original.Revision+1 || current.Profiles[c.DefaultProfileID].Connection != nil {
+	if current.Version != state.CurrentVersion || current.Revision != original.Revision+1 || current.Profiles[current.ActiveProfileID].Connection != nil {
 		t.Fatal("startup did not perform exactly one data migration")
 	}
 	current.Revision = original.Revision
@@ -205,7 +207,7 @@ func TestProtectedStateFxMigratesLegacyWithoutChangingIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Equal(after, cipher) || bytes.Contains(after, original.Profiles[c.DefaultProfileID].Keys.WireGuardPrivate) {
+	if bytes.Equal(after, cipher) || bytes.Contains(after, original.Profiles[original.ActiveProfileID].Keys.WireGuardPrivate) {
 		t.Fatal("migration did not reseal or exposed key material")
 	}
 }

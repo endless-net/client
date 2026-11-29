@@ -70,7 +70,7 @@ func TestEndpointExchangeTracksDispatchAndValidatedReceipt(t *testing.T) {
 func TestRegistrationFailureInOwnerStatus(t *testing.T) {
 	c, _, _, now := fixture(t)
 	owner := localipc.Principal{SID: "owner"}
-	p := state.Profile{ID: defaultID, Attempt: &enrollment.Attempt{Phase: enrollment.Registering, Uncertain: true, RecoveryUntil: now.Add(time.Minute)}}
+	p := state.Profile{ID: fixtureProfileID, Attempt: &enrollment.Attempt{Phase: enrollment.Registering, Uncertain: true, RecoveryUntil: now.Add(time.Minute)}}
 	s := state.State{OwnerSID: owner.SID, ActiveProfileID: p.ID, Profiles: map[string]state.Profile{}}
 	for _, reason := range []string{"client.registration.request_rejected", "client.registration.access_denied", "private backend detail"} {
 		p.Registration.BlockedReason = reason
@@ -192,7 +192,7 @@ func TestConnectionStatusRequiresCurrentGenerationAndAppliedTunnel(t *testing.T)
 			if tc.stale {
 				generation++
 			}
-			o := &observedConnection{value: connectivity.Observation{Profile: defaultID, Generation: generation, Intent: state.IntentConnected, Phase: tc.phase, Local: tc.local}}
+			o := &observedConnection{value: connectivity.Observation{Profile: activeFixtureID(t, c), Generation: generation, Intent: state.IntentConnected, Phase: tc.phase, Local: tc.local}}
 			c.config.ConnectionObservations = o
 			got, err := c.snapshot(context.Background(), caller)
 			if err != nil || got.Status.ServiceState != tc.want || got.Status.ConnectionPhase != tc.wantPhase || got.Status.Intent.DesiredState != clientv0.DesiredState_DESIRED_STATE_CONNECTED {
@@ -234,7 +234,7 @@ func TestConnectionStatusSeparatesFailureFromCleanupAndFiltersObserver(t *testin
 	if _, err := c.connect(context.Background(), caller, &clientv0.ConnectRequest{Mutation: connectionMutation(3), Async: true}); err != nil {
 		t.Fatal(err)
 	}
-	o := &observedConnection{value: connectivity.Observation{Profile: defaultID, Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseFailed, Failure: connectivity.FailurePermission, CleanupPending: true, CleanupFailure: connectivity.FailureCleanup}}
+	o := &observedConnection{value: connectivity.Observation{Profile: activeFixtureID(t, c), Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseFailed, Failure: connectivity.FailurePermission, CleanupPending: true, CleanupFailure: connectivity.FailureCleanup}}
 	c.config.ConnectionObservations = o
 	got, err := c.snapshot(context.Background(), caller)
 	if err != nil || got.Status.ServiceState != clientv0.ServiceState_SERVICE_STATE_ERROR || got.Status.ConnectionPhase != clientv0.ConnectionPhase_CONNECTION_PHASE_UNSPECIFIED || len(got.Status.Failures) != 2 || got.Status.Failures[0].Code != clientv0.ErrorCode_ERROR_CODE_PERMISSION_REQUIRED || got.Status.Failures[1].ReasonKey != "client.connection.cleanup_unconfirmed" {
@@ -292,7 +292,7 @@ func TestEndpointRefreshDegradesControlWhileTunnelRemainsApplied(t *testing.T) {
 		Permission:                 connectivity.Permission{NewFlows: true, ExistingFlows: true},
 		EndpointRefreshUnconfirmed: true,
 	}
-	o := &observedConnection{value: connectivity.Observation{Profile: defaultID, Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseConnected, Local: local}}
+	o := &observedConnection{value: connectivity.Observation{Profile: activeFixtureID(t, c), Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseConnected, Local: local}}
 	c.config.ConnectionObservations = o
 	got, err := c.snapshot(t.Context(), caller)
 	if err != nil || got.Status.ControlState != clientv0.ControlState_CONTROL_STATE_DEGRADED ||
@@ -320,7 +320,7 @@ func TestStatusAndPeersDistinguishAppliedMapFromTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.store.Update(ctx, value.Revision, func(s *state.State) error { s.Profiles[defaultID].Connection.MapCursor = &target; return nil }); err != nil {
+	if err := c.store.Update(ctx, value.Revision, func(s *state.State) error { s.Profiles[s.ActiveProfileID].Connection.MapCursor = &target; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -335,7 +335,7 @@ func TestStatusAndPeersDistinguishAppliedMapFromTarget(t *testing.T) {
 		{"applied target", 9, target.PayloadHash, clientv0.AgentSnapshotState_AGENT_SNAPSHOT_STATE_CURRENT},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			v := connectivity.Observation{Profile: defaultID, Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseFailed, Failure: connectivity.FailureApply}
+			v := connectivity.Observation{Profile: activeFixtureID(t, c), Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseFailed, Failure: connectivity.FailureApply}
 			if tc.rev != 0 {
 				v.Phase, v.Failure = connectivity.PhaseConnected, nil
 				v.Local = connectivity.LocalObservation{Known: true, Applied: true, MapRevision: tc.rev, MapPayloadHash: tc.hash, Address: "100.64.0.2", Permission: connectivity.Permission{NewFlows: true, ExistingFlows: true}, PeerCount: 1, Peers: []*clientv0.Peer{{Id: "peer"}}}
@@ -370,7 +370,7 @@ func TestStatusAndPeersDistinguishAppliedMapFromTarget(t *testing.T) {
 	}
 	if err := c.store.Update(ctx, v.Revision, func(s *state.State) error {
 		applied := target
-		s.Profiles[defaultID].Connection.LastAppliedMap = &applied
+		s.Profiles[s.ActiveProfileID].Connection.LastAppliedMap = &applied
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -384,12 +384,12 @@ func TestStatusAndPeersDistinguishAppliedMapFromTarget(t *testing.T) {
 		newer.Revision.Network++
 		newer.PayloadHash = strings.Repeat("c", 64)
 		newer.IssuedAt = newer.IssuedAt.Add(time.Second)
-		s.Profiles[defaultID].Connection.MapCursor = &newer
+		s.Profiles[s.ActiveProfileID].Connection.MapCursor = &newer
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	c.config.ConnectionObservations = &observedConnection{value: connectivity.Observation{Profile: defaultID, Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseFailed, Failure: connectivity.FailureApply}}
+	c.config.ConnectionObservations = &observedConnection{value: connectivity.Observation{Profile: activeFixtureID(t, c), Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseFailed, Failure: connectivity.FailureApply}}
 	got, err := c.snapshot(ctx, caller)
 	if err != nil {
 		t.Fatal(err)

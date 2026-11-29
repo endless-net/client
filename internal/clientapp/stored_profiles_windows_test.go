@@ -11,7 +11,7 @@ func TestWindowsStartupAcceptsStoredProfiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := cfg.DefaultProfileID
+	first := "5e510773-e1cf-440f-9224-d0cdf454a185"
 	second := "29405e6f-8f39-4fb3-a3d0-6f4ceff5069a"
 	s := state.State{
 		Version: state.CurrentVersion, InstallationID: cfg.InstallationID, Revision: 3,

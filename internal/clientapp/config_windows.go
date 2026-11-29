@@ -30,7 +30,6 @@ type Config struct {
 	RuntimeInstanceFile string        `env:"RUNTIME_INSTANCE_FILE"`
 	ServiceSID          string        `env:"SERVICE_SID,required"`
 	AllowedSIDs         []string      `env:"ALLOWED_SIDS,required"`
-	DefaultProfileID    string        `env:"DEFAULT_PROFILE_ID,required"`
 	ControlOrigin       string        `env:"CONTROL_ORIGIN,required"`
 	ProfileDisplayName  string        `env:"PROFILE_DISPLAY_NAME,required"`
 	StartTimeout        time.Duration `env:"START_TIMEOUT,required"`
@@ -128,7 +127,7 @@ func (c Config) Validate() error {
 	if !approvalmodel.ValidBase(c.ApprovalBase) {
 		return ErrConfig
 	}
-	if !validConfigID(c.InstallationID) || !validConfigID(c.DefaultProfileID) || !stateDirectory(c.StateDirectory) || !configSID(c.ServiceSID) || len(c.AllowedSIDs) == 0 || !controlOrigin(c.ControlOrigin) {
+	if !validConfigID(c.InstallationID) || !stateDirectory(c.StateDirectory) || !configSID(c.ServiceSID) || len(c.AllowedSIDs) == 0 || !controlOrigin(c.ControlOrigin) {
 		return ErrConfig
 	}
 	seen := map[string]bool{}

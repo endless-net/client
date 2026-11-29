@@ -168,7 +168,7 @@ func prepareBrowserRecoveryState(t *testing.T, c Config, bundle []byte, f *appro
 		t.Fatal(err)
 	}
 	if err := store.Update(budget(t), s.Revision, func(s *state.State) error {
-		p := s.Profiles[c.DefaultProfileID]
+		p := s.Profiles[s.ActiveProfileID]
 		a, err := p.Attempt.LoginSucceeded(time.Now().UTC())
 		if err != nil {
 			return err
@@ -185,7 +185,7 @@ func prepareBrowserRecoveryState(t *testing.T, c Config, bundle []byte, f *appro
 		t.Fatal(err)
 	}
 	if err := store.Update(budget(t), s.Revision, func(s *state.State) error {
-		p, err := control.PrepareApprovalState(s.Profiles[c.DefaultProfileID], control.ApprovalTarget{NetworkName: "Requested network"}, c.ApprovalBase, time.Now().UTC())
+		p, err := control.PrepareApprovalState(s.Profiles[s.ActiveProfileID], control.ApprovalTarget{NetworkName: "Requested network"}, c.ApprovalBase, time.Now().UTC())
 		if err != nil {
 			return err
 		}
@@ -219,7 +219,7 @@ func prepareBrowserRecoveryState(t *testing.T, c Config, bundle []byte, f *appro
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s.Profiles[c.DefaultProfileID]
+	return s.Profiles[s.ActiveProfileID]
 }
 
 func TestWindowsAssemblyRecoversOriginalBrowserCreateAndComplete(t *testing.T) {
@@ -229,7 +229,7 @@ func TestWindowsAssemblyRecoversOriginalBrowserCreateAndComplete(t *testing.T) {
 	for _, lost := range []string{"create", "complete"} {
 		t.Run(lost, func(t *testing.T) {
 			c := stateFixtureConfig(t)
-			f := &approvalRecoveryRemote{profile: c.DefaultProfileID, base: c.ApprovalBase, token: "nep_" + strings.Repeat("T", 43), lost: lost, calls: map[string]int{}, key: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, 32))}
+			f := &approvalRecoveryRemote{profile: fixtureProfileID, base: c.ApprovalBase, token: "nep_" + strings.Repeat("T", 43), lost: lost, calls: map[string]int{}, key: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, 32))}
 			bundle := func(seed byte) signing.BootstrapTrustBundle {
 				public := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, 32)).Public().(ed25519.PublicKey)
 				hash := sha256.Sum256(public)
@@ -282,7 +282,7 @@ func TestWindowsAssemblyRecoversOriginalBrowserCreateAndComplete(t *testing.T) {
 						if err != nil {
 							t.Fatal(err)
 						}
-						p := s.Profiles[c.DefaultProfileID]
+						p := s.Profiles[s.ActiveProfileID]
 						if cycle == 0 && p.Attempt.Uncertain || cycle == 1 && p.Attempt.Phase == enrollment.Registered {
 							if p.Attempt.Binding != original.Attempt.Binding || !reflect.DeepEqual(p.Keys, original.Keys) || p.Secrets.RegistrationRequest != original.Secrets.RegistrationRequest || !p.Attempt.ApprovalUntil.Equal(original.Attempt.ApprovalUntil) || !p.Attempt.Deadline.Equal(original.Attempt.Deadline) {
 								t.Fatal("browser recovery replaced original identity/input/deadline")

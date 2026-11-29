@@ -29,7 +29,7 @@ import (
 )
 
 const runtimeID = "c5d74361-ed6e-4693-8ee2-96d4335379c3"
-const defaultID = "0b6e11e3-3daa-4846-92ed-e07b6d8ce566"
+const fixtureProfileID = "0b6e11e3-3daa-4846-92ed-e07b6d8ce566"
 const requestID = "1bf2f0fa-10d6-4bd7-8a2c-969596194c40"
 const installationID = "d65c0fd2-1a9d-4217-bb07-cd5cd51022bc"
 
@@ -102,7 +102,7 @@ func (r *testRunner) Wake(ctx context.Context, profile, attempt string) error {
 	return r.err
 }
 func config(now *time.Time) Config {
-	return Config{WatchInterval: time.Millisecond, Announcements: &testAnnouncements{now: now}, RuntimeID: runtimeID, DefaultProfileID: defaultID, DefaultControlOrigin: "https://control.example", ContractDigest: [32]byte{7}, Build: &clientv0.BuildIdentity{Version: "fixture", Commit: "fixture", Architecture: "amd64"}, MaxRegistrationBytes: 16384, MaxDisplayNameBytes: 128, MaxHostnameBytes: 253, DefaultProfileDisplayName: "fixture-profile", Now: func() time.Time { return *now }}
+	return Config{WatchInterval: time.Millisecond, Announcements: &testAnnouncements{now: now}, RuntimeID: runtimeID, DefaultControlOrigin: "https://control.example", ContractDigest: [32]byte{7}, Build: &clientv0.BuildIdentity{Version: "fixture", Commit: "fixture", Architecture: "amd64"}, MaxRegistrationBytes: 16384, MaxDisplayNameBytes: 128, MaxHostnameBytes: 253, DefaultProfileDisplayName: "fixture-profile", Now: func() time.Time { return *now }}
 }
 func fixture(t *testing.T) (*Controller, *memory, *testRunner, *time.Time) {
 	t.Helper()
@@ -171,7 +171,7 @@ func TestJoinEnrollmentFreezesRequestBeforeTrustAndRejectsChangedKey(t *testing.
 		t.Fatal("local preparation or trust gating failed", err)
 	}
 	s, err := c.store.Load(ctx)
-	if err != nil || s.Profiles[defaultID].Secrets.RegistrationRequest == "" {
+	if err != nil || s.Profiles[s.ActiveProfileID].Secrets.RegistrationRequest == "" {
 		t.Fatal("missing frozen request", err)
 	}
 	req.Mutation.ExpectedRevision = s.Revision
@@ -204,7 +204,7 @@ func TestDurableClaimExactReplayAndRuntimeRestart(t *testing.T) {
 	if err != nil || s.OwnerSID != caller.SID || s.Revision != 2 {
 		t.Fatal("claim not committed", err)
 	}
-	key := append([]byte(nil), s.Profiles[defaultID].Keys.IdentityPrivate...)
+	key := append([]byte(nil), s.Profiles[s.ActiveProfileID].Keys.IdentityPrivate...)
 	if runner.calls != 0 || first.Attempt.Restriction == nil {
 		t.Fatal("unconfirmed trust dispatched login")
 	}
@@ -251,14 +251,14 @@ func TestDurableClaimExactReplayAndRuntimeRestart(t *testing.T) {
 		t.Fatalf("restart read recovery: %v", err)
 	}
 	s, err = c.store.Load(ctx)
-	if err != nil || !bytes.Equal(s.Profiles[defaultID].Keys.IdentityPrivate, key) {
+	if err != nil || !bytes.Equal(s.Profiles[s.ActiveProfileID].Keys.IdentityPrivate, key) {
 		t.Fatal("restart rekeyed", err)
 	}
 	public, err := protojson.Marshal(got)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{s.Profiles[defaultID].Secrets.RequestProof, "private", "access_bearer", "renewal"} {
+	for _, secret := range []string{s.Profiles[s.ActiveProfileID].Secrets.RequestProof, "private", "access_bearer", "renewal"} {
 		if strings.Contains(string(public), secret) {
 			t.Fatal("public projection contains secret material")
 		}
@@ -284,7 +284,7 @@ func TestWriteAckLossAndQueueFailureRecoverOriginalAttempt(t *testing.T) {
 	}
 	runner.err = nil
 	got, err := c.get(ctx, caller, getRequest())
-	if err != nil || got.Attempt.AttemptId != before.Profiles[defaultID].Attempt.AttemptID {
+	if err != nil || got.Attempt.AttemptId != before.Profiles[before.ActiveProfileID].Attempt.AttemptID {
 		t.Fatal("lost local response created another attempt", err)
 	}
 	if _, err = c.begin(ctx, caller, request(3)); err != nil {
@@ -324,7 +324,7 @@ func TestConcurrentClaimAndCancelInflight(t *testing.T) {
 	}
 	owner := localipc.Principal{SID: s.OwnerSID}
 	if err = c.store.Update(ctx, s.Revision, func(s *state.State) error {
-		p := s.Profiles[defaultID]
+		p := s.Profiles[s.ActiveProfileID]
 		a, e := p.Attempt.LoginSucceeded(*now)
 		if e != nil {
 			return e
@@ -336,7 +336,7 @@ func TestConcurrentClaimAndCancelInflight(t *testing.T) {
 		p.Attempt = &a
 		p.RemoteInFlight = true
 		p.InFlightAt = *now
-		s.Profiles[defaultID] = p
+		s.Profiles[s.ActiveProfileID] = p
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -345,7 +345,7 @@ func TestConcurrentClaimAndCancelInflight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	response, err := c.cancelAttempt(ctx, owner, &clientv0.CancelEnrollmentAttemptRequest{Mutation: &clientv0.MutationContext{ExpectedInstanceId: runtimeID, ExpectedRevision: s.Revision}, AttemptId: s.Profiles[defaultID].Attempt.AttemptID})
+	response, err := c.cancelAttempt(ctx, owner, &clientv0.CancelEnrollmentAttemptRequest{Mutation: &clientv0.MutationContext{ExpectedInstanceId: runtimeID, ExpectedRevision: s.Revision}, AttemptId: s.Profiles[s.ActiveProfileID].Attempt.AttemptID})
 	if err != nil || response.Attempt.Phase != clientv0.EnrollmentPhase_ENROLLMENT_PHASE_CANCELLED || response.Attempt.Certainty != clientv0.EnrollmentCertainty_ENROLLMENT_CERTAINTY_UNCERTAIN || response.Attempt.RecoveryDeadline == nil || response.Attempt.PollAfterSeconds != 1 {
 		t.Fatal("inflight cancellation implied remote rollback", err)
 	}
@@ -459,14 +459,14 @@ func TestQuotaDenialAllowsNewJoinAndPreservesEarlierReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = c.store.Update(ctx, first.Attempt.Metadata.Revision, func(s *state.State) error {
-		p := s.Profiles[defaultID]
+		p := s.Profiles[s.ActiveProfileID]
 		a, err := p.Attempt.Reject(*now)
 		if err != nil {
 			return err
 		}
 		p.Attempt = &a
 		p.Registration.BlockedReason = state.QuotaDeniedReason
-		s.Profiles[defaultID] = p
+		s.Profiles[s.ActiveProfileID] = p
 		return nil
 	})
 	if err != nil {
@@ -512,4 +512,13 @@ func TestCreateMultipleLocalProfiles(t *testing.T) {
 	if err != nil || len(s.Profiles) != 6 {
 		t.Fatalf("stored profiles: %d, error: %v", len(s.Profiles), err)
 	}
+}
+
+func activeFixtureID(t *testing.T, c *Controller) string {
+	t.Helper()
+	s, err := c.store.Load(t.Context())
+	if err != nil || s.ActiveProfileID == "" {
+		t.Fatal("missing active fixture profile", err)
+	}
+	return s.ActiveProfileID
 }

@@ -115,7 +115,7 @@ func configuration(defaults map[string]string, server, endpoint, sid, state stri
 	random[8] = (random[8] & 0x3f) | 0x80
 	settings := maps.Clone(defaults)
 	for key, value := range map[string]string{
-		"CONTROL_ORIGIN": origin, "APPROVAL_BASE": approval, "DEFAULT_PROFILE_ID": uuid5(urlNamespace, origin),
+		"CONTROL_ORIGIN": origin, "APPROVAL_BASE": approval,
 		"INSTALLATION_ID": uuidText(random[:]), "SERVICE_SID": "S-1-5-18", "ALLOWED_SIDS": sid,
 		"STATE_DIRECTORY": state, "CONNECTION_ENDPOINT": endpoint,
 	} {
@@ -280,8 +280,7 @@ func (o renderOptions) render() error {
 		if _, exists := o.policy["instance_id"]; exists {
 			return errors.New("UI policy cannot set instance_id")
 		}
-		if o.policy["profile_id"] != o.service[prefix+"DEFAULT_PROFILE_ID"] ||
-			o.policy["control_origin"] != o.service[prefix+"CONTROL_ORIGIN"] {
+		if _, stale := o.policy["profile_id"]; stale || o.policy["control_origin"] != o.service[prefix+"CONTROL_ORIGIN"] {
 			return errors.New("UI policy and service profile differ")
 		}
 		o.policy["server_sid"] = "S-1-5-18"
@@ -507,7 +506,7 @@ func execute(args []string) error {
 			return err
 		}
 		return writeJSON(filepath.Join(*output, "policy.json"), map[string]any{
-			"schema": 1, "profile_id": values[prefix+"DEFAULT_PROFILE_ID"], "control_origin": values[prefix+"CONTROL_ORIGIN"],
+			"schema": 1, "control_origin": values[prefix+"CONTROL_ORIGIN"],
 			"server_sid": "S-1-5-18", "connect_timeout_ms": 2000, "write_timeout_ms": 2000, "rpc_timeout_ms": 30000,
 			"poll_interval_seconds": 2, "journal_max_bytes": 65536, "pending_write_max_bytes": 262144, "failure_max_bytes": 16384,
 		})

@@ -83,14 +83,14 @@ func connectionFixture(t *testing.T) (*Controller, *memory, *connectionRunner, *
 		t.Fatal(err)
 	}
 	if err := c.store.Update(context.Background(), 2, func(s *state.State) error {
-		p := s.Profiles[defaultID]
+		p := s.Profiles[s.ActiveProfileID]
 		p.Attempt.Phase = enrollment.Registered
 		p.Attempt.AccountID, p.Attempt.NetworkID, p.Attempt.NodeID = "account", "network", "node"
 		p.Attempt.CredentialEnds = now.Add(time.Hour)
 		p.Secrets.RegistrationID = requestID
 		p.Secrets.RegistrationRequest = "fixture exact registration request"
 		p.Secrets.NodeCredential = "enc_fixture"
-		s.Profiles[defaultID] = p
+		s.Profiles[s.ActiveProfileID] = p
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -109,18 +109,18 @@ func TestConnectionCommandsJoinRunningAttemptAndExplicitRetryFencesGeneration(t 
 	c, _, r, now, caller := connectionFixture(t)
 	ctx := context.Background()
 	before, _ := c.store.Load(ctx)
-	keys := before.Profiles[defaultID].Keys
+	keys := before.Profiles[before.ActiveProfileID].Keys
 	if _, err := c.connect(ctx, caller, &clientv0.ConnectRequest{Mutation: connectionMutation(3), Async: true}); err != nil {
 		t.Fatal(err)
 	}
 	accepted, _ := c.store.Load(ctx)
-	first := *accepted.Profiles[defaultID].Connection
+	first := *accepted.Profiles[accepted.ActiveProfileID].Connection
 	*now = now.Add(time.Minute)
 	if _, err := c.connect(ctx, caller, &clientv0.ConnectRequest{Mutation: connectionMutation(4)}); err != nil {
 		t.Fatal(err)
 	}
 	joined, _ := c.store.Load(ctx)
-	if joined.Revision != 4 || joined.Profiles[defaultID].Connection.Deadline != first.Deadline || len(r.calls) != 2 || r.calls[0].wait || !r.calls[1].wait || r.calls[1].generation != 1 {
+	if joined.Revision != 4 || joined.Profiles[joined.ActiveProfileID].Connection.Deadline != first.Deadline || len(r.calls) != 2 || r.calls[0].wait || !r.calls[1].wait || r.calls[1].generation != 1 {
 		t.Fatal("duplicate renewed operation or changed async semantics")
 	}
 	r.failed = 1
@@ -128,7 +128,7 @@ func TestConnectionCommandsJoinRunningAttemptAndExplicitRetryFencesGeneration(t 
 		t.Fatal(err)
 	}
 	retried, _ := c.store.Load(ctx)
-	if retried.Profiles[defaultID].Connection.Generation != 2 || retried.Profiles[defaultID].Connection.Deadline != now.Add(30*time.Second) {
+	if retried.Profiles[retried.ActiveProfileID].Connection.Generation != 2 || retried.Profiles[retried.ActiveProfileID].Connection.Deadline != now.Add(30*time.Second) {
 		t.Fatal("explicit retry did not fence old generation")
 	}
 	result, err := c.disconnect(ctx, caller, &clientv0.DisconnectRequest{Mutation: connectionMutation(5)})
@@ -136,7 +136,7 @@ func TestConnectionCommandsJoinRunningAttemptAndExplicitRetryFencesGeneration(t 
 		t.Fatal(err)
 	}
 	stopped, _ := c.store.Load(ctx)
-	p := stopped.Profiles[defaultID]
+	p := stopped.Profiles[stopped.ActiveProfileID]
 	if p.Connection.Intent != state.IntentDisconnected || p.Connection.Generation != 3 || p.Connection.Deadline != now.Add(10*time.Second) || p.Attempt.Phase != enrollment.Registered || !bytes.Equal(keys.WireGuardPrivate, p.Keys.WireGuardPrivate) || !bytes.Equal(keys.IdentityPrivate, p.Keys.IdentityPrivate) {
 		t.Fatal("disconnect changed identity/registration or lost durable fence")
 	}
@@ -197,7 +197,7 @@ func TestConnectionMutationRejectsStaleForeignAndUnsupportedBeforeDispatch(t *te
 				t.Fatal("wrong rejection", err)
 			}
 			after, _ := c.store.Load(context.Background())
-			if len(r.calls) != 0 || after.Revision != before.Revision || after.Profiles[defaultID].Connection != nil {
+			if len(r.calls) != 0 || after.Revision != before.Revision || after.Profiles[after.ActiveProfileID].Connection != nil {
 				t.Fatal("failed command had effects")
 			}
 		})
@@ -216,7 +216,7 @@ func TestConnectionLostCommitACKDoesNotDispatchOrPermitStaleReplay(t *testing.T)
 		t.Fatal("stale replay dispatched", err)
 	}
 	s, _ := c.store.Load(context.Background())
-	if len(r.calls) != 0 || s.Profiles[defaultID].Connection.Generation != 1 || s.Revision != 4 {
+	if len(r.calls) != 0 || s.Profiles[s.ActiveProfileID].Connection.Generation != 1 || s.Revision != 4 {
 		t.Fatal("uncertain commit redispatched/reset")
 	}
 }
@@ -230,7 +230,7 @@ func TestConnectionWaitCancellationPreservesAcceptedIntentAndSanitizesRunnerErro
 		t.Fatal(err)
 	}
 	s, _ := c.store.Load(context.Background())
-	if s.Profiles[defaultID].Connection.Intent != state.IntentConnected || len(r.calls) != 1 {
+	if s.Profiles[s.ActiveProfileID].Connection.Intent != state.IntentConnected || len(r.calls) != 1 {
 		t.Fatal("caller timeout rolled back intent")
 	}
 	r.block = false
@@ -261,7 +261,7 @@ func TestConnectionConcurrentCommandsConsumeRevisionOnce(t *testing.T) {
 		t.Fatal("concurrent commands were both accepted or not CAS fenced", first, second)
 	}
 	s, err := c.store.Load(context.Background())
-	if err != nil || s.Revision != 4 || s.Profiles[defaultID].Connection.Generation != 1 || len(r.calls) != 1 {
+	if err != nil || s.Revision != 4 || s.Profiles[s.ActiveProfileID].Connection.Generation != 1 || len(r.calls) != 1 {
 		t.Fatal("concurrent command had duplicate effects", err)
 	}
 }
@@ -273,7 +273,7 @@ func TestConnectionStatusProjectsIntentWithoutInventingAppliedState(t *testing.T
 	}
 	s, _ := c.store.Load(context.Background())
 	result, err := c.snapshot(context.Background(), caller)
-	if err != nil || result.Status.Intent.DesiredState != clientv0.DesiredState_DESIRED_STATE_CONNECTED || !result.Status.Intent.UpdatedAt.AsTime().Equal(s.Profiles[defaultID].Connection.AcceptedAt) || result.Status.ConnectionPhase != clientv0.ConnectionPhase_CONNECTION_PHASE_UNSPECIFIED || result.Status.ServiceState != clientv0.ServiceState_SERVICE_STATE_RECOVERING {
+	if err != nil || result.Status.Intent.DesiredState != clientv0.DesiredState_DESIRED_STATE_CONNECTED || !result.Status.Intent.UpdatedAt.AsTime().Equal(s.Profiles[s.ActiveProfileID].Connection.AcceptedAt) || result.Status.ConnectionPhase != clientv0.ConnectionPhase_CONNECTION_PHASE_UNSPECIFIED || result.Status.ServiceState != clientv0.ServiceState_SERVICE_STATE_RECOVERING {
 		t.Fatal("intent claimed applied state or was lost", err)
 	}
 	observer, err := c.snapshot(context.Background(), localipc.Principal{SID: "S-1-5-21-99", Administrator: true})
@@ -292,7 +292,7 @@ func TestConnectionRejectsForeignClockEpochBeforeDurableIntent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Revision != 3 || s.Profiles[defaultID].Connection != nil || len(r.calls) != 0 {
+	if s.Revision != 3 || s.Profiles[s.ActiveProfileID].Connection != nil || len(r.calls) != 0 {
 		t.Fatal("foreign clock receipt accepted")
 	}
 }

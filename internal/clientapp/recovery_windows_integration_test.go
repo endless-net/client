@@ -198,7 +198,7 @@ func prepareRecoveryState(t *testing.T, c Config, bundle []byte, registration bo
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := state.Profile{ID: c.DefaultProfileID, DisplayName: "Fixture", ControlOrigin: c.ControlOrigin, Keys: keys, Hostname: "device", Secrets: state.RemoteSecrets{RequestProof: strings.Repeat("r", 43)}}
+	p := state.Profile{ID: fixtureProfileID, DisplayName: "Fixture", ControlOrigin: c.ControlOrigin, Keys: keys, Hostname: "device", Secrets: state.RemoteSecrets{RequestProof: strings.Repeat("r", 43)}}
 	now := time.Now().UTC().Add(-time.Second)
 	a, err := enrollment.New(enrollment.Binding{AttemptID: "487fb261-c50e-4fad-8e3a-47622509959b", RequestID: "b8c8f430-ce98-444d-84c5-61dcd346b4b5", ProfileID: p.ID, Owner: c.ServiceSID, ControlOrigin: c.ControlOrigin, DeviceKeyHash: fingerprint}, now)
 	if err != nil {
@@ -247,7 +247,7 @@ func TestWindowsAssemblyRecoversOriginalLoginAndRegistrationAfterLostReply(t *te
 		}
 		t.Run(name, func(t *testing.T) {
 			c := stateFixtureConfig(t)
-			remote := &recoveryRemote{profile: c.DefaultProfileID, key: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, 32))}
+			remote := &recoveryRemote{profile: fixtureProfileID, key: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, 32))}
 			bundle := func(seed byte) signing.BootstrapTrustBundle {
 				key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, 32)).Public().(ed25519.PublicKey)
 				hash := sha256.Sum256(key)
@@ -306,7 +306,7 @@ func TestWindowsAssemblyRecoversOriginalLoginAndRegistrationAfterLostReply(t *te
 						if err != nil {
 							t.Fatal(err)
 						}
-						p := s.Profiles[c.DefaultProfileID]
+						p := s.Profiles[s.ActiveProfileID]
 						finished := p.Attempt.Phase == enrollment.ChoosingContext
 						if registration {
 							finished = p.Attempt.Phase == enrollment.Registered

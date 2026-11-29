@@ -46,14 +46,14 @@ func TestWindowsRuntimeConnectionCommandsReachMandatoryWorker(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := r.state.Store().Update(ctx, original.Revision, func(next *state.State) error {
-		p := next.Profiles[c.DefaultProfileID]
+		p := next.Profiles[next.ActiveProfileID]
 		p.Attempt.Phase = enrollment.Registered
 		p.Attempt.AccountID, p.Attempt.NetworkID, p.Attempt.NodeID = "account", "network", "node"
 		p.Attempt.CredentialEnds = time.Now().Add(time.Hour)
 		p.Secrets.RegistrationID = p.Attempt.RequestID
 		p.Secrets.RegistrationRequest = "fixture exact registration request"
 		p.Secrets.NodeCredential = "enc_fixture"
-		next.Profiles[c.DefaultProfileID] = p
+		next.Profiles[next.ActiveProfileID] = p
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -94,11 +94,11 @@ func TestWindowsRuntimeConnectionCommandsReachMandatoryWorker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := after.Profiles[c.DefaultProfileID]
+	p := after.Profiles[after.ActiveProfileID]
 	// The context deadline is reconstructed from conservative native remaining
 	// time; the immutable operation receipt, rather than nanosecond equality of
 	// two wall-clock conversions, enforces the exact accepted budget.
-	if call.restore || owner.generation != 1 || p.Connection == nil || p.Connection.Request.ClockEpoch != r.pipe.InstanceID || call.deadline.After(p.Connection.Deadline.Add(time.Millisecond)) || !bytes.Equal(p.Keys.WireGuardPrivate, original.Profiles[c.DefaultProfileID].Keys.WireGuardPrivate) {
+	if call.restore || owner.generation != 1 || p.Connection == nil || p.Connection.Request.ClockEpoch != r.pipe.InstanceID || call.deadline.After(p.Connection.Deadline.Add(time.Millisecond)) || !bytes.Equal(p.Keys.WireGuardPrivate, original.Profiles[original.ActiveProfileID].Keys.WireGuardPrivate) {
 		t.Fatal("runtime replaced command clock, generation, deadline or identity")
 	}
 	if err := pipe.Close(); err != nil {

@@ -49,14 +49,14 @@ func TestWindowsConnectionIPCIntentACKLossAndRuntimeRestart(t *testing.T) {
 	// Seed a local registered fixture; this does not claim remote authorization
 	// or a native data plane. The injected worker checks durable dispatch only.
 	if err := s.Update(ctx, 2, func(next *state.State) error {
-		p := next.Profiles[defaultID]
+		p := next.Profiles[next.ActiveProfileID]
 		p.Attempt.Phase = enrollment.Registered
 		p.Attempt.AccountID, p.Attempt.NetworkID, p.Attempt.NodeID = "account", "network", "node"
 		p.Attempt.CredentialEnds = now.Add(time.Hour)
 		p.Secrets.RegistrationID = requestID
 		p.Secrets.RegistrationRequest = "fixture exact registration request"
 		p.Secrets.NodeCredential = "enc_fixture"
-		next.Profiles[defaultID] = p
+		next.Profiles[next.ActiveProfileID] = p
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func TestWindowsConnectionIPCIntentACKLossAndRuntimeRestart(t *testing.T) {
 	if err != nil || observed.Status.Metadata.Revision != 4 || observed.Status.Intent.DesiredState != clientv0.DesiredState_DESIRED_STATE_CONNECTED || observed.Status.ConnectionPhase != clientv0.ConnectionPhase_CONNECTION_PHASE_UNSPECIFIED {
 		t.Fatal("real IPC lost durable intent or claimed OS state", err)
 	}
-	diagnostic, err := client.GetDiagnostics(ctx, &clientv0.GetDiagnosticsRequest{Profile: &clientv0.ProfileRef{ProfileId: defaultID}})
+	diagnostic, err := client.GetDiagnostics(ctx, &clientv0.GetDiagnosticsRequest{Profile: &clientv0.ProfileRef{ProfileId: before.ActiveProfileID}})
 	if err != nil || diagnostic.GetDiagnostics().GetMetadata().GetRevision() != observed.Status.Metadata.Revision || diagnostic.GetDiagnostics().GetStatus().GetNodeId() != "node" || diagnostic.GetDiagnostics().GetDns().GetApplication() != nil {
 		t.Fatal("authenticated diagnostics lost scope or claimed DNS application", err)
 	}
@@ -94,7 +94,7 @@ func TestWindowsConnectionIPCIntentACKLossAndRuntimeRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	original := *accepted.Profiles[defaultID].Connection
+	original := *accepted.Profiles[accepted.ActiveProfileID].Connection
 	if original.Request.InstanceID != cfg.RuntimeID || original.Request.Revision != 3 {
 		t.Fatal("command not bound to authenticated runtime CAS")
 	}
@@ -124,8 +124,8 @@ func TestWindowsConnectionIPCIntentACKLossAndRuntimeRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := after.Profiles[defaultID]
-	if after.OwnerSID != sid || after.Revision != 5 || p.Connection.Intent != state.IntentDisconnected || p.Connection.Generation != 2 || p.Connection.Request.InstanceID != cfg.RuntimeID || !p.Connection.AcceptedAt.Equal(original.AcceptedAt) || !bytes.Equal(p.Keys.IdentityPrivate, before.Profiles[defaultID].Keys.IdentityPrivate) || !bytes.Equal(p.Keys.WireGuardPrivate, before.Profiles[defaultID].Keys.WireGuardPrivate) || p.Attempt.Phase != enrollment.Registered {
+	p := after.Profiles[after.ActiveProfileID]
+	if after.OwnerSID != sid || after.Revision != 5 || p.Connection.Intent != state.IntentDisconnected || p.Connection.Generation != 2 || p.Connection.Request.InstanceID != cfg.RuntimeID || !p.Connection.AcceptedAt.Equal(original.AcceptedAt) || !bytes.Equal(p.Keys.IdentityPrivate, before.Profiles[before.ActiveProfileID].Keys.IdentityPrivate) || !bytes.Equal(p.Keys.WireGuardPrivate, before.Profiles[before.ActiveProfileID].Keys.WireGuardPrivate) || p.Attempt.Phase != enrollment.Registered {
 		t.Fatal("restart/disconnect reset identity, authority or generation")
 	}
 	runner.mu.Lock()

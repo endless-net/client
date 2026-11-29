@@ -21,7 +21,7 @@ func TestListPeersRequiresOwnerAndCurrentMap(t *testing.T) {
 	c.config.LogPageKey = [32]byte{1}
 	c.config.LogResponseBytes = 65536
 	observation := &observedConnection{value: connectivity.Observation{
-		Profile: defaultID, Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseConnected,
+		Profile: activeFixtureID(t, c), Generation: 1, Intent: state.IntentConnected, Phase: connectivity.PhaseConnected,
 		Local: connectivity.LocalObservation{
 			Known: true, Applied: true, MapRevision: 8, PeerCount: 2,
 			Permission: connectivity.Permission{NewFlows: true},

@@ -27,14 +27,14 @@ func TestBrowserReadReplayAndCancelKeepOriginalSendRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := c.store.Update(ctx, s.Revision, func(s *state.State) error {
-				p := s.Profiles[defaultID]
+				p := s.Profiles[s.ActiveProfileID]
 				a, err := p.Attempt.LoginSucceeded(*now)
 				if err != nil {
 					return err
 				}
 				p.Attempt = &a
 				p.Secrets.RegistrationID = "7f026568-506c-4e97-b277-2ede0a5d5632"
-				s.Profiles[defaultID] = p
+				s.Profiles[s.ActiveProfileID] = p
 				return nil
 			}); err != nil {
 				t.Fatal(err)
@@ -44,11 +44,11 @@ func TestBrowserReadReplayAndCancelKeepOriginalSendRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := c.store.Update(ctx, s.Revision, func(s *state.State) error {
-				p, err := control.PrepareApprovalState(s.Profiles[defaultID], control.ApprovalTarget{NetworkName: "Requested network"}, "https://approval.example/", *now)
+				p, err := control.PrepareApprovalState(s.Profiles[s.ActiveProfileID], control.ApprovalTarget{NetworkName: "Requested network"}, "https://approval.example/", *now)
 				if err != nil {
 					return err
 				}
-				s.Profiles[defaultID] = p
+				s.Profiles[s.ActiveProfileID] = p
 				return nil
 			}); err != nil {
 				t.Fatal(err)
@@ -57,17 +57,17 @@ func TestBrowserReadReplayAndCancelKeepOriginalSendRecovery(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			deadline := s.Profiles[defaultID].Attempt.ApprovalUntil
+			deadline := s.Profiles[s.ActiveProfileID].Attempt.ApprovalUntil
 			sent := deadline.Add(-time.Second)
 			if err := c.store.Update(ctx, s.Revision, func(s *state.State) error {
-				p := s.Profiles[defaultID]
+				p := s.Profiles[s.ActiveProfileID]
 				a, err := p.Attempt.Observe(sent)
 				if err != nil {
 					return err
 				}
 				p.Attempt = &a
 				p.RemoteInFlight, p.InFlightAt = true, sent
-				s.Profiles[defaultID] = p
+				s.Profiles[s.ActiveProfileID] = p
 				return nil
 			}); err != nil {
 				t.Fatal(err)
@@ -92,12 +92,12 @@ func TestBrowserReadReplayAndCancelKeepOriginalSendRecovery(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			p := after.Profiles[defaultID]
+			p := after.Profiles[after.ActiveProfileID]
 			want := enrollment.PendingApproval
 			if operation == "cancel" {
 				want = enrollment.Cancelled
 			}
-			if p.Attempt.Phase != want || !p.Attempt.Uncertain || !p.Attempt.RecoveryUntil.Equal(sent.Add(enrollment.RecoveryTTL)) || !p.Attempt.ApprovalUntil.Equal(deadline) || p.Attempt.Binding != s.Profiles[defaultID].Attempt.Binding || p.Secrets.RegistrationRequest != s.Profiles[defaultID].Secrets.RegistrationRequest {
+			if p.Attempt.Phase != want || !p.Attempt.Uncertain || !p.Attempt.RecoveryUntil.Equal(sent.Add(enrollment.RecoveryTTL)) || !p.Attempt.ApprovalUntil.Equal(deadline) || p.Attempt.Binding != s.Profiles[s.ActiveProfileID].Attempt.Binding || p.Secrets.RegistrationRequest != s.Profiles[s.ActiveProfileID].Secrets.RegistrationRequest {
 				t.Fatal("observation lost original send recovery", operation, p.Attempt.Phase)
 			}
 		})

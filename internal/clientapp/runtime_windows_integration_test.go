@@ -60,11 +60,11 @@ func TestWindowsRuntimeAssemblyPreservesStateAndAuthenticatesIPC(t *testing.T) {
 				t.Fatal("runtime bootstrap identity changed", err)
 			}
 			status, err := client.GetStatus(budget(t), &clientv0.GetStatusRequest{})
-			if err != nil || status.Status.ActiveProfileId != c.DefaultProfileID {
+			if err != nil || status.Status.ActiveProfileId != fixtureProfileID {
 				t.Fatal("owner snapshot unavailable", err)
 			}
 			current, err := r.state.Store().Load(budget(t))
-			if err != nil || current.Revision != original.Revision || current.OwnerSID != original.OwnerSID || current.Profiles[c.DefaultProfileID].Attempt.RequestID != original.Profiles[c.DefaultProfileID].Attempt.RequestID {
+			if err != nil || current.Revision != original.Revision || current.OwnerSID != original.OwnerSID || current.Profiles[current.ActiveProfileID].Attempt.RequestID != original.Profiles[original.ActiveProfileID].Attempt.RequestID {
 				t.Fatal("startup silently changed durable attempt", err)
 			}
 			if !r.workers.Healthy() {

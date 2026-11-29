@@ -74,7 +74,7 @@ func TestRootVerifiedWakePinsAutomaticallyAndAcceptsNextRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	original := saved.Profiles[defaultID]
+	original := saved.Profiles[saved.ActiveProfileID]
 	if original.Trust.KeyID == "" || saved.BootstrapCheckpoints[origin].Revision != 1 {
 		t.Fatal("wake preceded protected pin")
 	}
@@ -82,19 +82,19 @@ func TestRootVerifiedWakePinsAutomaticallyAndAcceptsNextRevision(t *testing.T) {
 	later := end.Add(time.Hour)
 	bundles.RelayTrustBundle.Keys[0].NotAfter = &later
 	sign(2)
-	if err := c.wake(t.Context(), defaultID, original.Attempt.AttemptID); err != nil || runner.calls != 2 {
+	if err := c.wake(t.Context(), original.ID, original.Attempt.AttemptID); err != nil || runner.calls != 2 {
 		t.Fatal("verified new revision permanently locked on old pin", err)
 	}
 	saved, err = c.store.Load(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	current := saved.Profiles[defaultID]
+	current := saved.Profiles[saved.ActiveProfileID]
 	if current.Trust.AnnouncementID == original.Trust.AnnouncementID || !bytes.Equal(current.Keys.IdentityPrivate, original.Keys.IdentityPrivate) || current.Attempt.Binding != original.Attempt.Binding {
 		t.Fatal("rotation failed to preserve attempt/key identity")
 	}
 	sign(1)
-	if err := c.wake(t.Context(), defaultID, original.Attempt.AttemptID); err == nil || runner.calls != 2 {
+	if err := c.wake(t.Context(), original.ID, original.Attempt.AttemptID); err == nil || runner.calls != 2 {
 		t.Fatal("rolled-back bootstrap woke worker")
 	}
 }

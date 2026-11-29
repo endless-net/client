@@ -30,13 +30,13 @@ func TestAttemptReadRefreshesConcurrentWorkerCAS(t *testing.T) {
 		if !interleaved {
 			interleaved = true
 			if err := c.store.Update(ctx, before.Revision, func(current *state.State) error {
-				p := current.Profiles[defaultID]
+				p := current.Profiles[current.ActiveProfileID]
 				next, err := p.Attempt.Observe(*now)
 				if err != nil {
 					return err
 				}
 				p.Attempt = &next
-				current.Profiles[defaultID] = p
+				current.Profiles[current.ActiveProfileID] = p
 				return nil
 			}); err != nil {
 				t.Fatal(err)
@@ -52,7 +52,7 @@ func TestAttemptReadRefreshesConcurrentWorkerCAS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !interleaved || got.Attempt.Metadata.Revision != after.Revision || after.Revision != before.Revision+1 || got.Attempt.AttemptId != started.Attempt.AttemptId || after.Profiles[defaultID].Attempt.Binding != before.Profiles[defaultID].Attempt.Binding || !after.Profiles[defaultID].Attempt.Deadline.Equal(before.Profiles[defaultID].Attempt.Deadline) || !bytes.Equal(after.Profiles[defaultID].Keys.IdentityPrivate, before.Profiles[defaultID].Keys.IdentityPrivate) {
+	if !interleaved || got.Attempt.Metadata.Revision != after.Revision || after.Revision != before.Revision+1 || got.Attempt.AttemptId != started.Attempt.AttemptId || after.Profiles[after.ActiveProfileID].Attempt.Binding != before.Profiles[before.ActiveProfileID].Attempt.Binding || !after.Profiles[after.ActiveProfileID].Attempt.Deadline.Equal(before.Profiles[before.ActiveProfileID].Attempt.Deadline) || !bytes.Equal(after.Profiles[after.ActiveProfileID].Keys.IdentityPrivate, before.Profiles[before.ActiveProfileID].Keys.IdentityPrivate) {
 		t.Fatal("reread changed original identity/key/deadline or lost latest revision")
 	}
 }

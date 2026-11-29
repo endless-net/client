@@ -141,8 +141,7 @@ func newLinuxApp(build *clientv0.BuildIdentity, digest [32]byte, output io.Write
 	if err != nil || (view.OwnerSID != "" && view.OwnerSID != "uid:0") {
 		return nil, state.ErrCorrupt
 	}
-	installation, err := uuid.Parse(view.InstallationID)
-	if err != nil {
+	if _, err := uuid.Parse(view.InstallationID); err != nil {
 		return nil, state.ErrCorrupt
 	}
 	ledger := state.NewLinuxNetworkLedger(stateDir)
@@ -170,7 +169,7 @@ func newLinuxApp(build *clientv0.BuildIdentity, digest [32]byte, output io.Write
 		}),
 		fx.WithLogger(func(t *Telemetry) fxevent.Logger { return t.FXLogger() }),
 		fx.Invoke(func(lc fx.Lifecycle, shutdown fx.Shutdowner, t *Telemetry) error {
-			return composeLinux(lc, shutdown, t, store, ledger, clock, instance, installation, runDir, build, digest, publications)
+			return composeLinux(lc, shutdown, t, store, ledger, clock, instance, runDir, build, digest, publications)
 		}))
 	if err := app.Err(); err != nil {
 		if telemetry != nil {
@@ -184,7 +183,7 @@ func newLinuxApp(build *clientv0.BuildIdentity, digest [32]byte, output io.Write
 }
 
 func composeLinux(lc fx.Lifecycle, shutdown fx.Shutdowner, t *Telemetry, store *state.Store, ledger state.LinuxNetworkLedger,
-	clock connectivity.Clock, instance, installation uuid.UUID, runDir string, build *clientv0.BuildIdentity, digest [32]byte, publications *publicationproxy.LinuxRuntime) error {
+	clock connectivity.Clock, instance uuid.UUID, runDir string, build *clientv0.BuildIdentity, digest [32]byte, publications *publicationproxy.LinuxRuntime) error {
 	signals := t.Signals()
 	client, err := signals.newControlHTTPClient(linuxCallTimeout, linuxMaxConnections)
 	if err != nil {
@@ -240,7 +239,7 @@ func composeLinux(lc fx.Lifecycle, shutdown fx.Shutdowner, t *Telemetry, store *
 		Revocations: revocations, Connections: connections, SessionLogins: sessionLogin, MaxSessionLogins: 4,
 		ConnectionClock: clock, ConnectionObservations: connections, WatchInterval: linuxPollInterval,
 		Targets: targets, Dashboard: dashboard, TargetPageKey: pageKey, Announcements: bootstrap,
-		RuntimeID: instance.String(), DefaultProfileID: uuid.NewSHA1(installation, []byte("default-profile")).String(),
+		RuntimeID:            instance.String(),
 		DefaultControlOrigin: linuxControlOrigin, DefaultProfileDisplayName: "EndlessNet",
 		ContractDigest: digest, Build: build, MaxRegistrationBytes: linuxMessageBytes, MaxDisplayNameBytes: 128, MaxHostnameBytes: 128, Now: time.Now,
 	})

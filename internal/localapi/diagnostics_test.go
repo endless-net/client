@@ -18,7 +18,7 @@ func TestDNSDiagnosticsBoundToOwnerProfileAndNode(t *testing.T) {
 	if _, err := c.connect(ctx, owner, &clientv0.ConnectRequest{Mutation: connectionMutation(3), Async: true}); err != nil {
 		t.Fatal(err)
 	}
-	source := &observedConnection{value: connectivity.Observation{Profile: defaultID, Generation: 1, Intent: state.IntentConnected}}
+	source := &observedConnection{value: connectivity.Observation{Profile: activeFixtureID(t, c), Generation: 1, Intent: state.IntentConnected}}
 	c.config.ConnectionObservations = source
 	if _, err := c.diagnostics(ctx, localipc.Principal{SID: "other", Administrator: true}, nil); status.Code(err) != codes.PermissionDenied || source.calls != 0 {
 		t.Fatal("foreign owner read diagnostics", err)
@@ -29,7 +29,7 @@ func TestDNSDiagnosticsBoundToOwnerProfileAndNode(t *testing.T) {
 	result := func() *clientv0.DnsApplication {
 		t.Helper()
 		out, err := c.diagnostics(ctx, owner, nil)
-		if err != nil || out.GetDiagnostics().GetStatus().GetActiveProfileId() != defaultID {
+		if err != nil || out.GetDiagnostics().GetStatus().GetActiveProfileId() != activeFixtureID(t, c) {
 			t.Fatal("status and DNS snapshot", err)
 		}
 		return out.Diagnostics.GetDns().GetApplication()

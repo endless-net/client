@@ -38,10 +38,10 @@ func TestCurrentAttemptIsPureOwnerSnapshotWithOriginalInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := c.store.Update(t.Context(), saved.Revision, func(s *state.State) error {
-		p := s.Profiles[defaultID]
+		p := s.Profiles[s.ActiveProfileID]
 		p.RemoteInFlight = true
 		p.InFlightAt = p.Attempt.CreatedAt
-		s.Profiles[defaultID] = p
+		s.Profiles[s.ActiveProfileID] = p
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func TestCurrentAttemptIsPureOwnerSnapshotWithOriginalInputs(t *testing.T) {
 	c.config.Announcements = source
 	ciphertext := bytes.Clone(backend.data)
 	calls := runner.calls
-	for _, profile := range []*clientv0.ProfileRef{nil, {ProfileId: defaultID}} {
+	for _, profile := range []*clientv0.ProfileRef{nil, {ProfileId: started.Attempt.ProfileId}} {
 		got, err := c.get(t.Context(), caller, &clientv0.GetEnrollmentAttemptRequest{Profile: profile, Selector: &clientv0.GetEnrollmentAttemptRequest_Current{Current: true}})
 		if err != nil {
 			t.Fatal(err)
@@ -65,7 +65,7 @@ func TestCurrentAttemptIsPureOwnerSnapshotWithOriginalInputs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		private := saved.Profiles[defaultID]
+		private := saved.Profiles[saved.ActiveProfileID]
 		for _, secret := range [][]byte{private.Keys.IdentityPrivate, private.Keys.WireGuardPrivate, []byte(private.Secrets.RequestProof)} {
 			if len(secret) == 0 || bytes.Contains(raw, secret) {
 				t.Fatal("private data projected or missing fixture")
@@ -106,8 +106,8 @@ func TestCurrentAttemptMissingDoesNotClaimOwner(t *testing.T) {
 	// Existing owner profile with no attempt yields NotFound, preserving all bytes.
 	if err := c.store.Update(t.Context(), 1, func(s *state.State) error {
 		s.OwnerSID = "S-1-5-21-11"
-		s.ActiveProfileID = defaultID
-		s.Profiles[defaultID] = state.Profile{ID: defaultID, DisplayName: "empty", ControlOrigin: c.config.DefaultControlOrigin}
+		s.ActiveProfileID = fixtureProfileID
+		s.Profiles[s.ActiveProfileID] = state.Profile{ID: fixtureProfileID, DisplayName: "empty", ControlOrigin: c.config.DefaultControlOrigin}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
