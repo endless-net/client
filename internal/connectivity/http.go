@@ -169,6 +169,14 @@ func validAnnouncement(p state.Profile, r coordinator.UpdateNodeEndpointRequest)
 	return err == nil && a.Addr().Is4() && !a.Addr().IsUnspecified() && !a.Addr().IsLoopback() && !a.Addr().IsMulticast() && a.Port() != 0 && a.String() == r.Endpoint
 }
 
+type endpointGenerationKey struct{}
+
+// EndpointCallGeneration identifies the frozen announcement in HTTP diagnostics.
+func EndpointCallGeneration(ctx context.Context) (uint64, bool) {
+	generation, ok := ctx.Value(endpointGenerationKey{}).(uint64)
+	return generation, ok
+}
+
 // UpdateEndpoint sends once. The caller must first persist the exact generation
 // and request. Lost/malformed replies remain uncertain; the ACK grants no traffic
 // authority. A disconnected intent can publish only an offline announcement.
@@ -214,6 +222,7 @@ func (t *Transport) updateEndpoint(parent context.Context, p state.Profile, c Ve
 			return empty, err
 		}
 	}
+	ctx = context.WithValue(ctx, endpointGenerationKey{}, input.Generation)
 	response, err := t.client(t.calls, binding.origin).UpdateNodeEndpoint(ctx, request)
 	if err != nil {
 		return empty, &EndpointFailure{cause: connectivityCallError(err, true), Step: "call", RPCCode: connect.CodeOf(err).String(), Generation: input.Generation}

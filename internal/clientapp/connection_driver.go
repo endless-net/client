@@ -544,11 +544,30 @@ func (d *connectionDriver) rebuildMap(ctx context.Context, native nativeConnecti
 }
 
 func (d *connectionDriver) applyMaps(initial context.Context, restore bool, native nativeConnectionSession) error {
-	advertisements := native.AdvertisementSignal()
 	renew := time.NewTicker(d.factory.config.RenewalInterval)
 	defer renew.Stop()
 	probe := time.NewTicker(d.factory.config.ProbeInterval)
 	defer probe.Stop()
+	// Only one announcement owns the frozen request at a time. While it is
+	// in flight the ticker and advertisement signal retain pending work.
+	var refreshDone chan error
+	var cancelRefresh context.CancelFunc
+	startRefresh := func(mode endpointAnnouncementMode) {
+		ctx, cancel := context.WithCancel(d.lifetime)
+		cancelRefresh = cancel
+		refreshDone = make(chan error, 1)
+		go func(owner nativeConnectionSession, done chan<- error) {
+			done <- d.refreshEndpoint(ctx, owner, mode)
+		}(native, refreshDone)
+	}
+	stopRefresh := func() {
+		if refreshDone != nil {
+			cancelRefresh()
+			<-refreshDone
+			refreshDone = nil
+		}
+	}
+	defer stopRefresh()
 	started := false
 	needsReplacement := false
 	replaceNative := func() bool {
@@ -559,11 +578,16 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 			return false
 		}
 		native = next
-		advertisements = next.AdvertisementSignal()
 		return true
 	}
 	waitingForReady := initial.Done()
 	for {
+		var renewal <-chan time.Time
+		var advertisements <-chan struct{}
+		if started && waitingForReady == nil && refreshDone == nil {
+			renewal = renew.C
+			advertisements = native.AdvertisementSignal()
+		}
 		select {
 		case <-waitingForReady:
 			return initial.Err()
@@ -664,6 +688,7 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 					d.reportNativeFailure("apply_refresh", err)
 					d.recovering.Store(true)
 					native.RevokeSource()
+					stopRefresh()
 					started = false
 					replaceNative()
 					continue
@@ -694,17 +719,15 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 				default:
 				}
 			}
-		case <-renew.C:
-			if started && waitingForReady == nil {
-				if err := d.refreshEndpoint(native, renewEndpoint); err != nil {
-					return err
-				}
-			}
+		case <-renewal:
+			startRefresh(renewEndpoint)
 		case <-advertisements:
-			if started && waitingForReady == nil {
-				if err := d.refreshEndpoint(native, publishChangedEndpoint); err != nil {
-					return err
-				}
+			startRefresh(publishChangedEndpoint)
+		case err := <-refreshDone:
+			cancelRefresh()
+			refreshDone = nil
+			if err != nil {
+				return err
 			}
 		case <-probe.C:
 			if started && waitingForReady == nil {
@@ -725,13 +748,11 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 
 // Endpoint requests never race a credential-head transition. A parked renewal
 // must not stall native map apply/probe; the next timer uses the latest state.
-func (d *connectionDriver) refreshEndpoint(native nativeConnectionSession, mode endpointAnnouncementMode) error {
+func (d *connectionDriver) refreshEndpoint(ctx context.Context, native nativeConnectionSession, mode endpointAnnouncementMode) error {
 	if !d.credentialMu.TryRLock() {
 		return nil
 	}
 	defer d.credentialMu.RUnlock()
-	ctx, cancel := context.WithTimeout(d.lifetime, d.factory.config.WriteBudget)
-	defer cancel()
 	err := d.announce(ctx, mode, native)
 	switch {
 	case err == nil:
@@ -799,7 +820,9 @@ func (d *connectionDriver) announce(ctx context.Context, mode endpointAnnounceme
 			}
 			endpoint = netip.AddrPortFrom(endpoint.Addr(), port)
 		}
-		value, p, err := d.profileAt(ctx)
+		read, cancelRead := context.WithTimeout(ctx, d.factory.config.WriteBudget)
+		value, p, err := d.profileAt(read)
+		cancelRead()
 		if err != nil {
 			return err
 		}
@@ -844,7 +867,10 @@ func (d *connectionDriver) announce(ctx context.Context, mode endpointAnnounceme
 					attachCertificateProof(&current, request.Receipt, p.Attempt.AttemptID)
 				}
 			}
-			if err := connectivity.PrepareEndpoint(ctx, d.factory.store, d.profile, d.generation, current, sources); err != nil {
+			write, cancelWrite := context.WithTimeout(ctx, d.factory.config.WriteBudget)
+			err := connectivity.PrepareEndpoint(write, d.factory.store, d.profile, d.generation, current, sources)
+			cancelWrite()
+			if err != nil {
 				return err
 			}
 		}
@@ -855,7 +881,7 @@ func (d *connectionDriver) announce(ctx context.Context, mode endpointAnnounceme
 		if online {
 			verifier = d.verifier
 		}
-		receipt, err := connectivity.SendEndpoint(ctx, d.factory.store, d.factory.transport, verifier, d.profile, d.generation, endpointGeneration)
+		receipt, err := connectivity.SendEndpoint(ctx, d.factory.config.WriteBudget, d.factory.store, d.factory.transport, verifier, d.profile, d.generation, endpointGeneration)
 		if err != nil {
 			return err
 		}
@@ -891,14 +917,11 @@ func announcementContext(ctx context.Context) error {
 	if ctx == nil {
 		return ErrConnectionWorker
 	}
-	if _, bounded := ctx.Deadline(); !bounded {
-		return ErrConnectionWorker
-	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	// Initial Connect/Restore carries the accepted suspend-inclusive budget.
-	// Periodic renewal and offline discovery carry their own bounded context.
+	// Individual state accesses and the endpoint RPC have separate limits.
 	if budget, err := connectivity.OperationFromContext(ctx); err == nil {
 		return budget.Check()
 	}
@@ -960,11 +983,9 @@ func (d *connectionDriver) Disconnect(ctx context.Context) error {
 	disconnected := p.Connection.Intent == state.IntentDisconnected
 	clearConnectionKeys(value)
 	if disconnected {
-		call, cancel := context.WithTimeout(ctx, d.factory.config.WriteBudget)
-		defer cancel()
 		// This ACK is discovery only. Local teardown success does not depend on
 		// control-plane availability; the frozen pending request remains visible.
-		_ = d.announce(call, withdrawEndpoint, native)
+		_ = d.announce(ctx, withdrawEndpoint, native)
 	}
 	return ctx.Err()
 }

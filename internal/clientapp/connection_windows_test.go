@@ -564,6 +564,53 @@ func TestWindowsConnectionDriverCompletesAfterACKWithNoPeerPaths(t *testing.T) {
 	}
 }
 
+func TestEndpointRenewalWaitsForCallTimeoutWhileProbing(t *testing.T) {
+	f := newConnectionBackendFixture(t)
+	f.factory.config.WriteBudget = 100 * time.Millisecond
+	entered := make(chan context.Context, 1)
+	release := make(chan struct{})
+	var attempts atomic.Int32
+	f.checkRequest = func(r *http.Request) {
+		if r.URL.Path != publicqueryv1connect.ConnectivityServiceUpdateNodeEndpointProcedure || attempts.Add(1) != 2 {
+			return
+		}
+		entered <- r.Context()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}
+	owner, err := f.factory.newOwner(t.Context(), workerProfile, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := owner.(*connectionDriver)
+	t.Cleanup(func() { _ = d.Disconnect(workerCallContext(t)) })
+	defer close(release)
+	if err := d.Connect(backendOperation(t, f), false); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case rpc := <-entered:
+		deadline, ok := rpc.Deadline()
+		if !ok || time.Until(deadline) < f.config.Verifier.CallTimeout/2 {
+			t.Fatal("endpoint RPC inherited the shorter local write budget")
+		}
+		probes := f.native.probes.Load()
+		tick := time.NewTicker(time.Millisecond)
+		defer tick.Stop()
+		for f.native.probes.Load() == probes {
+			select {
+			case <-rpc.Done():
+				t.Fatal("pending endpoint RPC blocked path probes")
+			case <-tick.C:
+			}
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("endpoint renewal did not reach transport")
+	}
+}
+
 func TestPreparedListenerSignalPublishesBeforePeriodicRenewal(t *testing.T) {
 	f := newConnectionBackendFixture(t)
 	f.factory.config.EndpointTTL = 120 * time.Second
@@ -578,7 +625,7 @@ func TestPreparedListenerSignalPublishesBeforePeriodicRenewal(t *testing.T) {
 	if err := d.Connect(backendOperation(t, f), false); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.refreshEndpoint(f.native, publishChangedEndpoint); err != nil {
+	if err := d.refreshEndpoint(t.Context(), f.native, publishChangedEndpoint); err != nil {
 		t.Fatal(err)
 	}
 	f.mu.Lock()
@@ -1069,7 +1116,7 @@ func TestEndpointRefreshReportsLostACKUntilExactReplaySucceeds(t *testing.T) {
 	if err := d.Connect(backendOperation(t, f), false); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.refreshEndpoint(f.native, renewEndpoint); err != nil || !d.ConnectionLocal().EndpointRefreshUnconfirmed {
+	if err := d.refreshEndpoint(t.Context(), f.native, renewEndpoint); err != nil || !d.ConnectionLocal().EndpointRefreshUnconfirmed {
 		t.Fatal("lost endpoint ACK did not degrade discovery", err)
 	}
 	select {
@@ -1081,12 +1128,12 @@ func TestEndpointRefreshReportsLostACKUntilExactReplaySucceeds(t *testing.T) {
 		t.Fatal("lost endpoint ACK produced no diagnostic")
 	}
 	d.credentialMu.Lock()
-	err = d.refreshEndpoint(f.native, publishChangedEndpoint)
+	err = d.refreshEndpoint(t.Context(), f.native, publishChangedEndpoint)
 	d.credentialMu.Unlock()
 	if err != nil || !d.ConnectionLocal().EndpointRefreshUnconfirmed {
 		t.Fatal("skipped refresh cleared an unresolved endpoint acknowledgement", err)
 	}
-	if err := d.refreshEndpoint(f.native, publishChangedEndpoint); err != nil || d.ConnectionLocal().EndpointRefreshUnconfirmed {
+	if err := d.refreshEndpoint(t.Context(), f.native, publishChangedEndpoint); err != nil || d.ConnectionLocal().EndpointRefreshUnconfirmed {
 		t.Fatal("successful exact replay did not clear the discovery failure", err)
 	}
 	f.mu.Lock()

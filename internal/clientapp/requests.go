@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/localipc"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -104,6 +105,20 @@ func (s *Signals) request(ctx context.Context, transport, operation string, kind
 	attributes := []attribute.KeyValue{attribute.String("transport", transport), attribute.String("operation", operation)}
 	ctx, span := s.tracer.Start(ctx, "client.request", trace.WithSpanKind(kind), trace.WithAttributes(attributes...))
 	started := time.Now()
+	fields := []any{"transport", transport, "operation", operation}
+	if sc := span.SpanContext(); sc.IsValid() {
+		fields = append(fields, "trace_id", sc.TraceID().String(), "span_id", sc.SpanID().String())
+	}
+	endpoint := transport == "http" && operation == "update_node_endpoint"
+	if endpoint {
+		if generation, ok := connectivity.EndpointCallGeneration(ctx); ok {
+			fields = append(fields, "endpoint_generation", generation)
+		}
+		if deadline, ok := ctx.Deadline(); ok {
+			fields = append(fields, "remaining_timeout_ms", max(int64(0), deadline.Sub(started).Milliseconds()))
+		}
+		s.logger.InfoContext(ctx, "client.endpoint.request_started", fields...)
+	}
 	return ctx, func(code, outcome string) {
 		defer span.End()
 		labels := append(attributes, attribute.String("outcome", outcome), attribute.String("code", code))
@@ -115,9 +130,12 @@ func (s *Signals) request(ctx context.Context, transport, operation string, kind
 		}
 		s.requests.Add(ctx, 1, metric.WithAttributes(labels...))
 		s.requestDuration.Record(ctx, time.Since(started).Seconds(), metric.WithAttributes(labels...))
-		fields := []any{"transport", transport, "operation", operation, "outcome", outcome, "code", code}
-		if sc := span.SpanContext(); sc.IsValid() {
-			fields = append(fields, "trace_id", sc.TraceID().String(), "span_id", sc.SpanID().String())
+		fields = append(fields, "outcome", outcome, "code", code)
+		if endpoint {
+			fields = append(fields, "elapsed_ms", time.Since(started).Milliseconds())
+			if outcome == "deadline" {
+				fields = append(fields, "detail", "UpdateNodeEndpoint: время ожидания ответа истекло")
+			}
 		}
 		s.logger.Log(ctx, level, "client.request", fields...)
 	}

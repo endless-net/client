@@ -10,6 +10,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/endless-net/coordinator/api/publicquery/v1/publicqueryv1connect"
 
 	"github.com/endless-net/client/internal/localipc"
 	"go.opentelemetry.io/otel/propagation"
@@ -113,6 +116,31 @@ func TestHTTPPropagationWaitsForBodyAndPreservesOriginalRequest(t *testing.T) {
 			if len(sum.DataPoints) != 1 || sum.DataPoints[0].Value != 1 || sum.DataPoints[0].Attributes.Len() != 4 {
 				t.Fatal("response counted more than once or unsafe labels")
 			}
+		}
+	}
+}
+
+func TestEndpointTimeoutLog(t *testing.T) {
+	s, _, logs, _ := requestSignals(t)
+	transport, err := s.HTTPTransport(roundTrip(func(r *http.Request) (*http.Response, error) {
+		<-r.Context().Done()
+		return nil, r.Context().Err()
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://control.invalid"+publicqueryv1connect.ConnectivityServiceUpdateNodeEndpointProcedure, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := transport.RoundTrip(request); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"client.endpoint.request_started", "UpdateNodeEndpoint: время ожидания ответа истекло", "remaining_timeout_ms", "elapsed_ms", `"outcome":"deadline"`, `"level":"WARN"`} {
+		if !strings.Contains(logs.String(), field) {
+			t.Fatalf("missing %q in %s", field, logs)
 		}
 	}
 }

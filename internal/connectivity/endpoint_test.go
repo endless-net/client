@@ -99,19 +99,19 @@ func TestEndpointExecutorRecoversOriginalRequestAndNeverRenewsKnownACK(t *testin
 	// Lost local sent-marker ACK must not dispatch. A fresh read later recovers
 	// that exact marker before the first HTTP operation.
 	b.loseACK = true
-	if _, err := SendEndpoint(context.Background(), store, transport, f.config, f.profile.ID, 1, 1); !errors.Is(err, state.ErrUncertain) || calls != 0 {
+	if _, err := SendEndpoint(context.Background(), time.Second, store, transport, f.config, f.profile.ID, 1, 1); !errors.Is(err, state.ErrUncertain) || calls != 0 {
 		t.Fatal("sent before confirmed marker or reported certain outcome", err)
 	}
 	b.loseACK = false
-	if _, err := SendEndpoint(context.Background(), store, transport, f.config, f.profile.ID, 1, 1); !errors.Is(err, ErrEndpointUncertain) || calls != 1 {
+	if _, err := SendEndpoint(context.Background(), time.Second, store, transport, f.config, f.profile.ID, 1, 1); !errors.Is(err, ErrEndpointUncertain) || calls != 1 {
 		t.Fatal("lost network response did not remain uncertain", err)
 	}
-	ack, err := SendEndpoint(context.Background(), store, transport, f.config, f.profile.ID, 1, 1)
+	ack, err := SendEndpoint(context.Background(), time.Second, store, transport, f.config, f.profile.ID, 1, 1)
 	if err != nil || calls != 2 || ack.Generation != 1 {
 		t.Fatal("original generation recovery failed", err)
 	}
 	f.now = f.now.Add(time.Hour)
-	replay, err := SendEndpoint(context.Background(), store, transport, f.config, f.profile.ID, 1, 1)
+	replay, err := SendEndpoint(context.Background(), time.Second, store, transport, f.config, f.profile.ID, 1, 1)
 	if err != nil || replay != ack || calls != 2 {
 		t.Fatal("known historical ACK renewed lease or caused I/O", err)
 	}
@@ -139,7 +139,7 @@ func TestEndpointExecutorFencesIntentChangedWhileHTTPWasInFlight(t *testing.T) {
 		}
 		return endpointACK(t, f, r, 1), nil
 	})
-	if _, err := SendEndpoint(context.Background(), store, transport, f.config, f.profile.ID, 1, 1); !errors.Is(err, state.ErrStale) {
+	if _, err := SendEndpoint(context.Background(), time.Second, store, transport, f.config, f.profile.ID, 1, 1); !errors.Is(err, state.ErrStale) {
 		t.Fatal("late endpoint ACK crossed intent fence", err)
 	}
 	current, err := store.Load(context.Background())
@@ -155,7 +155,7 @@ func TestEndpointExecutorFencesIntentChangedWhileHTTPWasInFlight(t *testing.T) {
 	if err := PrepareEndpoint(context.Background(), store, f.profile.ID, 2, request, state.EndpointSources{}); err != nil {
 		t.Fatal("explicit offline supersession failed", err)
 	}
-	if _, err := SendEndpoint(context.Background(), store, transport, f.config, f.profile.ID, 1, 1); !errors.Is(err, state.ErrStale) {
+	if _, err := SendEndpoint(context.Background(), time.Second, store, transport, f.config, f.profile.ID, 1, 1); !errors.Is(err, state.ErrStale) {
 		t.Fatal("old request was rebound to offline generation", err)
 	}
 }

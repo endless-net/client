@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
@@ -63,12 +64,22 @@ func PrepareEndpoint(ctx context.Context, store *state.Store, profileID string, 
 // SendEndpoint marks dispatch durably, then makes one transport attempt. A
 // subsequent explicit recovery call sends the same frozen request. Known ACKs
 // are returned unchanged without network I/O and never count as fresh authority.
-func SendEndpoint(ctx context.Context, store *state.Store, transport *Transport, config VerifierConfig, profileID string, intentGeneration, endpointGeneration uint64) (coordinator.UpdateNodeEndpointResponse, error) {
+func SendEndpoint(ctx context.Context, writeBudget time.Duration, store *state.Store, transport *Transport, config VerifierConfig, profileID string, intentGeneration, endpointGeneration uint64) (coordinator.UpdateNodeEndpointResponse, error) {
 	var empty coordinator.UpdateNodeEndpointResponse
 	if store == nil || transport == nil || intentGeneration == 0 || endpointGeneration == 0 {
 		return empty, ErrConfig
 	}
-	before, err := store.Load(ctx)
+	load := func() (state.State, error) {
+		local, cancel := context.WithTimeout(ctx, writeBudget)
+		defer cancel()
+		return store.Load(local)
+	}
+	update := func(change func(*state.State) error) error {
+		local, cancel := context.WithTimeout(ctx, writeBudget)
+		defer cancel()
+		return store.UpdateCurrent(local, change)
+	}
+	before, err := load()
 	if err != nil {
 		return empty, err
 	}
@@ -80,7 +91,7 @@ func SendEndpoint(ctx context.Context, store *state.Store, transport *Transport,
 		return *p.Connection.EndpointRequest.Receipt, nil
 	}
 	if !p.Connection.EndpointRequest.Sent {
-		err = store.UpdateCurrent(ctx, func(value *state.State) error {
+		err = update(func(value *state.State) error {
 			p, err := endpointProfile(*value, profileID, intentGeneration, endpointGeneration)
 			if err != nil {
 				return err
@@ -93,7 +104,7 @@ func SendEndpoint(ctx context.Context, store *state.Store, transport *Transport,
 			return empty, err
 		}
 	}
-	current, err := store.Load(ctx)
+	current, err := load()
 	if err != nil {
 		return empty, err
 	}
@@ -106,7 +117,9 @@ func SendEndpoint(ctx context.Context, store *state.Store, transport *Transport,
 	}
 	original := append([]byte(nil), p.Connection.EndpointRequest.Request...)
 	result, err := transport.updateEndpoint(ctx, p, config, func(ctx context.Context) error {
-		return store.UpdateCurrent(ctx, func(value *state.State) error {
+		local, cancel := context.WithTimeout(ctx, writeBudget)
+		defer cancel()
+		return store.UpdateCurrent(local, func(value *state.State) error {
 			current, err := endpointProfile(*value, profileID, intentGeneration, endpointGeneration)
 			if err != nil {
 				return err
@@ -123,7 +136,7 @@ func SendEndpoint(ctx context.Context, store *state.Store, transport *Transport,
 	if err != nil {
 		return empty, err
 	}
-	err = store.UpdateCurrent(ctx, func(value *state.State) error {
+	err = update(func(value *state.State) error {
 		p, err := endpointProfile(*value, profileID, intentGeneration, endpointGeneration)
 		if err != nil {
 			return err
