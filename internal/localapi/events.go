@@ -6,6 +6,7 @@ import (
 	"time"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
+	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/localipc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -59,7 +60,7 @@ func (c *Controller) WatchEvents(_ *clientv0.WatchEventsRequest, stream grpc.Ser
 	return c.watch(stream.Context(), caller, func(_ context.Context, event *clientv0.WatchEventsResponse) error { return stream.Send(event) })
 }
 
-// Sampling creates full current projections, not deltas or an event replay log.
+// Worker transitions and periodic samples use the same caller-filtered projection.
 // Each stream owns a finite queue and sequence; cancellation never changes intent.
 func (c *Controller) watch(parent context.Context, caller localipc.Principal, send func(context.Context, *clientv0.WatchEventsResponse) error) error {
 	ctx, cancel := context.WithCancel(parent)
@@ -94,8 +95,32 @@ func (c *Controller) watch(parent context.Context, caller localipc.Principal, se
 	var previousRuntime *clientv0.RuntimeInfo
 	tick := time.NewTicker(c.config.WatchInterval)
 	defer tick.Stop()
+	var transitions <-chan connectivity.Observation
+	var sample func()
+	if subscribe := c.config.SubscribeConnection; subscribe != nil {
+		var unsubscribe func()
+		transitions, sample, unsubscribe = subscribe(eventCapacity)
+		defer unsubscribe()
+	}
 	for {
-		current, err := c.snapshot(ctx, caller)
+		var transition *connectivity.Observation
+		if transitions != nil {
+			select {
+			case err := <-sendErrors:
+				return err
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-tick.C:
+				sample()
+				continue
+			case observation, ok := <-transitions:
+				if !ok {
+					return eventLimit()
+				}
+				transition = &observation
+			}
+		}
+		current, err := c.snapshotWithObservation(ctx, caller, transition)
 		if err != nil {
 			return err
 		}
@@ -126,6 +151,9 @@ func (c *Controller) watch(parent context.Context, caller localipc.Principal, se
 			}
 		}
 		previousStatus, previousRuntime = value, runtime.Runtime
+		if transitions != nil {
+			continue
+		}
 		select {
 		case err := <-sendErrors:
 			return err

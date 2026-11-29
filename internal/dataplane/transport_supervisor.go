@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"net/netip"
 	"sort"
 	"sync"
@@ -55,36 +56,37 @@ type supervisedRelay struct {
 // Updates coalesce without resurrecting an old lease/map. One actor owns all
 // ciphers; its public snapshot contains output choices, never credentials/keys.
 type transportSupervisor struct {
-	mu           sync.Mutex
-	ctx          context.Context
-	cancel       context.CancelFunc
-	done         chan struct{}
-	wake         chan struct{}
-	waiters      sync.WaitGroup
-	desired      connectivity.Map
-	clock        connectivity.Clock
-	lease        *connectivity.Lease
-	profile      string
-	generation   uint64
-	private      []byte
-	budget       *transportBudget
-	packets      *packetSwitch
-	primary      *Engine
-	config       supervisorConfig
-	mux          *relayMux
-	peers        map[string]*supervisedRelay
-	current      connectivity.Map
-	applied      bool
-	snapshot     coordinator.NetworkMapSnapshot
-	lastDial     connectivity.ClockSample
-	dial         *supervisorDial
-	edge, cursor int
-	peerCursor   int
-	openRelay    func(context.Context, connectivity.Map, string) (*RelayTransport, error)
-	listeners    []preparedListener
-	status       []*clientv0.PeerTransportStatus
-	statusCursor connectivity.Map
-	hints        *transportHintRuntime
+	mu            sync.Mutex
+	ctx           context.Context
+	cancel        context.CancelFunc
+	done          chan struct{}
+	wake          chan struct{}
+	waiters       sync.WaitGroup
+	desired       connectivity.Map
+	clock         connectivity.Clock
+	lease         *connectivity.Lease
+	profile       string
+	generation    uint64
+	private       []byte
+	budget        *transportBudget
+	packets       *packetSwitch
+	primary       *Engine
+	config        supervisorConfig
+	mux           *relayMux
+	peers         map[string]*supervisedRelay
+	current       connectivity.Map
+	applied       bool
+	snapshot      coordinator.NetworkMapSnapshot
+	lastDial      connectivity.ClockSample
+	dial          *supervisorDial
+	selectedRelay string
+	cursor        int
+	peerCursor    int
+	openRelay     func(context.Context, connectivity.Map, string) (*RelayTransport, error)
+	listeners     []preparedListener
+	status        []*clientv0.PeerTransportStatus
+	statusCursor  connectivity.Map
+	hints         *transportHintRuntime
 }
 
 type relayOpener func(context.Context, connectivity.Map, string) (*RelayTransport, error)
@@ -280,6 +282,9 @@ func (g *transportSupervisor) ensureMux(now connectivity.ClockSample) {
 			}
 		}
 		result := g.dial.result
+		if result.err != nil && !errors.Is(result.err, ErrNoAuthority) && g.mapAvailable(g.current) {
+			g.selectedRelay = ""
+		}
 		if t := result.transport; t != nil {
 			if result.err == nil && t.connected() && !t.authorityGone() {
 				// A dial result is one bounded owned socket, not a path proof.
@@ -294,6 +299,7 @@ func (g *transportSupervisor) ensureMux(now connectivity.ClockSample) {
 						mux.remoteDemand = g.packets.remoteDemand
 						mux.mu.Unlock()
 						g.mux = mux
+						g.selectedRelay = t.edge.ID
 					} else if !g.mapAvailable(g.current) {
 						return
 					}
@@ -321,16 +327,20 @@ func (g *transportSupervisor) ensureMux(now connectivity.ClockSample) {
 		return
 	}
 	g.lastDial = now
-	edge := g.snapshot.Relays[g.edge%len(g.snapshot.Relays)]
-	g.edge++
-	ctx, cancel := context.WithTimeout(g.ctx, g.config.relay.DialTimeout)
+	edges, selected := g.snapshot.Relays, g.selectedRelay
+	ctx, cancel := context.WithCancel(g.ctx)
 	op := &supervisorDial{cancel: cancel, done: make(chan supervisorDialResult, 1)}
 	g.dial = op
 	value := g.current
 	g.waiters.Add(1)
 	go func() {
 		defer g.waiters.Done()
-		t, err := g.openRelay(ctx, value, edge.ID)
+		t, err := chooseRelay(ctx, edges, selected, g.config.relay.DialTimeout, relayConnectTime, func(attempt context.Context, id string) (*RelayTransport, error) {
+			if !g.mapAvailable(value) {
+				return nil, ErrNoAuthority
+			}
+			return g.openRelay(attempt, value, id)
+		})
 		op.done <- supervisorDialResult{t, err}
 		g.notify()
 	}()

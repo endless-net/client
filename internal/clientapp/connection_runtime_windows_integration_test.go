@@ -24,6 +24,8 @@ func TestWindowsRuntimeConnectionCommandsReachMandatoryWorker(t *testing.T) {
 		t.Skip("separate isolated DPAPI/pipe composition fixture; native owner is injected")
 	}
 	c := stateFixtureConfig(t)
+	// The entire RPC scenario must finish before the first periodic sample.
+	c.PollInterval = 10 * time.Second
 	original := seedState(t, c)
 	build, digest := runtimeMetadata(t)
 	r, err := NewWindows(c, build, digest, io.Discard)
@@ -71,6 +73,16 @@ func TestWindowsRuntimeConnectionCommandsReachMandatoryWorker(t *testing.T) {
 	mutation := func(revision uint64) *clientv0.MutationContext {
 		return &clientv0.MutationContext{ExpectedInstanceId: r.pipe.InstanceID, ExpectedRevision: revision}
 	}
+	watchContext, stopWatch := context.WithCancel(ctx)
+	defer stopWatch()
+	watch, err := client.WatchEvents(watchContext, &clientv0.WatchEventsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := watch.Recv()
+	if err != nil || first.Sequence != 1 || first.GetSnapshot().GetStatus().GetConnectionPhase() != clientv0.ConnectionPhase_CONNECTION_PHASE_DISCONNECTED || first.Metadata.InstanceId != r.pipe.InstanceID {
+		t.Fatal("missing initial disconnected snapshot", first, err)
+	}
 	if _, err := client.Connect(ctx, &clientv0.ConnectRequest{Mutation: mutation(before.Revision)}); err != nil {
 		t.Fatal("composed IPC did not reach connection worker", err)
 	}
@@ -79,16 +91,24 @@ func TestWindowsRuntimeConnectionCommandsReachMandatoryWorker(t *testing.T) {
 	if err != nil || status.Status.ServiceState != clientv0.ServiceState_SERVICE_STATE_CONNECTED || status.Status.Agent.GetDirectPathCount() != 1 || status.Status.MapRevision != 7 {
 		t.Fatal("runtime did not project injected native observation", status, err)
 	}
-	watchContext, stopWatch := context.WithCancel(ctx)
-	watch, err := client.WatchEvents(watchContext, &clientv0.WatchEventsRequest{})
-	if err != nil {
-		t.Fatal(err)
+	sawConnecting := false
+	for {
+		event, err := watch.Recv()
+		if err != nil {
+			t.Fatal(err)
+		}
+		phase := event.GetStatusChanged().GetConnectionPhase()
+		if phase == clientv0.ConnectionPhase_CONNECTION_PHASE_CONNECTING {
+			sawConnecting = true
+		}
+		if phase == clientv0.ConnectionPhase_CONNECTION_PHASE_CONNECTED {
+			if !sawConnecting {
+				t.Fatal("stream skipped connecting")
+			}
+			break
+		}
 	}
-	first, err := watch.Recv()
 	stopWatch()
-	if err != nil || first.Sequence != 1 || first.GetSnapshot().GetStatus().GetServiceState() != clientv0.ServiceState_SERVICE_STATE_CONNECTED || first.Metadata.InstanceId != r.pipe.InstanceID {
-		t.Fatal("real IPC event stream missed current initial snapshot", first, err)
-	}
 	call := <-owner.connectCalls
 	after, err := r.state.Store().Load(ctx)
 	if err != nil {

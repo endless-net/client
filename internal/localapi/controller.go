@@ -44,6 +44,7 @@ type Config struct {
 	MaxSessionLogins                      int
 	ConnectionClock                       connectivity.Clock
 	ConnectionObservations                connectivity.ObservationSource
+	SubscribeConnection                   func(int) (<-chan connectivity.Observation, func(), func())
 	WatchInterval                         time.Duration
 	Targets                               TargetSource
 	Dashboard                             DashboardSource

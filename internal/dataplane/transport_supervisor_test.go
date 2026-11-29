@@ -81,7 +81,7 @@ func TestSupervisorRetainsCompletedRelayDialDuringMapHandoff(t *testing.T) {
 	g.current = f.verified
 	f.lease.PausePackets(false)
 	g.ensureMux(now)
-	if g.dial != nil || g.mux == nil || g.mux.transport != connection || !connection.connected() {
+	if g.dial != nil || g.mux == nil || g.mux.transport != connection || g.selectedRelay != connection.edge.ID || !connection.connected() {
 		t.Fatal("completed dial was not revalidated against the current map")
 	}
 	t.Cleanup(g.mux.Close)

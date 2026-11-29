@@ -112,6 +112,7 @@ type ConnectionWorker struct {
 	used, running bool
 	view          ConnectionObservation
 	changed       chan struct{}
+	watchers      map[chan ConnectionObservation]struct{}
 	retired       ConnectionSession
 	observer      connectivity.LocalObservationSource
 	attempt       uint64
@@ -173,7 +174,44 @@ func (w *ConnectionWorker) Retryable(profile string, generation uint64) bool {
 	return w.running && w.view.Profile == profile && w.view.Generation == generation && w.view.Phase == ConnectionFailed
 }
 
+// SubscribeConnection serializes transition observations with periodic samples.
+func (w *ConnectionWorker) SubscribeConnection(capacity int) (<-chan ConnectionObservation, func(), func()) {
+	changes := make(chan ConnectionObservation, capacity)
+	w.mu.Lock()
+	if w.watchers == nil {
+		w.watchers = make(map[chan ConnectionObservation]struct{})
+	}
+	w.watchers[changes] = struct{}{}
+	changes <- w.view
+	w.mu.Unlock()
+	sample := func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		if _, ok := w.watchers[changes]; ok {
+			w.enqueueObservationLocked(changes)
+		}
+	}
+	cancel := func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		delete(w.watchers, changes)
+	}
+	return changes, sample, cancel
+}
+
+func (w *ConnectionWorker) enqueueObservationLocked(changes chan ConnectionObservation) {
+	select {
+	case changes <- w.view:
+	default:
+		delete(w.watchers, changes)
+		close(changes)
+	}
+}
+
 func (w *ConnectionWorker) announceLocked() {
+	for changes := range w.watchers {
+		w.enqueueObservationLocked(changes)
+	}
 	close(w.changed)
 	w.changed = make(chan struct{})
 }

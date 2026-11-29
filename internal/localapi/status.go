@@ -21,6 +21,10 @@ func (c *Controller) GetStatus(ctx context.Context, _ *clientv0.GetStatusRequest
 }
 
 func (c *Controller) snapshot(ctx context.Context, caller localipc.Principal) (*clientv0.GetStatusResponse, error) {
+	return c.snapshotWithObservation(ctx, caller, nil)
+}
+
+func (c *Controller) snapshotWithObservation(ctx context.Context, caller localipc.Principal, transition *connectivity.Observation) (*clientv0.GetStatusResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	s, err := c.store.Load(ctx)
@@ -28,11 +32,15 @@ func (c *Controller) snapshot(ctx context.Context, caller localipc.Principal) (*
 		return nil, rpcError(err)
 	}
 	defer clearProfileKeys(s)
-	r, _ := c.statusAndObservation(s, caller)
+	r, _ := c.projectObservation(s, caller, transition)
 	return &clientv0.GetStatusResponse{Status: r}, nil
 }
 
 func (c *Controller) statusAndObservation(s state.State, caller localipc.Principal) (*clientv0.Status, connectivity.Observation) {
+	return c.projectObservation(s, caller, nil)
+}
+
+func (c *Controller) projectObservation(s state.State, caller localipc.Principal, transition *connectivity.Observation) (*clientv0.Status, connectivity.Observation) {
 	// A registration or durable intent alone never confirms native application.
 	r := &clientv0.Status{Metadata: &clientv0.SnapshotMetadata{InstanceId: c.config.RuntimeID, Revision: s.Revision, GeneratedAt: timestamppb.New(c.config.Now())}, ServiceState: clientv0.ServiceState_SERVICE_STATE_DISCONNECTED, ConnectionPhase: clientv0.ConnectionPhase_CONNECTION_PHASE_DISCONNECTED, Intent: &clientv0.ConnectionIntent{DesiredState: clientv0.DesiredState_DESIRED_STATE_DISCONNECTED}}
 	if s.OwnerSID == "" {
@@ -117,6 +125,14 @@ func (c *Controller) statusAndObservation(s state.State, caller localipc.Princip
 	var observation connectivity.Observation
 	if c.config.ConnectionObservations != nil && profile.Connection != nil && profile.Attempt != nil && profile.Attempt.Phase == enrollment.Registered {
 		observation = c.config.ConnectionObservations.ConnectionSnapshot()
+		if transition != nil {
+			local := observation.Local
+			samePhase := observation.Profile == transition.Profile && observation.Generation == transition.Generation && observation.Phase == transition.Phase
+			observation = *transition
+			if samePhase {
+				observation.Local = local
+			}
+		}
 		if observation.Profile != profile.ID || observation.Generation != profile.Connection.Generation || observation.Intent != profile.Connection.Intent {
 			observation = connectivity.Observation{}
 		}
