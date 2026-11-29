@@ -26,6 +26,7 @@ type relaySocketFixture struct {
 	state                       tls.ConnectionState
 	closed                      bool
 	beforeRead                  func()
+	beforeFrameWrite            func()
 	readDeadline, writeDeadline time.Time
 }
 
@@ -44,6 +45,9 @@ func (s *relaySocketFixture) Read(raw []byte) (int, error) {
 	return s.input.Read(raw)
 }
 func (s *relaySocketFixture) Write(raw []byte) (int, error) {
+	if bytes.Contains(raw, []byte(`"type":"client_frame"`)) && s.beforeFrameWrite != nil {
+		s.beforeFrameWrite()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -279,6 +283,29 @@ func TestRelayTransportUsesProducerFramesWithoutClaimingPeerReachability(t *test
 	}
 }
 
+func TestRelayFrameErrorsPreserveSharedSession(t *testing.T) {
+	for _, reason := range []string{"peer_unavailable", "pair_denied", "peer_fenced", "mesh_unavailable", "peer_queue_full", "invalid_frame", "bandwidth_limit", "unknown"} {
+		t.Run(reason, func(t *testing.T) {
+			frame := &relay.ServerFrame{Type: relay.MessageServerFrame, ProtocolVersion: relay.Version, FromNodeID: "peer", FromNetworkID: "network", Payload: []byte{1, 2, 3}}
+			tr, _, _ := relayTransportFixture(t, &relay.Error{Type: relay.MessageError, ProtocolVersion: relay.Version, Error: reason}, frame)
+			if err := tr.Open(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			peer, payload, err := tr.Receive(t.Context())
+			switch reason {
+			case "invalid_frame", "bandwidth_limit", "unknown":
+				if err == nil || tr.Ready() || len(payload) != 0 {
+					t.Fatal("session error allowed more peer traffic")
+				}
+			default:
+				if err != nil || !tr.Ready() || peer != frame.FromNodeID || !bytes.Equal(payload, frame.Payload) {
+					t.Fatal("frame rejection interrupted the next authorized delivery", err)
+				}
+			}
+		})
+	}
+}
+
 func TestRelayTransportDoesNotMarshalOrWriteOversizedPayload(t *testing.T) {
 	transport, socket, _ := relayTransportFixture(t)
 	if err := transport.Open(t.Context()); err != nil {
@@ -352,6 +379,25 @@ func TestRelayReceiveNeverAcceptsForeignMetadataOrDataAfterLeaseFailure(t *testi
 				t.Fatal("foreign/expired payload delivered")
 			}
 		})
+	}
+}
+
+func TestRetiringPeerDuringFrameWritePreservesOtherPeer(t *testing.T) {
+	tr, socket, _ := relayTransportFixture(t)
+	if err := tr.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	socket.beforeFrameWrite = cancel
+	if err := tr.Send(ctx, "peer", []byte{1}); err != context.Canceled {
+		t.Fatal("peer cancellation was lost", err)
+	}
+	tr.mu.Lock()
+	tr.peers["second"] = true
+	tr.mu.Unlock()
+	if err := tr.Send(t.Context(), "second", []byte{2}); err != nil || !tr.Ready() {
+		t.Fatal("retiring one peer interrupted another peer", err)
 	}
 }
 

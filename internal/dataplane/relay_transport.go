@@ -350,8 +350,13 @@ func (t *RelayTransport) write(ctx context.Context, message relay.Message, newFl
 	if socket.SetWriteDeadline(t.deadline(ctx)) != nil {
 		return ErrRelay
 	}
-	stop := context.AfterFunc(ctx, func() { t.Close() })
-	defer stop()
+	// A peer bind owns its frame, not this shared TLS connection. Once a
+	// frame write starts, finish it under the socket deadline. Interrupting
+	// a TLS write on peer teardown would also disconnect unrelated peers.
+	if _, peerFrame := message.(*relay.ClientFrame); !peerFrame {
+		stop := context.AfterFunc(ctx, func() { t.Close() })
+		defer stop()
+	}
 	// Recheck after waiting for the writer and immediately before encrypted I/O.
 	if !permitted() || ctx.Err() != nil {
 		return ErrNoAuthority
@@ -368,6 +373,9 @@ func (t *RelayTransport) write(ctx context.Context, message relay.Message, newFl
 	if err != nil || n != len(raw) {
 		t.Close()
 		return ErrRelay
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if !permitted() {
 		if t.authorityGone() {
@@ -454,6 +462,15 @@ func (t *RelayTransport) Receive(ctx context.Context) (string, []byte, error) {
 		switch value := message.(type) {
 		case *relay.Heartbeat:
 			continue // Never adopt a remote clock or grant.
+		case *relay.Error:
+			// These responses reject one outbound frame. Relay keeps the
+			// session open, and the response identifies no peer to invalidate.
+			switch value.Error {
+			case "pair_denied", "mesh_unavailable", "peer_unavailable", "peer_fenced", "peer_queue_full":
+				continue
+			}
+			t.Close()
+			return "", nil, ErrRelay
 		case *relay.ServerFrame:
 			t.mu.Lock()
 			allowed := t.peerAllowedLocked(value.FromNodeID)
