@@ -1535,6 +1535,14 @@ const Status$json = {
       '6': '.client.v0.PeerTransportStatus',
       '10': 'peerTransports'
     },
+    {
+      '1': 'windows_update_policy',
+      '3': 30,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.WindowsUpdatePolicy',
+      '10': 'windowsUpdatePolicy'
+    },
   ],
 };
 
@@ -1562,7 +1570,23 @@ final $typed_data.Uint8List statusDescriptor = $convert.base64Decode(
     'JvdXRlVGFibGUSRQoQY29ubmVjdGlvbl9waGFzZRgaIAEoDjIaLmNsaWVudC52MC5Db25uZWN0'
     'aW9uUGhhc2VSD2Nvbm5lY3Rpb25QaGFzZRI7CgpjcmVkZW50aWFsGBwgASgLMhsuY2xpZW50Ln'
     'YwLkNyZWRlbnRpYWxTdGF0dXNSCmNyZWRlbnRpYWwSRwoPcGVlcl90cmFuc3BvcnRzGB0gAygL'
-    'Mh4uY2xpZW50LnYwLlBlZXJUcmFuc3BvcnRTdGF0dXNSDnBlZXJUcmFuc3BvcnRz');
+    'Mh4uY2xpZW50LnYwLlBlZXJUcmFuc3BvcnRTdGF0dXNSDnBlZXJUcmFuc3BvcnRzElIKFXdpbm'
+    'Rvd3NfdXBkYXRlX3BvbGljeRgeIAEoCzIeLmNsaWVudC52MC5XaW5kb3dzVXBkYXRlUG9saWN5'
+    'UhN3aW5kb3dzVXBkYXRlUG9saWN5');
+
+@$core.Deprecated('Use windowsUpdatePolicyDescriptor instead')
+const WindowsUpdatePolicy$json = {
+  '1': 'WindowsUpdatePolicy',
+  '2': [
+    {'1': 'source_revision', '3': 1, '4': 1, '5': 4, '10': 'sourceRevision'},
+    {'1': 'target_tag', '3': 2, '4': 1, '5': 9, '10': 'targetTag'},
+  ],
+};
+
+/// Descriptor for `WindowsUpdatePolicy`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List windowsUpdatePolicyDescriptor = $convert.base64Decode(
+    'ChNXaW5kb3dzVXBkYXRlUG9saWN5EicKD3NvdXJjZV9yZXZpc2lvbhgBIAEoBFIOc291cmNlUm'
+    'V2aXNpb24SHQoKdGFyZ2V0X3RhZxgCIAEoCVIJdGFyZ2V0VGFn');
 
 @$core.Deprecated('Use tunnelPeerDescriptor instead')
 const TunnelPeer$json = {

@@ -2674,6 +2674,7 @@ class Status extends $pb.GeneratedMessage {
     ConnectionPhase? connectionPhase,
     CredentialStatus? credential,
     $core.Iterable<PeerTransportStatus>? peerTransports,
+    WindowsUpdatePolicy? windowsUpdatePolicy,
   }) {
     final result = create();
     if (metadata != null) result.metadata = metadata;
@@ -2703,6 +2704,8 @@ class Status extends $pb.GeneratedMessage {
     if (connectionPhase != null) result.connectionPhase = connectionPhase;
     if (credential != null) result.credential = credential;
     if (peerTransports != null) result.peerTransports.addAll(peerTransports);
+    if (windowsUpdatePolicy != null)
+      result.windowsUpdatePolicy = windowsUpdatePolicy;
     return result;
   }
 
@@ -2763,6 +2766,8 @@ class Status extends $pb.GeneratedMessage {
         subBuilder: CredentialStatus.create)
     ..pPM<PeerTransportStatus>(29, _omitFieldNames ? '' : 'peerTransports',
         subBuilder: PeerTransportStatus.create)
+    ..aOM<WindowsUpdatePolicy>(30, _omitFieldNames ? '' : 'windowsUpdatePolicy',
+        subBuilder: WindowsUpdatePolicy.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3006,6 +3011,86 @@ class Status extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(29)
   $pb.PbList<PeerTransportStatus> get peerTransports => $_getList(25);
+
+  @$pb.TagNumber(30)
+  WindowsUpdatePolicy get windowsUpdatePolicy => $_getN(26);
+  @$pb.TagNumber(30)
+  set windowsUpdatePolicy(WindowsUpdatePolicy value) => $_setField(30, value);
+  @$pb.TagNumber(30)
+  $core.bool hasWindowsUpdatePolicy() => $_has(26);
+  @$pb.TagNumber(30)
+  void clearWindowsUpdatePolicy() => $_clearField(30);
+  @$pb.TagNumber(30)
+  WindowsUpdatePolicy ensureWindowsUpdatePolicy() => $_ensure(26);
+}
+
+/// Selected by the signed map of this profile. An empty target selects the latest stable release.
+class WindowsUpdatePolicy extends $pb.GeneratedMessage {
+  factory WindowsUpdatePolicy({
+    $fixnum.Int64? sourceRevision,
+    $core.String? targetTag,
+  }) {
+    final result = create();
+    if (sourceRevision != null) result.sourceRevision = sourceRevision;
+    if (targetTag != null) result.targetTag = targetTag;
+    return result;
+  }
+
+  WindowsUpdatePolicy._();
+
+  factory WindowsUpdatePolicy.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory WindowsUpdatePolicy.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'WindowsUpdatePolicy',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
+      createEmptyInstance: create)
+    ..a<$fixnum.Int64>(
+        1, _omitFieldNames ? '' : 'sourceRevision', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aOS(2, _omitFieldNames ? '' : 'targetTag')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  WindowsUpdatePolicy clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  WindowsUpdatePolicy copyWith(void Function(WindowsUpdatePolicy) updates) =>
+      super.copyWith((message) => updates(message as WindowsUpdatePolicy))
+          as WindowsUpdatePolicy;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static WindowsUpdatePolicy create() => WindowsUpdatePolicy._();
+  @$core.override
+  WindowsUpdatePolicy createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static WindowsUpdatePolicy getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<WindowsUpdatePolicy>(create);
+  static WindowsUpdatePolicy? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get sourceRevision => $_getI64(0);
+  @$pb.TagNumber(1)
+  set sourceRevision($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSourceRevision() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSourceRevision() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get targetTag => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set targetTag($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTargetTag() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTargetTag() => $_clearField(2);
 }
 
 class TunnelPeer extends $pb.GeneratedMessage {

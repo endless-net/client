@@ -414,6 +414,13 @@ message Status {
   ConnectionPhase connection_phase = 26;
   CredentialStatus credential = 28;
   repeated PeerTransportStatus peer_transports = 29;
+  WindowsUpdatePolicy windows_update_policy = 30;
+}
+
+// Selected by the signed map of this profile. An empty target selects the latest stable release.
+message WindowsUpdatePolicy {
+  uint64 source_revision = 1;
+  string target_tag = 2;
 }
 
 message TunnelPeer {
