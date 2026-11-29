@@ -135,7 +135,12 @@ func TestEndpointTimeoutLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := transport.RoundTrip(request); !errors.Is(err, context.DeadlineExceeded) {
+	response, err := transport.RoundTrip(request)
+	if response != nil {
+		_ = response.Body.Close()
+		t.Fatal("unexpected response after deadline")
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
 	for _, field := range []string{"client.endpoint.request_started", "UpdateNodeEndpoint: время ожидания ответа истекло", "remaining_timeout_ms", "elapsed_ms", `"outcome":"deadline"`, `"level":"WARN"`} {
