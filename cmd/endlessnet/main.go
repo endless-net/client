@@ -15,7 +15,7 @@ import (
 )
 
 // The CI runner checks the contract digest against the published SDK pin.
-const contractSHA256 = "ea9131e97cc16e629a4e88009a7ed51fc0f20229b5320f9d6f8617f14793f738"
+const contractSHA256 = "d8fd5b54daf44ea9eb681fcaec55dfeb22bed5ee03a9afe5a6742a1a61e090f2"
 
 func main() {
 	if err := run(); err != nil {
