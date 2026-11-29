@@ -1,7 +1,9 @@
 package clientapp
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -17,6 +19,14 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+func assertOperationFailure(t *testing.T, data []byte, operation, code string) {
+	t.Helper()
+	var event struct{ Msg, Operation, Outcome, Code string }
+	if err := json.Unmarshal(data, &event); err != nil || event.Msg != "client.operation.failed" || event.Operation != operation || event.Code != code || event.Outcome != "failure" || bytes.Contains(data, []byte("private-fixture")) {
+		t.Fatalf("unexpected logged event %s", data)
+	}
+}
+
 type metricsRoundTrip func(*http.Request) (*http.Response, error)
 
 func (fn metricsRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }
@@ -26,6 +36,7 @@ func TestClientMetricsOTLPUsesConfiguredReceiverAndStageOnly(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "http://other.invalid/metrics")
 	config := TelemetryConfig{MetricsEndpoint: "https://collector.invalid/v1/metrics", MetricsTimeout: time.Second}
 	calls := 0
+	status := http.StatusOK
 	client := &http.Client{Transport: metricsRoundTrip(func(r *http.Request) (*http.Response, error) {
 		calls++
 		if r.URL.String() != config.MetricsEndpoint || r.Method != http.MethodPost || r.Header.Get("Authorization") != "" {
@@ -52,8 +63,9 @@ func TestClientMetricsOTLPUsesConfiguredReceiverAndStageOnly(t *testing.T) {
 		if len(attrs) != 1 || attrs[0].GetKey() != "stage" || attrs[0].GetValue().GetStringValue() != "login" {
 			t.Fatal("unexpected attributes", attrs)
 		}
-		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/x-protobuf"}}, Body: io.NopCloser(strings.NewReader(""))}, nil
+		return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/x-protobuf"}}, Body: io.NopCloser(strings.NewReader(""))}, nil
 	})}
+	client.Transport = metricsTransport{client.Transport}
 	exp, err := newClientMetricsExporter(t.Context(), config, client)
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +75,8 @@ func TestClientMetricsOTLPUsesConfiguredReceiverAndStageOnly(t *testing.T) {
 			t.Errorf("shutdown metrics exporter: %v", err)
 		}
 	}()
-	p := &clientMetricsPush{windows: make(map[performance.Stage]metricWindow), timeout: time.Second, export: exp.Export,
+	signals, _, logs, _ := requestSignals(t)
+	p := &clientMetricsPush{logger: signals.logger, windows: make(map[performance.Stage]metricWindow), timeout: time.Second, export: exp.Export,
 		read: func(context.Context) (metricsScope, time.Time) {
 			return metricsScope{profile: "profile", account: "account"}, time.Now().Add(time.Hour)
 		}}
@@ -73,6 +86,10 @@ func TestClientMetricsOTLPUsesConfiguredReceiverAndStageOnly(t *testing.T) {
 	if calls != 1 {
 		t.Fatalf("sent %d requests", calls)
 	}
+	status = http.StatusForbidden
+	(&Signals{push: p}).Start("profile", performance.Login)(2 * time.Second)
+	p.refresh(t.Context(), true)
+	assertOperationFailure(t, logs.Bytes(), "metrics.export", "http_403")
 }
 
 func TestMetricsExportRequiresExplicitBoundedHTTPSReceiver(t *testing.T) {

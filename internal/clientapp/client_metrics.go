@@ -3,8 +3,10 @@ package clientapp
 import (
 	"context"
 	"crypto/tls"
+	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"sync"
 	"time"
 
@@ -40,6 +42,7 @@ type metricWindow struct {
 	seconds float64
 }
 type clientMetricsPush struct {
+	logger            *slog.Logger
 	mu                sync.Mutex
 	scope             metricsScope
 	epoch             uint64
@@ -154,8 +157,27 @@ func (p *clientMetricsPush) refresh(ctx context.Context, flush bool) {
 	send, stop := context.WithDeadline(ctx, until)
 	defer stop()
 	if send.Err() == nil {
-		_ = p.export(send, &data)
+		if err := p.export(send, &data); err != nil {
+			logOperationFailure(send, p.logger, "metrics.export", err)
+		}
 	}
+}
+
+// Preserve the receiver status as a typed error before the exporter flattens
+// the status, URL and response body into an opaque diagnostic string.
+type metricsHTTPStatus int
+
+func (s metricsHTTPStatus) Error() string { return "http_" + strconv.Itoa(int(s)) }
+
+type metricsTransport struct{ http.RoundTripper }
+
+func (t metricsTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	response, err := t.RoundTripper.RoundTrip(r)
+	if err == nil && (response.StatusCode < 200 || response.StatusCode >= 300) {
+		response.Body.Close()
+		return nil, metricsHTTPStatus(response.StatusCode)
+	}
+	return response, err
 }
 
 func newClientMetricsExporter(ctx context.Context, c TelemetryConfig, httpClient *http.Client) (sdkmetric.Exporter, error) {
@@ -176,9 +198,9 @@ func (t *Telemetry) bindClientMetrics(lc fx.Lifecycle, c TelemetryConfig, store 
 		return ErrSignals
 	}
 	transport := &http.Transport{DialContext: underlay.Dialer(c.MetricsTimeout).DialContext, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}, ResponseHeaderTimeout: c.MetricsTimeout, MaxConnsPerHost: 1}
-	httpClient := &http.Client{Transport: transport, Timeout: c.MetricsTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	httpClient := &http.Client{Transport: metricsTransport{transport}, Timeout: c.MetricsTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	var exporter sdkmetric.Exporter
-	p := &clientMetricsPush{interval: c.MetricsInterval, timeout: c.MetricsTimeout, windows: make(map[performance.Stage]metricWindow), refreshRequest: make(chan struct{}, 1)}
+	p := &clientMetricsPush{logger: t.signals.logger, interval: c.MetricsInterval, timeout: c.MetricsTimeout, windows: make(map[performance.Stage]metricWindow), refreshRequest: make(chan struct{}, 1)}
 	p.read = func(ctx context.Context) (metricsScope, time.Time) {
 		s, err := store.Load(ctx)
 		defer clearConnectionStateKeys(s)

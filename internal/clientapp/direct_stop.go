@@ -3,6 +3,7 @@ package clientapp
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
@@ -47,11 +48,13 @@ type directStopDelivery struct {
 	store     *state.Store
 	transport *connectivity.Transport
 	verifier  connectivity.VerifierConfig
+	logger    *slog.Logger
 }
 
 func (d directStopDelivery) deliver(ctx context.Context) {
 	s, err := d.store.Load(ctx)
 	if err != nil {
+		logOperationFailure(ctx, d.logger, "direct_stop.load", err)
 		return
 	}
 	defer clearConnectionKeys(s)
@@ -63,8 +66,12 @@ func (d directStopDelivery) deliver(ctx context.Context) {
 	if !pending.Matches(p) {
 		return
 	}
-	if err := d.transport.ReportStoppedDirectPaths(ctx, p, d.verifier, pending); err == nil {
-		_ = changeDirectStop(ctx, d.store, p.ID, pending, nil)
+	if err := d.transport.ReportStoppedDirectPaths(ctx, p, d.verifier, pending); err != nil {
+		logOperationFailure(ctx, d.logger, "direct_stop.report", err)
+		return
+	}
+	if err := changeDirectStop(ctx, d.store, p.ID, pending, nil); err != nil {
+		logOperationFailure(ctx, d.logger, "direct_stop.clear", err)
 	}
 }
 

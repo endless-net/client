@@ -303,7 +303,7 @@ func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock
 		},
 	}
 	return NewConnectionWorker(store, factory.newOwner, ConnectionWorkerConfig{
-		DeliverDirectStops: directStopDelivery{store, factory.transport, factory.config.Verifier}.deliver,
+		DeliverDirectStops: directStopDelivery{store, factory.transport, factory.config.Verifier, signals.logger}.deliver,
 		Clock:              clock, RuntimeID: instance, ReadTimeout: linuxWriteBudget, PollInterval: linuxPollInterval,
 		CleanupTimeout: 5 * time.Second, RefreshSession: credentials.RefreshSession, SessionRetryInterval: time.Second, Logger: signals.logger,
 	})

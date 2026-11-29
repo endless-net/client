@@ -113,7 +113,7 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 				return err
 			}
 			r.connection, err = NewConnectionWorker(r.state.Store(), factory, ConnectionWorkerConfig{
-				DeliverDirectStops: directStopDelivery{r.state.Store(), transport, driver.Verifier}.deliver,
+				DeliverDirectStops: directStopDelivery{r.state.Store(), transport, driver.Verifier, t.Signals().logger}.deliver,
 				Clock:              clock, RuntimeID: instance, ReadTimeout: c.WriteBudget, PollInterval: c.PollInterval, CleanupTimeout: windowsCleanupTimeout,
 				RefreshSession: credentials.RefreshSession, SessionRetryInterval: driver.RetryInterval, Logger: t.Signals().logger,
 			})

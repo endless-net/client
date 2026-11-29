@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -81,6 +82,8 @@ func TestDirectStopDeliveryRecoversAfterRestart(t *testing.T) {
 	clearConnectionKeys(value)
 	ch := &wire.DirectStopChallenge{AccountId: pending.Account, NetworkId: pending.Network, NodeId: pending.Node, RegistrationId: pending.Registration, ClosureId: "closing", PublicKey: base64.StdEncoding.EncodeToString(key.PublicKey().Bytes()), PeerKey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{12}, 32)), MapHash: strings.Repeat("ab", 32), Nonce: bytes.Repeat([]byte{1}, 32), FencedAt: timestamppb.New(pending.VerifiedAt.Add(-time.Second))}
 	available := false
+	var saved []byte
+	interruptClear := false
 	reports := 0
 	trip := roundTrip(func(r *http.Request) (*http.Response, error) {
 		if !available {
@@ -91,6 +94,9 @@ func TestDirectStopDeliveryRecoversAfterRestart(t *testing.T) {
 			reply := &wire.GetDirectStopChallengeResponse{}
 			if reports < 2 {
 				reply.Challenge = ch
+			} else if interruptClear {
+				saved = f.backend.data
+				f.backend.data = nil
 			}
 			return testwire.UnaryResponse(r, reply)
 		case rpc.ConnectivityServiceReportDirectStopProcedure:
@@ -117,14 +123,31 @@ func TestDirectStopDeliveryRecoversAfterRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	delivery := directStopDelivery{restarted, tr, f.config.Verifier}
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	delivery := directStopDelivery{restarted, tr, f.config.Verifier, logger}
+	expired, cancelCall := context.WithCancel(ctx)
+	cancelCall()
+	delivery.deliver(expired)
+	assertOperationFailure(t, logs.Bytes(), "direct_stop.load", "cancelled")
+	logs.Reset()
 	delivery.deliver(ctx)
+	assertOperationFailure(t, logs.Bytes(), "direct_stop.report", "unavailable")
 	stored, err := restarted.Load(ctx)
 	if err != nil || stored.Profiles[workerProfile].Connection.DirectStop == nil {
 		t.Fatal("offline delivery discarded evidence", err)
 	}
 	clearConnectionKeys(stored)
 	available = true
+	interruptClear = true
+	logs.Reset()
+	delivery.deliver(ctx)
+	assertOperationFailure(t, logs.Bytes(), "direct_stop.clear", "state_missing")
+	logs.Reset()
+	delivery.deliver(ctx)
+	assertOperationFailure(t, logs.Bytes(), "direct_stop.load", "state_missing")
+	f.backend.data = saved
+	interruptClear = false
 	delivery.deliver(ctx)
 	stored, err = restarted.Load(ctx)
 	if err != nil || stored.Profiles[workerProfile].Connection.DirectStop != nil || reports != 2 {

@@ -5,6 +5,7 @@ package clientapp
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"sync"
 	"time"
@@ -18,6 +19,7 @@ var ErrIPC = errors.New("client IPC lifecycle failed")
 // IPC owns the local listener, not the controller or protected state. Register
 // this hook before Workers and supply Run as its mandatory IPC loop.
 type IPC struct {
+	logger           *slog.Logger
 	listen           func() (net.Listener, error)
 	probe            func(context.Context) error
 	server           *grpc.Server
@@ -37,7 +39,7 @@ func newIPC(lifecycle fx.Lifecycle, signals *Signals, server *grpc.Server, liste
 	if lifecycle == nil || !signals.valid() || maxConnections <= 0 || drain <= 0 || drain > 30*time.Second {
 		return nil, ErrIPC
 	}
-	i := &IPC{listen: listen, probe: probe, server: server, drain: drain, maxConnections: maxConnections, served: make(chan struct{}), closed: make(chan struct{}), timedOut: make(chan struct{})}
+	i := &IPC{logger: signals.logger, listen: listen, probe: probe, server: server, drain: drain, maxConnections: maxConnections, served: make(chan struct{}), closed: make(chan struct{}), timedOut: make(chan struct{})}
 	lifecycle.Append(signals.hook("ipc", i.start, i.stop))
 	return i, nil
 }
@@ -59,7 +61,16 @@ func (i *IPC) start(ctx context.Context) error {
 	i.listener = &ipcListener{Listener: listener, connections: make(map[*ipcConnection]struct{}), slots: make(chan struct{}, i.maxConnections), done: make(chan struct{})}
 	i.started = true
 	i.mu.Unlock()
-	go func() { _ = i.server.Serve(i.listener); close(i.served) }()
+	go func() {
+		err := i.server.Serve(i.listener)
+		i.mu.Lock()
+		stopped := i.stopped
+		i.mu.Unlock()
+		if !stopped {
+			logOperationFailure(ctx, i.logger, "ipc.serve", err)
+		}
+		close(i.served)
+	}()
 	err = i.probe(ctx)
 	if err == nil && ctx.Err() == nil {
 		select {
