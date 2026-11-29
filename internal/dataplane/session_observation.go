@@ -62,6 +62,7 @@ func transportObservation(value connectivity.Map, lease *connectivity.Lease, eng
 	}
 	v.SoleNodeReady = v.PeerCount == 0 && ready
 	if supervisor != nil {
+		v.RelayLink = supervisor.relayObservation()
 		v.PeerTransports = supervisor.transportStatuses(value)
 	}
 	if len(v.PeerTransports) == 0 && len(m.Peers) > 0 {

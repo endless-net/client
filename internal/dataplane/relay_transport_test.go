@@ -9,9 +9,11 @@ import (
 	"net"
 	"os"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	relay "github.com/endless-net/relay/api/wire"
@@ -242,6 +244,37 @@ func TestRelayHeartbeatPreservesSocketDuringSoftFenceWithoutAdmittingPeerData(t 
 func base64RelayKey() string { return "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }
 func base64RelaySignature() string {
 	return "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+}
+
+func TestRelayLinkRequiresFreshInboundHeartbeat(t *testing.T) {
+	now := time.Now().UTC()
+	tr, _, _ := relayTransportFixture(t,
+		&relay.Heartbeat{Type: relay.MessageHeartbeat, ProtocolVersion: relay.Version, Time: now.Add(-time.Hour).Format(time.RFC3339Nano)},
+		&relay.ServerFrame{Type: relay.MessageServerFrame, ProtocolVersion: relay.Version, FromNodeID: "peer", FromNetworkID: "network", Payload: []byte{1}},
+	)
+	var offset atomic.Int64
+	tr.config.Now = func() time.Time { return now.Add(time.Duration(offset.Load())) }
+	g := &transportSupervisor{observedRelay: tr}
+	if err := tr.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if status := g.relayObservation(); status.State != clientv0.LinkState_LINK_STATE_CHECKING || status.LastConfirmedAt != nil {
+		t.Fatal("Ready alone confirmed a heartbeat", status)
+	}
+	if _, _, err := tr.Receive(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if status := g.relayObservation(); status.State != clientv0.LinkState_LINK_STATE_CONNECTED || !status.LastConfirmedAt.AsTime().Equal(now) {
+		t.Fatal("missing local receipt time", status)
+	}
+	offset.Store(int64(40 * time.Hour))
+	if status := g.relayObservation(); status.State != clientv0.LinkState_LINK_STATE_CHECKING || !status.LastConfirmedAt.AsTime().Equal(now) {
+		t.Fatal("stale heartbeat survived suspend", status)
+	}
+	tr.Close()
+	if g.relayObservation().State != clientv0.LinkState_LINK_STATE_DISCONNECTED {
+		t.Fatal("closed socket reported connected")
+	}
 }
 
 func TestRelayTransportUsesProducerFramesWithoutClaimingPeerReachability(t *testing.T) {

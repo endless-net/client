@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/enrollment"
@@ -870,5 +871,22 @@ func TestMapFailureDiagnosticsKeepTerminalDisposition(t *testing.T) {
 		if connectionOperationError(err) != connectivity.FailureMap || transientMapError(err) {
 			t.Errorf("map rejection lost its terminal disposition: %v", err)
 		}
+	}
+}
+
+func TestAPIReplyExpiresAcrossSuspend(t *testing.T) {
+	now := time.Now().UTC()
+	d := &connectionDriver{verifier: connectivity.VerifierConfig{Now: func() time.Time { return now }}}
+	d.observeAPIReply(now, time.Second)
+	if d.ConnectionLocal().APILink.State != clientv0.LinkState_LINK_STATE_CONNECTED {
+		t.Fatal("missing server reply")
+	}
+	now = now.Add(40 * time.Hour)
+	if link := d.ConnectionLocal().APILink; link.State != clientv0.LinkState_LINK_STATE_CHECKING || link.LastConfirmedAt.AsTime().Equal(now) {
+		t.Fatal("stale reply counted after suspend", link)
+	}
+	d.observeAPIReply(now, time.Second)
+	if link := d.ConnectionLocal().APILink; link.State != clientv0.LinkState_LINK_STATE_CONNECTED || !link.LastConfirmedAt.AsTime().Equal(now) {
+		t.Fatal("fresh reply did not restore API", link)
 	}
 }

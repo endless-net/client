@@ -60,6 +60,7 @@ type RelayTransport struct {
 	writeGate, readGate    chan struct{}
 	socket                 relaySocket
 	decoder                *relay.Decoder
+	lastHeartbeat          time.Time
 	started, ready, closed bool
 	dial                   func(context.Context, string, *tls.Config) (relaySocket, error)
 }
@@ -461,7 +462,10 @@ func (t *RelayTransport) Receive(ctx context.Context) (string, []byte, error) {
 		}
 		switch value := message.(type) {
 		case *relay.Heartbeat:
-			continue // Never adopt a remote clock or grant.
+			t.mu.Lock()
+			t.lastHeartbeat = t.config.Now()
+			t.mu.Unlock()
+			continue
 		case *relay.Error:
 			// These responses reject one outbound frame. Relay keeps the
 			// session open, and the response identifies no peer to invalidate.

@@ -76,6 +76,13 @@ func assertNodeRequest(t *testing.T, r *http.Request, f *mapFixture) {
 
 func TestTransportStreamsMapsWithoutPromotingReplayAndPreservesRevocation(t *testing.T) {
 	f := newMapFixture(t)
+	var responses int
+	f.config.OnStreamResponse = func(at time.Time, window time.Duration) {
+		if !at.Equal(f.now) || window <= 0 {
+			t.Fatal("invalid local control observation")
+		}
+		responses++
+	}
 	v, err := NewVerifier(f.profile, f.config)
 	if err != nil {
 		t.Fatal(err)
@@ -112,6 +119,9 @@ func TestTransportStreamsMapsWithoutPromotingReplayAndPreservesRevocation(t *tes
 		}
 		return nil
 	})
+	if responses != 3 {
+		t.Fatalf("got %d validated control records", responses)
+	}
 	if !errors.Is(err, ErrRevoked) || !errors.Is(err, state.ErrUncertain) || calls != 1 || len(received) != 2 || received[0].Denied() || !received[1].Denied() || len(transport.activeStreams) != 0 {
 		t.Fatal("stream lost revoke/callback uncertainty or promoted replay", err, len(received))
 	}

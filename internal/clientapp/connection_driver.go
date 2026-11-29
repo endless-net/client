@@ -11,12 +11,14 @@ import (
 	"sync/atomic"
 	"time"
 
+	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/dataplane"
 	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type connectionConfig struct {
@@ -95,35 +97,65 @@ type connectionDriver struct {
 	native               nativeConnectionSession
 	mapSequence          uint64
 	sourceFailed         bool
-	streamStart          connectivity.ClockSample
-	recovering           atomic.Bool
-	used                 bool
-	done                 chan struct{}
-	loopErr              error
-	frames               chan connectionFrame
-	fatal                chan error
-	applied              chan struct{}
-	revokedMap           atomic.Bool
-	mapOffline           atomic.Bool
-	endpointUnconfirmed  atomic.Bool
+	apiLastReply         time.Time
+	apiReplyWindow       time.Duration
+	apiStreamConfirmed   bool
+
+	streamStart         connectivity.ClockSample
+	recovering          atomic.Bool
+	used                bool
+	done                chan struct{}
+	loopErr             error
+	frames              chan connectionFrame
+	fatal               chan error
+	applied             chan struct{}
+	revokedMap          atomic.Bool
+	mapOffline          atomic.Bool
+	endpointUnconfirmed atomic.Bool
 }
 
 func (*connectionDriver) String() string   { return "[private connection]" }
 func (*connectionDriver) GoString() string { return "[private connection]" }
 
+func (d *connectionDriver) observeAPIReply(at time.Time, window time.Duration) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.apiLastReply, d.apiReplyWindow, d.apiStreamConfirmed = at, window, true
+}
+
+func (d *connectionDriver) apiObservationLocked() *clientv0.LinkObservation {
+	result := &clientv0.LinkObservation{State: clientv0.LinkState_LINK_STATE_CONNECTING}
+	if !d.apiLastReply.IsZero() {
+		result.LastConfirmedAt = timestamppb.New(d.apiLastReply)
+		result.State = clientv0.LinkState_LINK_STATE_CHECKING
+		age := d.verifier.Now().UTC().Sub(d.apiLastReply.UTC())
+		if d.apiStreamConfirmed && age >= 0 && age < d.apiReplyWindow {
+			result.State = clientv0.LinkState_LINK_STATE_CONNECTED
+		} else {
+			result.ReasonKey = "client.api.awaiting_heartbeat"
+		}
+	}
+	if d.mapOffline.Load() && !d.apiStreamConfirmed {
+		result.State, result.ReasonKey = clientv0.LinkState_LINK_STATE_RECONNECTING, "client.connection.control_unavailable"
+	}
+	return result
+}
+
 func (d *connectionDriver) ConnectionLocal() connectivity.LocalObservation {
 	d.mu.Lock()
 	native := d.native
 	sourceFailed := d.sourceFailed
+	apiLink := d.apiObservationLocked()
 	d.mu.Unlock()
 	if native == nil {
-		return connectivity.LocalObservation{}
+		return connectivity.LocalObservation{APILink: apiLink}
 	}
 	local := native.ConnectionLocal()
 	if d.recovering.Load() && !sourceFailed {
 		// Local cleanup revokes this native lease. It is not a remote access revocation.
 		local = connectivity.LocalObservation{MapApplyPending: true, DNS: local.DNS}
 	}
+	local.APILink = apiLink
 	local.ControlUnavailable = d.mapOffline.Load()
 	local.EndpointRefreshUnconfirmed = d.endpointUnconfirmed.Load()
 	return local
@@ -349,7 +381,9 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 			if p.Connection.Intent != state.IntentConnected {
 				err = state.ErrStale
 			} else {
-				verifier, err = connectivity.NewVerifier(p, d.verifier)
+				config := d.verifier
+				config.OnStreamResponse = d.observeAPIReply
+				verifier, err = connectivity.NewVerifier(p, config)
 				cursor = p.Connection.MapCursor
 			}
 			clearConnectionKeys(value)
@@ -425,6 +459,9 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 				return d.enqueue(native, connectionFrame{ctx: ctx, value: m, epoch: epoch, owner: native, sequence: sequence})
 			})
 		}
+		d.mu.Lock()
+		d.apiStreamConfirmed = false
+		d.mu.Unlock()
 		d.mapMu.Lock()
 		handoff := errors.Is(context.Cause(streamContext), errCredentialHandoff)
 		d.mapCancel = nil

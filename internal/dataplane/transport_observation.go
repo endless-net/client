@@ -83,8 +83,56 @@ func (g *transportSupervisor) publishTransportStatus(now connectivity.ClockSampl
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].PeerId < result[j].PeerId })
 	g.mu.Lock()
+	var current *RelayTransport
+	if g.mux != nil {
+		current = g.mux.transport
+	}
+	if prior := g.observedRelay; prior != nil && prior != current {
+		prior.mu.Lock()
+		if !prior.lastHeartbeat.IsZero() {
+			g.lastRelayHeartbeat = prior.lastHeartbeat
+		}
+		prior.mu.Unlock()
+	}
+	g.observedRelay, g.relayDialing = current, g.dial != nil
 	g.status, g.statusCursor = result, g.current
 	g.mu.Unlock()
+}
+
+// relayObservation reads the current socket independently of per-peer proofs.
+func (g *transportSupervisor) relayObservation() *clientv0.LinkObservation {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	last := g.lastRelayHeartbeat
+	state := clientv0.LinkState_LINK_STATE_DISCONNECTED
+	reason := "client.relay.disconnected"
+	if t := g.observedRelay; t != nil {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if !t.lastHeartbeat.IsZero() {
+			last = t.lastHeartbeat
+		}
+		if t.ready && !t.closed {
+			state, reason = clientv0.LinkState_LINK_STATE_CHECKING, "client.relay.awaiting_heartbeat"
+			if !t.lastHeartbeat.IsZero() {
+				// Wall time includes suspend even when the platform monotonic clock stops.
+				age := t.config.Now().UTC().Sub(t.lastHeartbeat.UTC())
+				if age >= 0 && age < t.config.IOTimeout {
+					state, reason = clientv0.LinkState_LINK_STATE_CONNECTED, ""
+				}
+			}
+		}
+	} else if g.relayDialing {
+		state, reason = clientv0.LinkState_LINK_STATE_CONNECTING, ""
+		if !last.IsZero() {
+			state = clientv0.LinkState_LINK_STATE_RECONNECTING
+		}
+	}
+	result := &clientv0.LinkObservation{State: state, ReasonKey: reason}
+	if !last.IsZero() {
+		result.LastConfirmedAt = timestamppb.New(last)
+	}
+	return result
 }
 
 func (g *transportSupervisor) transportStatuses(value connectivity.Map) []*clientv0.PeerTransportStatus {

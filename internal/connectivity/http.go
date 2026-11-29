@@ -423,6 +423,9 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		if ctx.Err() != nil {
 			return streamContextError(ctx)
 		}
+		if v.config.OnStreamResponse != nil && (err == nil || (count == 0 && errors.Is(err, ErrReplay)) || (receivedMap && errors.Is(err, ErrNoMap) && event.Type == "heartbeat")) {
+			v.config.OnStreamResponse(v.config.Now(), t.config.ReadIdleTimeout)
+		}
 		if errors.Is(err, ErrReplay) {
 			// A nonce-bound opening snapshot may match the durable cursor.
 			// Keep reading without granting or extending packet authority.

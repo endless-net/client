@@ -50,6 +50,8 @@ var (
 )
 
 type VerifierConfig struct {
+	// OnStreamResponse observes liveness only after receipt of a verified control record.
+	OnStreamResponse                                 func(received time.Time, idleTimeout time.Duration)
 	IndependentGrantExpiry                           bool
 	UnavailableResourceGuards                        bool
 	IPv4ResourceRoutes                               bool

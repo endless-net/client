@@ -56,37 +56,40 @@ type supervisedRelay struct {
 // Updates coalesce without resurrecting an old lease/map. One actor owns all
 // ciphers; its public snapshot contains output choices, never credentials/keys.
 type transportSupervisor struct {
-	mu            sync.Mutex
-	ctx           context.Context
-	cancel        context.CancelFunc
-	done          chan struct{}
-	wake          chan struct{}
-	waiters       sync.WaitGroup
-	desired       connectivity.Map
-	clock         connectivity.Clock
-	lease         *connectivity.Lease
-	profile       string
-	generation    uint64
-	private       []byte
-	budget        *transportBudget
-	packets       *packetSwitch
-	primary       *Engine
-	config        supervisorConfig
-	mux           *relayMux
-	peers         map[string]*supervisedRelay
-	current       connectivity.Map
-	applied       bool
-	snapshot      coordinator.NetworkMapSnapshot
-	lastDial      connectivity.ClockSample
-	dial          *supervisorDial
-	selectedRelay string
-	cursor        int
-	peerCursor    int
-	openRelay     func(context.Context, connectivity.Map, string) (*RelayTransport, error)
-	listeners     []preparedListener
-	status        []*clientv0.PeerTransportStatus
-	statusCursor  connectivity.Map
-	hints         *transportHintRuntime
+	mu                 sync.Mutex
+	ctx                context.Context
+	cancel             context.CancelFunc
+	done               chan struct{}
+	wake               chan struct{}
+	waiters            sync.WaitGroup
+	desired            connectivity.Map
+	clock              connectivity.Clock
+	lease              *connectivity.Lease
+	profile            string
+	generation         uint64
+	private            []byte
+	budget             *transportBudget
+	packets            *packetSwitch
+	primary            *Engine
+	config             supervisorConfig
+	mux                *relayMux
+	peers              map[string]*supervisedRelay
+	current            connectivity.Map
+	applied            bool
+	snapshot           coordinator.NetworkMapSnapshot
+	lastDial           connectivity.ClockSample
+	dial               *supervisorDial
+	selectedRelay      string
+	cursor             int
+	peerCursor         int
+	openRelay          func(context.Context, connectivity.Map, string) (*RelayTransport, error)
+	listeners          []preparedListener
+	status             []*clientv0.PeerTransportStatus
+	observedRelay      *RelayTransport
+	lastRelayHeartbeat time.Time
+	relayDialing       bool
+	statusCursor       connectivity.Map
+	hints              *transportHintRuntime
 }
 
 type relayOpener func(context.Context, connectivity.Map, string) (*RelayTransport, error)

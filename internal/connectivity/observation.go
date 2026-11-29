@@ -63,6 +63,8 @@ const (
 // grant, credential, key, native handle or journal contents. Unknown during a
 // native transition is intentional: status reads must not wait on an SDK call.
 type LocalObservation struct {
+	APILink                            *clientv0.LinkObservation
+	RelayLink                          *clientv0.LinkObservation
 	DNS                                *clientv0.DnsApplication
 	Known, Applied                     bool
 	SoleNodeReady                      bool

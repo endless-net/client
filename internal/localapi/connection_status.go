@@ -177,6 +177,8 @@ func projectConnection(r *clientv0.Status, p state.Profile, v connectivity.Obser
 	if v.Profile == "" {
 		return
 	}
+	r.ApiLink = proto.CloneOf(v.Local.APILink)
+	r.RelayLink = proto.CloneOf(v.Local.RelayLink)
 	if f := ObservedConnectionFailure(v.Failure); f != nil {
 		r.Failures = append(r.Failures, f)
 	}
