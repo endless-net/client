@@ -357,7 +357,7 @@ func (n *candidateNegotiation) Handle(value transport.Control) error {
 			return n.send(replyControl(value, transport.Prepared))
 		}
 		nonce := [32]byte(value.Nonce)
-		if n.seenPrepares[nonce] || len(n.seenPrepares) >= transport.MaxProbeBytes/32 {
+		if n.seenPrepares[nonce] || len(n.seenPrepares) >= maxProbeEntries {
 			return ErrNoAuthority
 		}
 		probe, err := n.direct.BeginProbe(n.cycle, n.cycle.id)

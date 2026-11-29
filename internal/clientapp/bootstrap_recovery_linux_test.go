@@ -486,7 +486,7 @@ func runLinuxObserverFixture(t *testing.T, kernelFlow bool, checkFlow func(*test
 		t.Fatal(err)
 	}
 	ledger := state.NewLinuxNetworkLedger(directory)
-	resources, err := dataplane.NewTransportResources(8)
+	resources, err := dataplane.NewTransportResources(8, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

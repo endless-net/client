@@ -132,7 +132,7 @@ prelude, сохраняя uint64 без float. ValidateProfiles ограничи
 bindings в MatchesReply. Это не проверка подписи, текущих прав, replay или пути.
 
 Profile≤64KiB; до16 prelude datagrams≤1200B; sum delays≤3000ms.
-Весь probe candidate ограничивается64KiB/cycle в runtime, включая crypto
+Весь probe candidate ограничивается2MiB/cycle в runtime, включая crypto
 handshake и ответы; этот счётчик не заменяется одной лишь валидацией профиля.
 HeaderProtectionKey и literal templates — protected material, не UI/diagnostics.
 Получивший профиль обязан проверить текущую signed pair-bound Coordinator map.

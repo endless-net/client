@@ -33,6 +33,7 @@ type directSearch struct {
 	hintEpoch    uint64
 	hintBudget   *probeAttempt
 	hintReady    bool
+	resumeFirst  bool
 	hintContext  string
 	hintSaved    bool
 }
@@ -108,6 +109,7 @@ func (g *transportSupervisor) startSearch(p *supervisedRelay) error {
 	s := &directSearch{parent: parent, tried: make(map[string]bool), seen: make(map[string]bool), traffic: make(map[string]*probeWireBudget)}
 	s.order = g.profileOrder(p)
 	if p.resumeProfile != "" {
+		s.resumeFirst = true
 		if p.spare != nil && len(s.order) > 0 {
 			s.order = append([]string{s.order[0]}, preferProfile(s.order[1:], p.resumeProfile)...)
 		} else {
@@ -313,7 +315,7 @@ func (g *transportSupervisor) prepareCandidate(p *supervisedRelay, offer coordin
 		}
 	}()
 	s := p.search
-	if s == nil || s.parent.check() != nil || s.seen[id] || len(s.seen) >= transport.MaxProbeBytes/32 {
+	if s == nil || s.parent.check() != nil || s.seen[id] || len(s.seen) >= maxProbeEntries {
 		return ErrNoAuthority
 	}
 	if p.spare != nil && p.spare.profileID != offer.Profile.ID {
@@ -327,7 +329,7 @@ func (g *transportSupervisor) prepareCandidate(p *supervisedRelay, offer coordin
 		s.traffic = make(map[string]*probeWireBudget)
 	}
 	if previous := s.traffic[offer.Profile.ID]; previous != nil {
-		if previous.consumed() == transport.MaxProbeBytes {
+		if previous.consumed() == maxProbeTrafficBytes {
 			child.cancel()
 			return ErrProbeBudget
 		}
@@ -513,7 +515,10 @@ func (g *transportSupervisor) handlePeerControl(p *supervisedRelay, value transp
 	if p.search == nil || p.search.negotiation == nil {
 		return
 	}
-	_ = p.search.negotiation.Handle(value)
+	if err := p.search.negotiation.Handle(value); errors.Is(err, ErrProbeBudget) && !p.search.finished {
+		g.finishBudgetLimitedTrial(p)
+		return
+	}
 	g.collectNegotiation(p)
 }
 
@@ -576,6 +581,16 @@ func (g *transportSupervisor) collectNegotiation(p *supervisedRelay) {
 	s.finished, s.rx = true, true
 }
 
+// A local quota is inconclusive. The initiator already advanced its cursor
+// when opening this candidate; retry the same ordinal under the next ledger.
+func (g *transportSupervisor) finishBudgetLimitedTrial(p *supervisedRelay) {
+	n := p.search.negotiation
+	if n.initiator {
+		p.nextPair[n.direct.profileID] = n.assignment.index
+	}
+	g.finishSearch(p, true)
+}
+
 func negotiationHasProof(n *candidateNegotiation) bool {
 	n.history.mu.Lock()
 	defer n.history.mu.Unlock()
@@ -601,7 +616,7 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 			if result.err == nil {
 				s.hintContext = result.context
 				if s.candidate == nil && p.scope.localID < p.scope.peerID {
-					if p.spare != nil && len(s.order) > 0 {
+					if (p.spare != nil || s.resumeFirst) && len(s.order) > 0 {
 						s.order = append([]string{s.order[0]}, prioritizeHintProfiles(s.order[1:], result.preferred, p.scope.peerID)...)
 					} else {
 						s.order = prioritizeHintProfiles(s.order, result.preferred, p.scope.peerID)
@@ -643,6 +658,11 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 					if errors.Is(err, ErrNoAuthority) || !g.lease.Permissions().NewFlows || !g.lease.MatchesMap(g.current) {
 						return
 					}
+					if errors.Is(err, ErrProbeBudget) {
+						g.finishSearch(p, true)
+						p.resumeProfile = id
+						return
+					}
 					if errors.Is(err, ErrTransportCapacity) {
 						return
 					}
@@ -670,13 +690,24 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 		return
 	}
 	n := s.negotiation
-	if !negotiationHasProof(n) {
-		if n.probe != nil && n.probe.attempt.check() != nil || n.probe == nil && n.prepareBudget != nil && n.prepareBudget.check() != nil {
-			g.releaseCandidate(p, true)
-			return
-		}
+	var attemptErr error
+	if n.probe != nil {
+		attemptErr = n.probe.attempt.check()
+	} else if n.prepareBudget != nil {
+		attemptErr = n.prepareBudget.check()
 	}
-	if err := n.Tick(); err != nil && !errors.Is(err, ErrTransportCapacity) && !errors.Is(err, ErrNoAuthority) {
+	if errors.Is(attemptErr, ErrProbeBudget) {
+		g.finishBudgetLimitedTrial(p)
+		return
+	}
+	if attemptErr != nil && !negotiationHasProof(n) {
+		g.releaseCandidate(p, true)
+		return
+	}
+	if err := n.Tick(); errors.Is(err, ErrProbeBudget) {
+		g.finishBudgetLimitedTrial(p)
+		return
+	} else if err != nil && !errors.Is(err, ErrTransportCapacity) && !errors.Is(err, ErrNoAuthority) {
 		g.releaseCandidate(p, true)
 		return
 	}

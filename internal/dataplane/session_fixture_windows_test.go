@@ -167,7 +167,7 @@ func beginSessionDisconnect(value *state.State, p *state.Profile) (bool, error) 
 func wiredSessionFixtureAt(t *testing.T, now time.Time) (*WindowsSession, *state.Store, *cleanupSlot, connectivity.Map, *mockIPAPI, *mockFilterAPI, *mockFilterAPI, *factoryTUN, *sessionClock) {
 	t.Helper()
 	store, slot, clock, m := sessionSignedFixtureAt(t, now)
-	resources, err := NewTransportResources(8)
+	resources, err := NewTransportResources(8, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

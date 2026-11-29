@@ -762,7 +762,7 @@ func testLinuxKernelSupervisors(t *testing.T, filterWG bool) {
 		return
 	}
 	makeBudget := func(max int) (*transportBudget, error) {
-		resources, err := NewTransportResources(max)
+		resources, err := NewTransportResources(max, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -1206,7 +1206,7 @@ func testLinuxProbeQuotaOnWire(t *testing.T, f *candidateFixture, channel *assig
 	if delta := cycle.wire.consumed() - debit; delta != ingress || channel.serviceWindow.wire.consumed() != cycle.wire.consumed() {
 		t.Fatalf("ingress debit %d, observed upper bound %d", delta, ingress)
 	}
-	if err := cycle.charge(transport.MaxProbeBytes - cycle.wire.consumed() - debit); err != nil {
+	if err := cycle.charge(maxProbeTrafficBytes - cycle.wire.consumed() - debit); err != nil {
 		t.Fatal(err)
 	}
 	if err := sock.sendControl(raw, channel); err != nil {
@@ -1232,7 +1232,7 @@ func testLinuxProbeQuotaOnWire(t *testing.T, f *candidateFixture, channel *assig
 	if next := readBytes("outgoing"); next != final {
 		t.Fatalf("sent %d more bytes after exhaustion", next-final)
 	}
-	if cycle.wire.consumed() != transport.MaxProbeBytes {
+	if cycle.wire.consumed() != maxProbeTrafficBytes {
 		t.Fatal("failed admission changed the budget")
 	}
 }

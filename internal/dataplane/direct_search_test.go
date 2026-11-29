@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/netip"
 	"reflect"
@@ -132,7 +133,7 @@ type searchTestBackend struct {
 }
 
 func productionSearchTestBudget(maxPeers int) (*transportBudget, error) {
-	resources, err := NewTransportResources(maxPeers)
+	resources, err := NewTransportResources(maxPeers, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -1050,11 +1051,11 @@ func TestFollowerAcceptsNextInitiatorCycleWithoutRenewingProfileAllowance(t *tes
 		t.Fatal("replayed CID replaced a newer trial")
 	}
 	wire.mu.Lock()
-	wire.used = transport.MaxProbeBytes
+	wire.used = maxProbeTrafficBytes
 	wire.mu.Unlock()
 	value.CandidateID = strings.Repeat("c", 32)
 	g.handlePeerControl(p, value)
-	if s.candidate != nil || s.seen[value.CandidateID] || wire.consumed() != transport.MaxProbeBytes || len(budget.engines) != 0 {
+	if s.candidate != nil || s.seen[value.CandidateID] || wire.consumed() != maxProbeTrafficBytes || len(budget.engines) != 0 {
 		t.Fatal("fresh peer CID reset exhausted bytes or allocated another engine")
 	}
 }
@@ -1144,4 +1145,60 @@ func TestEndpointPairOrderAndRetention(t *testing.T) {
 func TestDirectOverSecondLANAddress(t *testing.T) {
 	backend := searchTestBackend{newTransportBudget, (*peerCipher)(nil)}
 	testTwoSupervisorsThroughSelection(t, false, false, 0, backend, backend, false, nil, true)
+}
+
+func TestNextCycleRetriesBudgetLimitedEndpointPair(t *testing.T) {
+	for _, remaining := range []int{0, 1} {
+		t.Run(fmt.Sprintf("remaining_%d", remaining), func(t *testing.T) {
+			n, f := negotiationFixture(t, false)
+			plan := f.snapshot.Peers[0].Transport
+			extra := plan.PeerAdvertisement.Endpoints[0]
+			extra.Endpoint = "192.0.2.21:51820"
+			plan.PeerAdvertisement.Endpoints = append(plan.PeerAdvertisement.Endpoints, extra)
+			offer := &plan.Profiles[0]
+			offer.PeerEndpoints = append(offer.PeerEndpoints, extra.Endpoint)
+			cursor := f.verified.Cursor()
+			f.clock.advance(time.Millisecond, time.Millisecond)
+			f.snapshot.Revision.Network++
+			f.snapshot.Network.Revision++
+			f.refresh(t, &cursor)
+			if err := n.relay.bind.mux.Update(f.verified); err != nil {
+				t.Fatal(err)
+			}
+			packets, _ := switchFixture(t, f)
+			budget, err := newTransportBudget(1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			route, err := newPeerRoute(n.relay, f.clock, f.profile.ID, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, profile: f.profile.ID, generation: 1, private: f.profile.Keys.WireGuardPrivate, packets: packets, budget: budget, config: supervisorConfig{mtu: 1280, listenCandidate: func(string, string, uint16) (candidateSocket, error) { return newCandidateSocketFixture(), nil }}}
+			p := &supervisedRelay{channel: n.relay, route: route, scope: packets.pairs["peer"]}
+			if err := g.startSearch(p); err != nil {
+				t.Fatal(err)
+			}
+			profile := offer.Profile.ID
+			p.nextPair = map[string]uint32{profile: 1}
+			p.search.traffic[profile] = &probeWireBudget{used: maxProbeTrafficBytes - remaining}
+			g.tickSearch(p)
+			if p.search != nil || p.nextPair[profile] != 1 || p.resumeProfile != profile {
+				t.Fatalf("lost unfinished pair: cursor=%d resume=%q", p.nextPair[profile], p.resumeProfile)
+			}
+			f.clock.advance(15*time.Second, 15*time.Second)
+			if err := g.startSearch(p); err != nil {
+				t.Fatal(err)
+			}
+			defer g.finishSearch(p, false)
+			g.tickSearch(p)
+			if p.search == nil || p.search.negotiation == nil {
+				t.Fatal("next cycle did not prepare a candidate")
+			}
+			resumed := p.search.negotiation
+			if resumed.assignment.index != 1 || resumed.assignment.peerEndpoint != extra.Endpoint || resumed.prepare == nil || p.search.traffic[profile].consumed() == 0 {
+				t.Fatal("next cycle did not start a fresh prepare for the unfinished pair")
+			}
+		})
+	}
 }

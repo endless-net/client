@@ -903,7 +903,7 @@ func testWindowsPeerExchange(t *testing.T, fixture *candidateFixture, adapter *w
 			return
 		}
 		before := probeWire.Load()
-		if err := meter.charge(transport.MaxProbeBytes - meter.wire.consumed() - 1); err != nil {
+		if err := meter.charge(maxProbeTrafficBytes - meter.wire.consumed() - 1); err != nil {
 			t.Fatal(err)
 		}
 		challenge.Nonce[0]++
@@ -925,7 +925,7 @@ func testWindowsPeerExchange(t *testing.T, fixture *candidateFixture, adapter *w
 		case <-time.After(time.Second):
 			t.Fatal("quota exhaustion interrupted application traffic")
 		}
-		if meter.wire.consumed() != transport.MaxProbeBytes-1 || probeWire.Load() != before {
+		if meter.wire.consumed() != maxProbeTrafficBytes-1 || probeWire.Load() != before {
 			t.Fatal("rejected maintenance packet consumed or transmitted bytes")
 		}
 		testWindowsQueuedCiphertext(t, observed, deniedSend, func() error {
@@ -940,7 +940,7 @@ func testWindowsPeerExchange(t *testing.T, fixture *candidateFixture, adapter *w
 			t.Fatalf("probe ledger=%d, incoming=%d, outgoing=%d", used, observed.inBytes.Load(), observed.outBytes.Load())
 		}
 		// A prior series of probes can leave one byte in this same profile's ledger.
-		if err := cycle.charge(transport.MaxProbeBytes - used - 1); err != nil {
+		if err := cycle.charge(maxProbeTrafficBytes - used - 1); err != nil {
 			t.Fatal(err)
 		}
 		if scenario == "incoming" {
@@ -966,7 +966,7 @@ func testWindowsPeerExchange(t *testing.T, fixture *candidateFixture, adapter *w
 				t.Fatal(err)
 			}
 			clear(after.PrivateKey[:])
-			if !errors.Is(attempt.check(), ErrProbeBudget) || after.FirstPeer().RxBytes != before.FirstPeer().RxBytes || cycle.wire.consumed() != transport.MaxProbeBytes-1 {
+			if !errors.Is(attempt.check(), ErrProbeBudget) || after.FirstPeer().RxBytes != before.FirstPeer().RxBytes || cycle.wire.consumed() != maxProbeTrafficBytes-1 {
 				t.Fatal("over-budget input reached the driver or lost its failure reason")
 			}
 			t.Logf("incoming budget gate checked against %d observed wire bytes", used)
@@ -987,7 +987,7 @@ func testWindowsPeerExchange(t *testing.T, fixture *candidateFixture, adapter *w
 			t.Fatal("no denial at encrypted send gate")
 		}
 		if !errors.Is(attempt.check(), ErrProbeBudget) || observed.outBytes.Load() != before ||
-			cycle.wire.consumed() != transport.MaxProbeBytes-1 {
+			cycle.wire.consumed() != maxProbeTrafficBytes-1 {
 			t.Fatal("over-budget datagram escaped or lost its failure reason")
 		}
 		t.Logf("pre-confirmation ledger matches both UDP directions with headers: %d bytes", used)

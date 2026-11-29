@@ -55,6 +55,11 @@ func (c *assignedCipher) serviceCycleLocked() (*probeCycle, error) {
 	if err != nil {
 		return nil, err
 	}
+	c.mu.Lock()
+	if slot := c.reservation; slot != nil {
+		window.wire.logger = slot.budget.logger
+	}
+	c.mu.Unlock()
 	c.serviceWindow, c.serviceReceipts = window, make(map[[32]byte]*serviceReceipt)
 	return window, nil
 }
@@ -155,13 +160,13 @@ func (c *assignedCipher) chargeService(size int, required *probeCycle) (result e
 			// window is private to this channel and never a search ledger.
 			search.wire.mu.Lock()
 			defer search.wire.mu.Unlock()
-			if size+28 > transport.MaxProbeBytes-search.wire.used {
+			if !search.wire.fitsLocked(size + 28) {
 				return ErrProbeBudget
 			}
 			if err := window.charge(size + 28); err != nil {
 				return err
 			}
-			search.wire.used += size + 28
+			search.wire.addLocked(size + 28)
 			return nil
 		} else if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 			return err
@@ -180,7 +185,7 @@ func (c *assignedCipher) serviceReady() error {
 	if err != nil {
 		return err
 	}
-	if window.wire.consumed() >= transport.MaxProbeBytes {
+	if window.wire.consumed() >= maxProbeTrafficBytes {
 		return ErrProbeBudget
 	}
 	return nil

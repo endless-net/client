@@ -2,6 +2,7 @@ package dataplane
 
 import (
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 )
@@ -30,11 +31,11 @@ func TestSharedEndpointDuringSourcePause(t *testing.T) {
 			if updates != 1 {
 				t.Fatalf("unchanged endpoints produced %d announcements", updates)
 			}
-			socket.public = netip.MustParseAddrPort("192.0.2.1:43122")
-			socket.observed = time.Now()
+			mapped := netip.MustParseAddrPort("192.0.2.1:43122")
+			socket.discoveries = map[netip.AddrPort]*stunObservation{netip.MustParseAddrPort("192.0.2.2:3478"): {public: mapped, observed: time.Now()}}
 			g.publishListeners()
 			g.publishListeners()
-			if updates != 2 || g.listeners[0].mapped != socket.public {
+			if updates != 2 || !slices.Equal(g.listeners[0].mapped, []netip.AddrPort{mapped}) {
 				t.Fatal("mapping change was not published exactly once")
 			}
 			if len(g.listeners) != 1 || g.listeners[0].port != port {

@@ -153,7 +153,7 @@ func runLinuxDirectPeer(t *testing.T, role, directory string, withRelay, allProt
 		t.Fatal(err)
 	}
 	ledger := state.NewLinuxNetworkLedger(ledgerDir)
-	resources, err := NewTransportResources(8)
+	resources, err := NewTransportResources(8, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -48,7 +48,7 @@ func (s *WindowsSession) TransportAdvertisement(underlay netip.Addr) (coordinato
 		listeners := append([]preparedListener(nil), s.supervisor.listeners...)
 		s.supervisor.mu.Unlock()
 		if socket := s.supervisor.config.sessionUDP; socket != nil {
-			mapped := socket.mapping()
+			mapped := socket.mappings()
 			for i := range listeners {
 				listeners[i].mapped = mapped
 			}

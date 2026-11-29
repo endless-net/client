@@ -6,7 +6,6 @@ import (
 	"net"
 	"testing"
 
-	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
 	wgtun "github.com/tailscale/wireguard-go/tun"
 )
@@ -54,7 +53,7 @@ func TestVirtualPortBoundsBytesAndFramesAndCloseIsIsolated(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	half := make([]byte, transport.MaxProbeBytes/2)
+	half := make([]byte, portQueueBytes/2)
 	for range 2 {
 		if first.enqueue(half, true) != nil {
 			t.Fatal("bounded queue cannot fill its byte budget")

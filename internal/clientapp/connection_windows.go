@@ -4,6 +4,7 @@ package clientapp
 
 import (
 	"context"
+	"log/slog"
 	"net/netip"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 )
 
 type WindowsConnectionConfig struct {
+	Logger                                                                  *slog.Logger
 	ClientVersion                                                           string
 	Verifier                                                                connectivity.VerifierConfig
 	Native                                                                  dataplane.WindowsSessionConfig
@@ -42,7 +44,7 @@ func NewWindowsConnectionFactory(store *state.Store, transport *connectivity.Tra
 	if err != nil {
 		return nil, err
 	}
-	resources, err := dataplane.NewTransportResources(c.Native.MaxPeers)
+	resources, err := dataplane.NewTransportResources(c.Native.MaxPeers, c.Logger)
 	if err != nil {
 		return nil, err
 	}

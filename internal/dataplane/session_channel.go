@@ -59,7 +59,7 @@ func (c *sessionChannel) SetWriteDeadline(d time.Time) error {
 	c.mu.Unlock()
 	return nil
 }
-func (c *sessionChannel) mapping() netip.AddrPort { return c.session.mapping() }
+
 func (c *sessionChannel) ReadFromUDPAddrPort(buf []byte) (int, netip.AddrPort, error) {
 	select {
 	case <-c.done:
@@ -78,8 +78,20 @@ func (c *sessionChannel) source(local netip.AddrPort) netip.Addr {
 	if c.session.port != c.port || !local.IsValid() {
 		return netip.Addr{}
 	}
-	if local == c.session.public && time.Since(c.session.observed) < 30*time.Second {
-		return c.session.mappedSource
+	now := time.Now()
+	var source netip.Addr
+	mapped := false
+	for _, o := range c.session.discoveries {
+		if local != o.public || !o.fresh(now) {
+			continue
+		}
+		mapped = true
+		if o.mappedSource.Is4() && (!source.IsValid() || o.mappedSource.Less(source)) {
+			source = o.mappedSource
+		}
+	}
+	if mapped {
+		return source
 	}
 	if local.Port() == c.port {
 		return local.Addr()

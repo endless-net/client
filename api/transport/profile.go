@@ -19,7 +19,7 @@ const (
 	MaxProfileBytes  = 64 * 1024
 	MaxPrelude       = 16
 	MaxDatagramBytes = 1200
-	MaxProbeBytes    = 64 * 1024
+	MaxProbeBytes    = 2 * 1024 * 1024
 	MaxProbeMillis   = 3000
 	WireGuard        = "wireguard"
 	AmneziaWG        = "amneziawg"

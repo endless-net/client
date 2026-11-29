@@ -175,7 +175,7 @@ func TestActualIsolatedCryptoChallengeEchoOverCandidateSocket(t *testing.T) {
 			if peerControls.Load() != 1 || appDeliveries.Load() != 0 {
 				t.Fatal("control reached application or replay counted", peerControls.Load(), appDeliveries.Load())
 			}
-			if cycle.wire.used == 0 || cycle.wire.used > transport.MaxProbeBytes {
+			if cycle.wire.used == 0 || cycle.wire.used > maxProbeTrafficBytes {
 				t.Fatal("actual handshake/control bytes were not bounded", cycle.wire.used)
 			}
 		})

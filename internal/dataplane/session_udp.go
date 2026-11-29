@@ -2,6 +2,7 @@ package dataplane
 
 import (
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -12,16 +13,25 @@ import (
 // receive functions; a second reader would race the engine for its datagrams.
 type sessionUDP struct {
 	conn.Bind
-	reportBinding       func(string)
+	reportBinding func(string)
+	channels      []*sessionChannel
+	mu            sync.Mutex
+	port          uint16
+	discoveries   map[netip.AddrPort]*stunObservation
+}
+
+type stunObservation struct {
 	outcome             string
-	channels            []*sessionChannel
 	mappedSource        netip.Addr
-	mu                  sync.Mutex
-	port                uint16
-	server              netip.AddrPort
 	transaction         stunTransaction
 	requested, observed time.Time
 	public              netip.AddrPort
+}
+
+const stunMappingTTL = 30 * time.Second
+
+func (o *stunObservation) fresh(now time.Time) bool {
+	return o.public.IsValid() && now.Sub(o.observed) < stunMappingTTL
 }
 
 func (s *sessionUDP) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
@@ -69,18 +79,9 @@ func (s *sessionUDP) Close() error {
 	}
 	s.channels = nil
 	s.port = 0
-	s.resetDiscovery(netip.AddrPort{})
+	clear(s.discoveries)
 	s.mu.Unlock()
 	return s.Bind.Close()
-}
-
-func (s *sessionUDP) resetDiscovery(server netip.AddrPort) {
-	s.outcome = ""
-	s.server = server
-	s.mappedSource = netip.Addr{}
-	s.public = netip.AddrPort{}
-	s.transaction = stunTransaction{}
-	s.requested, s.observed = time.Time{}, time.Time{}
 }
 
 func (s *sessionUDP) acceptSTUN(endpoint conn.Endpoint, packet []byte) bool {
@@ -90,72 +91,94 @@ func (s *sessionUDP) acceptSTUN(endpoint conn.Endpoint, packet []byte) bool {
 	from, err := netip.ParseAddrPort(endpoint.DstToString())
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err != nil || from != s.server {
+	o := s.discoveries[from]
+	if err != nil || o == nil {
 		return false
 	}
-	if s.port != 0 && s.transaction.server.IsValid() && time.Since(s.requested) < 3*time.Second {
-		if mapped, ok := s.transaction.mapped(from, packet); ok {
-			s.mappedSource = endpoint.SrcIP()
-			s.public, s.observed, s.transaction = mapped, time.Now(), stunTransaction{}
-			s.bindingOutcome("measured")
+	if s.port != 0 && o.transaction.server.IsValid() && time.Since(o.requested) < 3*time.Second {
+		if mapped, ok := o.transaction.mapped(from, packet); ok {
+			o.mappedSource = endpoint.SrcIP()
+			o.public, o.observed, o.transaction = mapped, time.Now(), stunTransaction{}
+			s.bindingOutcome(o, "measured")
 		}
 	}
 	return true
 }
 
-func (s *sessionUDP) discover(server netip.AddrPort) {
+func (s *sessionUDP) discover(servers ...netip.AddrPort) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if server != s.server {
-		s.resetDiscovery(server)
+	for addr := range s.discoveries {
+		if !slices.Contains(servers, addr) {
+			delete(s.discoveries, addr)
+		}
 	}
-	if s.transaction.server.IsValid() && time.Since(s.requested) >= 3*time.Second {
-		s.transaction = stunTransaction{}
-		s.bindingOutcome("timeout")
-	}
-	if !server.IsValid() || s.port == 0 || time.Since(s.requested) < 15*time.Second {
+	if s.port == 0 {
 		return
 	}
-	s.requested = time.Now()
-	ep, err := s.ParseEndpoint(server.String())
-	if err != nil {
-		s.bindingOutcome("prepare_failed")
-		return
+	if s.discoveries == nil {
+		s.discoveries = make(map[netip.AddrPort]*stunObservation)
 	}
-	tx, request, err := newSTUNTransaction(server)
-	if err != nil {
-		s.bindingOutcome("prepare_failed")
-		return
-	}
-	s.transaction, s.requested = tx, time.Now()
-	if err := s.Send([][]byte{request[:]}, ep, 0); err != nil {
-		s.transaction = stunTransaction{}
-		s.bindingOutcome("send_failed")
+	for _, server := range servers {
+		if !server.IsValid() {
+			continue
+		}
+		o := s.discoveries[server]
+		if o == nil {
+			o = &stunObservation{}
+			s.discoveries[server] = o
+		}
+		if o.transaction.server.IsValid() && time.Since(o.requested) >= 3*time.Second {
+			o.transaction = stunTransaction{}
+			s.bindingOutcome(o, "timeout")
+		}
+		if time.Since(o.requested) < 15*time.Second {
+			continue
+		}
+		o.requested = time.Now()
+		ep, err := s.ParseEndpoint(server.String())
+		if err != nil {
+			s.bindingOutcome(o, "prepare_failed")
+			continue
+		}
+		tx, request, err := newSTUNTransaction(server)
+		if err != nil {
+			s.bindingOutcome(o, "prepare_failed")
+			continue
+		}
+		o.transaction, o.requested = tx, time.Now()
+		if err := s.Send([][]byte{request[:]}, ep, 0); err != nil {
+			o.transaction = stunTransaction{}
+			s.bindingOutcome(o, "send_failed")
+		}
 	}
 }
 
-func (s *sessionUDP) bindingOutcome(outcome string) {
-	if s.outcome != outcome {
-		s.outcome = outcome
+func (s *sessionUDP) bindingOutcome(o *stunObservation, outcome string) {
+	if o.outcome != outcome {
+		o.outcome = outcome
 		if s.reportBinding != nil {
 			s.reportBinding(outcome)
 		}
 	}
 }
 
-func (s *sessionUDP) mapping() netip.AddrPort {
+func (s *sessionUDP) mappings() []netip.AddrPort {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if time.Since(s.observed) >= 30*time.Second {
-		return netip.AddrPort{}
+	now := time.Now()
+	var mapped []netip.AddrPort
+	for _, o := range s.discoveries {
+		if o.fresh(now) {
+			mapped = append(mapped, o.public)
+		}
 	}
-	return s.public
+	slices.SortFunc(mapped, netip.AddrPort.Compare)
+	return slices.Compact(mapped)
 }
 
-// Interface changes invalidate outstanding replies even when the STUN server
-// address and the session port stay the same.
 func (s *sessionUDP) networkChanged() {
 	s.mu.Lock()
-	s.resetDiscovery(s.server)
+	clear(s.discoveries)
 	s.mu.Unlock()
 }

@@ -9,7 +9,6 @@ import (
 	"sync"
 
 	awgconn "github.com/amnezia-vpn/amneziawg-go/v3/conn"
-	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	relay "github.com/endless-net/relay/api/wire"
@@ -393,7 +392,7 @@ func (b *relayPeerBind) enqueue(raw []byte) {
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.closed || len(q.frames) == cap(q.frames) || len(raw) > transport.MaxProbeBytes-q.bytes {
+	if q.closed || len(q.frames) == cap(q.frames) || len(raw) > portQueueBytes-q.bytes {
 		return
 	}
 	copyRaw := append([]byte(nil), raw...)

@@ -4,7 +4,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
 )
 
@@ -66,7 +65,7 @@ func (s *directStability) Record(probe *pathChallenge) error {
 	if s.seen[nonce] {
 		return nil
 	}
-	if len(s.seen) >= transport.MaxProbeBytes/32 {
+	if len(s.seen) >= maxProbeEntries {
 		return ErrProbeBudget
 	}
 	if len(s.seen) != 0 && (evidence.At.Epoch != s.last.Epoch || evidence.At.Uptime < s.last.UpperUptime || evidence.At.Wall.Before(s.last.Wall)) {

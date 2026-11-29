@@ -3,6 +3,7 @@ package dataplane
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 
 	"github.com/endless-net/client/internal/connectivity"
@@ -15,11 +16,12 @@ var ErrTransportCapacity = errors.New("peer transport capacity exhausted")
 // A zero value is invalid; callers cannot reset accounting on session renewal.
 type TransportResources struct{ budget *transportBudget }
 
-func NewTransportResources(maxPeers int) (*TransportResources, error) {
+func NewTransportResources(maxPeers int, logger *slog.Logger) (*TransportResources, error) {
 	budget, err := newTransportBudget(maxPeers)
 	if err != nil {
 		return nil, err
 	}
+	budget.logger = logger
 	budget.kernel = platformDirectPreparer
 	return &TransportResources{budget: budget}, nil
 }
@@ -37,6 +39,7 @@ const (
 // primary engine is included in 2*MaxPeers+2; two transient slots are a ceiling,
 // not a promise of two free slots when all other roles are occupied.
 type transportBudget struct {
+	logger   *slog.Logger
 	kernel   kernelPreparer
 	mu       sync.Mutex
 	maxPeers int
@@ -193,6 +196,7 @@ func (b *transportBudget) newCycle(parent context.Context, clock connectivity.Cl
 		return nil, err
 	}
 	cycle.budget = b
+	cycle.wire.logger = b.logger
 	return cycle, nil
 }
 

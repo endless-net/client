@@ -13,7 +13,7 @@ import (
 type preparedListener struct {
 	id, digest string
 	port       uint16
-	mapped     netip.AddrPort
+	mapped     []netip.AddrPort
 }
 
 func (g *transportSupervisor) preparedListeners() []preparedListener {
@@ -28,19 +28,21 @@ func (g *transportSupervisor) preparedListeners() []preparedListener {
 	if err != nil || port == 0 || g.snapshot.MapSignature == nil || !g.lease.OriginalExpiryCurrent(g.current, g.snapshot.MapSignature.ExpiresAt, now.Wall) {
 		return nil
 	}
-	mapping := socket.mapping()
+	mapping := socket.mappings()
 	var result []preparedListener
-	seen := make(map[preparedListener]bool)
+	type profileKey struct{ id, digest string }
+	seen := make(map[profileKey]bool)
 	for _, peer := range g.snapshot.Peers {
 		if peer.Transport == nil || !pairGranted(peer) || !g.lease.OriginalExpiryCurrent(g.current, peer.Transport.ExpiresAt, now.Wall) {
 			continue
 		}
 		for _, offer := range peer.Transport.Profiles {
 			listener := preparedListener{id: offer.Profile.ID, digest: offer.Digest, port: port, mapped: mapping}
-			if seen[listener] {
+			key := profileKey{listener.id, listener.digest}
+			if seen[key] {
 				continue
 			}
-			seen[listener] = true
+			seen[key] = true
 			result = append(result, listener)
 		}
 	}
@@ -61,8 +63,8 @@ func listenerAdvertisement(generation uint64, listeners []preparedListener, addr
 		}
 	}
 	for _, ep := range listeners {
-		if ep.mapped.IsValid() {
-			add(ep, ep.mapped)
+		for _, mapped := range ep.mapped {
+			add(ep, mapped)
 		}
 		for _, address := range addresses {
 			add(ep, netip.AddrPortFrom(address, ep.port))
@@ -93,7 +95,8 @@ func (g *transportSupervisor) publishListeners() {
 	changed := len(listeners) != len(g.listeners)
 	if !changed {
 		for i, ep := range listeners {
-			if ep != g.listeners[i] {
+			old := g.listeners[i]
+			if ep.id != old.id || ep.digest != old.digest || ep.port != old.port || !slices.Equal(ep.mapped, old.mapped) {
 				changed = true
 				break
 			}
@@ -111,7 +114,7 @@ func (g *transportSupervisor) advertisement(addresses ...netip.Addr) coordinator
 	listeners := append([]preparedListener(nil), g.listeners...)
 	g.mu.Unlock()
 	if socket := g.config.sessionUDP; socket != nil {
-		mapped := socket.mapping()
+		mapped := socket.mappings()
 		for i := range listeners {
 			listeners[i].mapped = mapped
 		}

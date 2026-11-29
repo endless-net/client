@@ -87,7 +87,7 @@ func linuxTestSession(t *testing.T, fixture *candidateFixture) (*LinuxSession, *
 func linuxTestSessionWithStore(t *testing.T, fixture *candidateFixture, store *state.Store, directory string) (*LinuxSession, *connectivity.OperationBudget) {
 	t.Helper()
 	ledger := state.NewLinuxNetworkLedger(directory)
-	resources, err := NewTransportResources(8)
+	resources, err := NewTransportResources(8, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,11 +3,17 @@ package dataplane
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 
-	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
+)
+
+// Local runtime quotas apply independently of the peer's SDK version.
+const (
+	maxProbeTrafficBytes = 2 * 1024 * 1024
+	maxProbeEntries      = 2048
 )
 
 var ErrProbeBudget = errors.New("transport probe budget exhausted")
@@ -35,8 +41,35 @@ type probeCycle struct {
 // One profile's traffic allowance within a frozen peer search. Candidate IDs
 // and crypto objects may change; neither can renew this byte allowance.
 type probeWireBudget struct {
-	mu   sync.Mutex
-	used int
+	logger   *slog.Logger
+	reported bool
+	mu       sync.Mutex
+	used     int
+}
+
+// Callers hold mu across the capacity check and the debit. Confirmed paths
+// may need to reserve both the search ledger and a maintenance window.
+func (b *probeWireBudget) fitsLocked(size int) bool {
+	if size <= maxProbeTrafficBytes-b.used {
+		return true
+	}
+	b.reportLocked(size)
+	return false
+}
+
+func (b *probeWireBudget) addLocked(size int) {
+	b.used += size
+	if b.used == maxProbeTrafficBytes {
+		b.reportLocked(0)
+	}
+}
+
+func (b *probeWireBudget) reportLocked(rejected int) {
+	if b.reported || b.logger == nil {
+		return
+	}
+	b.reported = true
+	b.logger.Warn("client.transport.probe_budget_exhausted", "limit_bytes", maxProbeTrafficBytes, "used_bytes", b.used, "rejected_bytes", rejected)
 }
 
 func (b *probeWireBudget) consumed() int {
@@ -124,6 +157,7 @@ func (c *probeCycle) child(id string) (*probeCycle, error) {
 		return nil, err
 	}
 	child.parent, child.budget = c, c.budget
+	child.wire.logger = c.wire.logger
 	return child, nil
 }
 
@@ -146,7 +180,7 @@ func (c *probeCycle) remaining() (time.Duration, error) {
 }
 
 func (c *probeCycle) charge(size int) error {
-	if size < 0 || size > transport.MaxProbeBytes {
+	if size < 0 {
 		return ErrProbeBudget
 	}
 	if err := c.check(); err != nil {
@@ -154,10 +188,10 @@ func (c *probeCycle) charge(size int) error {
 	}
 	c.wire.mu.Lock()
 	defer c.wire.mu.Unlock()
-	if size > transport.MaxProbeBytes-c.wire.used {
+	if !c.wire.fitsLocked(size) {
 		return ErrProbeBudget
 	}
-	c.wire.used += size
+	c.wire.addLocked(size)
 	return nil
 }
 
@@ -188,9 +222,9 @@ func (c *probeCycle) attempt(id string) (*probeAttempt, error) {
 	if previous := c.attempts[id]; previous != nil {
 		return previous, nil
 	}
-	// The byte budget also bounds unique nonce/attempt bookkeeping. A repeated
+	// Bound unique nonce/attempt bookkeeping separately from traffic. A repeated
 	// nonce retains its original deadline, even when it has already expired.
-	if len(c.attempts) >= transport.MaxProbeBytes/32 {
+	if len(c.attempts) >= maxProbeEntries {
 		return nil, ErrProbeBudget
 	}
 	duration := min(3*time.Second, remaining)

@@ -4,11 +4,14 @@ package dataplane
 
 import (
 	"encoding/binary"
+
 	"net"
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/endless-net/client/api/transport"
 	"github.com/tailscale/wireguard-go/conn"
 )
 
@@ -64,10 +67,10 @@ func TestSessionSocketSTUNAndTwoPeerChannels(t *testing.T) {
 	}
 	mapped := netip.MustParseAddrPort("192.0.2.1:40001")
 	until := time.Now().Add(time.Second * 3)
-	for s.mapping() != mapped && time.Now().Before(until) {
+	for !slices.Equal(s.mappings(), []netip.AddrPort{mapped}) && time.Now().Before(until) {
 		time.Sleep(time.Millisecond)
 	}
-	if s.mapping() != mapped {
+	if !slices.Equal(s.mappings(), []netip.AddrPort{mapped}) {
 		t.Fatal("STUN response did not reach shared socket")
 	}
 
@@ -119,8 +122,79 @@ func TestSessionSocketSTUNAndTwoPeerChannels(t *testing.T) {
 	_ = first.Close()
 	exchange(second, b, "still open")
 	_ = second.Close()
-	if s.mapping() != mapped {
+	if !slices.Equal(s.mappings(), []netip.AddrPort{mapped}) {
 		t.Fatal("profile cleanup lost STUN mapping")
+	}
+	other := openPeer()
+	primaryAddr := server.LocalAddr().(*net.UDPAddr).AddrPort()
+	otherAddr := other.LocalAddr().(*net.UDPAddr).AddrPort()
+	s.discover(otherAddr, primaryAddr)
+	n, secondFrom, err := other.ReadFromUDPAddrPort(packet)
+	if err != nil || n != 20 || secondFrom != from {
+		t.Fatalf("second STUN saw %v, first saw %v: %v", secondFrom, from, err)
+	}
+	otherEP, err := s.ParseEndpoint(otherAddr.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.acceptSTUN(otherEP, reply) || len(s.mappings()) != 1 {
+		t.Fatal("second server accepted first server's transaction")
+	}
+	secondReply := slices.Clone(reply)
+	copy(secondReply[8:20], packet[8:20])
+	binary.BigEndian.PutUint16(secondReply[26:28], 40002^0x2112)
+	if _, err := other.WriteToUDPAddrPort(secondReply, secondFrom); err != nil {
+		t.Fatal(err)
+	}
+	want := []netip.AddrPort{mapped, netip.MustParseAddrPort("192.0.2.1:40002")}
+	until = time.Now().Add(3 * time.Second)
+	for !slices.Equal(s.mappings(), want) && time.Now().Before(until) {
+		time.Sleep(time.Millisecond)
+	}
+	if !slices.Equal(s.mappings(), want) {
+		t.Fatalf("two STUN servers yielded %v, want %v", s.mappings(), want)
+	}
+	g := transportSupervisor{generation: 1}
+	for _, profile := range transportAdvertisement(g.generation).ProposedProfiles {
+		digest, err := transport.ProfileDigest(profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.listeners = append(g.listeners, preparedListener{id: profile.ID, digest: digest, port: port})
+	}
+	g.config.sessionUDP = s
+	ad := g.advertisement()
+	if len(ad.Endpoints) != 4 || !announcementFits(ad) {
+		t.Fatalf("missing endpoints in %v", ad.Endpoints)
+	}
+	for i, ep := range ad.Endpoints {
+		if ep.Endpoint != want[i%2].String() || ep.ProfileID != g.listeners[i/2].id {
+			t.Fatal(ad.Endpoints)
+		}
+	}
+	// Renew only the second observation; both servers now see the same mapping.
+	s.mu.Lock()
+	s.discoveries[otherAddr].requested = time.Time{}
+	s.mu.Unlock()
+	s.discover(primaryAddr, otherAddr)
+	n, _, err = other.ReadFromUDPAddrPort(packet)
+	if err != nil || n != 20 {
+		t.Fatal("missing renewal", err)
+	}
+	copy(secondReply[8:20], packet[8:20])
+	copy(secondReply[26:28], reply[26:28])
+	if !s.acceptSTUN(otherEP, secondReply) || !slices.Equal(s.mappings(), want[:1]) || len(g.advertisement().Endpoints) != 2 {
+		t.Fatal("duplicate mapping was not coalesced", s.mappings())
+	}
+	s.mu.Lock()
+	s.discoveries[primaryAddr].observed = time.Now().Add(-2 * stunMappingTTL)
+	s.mu.Unlock()
+	if !slices.Equal(s.mappings(), want[:1]) {
+		t.Fatal("expiry of first observation removed live second observation")
+	}
+	s.discover(primaryAddr)
+	if len(s.mappings()) != 0 {
+		t.Fatal("removed STUN server still contributes an observation")
 	}
 	// Reuse the same server and socket after an interface change. A response
 	// to the old transaction cannot restore the withdrawn address.
@@ -134,18 +208,18 @@ func TestSessionSocketSTUNAndTwoPeerChannels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !s.acceptSTUN(endpoint, reply) || s.mapping().IsValid() {
+	if !s.acceptSTUN(endpoint, reply) || len(s.mappings()) != 0 {
 		t.Fatal("old transaction restored mapping")
 	}
 	copy(reply[8:20], packet[8:20])
 	binary.BigEndian.PutUint16(reply[26:28], 40002^0x2112)
-	if !s.acceptSTUN(endpoint, reply) || s.mapping() != netip.MustParseAddrPort("192.0.2.1:40002") {
+	if !s.acceptSTUN(endpoint, reply) || !slices.Equal(s.mappings(), []netip.AddrPort{netip.MustParseAddrPort("192.0.2.1:40002")}) {
 		t.Fatal("new mapping was not accepted")
 	}
 	s.mu.Lock()
-	s.observed = time.Now().Add(-31 * time.Second)
+	s.discoveries[server.LocalAddr().(*net.UDPAddr).AddrPort()].observed = time.Now().Add(-31 * time.Second)
 	s.mu.Unlock()
-	if s.mapping().IsValid() {
+	if len(s.mappings()) != 0 {
 		t.Fatal("expired mapping remained visible")
 	}
 	if err := s.Close(); err != nil {
@@ -157,7 +231,7 @@ func TestSessionSocketSTUNAndTwoPeerChannels(t *testing.T) {
 		t.Fatalf("session retained port %d: %v", port, err)
 	}
 	defer reopened.Close()
-	if s.acceptSTUN(endpoint, reply) || s.mapping().IsValid() {
+	if s.acceptSTUN(endpoint, reply) || len(s.mappings()) != 0 {
 		t.Fatal("stopped session accepted stale reply")
 	}
 }

@@ -259,7 +259,7 @@ func composeLinux(lc fx.Lifecycle, shutdown fx.Shutdowner, t *Telemetry, store *
 
 func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock connectivity.Clock, instance, clientVersion string, bootstrap *control.Bootstrap,
 	credentials *control.Credentials, transport *connectivity.Transport, signals *Signals, publications *publicationproxy.LinuxRuntime) (*ConnectionWorker, error) {
-	resources, err := dataplane.NewTransportResources(linuxMaxPeers)
+	resources, err := dataplane.NewTransportResources(linuxMaxPeers, signals.logger)
 	if err != nil {
 		return nil, err
 	}

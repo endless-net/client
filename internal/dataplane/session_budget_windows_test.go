@@ -54,7 +54,7 @@ func TestWindowsSessionReturnsReservationAfterNativeFailureBeforeEngine(t *testi
 
 func TestWindowsSessionRequiresFactoryResourcesWithMatchingLimits(t *testing.T) {
 	s, store, _, _, _, _, _, _, clock := wiredSessionFixture(t)
-	wrong, err := NewTransportResources(s.config.MaxPeers + 1)
+	wrong, err := NewTransportResources(s.config.MaxPeers+1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

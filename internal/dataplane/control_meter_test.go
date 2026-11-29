@@ -75,7 +75,7 @@ func TestConfirmedControlMetersActualWireBothWaysWithoutAppOrRekeyQuota(t *testi
 	if _, err := p.Evidence(); err == nil {
 		t.Fatal("wire metering created path evidence")
 	}
-	if err := p.attempt.cycle.charge(transport.MaxProbeBytes - want); err != nil {
+	if err := p.attempt.cycle.charge(maxProbeTrafficBytes - want); err != nil {
 		t.Fatal(err)
 	}
 	if err := guard(73); !errors.Is(err, ErrProbeBudget) {
@@ -194,7 +194,7 @@ func TestConfirmedServiceWindowSurvivesNewCandidateAndExhaustion(t *testing.T) {
 		t.Fatal(err)
 	}
 	window := c.serviceWindow
-	if err := window.charge(transport.MaxProbeBytes - window.wire.consumed()); err != nil {
+	if err := window.charge(maxProbeTrafficBytes - window.wire.consumed()); err != nil {
 		t.Fatal(err)
 	}
 	p.attempt.cycle.cancel()
@@ -281,7 +281,7 @@ func TestServiceGuardNarrowsPhysicalWriteDeadlineAndNeverWritesAfterQuota(t *tes
 		t.Fatal("specific original probe deadline replaced by fresh three seconds", deadline, sample.Wall)
 	}
 	window := c.serviceWindow
-	if err := window.charge(transport.MaxProbeBytes - window.wire.consumed()); err != nil {
+	if err := window.charge(maxProbeTrafficBytes - window.wire.consumed()); err != nil {
 		t.Fatal(err)
 	}
 	// The fixture runs a live engine: authorized handshake/rekey writes may
@@ -349,7 +349,7 @@ func TestSupervisorLocalServiceQuotaKeepsSelectedDirectAndOldProofTime(t *testin
 		t.Fatal(err)
 	}
 	window := n.direct.serviceWindow
-	if err := window.charge(transport.MaxProbeBytes - window.wire.consumed()); err != nil {
+	if err := window.charge(maxProbeTrafficBytes - window.wire.consumed()); err != nil {
 		t.Fatal(err)
 	}
 	if err := guard(1001); !errors.Is(err, ErrProbeBudget) {
@@ -602,7 +602,7 @@ func testRetainedControlMeter(t *testing.T, kernel kernelPreparer) {
 			if !errors.Is(expiring.attempt.check(), context.DeadlineExceeded) || outgoing != 1 || afterExpiry[0] <= beforeExpiry[0] || afterExpiry[1] != beforeExpiry[1] || fresh.wire.consumed() != consumed {
 				t.Fatal("expired maintenance emitted an echo or charged the wire ledger")
 			}
-			if err := channels[0].serviceWindow.charge(transport.MaxProbeBytes - consumed); err != nil {
+			if err := channels[0].serviceWindow.charge(maxProbeTrafficBytes - consumed); err != nil {
 				t.Fatal(err)
 			}
 			limited, err := channels[0].BeginProbe(fresh, fresh.id)

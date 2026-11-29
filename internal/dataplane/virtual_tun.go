@@ -8,11 +8,13 @@ import (
 	"sync/atomic"
 
 	awgtun "github.com/amnezia-vpn/amneziawg-go/v3/tun"
-	"github.com/endless-net/client/api/transport"
 	wgtun "github.com/tailscale/wireguard-go/tun"
 )
 
-const portQueueFrames = 16
+const (
+	portQueueFrames = 16
+	portQueueBytes  = 64 * 1024
+)
 
 type portPacket struct {
 	data    []byte
@@ -70,7 +72,7 @@ func (p *packetPort) enqueueChecked(raw []byte, control bool, guard func() bool)
 	if p.closed {
 		return net.ErrClosed
 	}
-	if len(p.queue) == cap(p.queue) || len(raw) > transport.MaxProbeBytes-p.queuedBytes {
+	if len(p.queue) == cap(p.queue) || len(raw) > portQueueBytes-p.queuedBytes {
 		return ErrPacketIO
 	}
 	packet := append([]byte(nil), raw...)

@@ -1,13 +1,15 @@
 package dataplane
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
 )
 
@@ -88,7 +90,7 @@ func TestProbeByteBudgetSharedAcrossAttemptsAndConcurrentWriters(t *testing.T) {
 	if _, err := cycle.attempt("handshake"); err != nil {
 		t.Fatal(err)
 	}
-	if err := cycle.charge(transport.MaxProbeBytes - 64); err != nil {
+	if err := cycle.charge(2*1024*1024 - 64); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cycle.attempt("echo"); err != nil {
@@ -117,8 +119,45 @@ func TestProbeByteBudgetSharedAcrossAttemptsAndConcurrentWriters(t *testing.T) {
 	if err := cycle.charge(-1); !errors.Is(err, ErrProbeBudget) {
 		t.Fatal("negative charge accepted")
 	}
-	if err := cycle.charge(transport.MaxProbeBytes + 1); !errors.Is(err, ErrProbeBudget) {
+	if err := cycle.charge(maxProbeTrafficBytes + 1); !errors.Is(err, ErrProbeBudget) {
 		t.Fatal("oversized charge accepted")
+	}
+}
+
+func TestProbeBudgetWarningOncePerLedger(t *testing.T) {
+	for _, remainder := range []int{0, 7} {
+		cycle, _ := probeBudgetFixture(t)
+		var out bytes.Buffer
+		cycle.wire.logger = slog.New(slog.NewJSONHandler(&out, nil))
+		child, err := cycle.child("child")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer child.cancel()
+		if err := child.charge(maxProbeTrafficBytes - remainder); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			if err := child.charge(8); !errors.Is(err, ErrProbeBudget) {
+				t.Fatal(err)
+			}
+		}
+		var event struct {
+			Msg, Level string
+			Limit      int `json:"limit_bytes"`
+			Used       int `json:"used_bytes"`
+			Rejected   int `json:"rejected_bytes"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &event); err != nil {
+			t.Fatal("expected a single warning", err)
+		}
+		rejected := 8
+		if remainder == 0 {
+			rejected = 0
+		}
+		if event.Msg != "client.transport.probe_budget_exhausted" || event.Level != "WARN" || event.Limit != 2*1024*1024 || event.Used != event.Limit-remainder || event.Rejected != rejected {
+			t.Fatal(event)
+		}
 	}
 }
 

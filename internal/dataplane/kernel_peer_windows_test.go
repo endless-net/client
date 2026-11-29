@@ -68,7 +68,7 @@ func TestWindowsConfirmedProbeIngressUsesLinkUpperBound(t *testing.T) {
 		}
 	}
 	window := channel.serviceWindow
-	if err := window.charge(transport.MaxProbeBytes - window.wire.consumed() - 651); err != nil {
+	if err := window.charge(maxProbeTrafficBytes - window.wire.consumed() - 651); err != nil {
 		t.Fatal(err)
 	}
 	if err := channel.receiveControl(echo, account); !errors.Is(err, ErrProbeBudget) {
@@ -169,7 +169,7 @@ func TestWindowsDirectWithoutBundledWireGuardNT(t *testing.T) {
 	if err != errKernelUnavailable || peer != nil {
 		t.Fatalf("unexpected kernel preparation with absent SDK: %v", err)
 	}
-	r, err := NewTransportResources(1)
+	r, err := NewTransportResources(1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

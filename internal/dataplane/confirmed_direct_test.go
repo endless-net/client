@@ -65,7 +65,7 @@ func TestConfirmedDirectOutlivesSearchButNeverMapProfileOrLease(t *testing.T) {
 		t.Fatal("activation token reused")
 	}
 	n.cycle.mu.Lock()
-	n.cycle.wire.used = transport.MaxProbeBytes
+	n.cycle.wire.used = maxProbeTrafficBytes
 	n.cycle.mu.Unlock()
 	if err := n.cycle.charge(1); err != ErrProbeBudget {
 		t.Fatal("fixture candidate budget not exhausted", err)

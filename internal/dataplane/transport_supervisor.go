@@ -546,17 +546,29 @@ func (g *transportSupervisor) startHealth(now connectivity.ClockSample) {
 	}
 }
 
-func (g *transportSupervisor) step() {
-	g.applyDesired()
-	if socket := g.config.sessionUDP; socket != nil {
-		var server netip.AddrPort
-		if g.applied && g.mapAvailable(g.current) && len(g.snapshot.STUNEndpoints) > 0 {
-			server, _ = netip.ParseAddrPort(g.snapshot.STUNEndpoints[0].Addr)
-		}
-		if !g.applied || g.mapAvailable(g.current) || !g.lease.MatchesMap(g.current) {
-			socket.discover(server)
+func (g *transportSupervisor) discoverSTUN() {
+	socket := g.config.sessionUDP
+	if socket == nil {
+		return
+	}
+	available := g.applied && g.mapAvailable(g.current)
+	if g.applied && !available && g.lease.MatchesMap(g.current) {
+		return
+	}
+	var servers []netip.AddrPort
+	if available {
+		for _, endpoint := range g.snapshot.STUNEndpoints {
+			if server, err := netip.ParseAddrPort(endpoint.Addr); err == nil {
+				servers = append(servers, server)
+			}
 		}
 	}
+	socket.discover(servers...)
+}
+
+func (g *transportSupervisor) step() {
+	g.applyDesired()
+	g.discoverSTUN()
 	now, err := g.clock.Sample()
 	if err != nil {
 		g.publishListeners()

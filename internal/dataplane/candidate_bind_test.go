@@ -236,7 +236,7 @@ func TestCandidateBindPreludeEndpointByteAndDeadlineBoundaries(t *testing.T) {
 	if attempt.cycle.wire.used != 6+3+1+3*28 {
 		t.Fatal("handshake/prelude/header bytes not charged", attempt.cycle.wire.used)
 	}
-	if err := attempt.cycle.charge(transport.MaxProbeBytes - attempt.cycle.wire.used); err != nil {
+	if err := attempt.cycle.charge(maxProbeTrafficBytes - attempt.cycle.wire.used); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.Send([][]byte{{1}}, endpoint); !errors.Is(err, ErrProbeBudget) {
@@ -396,7 +396,7 @@ func TestCandidateHandshakeRetransmitKeepsWireBudgetPreludeAndOriginalDeadline(t
 		t.Fatal("handshake retry escaped the candidate wire byte budget")
 	}
 	attempt.cycle.wire.mu.Lock()
-	attempt.cycle.wire.used = transport.MaxProbeBytes
+	attempt.cycle.wire.used = maxProbeTrafficBytes
 	attempt.cycle.wire.mu.Unlock()
 	if err := b.resendHandshake(attempt); !errors.Is(err, ErrProbeBudget) {
 		t.Fatal("retry exceeded the original candidate byte budget", err)
