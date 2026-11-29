@@ -774,3 +774,27 @@ func TestDeviceStreamRotatesAndBlocksWithoutMovingMapCursor(t *testing.T) {
 		t.Fatal("blocked session reused", err)
 	}
 }
+func TestWatchOpeningReportsBlockBeforeAnyMap(t *testing.T) {
+	f := newMapFixture(t)
+	v, err := NewVerifier(f.profile, f.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := transportFixture(t, f, func(req *http.Request) (*http.Response, error) {
+		assertNodeRequest(t, req, f)
+		_ = watchRequest(t, req)
+		event := &wire.WatchMapsResponse{EventId: "block:2", Update: &wire.WatchMapsResponse_AccessBlocked{AccessBlocked: &wire.DeviceAccessBlocked{NetworkId: v.network, NodeId: v.node, Revision: 2}}}
+		frame, err := testwire.Frame(event)
+		if err != nil {
+			return nil, err
+		}
+		return testwire.StreamResponse(req, io.NopCloser(bytes.NewReader(frame))), nil
+	})
+	err = tr.Stream(t.Context(), v, nil, func(context.Context, Map) error { t.Fatal("blocked watch applied a map"); return nil })
+	if !errors.Is(err, ErrRevoked) {
+		t.Fatalf("expected registration revocation, got %v", err)
+	}
+	if _, err = tr.deviceSession(t.Context(), v); !errors.Is(err, ErrRevoked) {
+		t.Fatal("reused blocked session", err)
+	}
+}
