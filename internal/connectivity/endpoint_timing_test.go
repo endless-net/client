@@ -36,7 +36,7 @@ func TestEndpointTransportAcceptsBoundReceiptWithServerClockAhead(t *testing.T) 
 			ExpiresAt: updatedAt.Add(30 * time.Second), Revision: coordinator.MapRevision{Network: 2},
 		}
 		calls := 0
-		transport := transportFixture(t, func(request *http.Request) (*http.Response, error) {
+		transport := transportFixture(t, f, func(request *http.Request) (*http.Response, error) {
 			calls++
 			return testwire.UnaryResponse(request, testwire.EndpointReceipt(ack))
 		})

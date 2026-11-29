@@ -136,8 +136,8 @@ func newOnlineRenewalBackend(t *testing.T, mode string) *onlineRenewalFixture {
 	f.f.checkRequest = func(r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		if r.Header.Get("X-EndlessNet-Node-Credential") != f.head {
-			t.Error("map/endpoint used a retired credential")
+		if r.Header.Get("X-EndlessNet-Node-Credential") != "" || r.Header.Get("Authorization") != "Bearer "+testwire.DeviceControlSession() {
+			t.Error("map/endpoint did not use the device control session")
 		}
 	}
 	_, handler := sessionv1connect.NewSessionServiceHandler(f)
@@ -716,5 +716,40 @@ func TestAccountDeviceRenewsAfterLostResponse(t *testing.T) {
 				t.Fatal("device-only schedule", plan, err)
 			}
 		})
+	}
+}
+func TestDeniedUserRefreshDoesNotFenceDeviceReconnect(t *testing.T) {
+	f := newOnlineRenewalBackend(t, "valid")
+	// Exercise the same device-key driver wiring used by the installed client.
+	f.f.factory.config.PrepareCredentials = nil
+	f.f.factory.config.RefreshCredentials = nil
+	var calls atomic.Int32
+	rejected := make(chan struct{})
+	w, err := NewConnectionWorker(f.f.store, f.f.factory.newOwner, ConnectionWorkerConfig{
+		Clock: f.f.factory.config.Verifier.Clock, RuntimeID: workerRuntime, ReadTimeout: time.Second, PollInterval: 5 * time.Millisecond, CleanupTimeout: 2 * time.Second, SessionRetryInterval: 5 * time.Millisecond,
+		RefreshSession: func(context.Context, string, uint64) error {
+			if calls.Add(1) == 1 {
+				close(rejected)
+			}
+			return control.ErrCredentialsLogin
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	startConnectionWorker(t, w)
+	awaitWorkerView(t, w, func(v ConnectionObservation) bool { return v.Phase == ConnectionConnected })
+	f.offset.Store(int64(58 * time.Minute))
+	select {
+	case <-rejected:
+	case <-time.After(time.Second):
+		t.Fatal("user session did not attempt scheduled refresh")
+	}
+	w.Recover(workerProfile, 1)
+	awaitWorkerView(t, w, func(v ConnectionObservation) bool {
+		return v.Phase == ConnectionConnected && f.f.native.starts.Load() >= 2
+	})
+	if calls.Load() != 1 {
+		t.Fatal("repeated denied refresh of same user credential")
 	}
 }

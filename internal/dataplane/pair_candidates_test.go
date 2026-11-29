@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"io"
@@ -30,7 +31,8 @@ func streamCandidateChanges(t *testing.T, f *candidateFixture, changed string, r
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := &http.Client{Transport: pairRoundTrip(func(req *http.Request) (*http.Response, error) {
+	login := f.loginFixture(now)
+	client := &http.Client{Transport: pairRoundTrip(testwire.DeviceLoginTransport(login, func(req *http.Request) (*http.Response, error) {
 		watch, err := testwire.ReadWatch(req)
 		if err != nil {
 			return nil, err
@@ -78,7 +80,7 @@ func streamCandidateChanges(t *testing.T, f *candidateFixture, changed string, r
 			body = append(body, data...)
 		}
 		return testwire.StreamResponse(req, io.NopCloser(bytes.NewReader(body))), nil
-	})}
+	}))}
 	tr, err := connectivity.NewTransport(client, connectivity.HTTPConfig{CallTimeout: time.Second, StreamDuration: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -145,4 +147,45 @@ func TestExpiredMapRejectsSignedPairCandidates(t *testing.T) {
 	if received != 1 || !errors.Is(err, connectivity.ErrExpired) {
 		t.Fatalf("received %d callbacks, error %v", received, err)
 	}
+}
+
+func (f *candidateFixture) loginFixture(now time.Time) testwire.DeviceLogin {
+	s := f.snapshot
+	issuer := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{83}, 32))
+	digest := sha256.Sum256(issuer[32:])
+	return testwire.DeviceLogin{Origin: f.profile.ControlOrigin, Network: s.Network.ID, Node: s.Node.ID, WireGuard: s.Node.PublicKey, Identity: f.profile.Keys.IdentityPrivate[32:], RelayKey: issuer, RelayKeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:]), Now: func() time.Time { return now }}
+}
+
+func (f *candidateFixture) openDeviceMap(t *testing.T, v *connectivity.Verifier) error {
+	t.Helper()
+	snap := f.snapshot
+	at := snap.MapSignature.IssuedAt
+	login := f.loginFixture(at)
+	client := &http.Client{Transport: pairRoundTrip(testwire.DeviceLoginTransport(login, func(req *http.Request) (*http.Response, error) {
+		w, err := testwire.ReadWatch(req)
+		if err != nil {
+			return nil, err
+		}
+		proof := api.MapTimeProof{Nonce: w.Nonce, MapHash: snap.MapSignature.PayloadHash, ServerTime: at}
+		payload, err := api.MapTimeProofSigningPayload(proof, *snap.MapSignature)
+		if err != nil {
+			return nil, err
+		}
+		proof.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapKey, payload))
+		frame, err := testwire.Frame(testwire.Update(api.MapStreamEvent{EventID: "map", Type: "snapshot", Snapshot: &snap, TimeProof: &proof}))
+		if err != nil {
+			return nil, err
+		}
+		return testwire.StreamResponse(req, io.NopCloser(bytes.NewReader(frame))), nil
+	}))}
+	tr, err := connectivity.NewTransport(client, connectivity.HTTPConfig{CallTimeout: time.Second, StreamDuration: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
+	if err != nil {
+		return err
+	}
+	delivered := errors.New("opening snapshot consumed")
+	err = tr.StreamSnapshot(t.Context(), v, nil, func(_ context.Context, m connectivity.Map) error { f.verified = m; return delivered })
+	if errors.Is(err, delivered) {
+		return nil
+	}
+	return err
 }

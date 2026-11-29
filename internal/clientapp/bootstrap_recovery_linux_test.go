@@ -410,7 +410,7 @@ func runLinuxObserverFixture(t *testing.T, kernelFlow bool, checkFlow func(*test
 	now := time.Now().UTC()
 	network, networkKey := recoveryFixtureBundle(61, now)
 	node, nodeKey := recoveryFixtureBundle(62, now)
-	relay, _ := recoveryFixtureBundle(63, now)
+	relay, relayKey := recoveryFixtureBundle(63, now)
 	root, rootKey := recoveryFixtureBundle(64, now)
 	_, foreignKey := recoveryFixtureBundle(65, now)
 	bundles := signing.ServerKeyResponse{TrustBundle: network, NodeCredentialTrustBundle: node, RelayTrustBundle: relay}
@@ -452,12 +452,12 @@ func runLinuxObserverFixture(t *testing.T, kernelFlow bool, checkFlow func(*test
 			extra = []string{coordinator.NodeFlowScope}
 		}
 		p.Secrets.NodeCredential = recoveryFixtureCredential(t, p, node.ActiveKeyID, nodeKey, extra...)
-		fixture.credential = p.Secrets.NodeCredential
 		key, err := ecdh.X25519().NewPrivateKey(p.Keys.WireGuardPrivate)
 		if err != nil {
 			t.Fatal(err)
 		}
 		fixture.nodePublic = base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
+		(testwire.DeviceLogin{Origin: gateway.URL, Node: p.Attempt.NodeID, Network: p.Attempt.NetworkID, WireGuard: fixture.nodePublic, Identity: bytes.Clone(p.Keys.IdentityPrivate[32:]), RelayKey: relayKey, RelayKeyID: relay.ActiveKeyID, Now: time.Now}).Mount(mux)
 	})
 	metadata := signing.BootstrapMetadata{Origin: gateway.URL, Revision: 1, IssuedAt: now.Add(-time.Second), ExpiresAt: now.Add(time.Minute), Bundles: bundles}
 	fixture.bootstrap = recoveryFixtureBootstrap(t, metadata, root.ActiveKeyID, rootKey)
@@ -623,7 +623,6 @@ type recoveryGatewayFixture struct {
 	signingapiconnect.UnimplementedBootstrapServiceHandler
 	publicqueryv1connect.UnimplementedConnectivityServiceHandler
 	publicv1connect.UnimplementedFlowLogServiceHandler
-	credential        string
 	flowStart         time.Time
 	kernelFlow        bool
 	flowPorts         []coordinator.ACLPort
@@ -741,7 +740,7 @@ func (f *recoveryGatewayFixture) signMap(value *coordinator.NetworkMapSnapshot, 
 		return nil, err
 	}
 	digest := sha256.Sum256(payload)
-	signature := &coordinator.MapSignature{Version: 7, Algorithm: "ed25519-network-map-v7", KeyID: f.mapKeyID, IssuedAt: now, ExpiresAt: expiry,
+	signature := &coordinator.MapSignature{Version: 9, Algorithm: "ed25519-network-map-v9", KeyID: f.mapKeyID, IssuedAt: now, ExpiresAt: expiry,
 		PayloadHash: hex.EncodeToString(digest[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapKey, payload))}
 	value.MapSignature = signature
 	return signature, nil
@@ -789,7 +788,7 @@ func recoveryFixtureCredential(t *testing.T, profile *state.Profile, keyID strin
 }
 
 func (f *recoveryGatewayFixture) GetFlowLogPolicy(_ context.Context, r *connect.Request[flow.GetFlowLogPolicyRequest]) (*connect.Response[flow.GetFlowLogPolicyResponse], error) {
-	if r.Msg.NodeId != "node" || r.Header().Get("X-EndlessNet-Node-Credential") != f.credential {
+	if r.Msg.NodeId != "node" || r.Header().Get("X-EndlessNet-Node-Credential") != "" || r.Header().Get("Authorization") != "Bearer "+testwire.DeviceControlSession() {
 		return nil, connect.NewError(connect.CodePermissionDenied, nil)
 	}
 	if f.policyUnavailable.Load() {
@@ -804,7 +803,7 @@ func (f *recoveryGatewayFixture) GetFlowLogPolicy(_ context.Context, r *connect.
 	return connect.NewResponse(&flow.GetFlowLogPolicyResponse{ConsentVersion: 3, CollectionNotBefore: timestamppb.New(f.flowStart.Add(-time.Second)), CollectionExpiresAt: timestamppb.New(f.flowStart.Add(time.Minute))}), nil
 }
 func (f *recoveryGatewayFixture) ReportFlowLog(ctx context.Context, r *connect.Request[flow.ReportFlowLogRequest]) (*connect.Response[flow.ReportFlowLogResponse], error) {
-	if r.Msg.NodeId != "node" || r.Header().Get("X-EndlessNet-Node-Credential") != f.credential {
+	if r.Msg.NodeId != "node" || r.Header().Get("X-EndlessNet-Node-Credential") != "" || r.Header().Get("Authorization") != "Bearer "+testwire.DeviceControlSession() {
 		return nil, connect.NewError(connect.CodePermissionDenied, nil)
 	}
 	select {
@@ -819,7 +818,7 @@ func (f *recoveryGatewayFixture) ReportFlowLog(ctx context.Context, r *connect.R
 }
 
 func (f *recoveryGatewayFixture) ReportFlowCoverage(ctx context.Context, r *connect.Request[flow.ReportFlowCoverageRequest]) (*connect.Response[flow.ReportFlowCoverageResponse], error) {
-	if r.Msg.NodeId != "node" || r.Header().Get("X-EndlessNet-Node-Credential") != f.credential {
+	if r.Msg.NodeId != "node" || r.Header().Get("X-EndlessNet-Node-Credential") != "" || r.Header().Get("Authorization") != "Bearer "+testwire.DeviceControlSession() {
 		return nil, connect.NewError(connect.CodePermissionDenied, nil)
 	}
 	if r.Msg.Coverage == flow.FlowCoverage_FLOW_COVERAGE_COMPLETE {

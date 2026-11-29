@@ -58,7 +58,7 @@ func TestPublicTLSMapTransportReceivesBeforeEOFAndThenSignedRevoke(t *testing.T)
 	}})
 	mux.Handle(signingapiconnect.BootstrapServiceGetBootstrapProcedure, bootstrapHandler)
 	_, mapsHandler := publicqueryv1connect.NewConnectivityServiceHandler(mapOwner{watch: func(ctx context.Context, r *connect.Request[wire.WatchMapsRequest], stream *connect.ServerStream[wire.WatchMapsResponse]) error {
-		if r.Msg.NodeId != "node" || r.Header().Get("X-EndlessNet-Node-Credential") != f.profile.Secrets.NodeCredential {
+		if r.Msg.NodeId != "node" || r.Header().Get("X-EndlessNet-Node-Credential") != "" || r.Header().Get("Authorization") != "Bearer "+testwire.DeviceControlSession() {
 			return connect.NewError(connect.CodePermissionDenied, errors.New("denied"))
 		}
 		mapCalls.Add(1)
@@ -98,6 +98,7 @@ func TestPublicTLSMapTransportReceivesBeforeEOFAndThenSignedRevoke(t *testing.T)
 	if err := json.Unmarshal(f.trust.Bundle, &bundles); err != nil {
 		t.Fatal(err)
 	}
+	(testwire.DeviceLogin{Origin: server.URL, Node: f.value.Node.ID, Network: f.value.Network.ID, WireGuard: f.value.Node.PublicKey, Identity: f.profile.Keys.IdentityPrivate[32:], RelayKey: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{63}, 32)), RelayKeyID: bundles.RelayTrustBundle.ActiveKeyID, Now: f.config.Now}).Mount(mux)
 	metadata := signing.BootstrapMetadata{Origin: server.URL, Revision: 1, IssuedAt: f.now.Add(-time.Second), ExpiresAt: f.now.Add(time.Minute), Bundles: bundles}
 	signedBootstrap := func(metadata signing.BootstrapMetadata) *signingwire.GetBootstrapResponse {
 		t.Helper()

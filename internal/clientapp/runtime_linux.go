@@ -289,8 +289,8 @@ func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock
 			Verifier:    connectivity.VerifierConfig{IndependentGrantExpiry: true, UnavailableResourceGuards: true, IPv4ResourceRoutes: true, IPv4ResourceForwarding: true, IPv4ExitRouting: true, ResolverDNS: true, Announcements: bootstrap, Clock: clock, Now: time.Now, CallTimeout: linuxCallTimeout, MaxBytes: linuxMessageBytes, MaxPeers: linuxMaxPeers, MaxRules: linuxMaxGrants, MaxCredentialBytes: linuxCredentialBytes},
 			EndpointTTL: 120 * time.Second, RenewalInterval: 30 * time.Second, RetryInterval: time.Second,
 			ProbeInterval: time.Second, WriteBudget: linuxWriteBudget, MaxQueuedMaps: 8,
-			ApplyTimeout:       20 * time.Second,
-			PrepareCredentials: credentials.Ensure, RefreshCredentials: credentials.Refresh,
+			ApplyTimeout: 20 * time.Second,
+
 			ReportFailure: func(generation uint64, stage string, err error) {
 				if err != nil && !errors.Is(err, context.Canceled) {
 					code := connectionFailureCode(err)

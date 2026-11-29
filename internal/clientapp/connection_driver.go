@@ -459,6 +459,11 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 				return d.enqueue(native, connectionFrame{ctx: ctx, value: m, epoch: epoch, owner: native, sequence: sequence})
 			})
 		}
+		// Fence native traffic before waiting for auxiliary stream readers to stop.
+		if errors.Is(err, connectivity.ErrRevoked) && !d.revokedMap.Swap(true) {
+			d.failSource(native, connectivity.ErrRevoked)
+		}
+
 		d.mu.Lock()
 		d.apiStreamConfirmed = false
 		d.mu.Unlock()

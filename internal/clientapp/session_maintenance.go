@@ -12,7 +12,7 @@ import (
 )
 
 // Session maintenance has the lifetime of the desired profile/generation
-// between tunnel owners. It never obtains packet authority or starts cleanup.
+// independently of the tunnel owner. It never obtains packet authority or starts cleanup.
 type sessionMaintenance struct {
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -37,23 +37,6 @@ func (m *sessionMaintenance) stop(ctx context.Context) error {
 	}
 }
 
-func sessionMaintenanceAllowed(err error) bool {
-	if err == nil {
-		return false
-	}
-	switch connectionOperationError(err) {
-	case connectivity.FailureSessionCreate, connectivity.FailureSessionConnect, connectivity.FailureSessionServe,
-		connectivity.FailureEndpointAnnouncement, connectivity.FailureMapQueue,
-		connectivity.FailureStateCapacity, connectivity.FailureStateUnavailable, connectivity.FailureStateWrite,
-		ErrConnectionOperation, context.Canceled, context.DeadlineExceeded, state.ErrStale,
-		connectivity.FailurePermission, connectivity.FailureConflict, connectivity.FailureApply, connectivity.FailurePath, connectivity.FailureCleanup,
-		connectivity.FailureControl, connectivity.FailureCredential, connectivity.FailureNodeRenewal:
-		return true
-	default:
-		return false
-	}
-}
-
 func (w *ConnectionWorker) startSessionMaintenance(ctx context.Context, target connectionTarget, previous *sessionMaintenance) *sessionMaintenance {
 	if w.config.RefreshSession == nil || previous != nil && previous.ctx.Err() == nil {
 		return previous
@@ -67,11 +50,8 @@ func (w *ConnectionWorker) startSessionMaintenance(ctx context.Context, target c
 		if previous != nil {
 			<-previous.done
 		}
-		if ctx.Err() == nil && errors.Is(w.maintainSession(ctx, target), control.ErrCredentialsLogin) {
-			select {
-			case w.loginNeeded <- m:
-			case <-ctx.Done():
-			}
+		if ctx.Err() == nil {
+			_ = w.maintainSession(ctx, target)
 		}
 	}()
 	return m
@@ -79,6 +59,7 @@ func (w *ConnectionWorker) startSessionMaintenance(ctx context.Context, target c
 
 func (w *ConnectionWorker) maintainSession(ctx context.Context, target connectionTarget) error {
 	var schedule credentialDeadline
+	var rejectedSession string
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 	for {
@@ -87,7 +68,7 @@ func (w *ConnectionWorker) maintainSession(ctx context.Context, target connectio
 			return ctx.Err()
 		case <-timer.C:
 		}
-		delay, err := w.maintainSessionOnce(ctx, target, &schedule)
+		delay, err := w.maintainSessionOnce(ctx, target, &schedule, &rejectedSession)
 		if err != nil {
 			if !credentialRetry(err) && !errors.Is(err, control.ErrNodeRenewalPending) {
 				return err
@@ -98,7 +79,7 @@ func (w *ConnectionWorker) maintainSession(ctx context.Context, target connectio
 	}
 }
 
-func (w *ConnectionWorker) maintainSessionOnce(ctx context.Context, target connectionTarget, schedule *credentialDeadline) (time.Duration, error) {
+func (w *ConnectionWorker) maintainSessionOnce(ctx context.Context, target connectionTarget, schedule *credentialDeadline, rejected *string) (time.Duration, error) {
 	read, cancel := context.WithTimeout(ctx, w.config.ReadTimeout)
 	value, err := w.store.Load(read)
 	cancel()
@@ -121,10 +102,18 @@ func (w *ConnectionWorker) maintainSessionOnce(ctx context.Context, target conne
 	if err != nil {
 		return 0, err
 	}
+	if *rejected != "" && *rejected == schedule.key {
+		return w.config.PollInterval, nil
+	}
 	if !due {
 		return min(w.config.PollInterval, at.Sub(sample.Wall)), nil
 	}
 	call, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	return 0, w.config.RefreshSession(call, target.profile, target.generation)
+	err = w.config.RefreshSession(call, target.profile, target.generation)
+	if errors.Is(err, control.ErrCredentialsLogin) {
+		*rejected = schedule.key
+		return w.config.PollInterval, nil
+	}
+	return 0, err
 }

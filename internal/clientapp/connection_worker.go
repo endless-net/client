@@ -78,12 +78,11 @@ type connectionTarget struct {
 }
 
 type connectionJob struct {
-	target             connectionTarget
-	daemon             context.Context
-	lifetime           context.Context
-	cancel             context.CancelFunc
-	previous           ConnectionSession
-	sessionMaintenance *sessionMaintenance
+	target   connectionTarget
+	daemon   context.Context
+	lifetime context.Context
+	cancel   context.CancelFunc
+	previous ConnectionSession
 }
 
 type connectionResult struct {
@@ -94,7 +93,6 @@ type connectionResult struct {
 	budgetErr       error
 	retained        ConnectionSession
 	observer        connectivity.LocalObservationSource
-	maintainSession bool
 }
 
 // ConnectionWorker keeps one running owner and one latest durable target. Wakes
@@ -107,7 +105,6 @@ type ConnectionWorker struct {
 	config        ConnectionWorkerConfig
 	wake          chan struct{}
 	recovery      chan connectionTarget
-	loginNeeded   chan *sessionMaintenance
 	mu            sync.Mutex
 	used, running bool
 	view          ConnectionObservation
@@ -129,7 +126,7 @@ func NewConnectionWorker(store *state.Store, factory ConnectionFactory, c Connec
 	if c.RefreshSession != nil && (c.SessionRetryInterval < time.Millisecond || c.SessionRetryInterval > 30*time.Second) {
 		return nil, ErrConnectionWorker
 	}
-	return &ConnectionWorker{store: store, factory: factory, config: c, wake: make(chan struct{}, 1), recovery: make(chan connectionTarget, 1), loginNeeded: make(chan *sessionMaintenance, 1), changed: make(chan struct{})}, nil
+	return &ConnectionWorker{store: store, factory: factory, config: c, wake: make(chan struct{}, 1), recovery: make(chan connectionTarget, 1), changed: make(chan struct{})}, nil
 }
 
 // Recover is a volatile, generation-bound hint, never a new desired intent.
@@ -503,14 +500,7 @@ func (w *ConnectionWorker) runJob(job *connectionJob, results chan<- connectionR
 		}
 		if err != nil {
 			job.cancel()
-			results <- connectionResult{job: job, finished: true, err: err, retained: job.previous, maintainSession: true}
-			return
-		}
-	}
-	if t.intent == state.IntentConnected {
-		if err := job.sessionMaintenance.stop(op); err != nil {
-			job.cancel()
-			results <- connectionResult{job: job, finished: true, err: err, maintainSession: true}
+			results <- connectionResult{job: job, finished: true, err: err, retained: job.previous}
 			return
 		}
 	}
@@ -563,7 +553,7 @@ func (w *ConnectionWorker) runJob(job *connectionJob, results chan<- connectionR
 		failure := localapi.ObservedConnectionFailure(connectionOperationError(err))
 		w.config.Logger.Warn("client.connection.attempt_failed", "component", "connection", "generation", t.generation, "attempt", t.attempt, "reason_key", failure.ReasonKey)
 	}
-	results <- connectionResult{job: job, err: err, maintainSession: sessionMaintenanceAllowed(err)}
+	results <- connectionResult{job: job, err: err}
 	var primaryErr error
 	if session != nil {
 		cleanupErr := atConnectionStage(w.disconnectFailedSession(job.daemon, session), connectivity.FailureCleanup)
@@ -813,6 +803,9 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 					maintenance.cancel()
 				}
 				desired, pending = t, t
+				if desired != nil && desired.intent == state.IntentConnected {
+					maintenance = w.startSessionMaintenance(ctx, *desired, maintenance)
+				}
 				retryAt, backoffBase = time.Time{}, 0
 				w.setTarget(t)
 				if deadlineTimer != nil {
@@ -859,7 +852,7 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 			t := *pending
 			pending = nil
 			lifetime, cancel := context.WithCancel(ctx)
-			current = &connectionJob{target: t, daemon: ctx, lifetime: lifetime, cancel: cancel, previous: w.retired, sessionMaintenance: maintenance}
+			current = &connectionJob{target: t, daemon: ctx, lifetime: lifetime, cancel: cancel, previous: w.retired}
 			w.retired = nil
 			if w.config.Logger != nil && t.intent == state.IntentConnected {
 				w.config.Logger.Info("client.connection.attempt_started", "component", "connection", "generation", t.generation, "attempt", t.attempt, "restore", t.restore)
@@ -888,16 +881,6 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 			load = true
 		case <-poll.C:
 			load = true
-		case login := <-w.loginNeeded:
-			if login == maintenance && desired != nil && current == nil && desired.intent == state.IntentConnected && !retryAt.IsZero() {
-				retryAt = time.Time{}
-				w.mu.Lock()
-				w.view.RetryScheduled = false
-				w.view.Failure = connectivity.FailureLogin
-				w.announceLocked()
-				w.mu.Unlock()
-				load = true
-			}
 		case <-timeout:
 			if current != nil {
 				current.cancel()
@@ -914,13 +897,6 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 				continue
 			}
 			latestTarget := desired != nil && sameConnectionTarget(*desired, current.target)
-			if latestTarget && desired.intent == state.IntentConnected && r.maintainSession {
-				// A cancellation can arrive after the budget recorded a clock fault.
-				view := w.Observe()
-				if view.Phase != ConnectionFailed || sessionMaintenanceAllowed(view.Failure) {
-					maintenance = w.startSessionMaintenance(ctx, *desired, maintenance)
-				}
-			}
 			latestAttempt := latestTarget && desired.attempt == current.target.attempt
 			if r.ready && latestAttempt {
 				if err := current.target.budget.Check(); err != nil {

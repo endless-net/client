@@ -60,6 +60,8 @@ type HTTPConfig struct {
 }
 
 type Transport struct {
+	deviceLogin                chan struct{}
+	session                    *deviceSession
 	calls, streams             *http.Client
 	config                     HTTPConfig
 	activeCalls, activeStreams chan struct{}
@@ -83,7 +85,7 @@ func NewTransport(client *http.Client, c HTTPConfig) (*Transport, error) {
 	// The request context owns the stream deadline and distinguishes rotation
 	// from cancellation, credential expiry and transport failures.
 	streams.Timeout = 0
-	return &Transport{calls: calls, streams: streams, config: c, activeCalls: make(chan struct{}, c.MaxCalls), activeStreams: make(chan struct{}, c.MaxStreams)}, nil
+	return &Transport{deviceLogin: make(chan struct{}, 1), calls: calls, streams: streams, config: c, activeCalls: make(chan struct{}, c.MaxCalls), activeStreams: make(chan struct{}, c.MaxStreams)}, nil
 }
 
 // Validate is pure and can reject application configuration before acquisition.
@@ -209,14 +211,15 @@ func (t *Transport) updateEndpoint(parent context.Context, p state.Profile, c Ve
 	}
 	ctx, cancel := context.WithTimeout(parent, t.config.CallTimeout)
 	defer cancel()
-	if _, err := binding.currentTrust(ctx, "node:endpoint"); err != nil {
+	session, err := t.deviceSession(ctx, binding)
+	if err != nil {
 		return empty, err
 	}
 	if ctx.Err() != nil {
 		return empty, ctx.Err()
 	}
 	request := connect.NewRequest(control.EndpointRequest(binding.node, input))
-	request.Header().Set("X-EndlessNet-Node-Credential", binding.credential)
+	request.Header().Set("Authorization", "Bearer "+session.bearer)
 	if dispatch != nil {
 		if err := dispatch(ctx); err != nil {
 			return empty, err
@@ -240,7 +243,7 @@ func (t *Transport) updateEndpoint(parent context.Context, p state.Profile, c Ve
 	if coordinator.ValidateEndpointReceipt(input, result, binding.node, binding.network) != nil {
 		return empty, uncertain("receipt_mismatch")
 	}
-	if result.ExpiresAt.After(binding.credentialEnds) {
+	if result.ExpiresAt.After(session.expires) {
 		return empty, uncertain("receipt_exceeds_credential")
 	}
 	return result, nil
@@ -297,10 +300,18 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 	default:
 		return ErrUnavailable
 	}
+	detail.Step = "verify_trust"
+	session, err := t.deviceSession(parent, v)
+	if err != nil {
+		return err
+	}
+	bound := *v
+	bound.sessionEnds = session.expires
+	v = &bound
 	detail.Step = "credential_window"
 	duration := t.config.StreamDuration
 	deadlineCause := ErrStreamRotation
-	if remaining := v.credentialEnds.Sub(v.config.Now()); remaining <= duration {
+	if remaining := session.expires.Sub(v.config.Now()); remaining <= duration {
 		duration = remaining
 		deadlineCause = context.DeadlineExceeded
 	}
@@ -311,10 +322,6 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 	defer stop()
 	ctx, abort := context.WithCancelCause(timed)
 	defer abort(nil)
-	detail.Step = "verify_trust"
-	if _, err := v.currentTrust(ctx, "node:map"); err != nil {
-		return err
-	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -329,7 +336,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		message.Cursor = &wire.MapCursor{Revision: &wire.MapRevision{Network: cursor.Revision.Network}, MapHash: cursor.PayloadHash}
 	}
 	request := connect.NewRequest(message)
-	request.Header().Set("X-EndlessNet-Node-Credential", v.credential)
+	request.Header().Set("Authorization", "Bearer "+session.bearer)
 	challenge.sent, err = v.config.Clock.Sample()
 	if err != nil || !challenge.sent.valid() {
 		return ErrClock
@@ -388,6 +395,15 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		detail.Records++
 		detail.Step = "decode_event"
 		msg := stream.Msg()
+		if msg.GetRelayAccess() != nil || msg.GetAccessBlocked() != nil {
+			if !receivedMap && msg.GetAccessBlocked() == nil {
+				return ErrProtocol
+			}
+			if err := session.streamAccess(ctx, v, msg); err != nil {
+				return err
+			}
+			continue
+		}
 		if frame := msg.GetPairCandidates(); frame != nil {
 			if !receivedMap || msg.TimeProof != nil || msg.From == nil || !pathID(msg.EventId) || control.MapRevision(msg.From) != candidateBase.Cursor().Revision {
 				return ErrMapEvent
@@ -426,6 +442,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		if v.config.OnStreamResponse != nil && (err == nil || (count == 0 && errors.Is(err, ErrReplay)) || (receivedMap && errors.Is(err, ErrNoMap) && event.Type == "heartbeat")) {
 			v.config.OnStreamResponse(v.config.Now(), t.config.ReadIdleTimeout)
 		}
+		m.access = session
 		if errors.Is(err, ErrReplay) {
 			// A nonce-bound opening snapshot may match the durable cursor.
 			// Keep reading without granting or extending packet authority.

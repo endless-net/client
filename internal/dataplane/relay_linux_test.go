@@ -6,7 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
+
 	"encoding/pem"
 	"math/big"
 	"net"
@@ -37,7 +37,7 @@ func (c *linuxTestRelayClient) send(message relay.Message) error {
 }
 
 // The fixture speaks the published Relay wire protocol on a real TLS socket
-// and forwards encrypted frames. It uses only the maps' fixture signing key.
+// and forwards encrypted frames. It uses only the test issuer and each client's registered identity key.
 func startLinuxTestRelay(t *testing.T, directory string) string {
 	t.Helper()
 	address := net.IPv4(192, 0, 2, 254)
@@ -77,7 +77,12 @@ func startLinuxTestRelay(t *testing.T, directory string) string {
 				_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
 				message, err := decoder.Read()
 				hello, ok := message.(*relay.ClientHello)
-				if err != nil || !ok || !validLinuxTestRelayCredential(hello.Credential) {
+				if err != nil || !ok {
+					return
+				}
+				state := conn.(*tls.Conn).ConnectionState()
+				exporter, err := state.ExportKeyingMaterial(relay.DeviceProofExporterLabel, nil, 32)
+				if err != nil || !validLinuxTestRelayCredential(hello.Credential) || !relay.VerifyDeviceProof(hello.Credential, listener.Addr().String(), exporter, 1, hello.Proof) {
 					return
 				}
 				identity := hello.Credential.NodeID
@@ -127,10 +132,5 @@ func validLinuxTestRelayCredential(credential relay.Credential) bool {
 		return false
 	}
 	public := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{83}, 32)).Public().(ed25519.PublicKey)
-	payload, err := relay.CredentialSigningPayload(credential.KeyID, credential.NetworkID, credential.NodeID, credential.ExpiresAt)
-	if err != nil {
-		return false
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(credential.Signature)
-	return err == nil && ed25519.Verify(public, payload, signature)
+	return relay.VerifyCredential(credential, "https://control.example", public, time.Now())
 }

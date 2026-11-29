@@ -250,7 +250,7 @@ func TestConfirmedDirectSignedResourceScopeAndWithdrawal(t *testing.T) {
 	}
 	refresh()
 	f.withRelay(t)
-	relayChannel, err := NewRelayTransport(t.Context(), f.verified, f.lease, "edge", RelayConfig{Now: func() time.Time { sample, _ := f.clock.Sample(); return sample.Wall }, DialTimeout: time.Second, IOTimeout: 2 * time.Second, HeartbeatInterval: time.Second})
+	relayChannel, err := scopedRelayTransport(t.Context(), f.verified, f.lease, "edge", RelayConfig{Now: func() time.Time { sample, _ := f.clock.Sample(); return sample.Wall }, DialTimeout: time.Second, IOTimeout: 2 * time.Second, HeartbeatInterval: time.Second}, f.relayGrant)
 	if err != nil {
 		t.Fatal(err)
 	}

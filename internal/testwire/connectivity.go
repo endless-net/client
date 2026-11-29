@@ -156,7 +156,7 @@ func Registration(r contract.RegisterNodeResponse) *wire.NodeRegistration {
 	return &wire.NodeRegistration{IdempotencyId: r.IdempotencyID, NodeCredential: r.NodeCredential,
 		Map: Map(contract.NetworkMapSnapshot{Revision: r.Revision, Network: r.Network, Node: r.Node, Peers: r.Peers,
 			RegistrationBinding: r.RegistrationBinding, STUNEndpoints: r.STUNEndpoints, Relays: r.Relays,
-			RelayCredential: r.RelayCredential, MapSignature: r.MapSignature})}
+			MapSignature: r.MapSignature})}
 }
 
 func EnrollmentView(r contract.NodeEnrollmentRequest) *wire.NodeEnrollmentRequest {

@@ -80,7 +80,7 @@ func TestEndpointExecutorRecoversOriginalRequestAndNeverRenewsKnownACK(t *testin
 	}
 	calls := 0
 	var original []byte
-	transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+	transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 		calls++
 		raw, err := io.ReadAll(r.Body)
 		if err != nil {
@@ -124,7 +124,7 @@ func TestEndpointExecutorFencesIntentChangedWhileHTTPWasInFlight(t *testing.T) {
 	if err := PrepareEndpoint(context.Background(), store, f.profile.ID, 1, request, state.EndpointSources{}); err != nil {
 		t.Fatal(err)
 	}
-	transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+	transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 		current, err := store.Load(context.Background())
 		if err != nil {
 			t.Fatal(err)

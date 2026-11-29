@@ -103,7 +103,7 @@ func sessionSignedFixtureAt(t *testing.T, now time.Time) (*state.Store, *cleanup
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256(payload)
-	snapshot.MapSignature = &coordinator.MapSignature{Version: 7, Algorithm: "ed25519-network-map-v7", KeyID: trust.KeyID, IssuedAt: now, ExpiresAt: expires, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, payload))}
+	snapshot.MapSignature = &coordinator.MapSignature{Version: 9, Algorithm: "ed25519-network-map-v9", KeyID: trust.KeyID, IssuedAt: now, ExpiresAt: expires, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, payload))}
 	event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + snapshot.MapSignature.PayloadHash, To: snapshot.Revision, Snapshot: &snapshot, ResultSignature: snapshot.MapSignature}
 	raw, err = json.Marshal(event)
 	if err != nil {

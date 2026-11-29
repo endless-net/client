@@ -29,7 +29,7 @@ func stopChallenge(f *mapFixture) *wire.DirectStopChallenge {
 }
 
 func TestDirectStopRefusesUnverifiedEvidence(t *testing.T) {
-	for _, name := range []string{"account", "network", "node", "registration", "key", "readback", "cancel during readback", "expired", "future fence"} {
+	for _, name := range []string{"account", "network", "node", "registration", "key", "readback", "cancel during readback", "future fence"} {
 		t.Run(name, func(t *testing.T) {
 			f := newMapFixture(t)
 			v, err := NewVerifier(f.profile, f.config)
@@ -50,8 +50,6 @@ func TestDirectStopRefusesUnverifiedEvidence(t *testing.T) {
 				ch.RegistrationId = "other"
 			case "key":
 				ch.PublicKey = ch.PeerKey
-			case "expired":
-				f.now = v.credentialEnds
 			case "future fence":
 				ch.FencedAt = timestamppb.New(f.now.Add(time.Second))
 			}
@@ -66,7 +64,7 @@ func TestDirectStopRefusesUnverifiedEvidence(t *testing.T) {
 				}
 				return nil
 			}))
-			if name == "readback" || name == "cancel during readback" || name == "expired" {
+			if name == "readback" || name == "cancel during readback" {
 				if captureErr == nil || readback != nil {
 					t.Fatal("captured invalid evidence", captureErr)
 				}
@@ -89,7 +87,7 @@ func TestDirectStopResendsIdenticalSignedObservationAfterLostReply(t *testing.T)
 	identity := contract.IdentityPublicKeyPrefix + base64.RawURLEncoding.EncodeToString(f.profile.Keys.IdentityPrivate[ed25519.SeedSize:])
 	gets, reports, reads := 0, 0, 0
 	var first []byte
-	tr := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+	tr := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 		assertNodeRequest(t, r, f)
 		raw, err := io.ReadAll(r.Body)
 		if err != nil {

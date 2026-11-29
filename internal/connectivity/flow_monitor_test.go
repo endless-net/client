@@ -26,7 +26,7 @@ func TestFlowMonitorBoundsReplayAndOwnership(t *testing.T) {
 	sample, _ := f.config.Clock.Sample()
 	f.sign(t, nil, f.now, f.now.Add(time.Minute))
 	opening := mapTimeAuthority{serverTime: f.now, sent: sample}
-	grant := &FlowPolicy{verifier: v, version: 1, start: f.now.Add(-time.Hour), end: f.now.Add(time.Minute), received: sample, opening: opening, openingReceipt: sample}
+	grant := &FlowPolicy{sessionID: testwire.DeviceControlSessionID(), verifier: v, version: 1, start: f.now.Add(-time.Hour), end: f.now.Add(time.Minute), received: sample, opening: opening, openingReceipt: sample}
 	value := Map{profileID: v.profileID, generation: v.generation, verified: sample, snapshot: f.value}
 	m := new(FlowMonitor)
 	defer m.Reset()
@@ -67,7 +67,7 @@ func TestFlowMonitorBoundsReplayAndOwnership(t *testing.T) {
 		t.Fatal("later loss changed the pending report")
 	}
 	reportCount := 0
-	transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+	transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 		assertNodeRequest(t, r, f)
 		if r.URL.Path == publicv1connect.FlowLogServiceReportFlowLogProcedure {
 			return nil, io.ErrUnexpectedEOF
@@ -93,7 +93,7 @@ func TestFlowMonitorBoundsReplayAndOwnership(t *testing.T) {
 	}
 	stop()
 	// A policy response racing with stream rotation must not replace or erase the buffer.
-	m.activate(ctx, &FlowPolicy{verifier: v, version: 2}, 2)
+	m.activate(ctx, &FlowPolicy{sessionID: testwire.DeviceControlSessionID(), verifier: v, version: 2}, 2)
 	observe(value, 443)
 	if _, w := m.next(ctx, v); w != nil || m.queue[1].GetPackets() != 1 {
 		t.Fatal("cancelled connection collected or delivered data")
@@ -134,7 +134,7 @@ func TestFlowMonitorBoundsReplayAndOwnership(t *testing.T) {
 	if len(m.queue) != 1 {
 		t.Fatal("new consent never activated")
 	}
-	m.activate(t.Context(), &FlowPolicy{verifier: v, version: 4}, 2)
+	m.activate(t.Context(), &FlowPolicy{sessionID: testwire.DeviceControlSessionID(), verifier: v, version: 4}, 2)
 	if m.Collecting() || len(m.queue) != 0 {
 		t.Fatal("disabled consent retained data")
 	}
@@ -148,7 +148,7 @@ func TestFlowMonitorCountsPacketsAtOneClockReading(t *testing.T) {
 	}
 	sample, _ := f.config.Clock.Sample()
 	f.sign(t, nil, f.now, f.now.Add(time.Minute))
-	p := &FlowPolicy{verifier: v, version: 1, start: f.now, end: f.now.Add(time.Minute), received: sample, opening: mapTimeAuthority{serverTime: f.now, sent: sample}, openingReceipt: sample}
+	p := &FlowPolicy{sessionID: testwire.DeviceControlSessionID(), verifier: v, version: 1, start: f.now, end: f.now.Add(time.Minute), received: sample, opening: mapTimeAuthority{serverTime: f.now, sent: sample}, openingReceipt: sample}
 	value := Map{profileID: v.profileID, generation: v.generation, verified: sample, snapshot: f.value}
 	m := new(FlowMonitor)
 	defer m.Reset()
@@ -191,7 +191,7 @@ func TestFilterIntervalKeepsClassesAndRejectsReplay(t *testing.T) {
 	}
 	sample, _ := f.config.Clock.Sample()
 	f.sign(t, nil, f.now, f.now.Add(time.Minute))
-	p := &FlowPolicy{verifier: v, version: 1, start: f.now, end: f.now.Add(40 * time.Second), received: sample, opening: mapTimeAuthority{serverTime: f.now, sent: sample}, openingReceipt: sample}
+	p := &FlowPolicy{sessionID: testwire.DeviceControlSessionID(), verifier: v, version: 1, start: f.now, end: f.now.Add(40 * time.Second), received: sample, opening: mapTimeAuthority{serverTime: f.now, sent: sample}, openingReceipt: sample}
 	value := Map{profileID: v.profileID, generation: v.generation, verified: sample, snapshot: f.value}
 	m := new(FlowMonitor)
 	defer m.Reset()
@@ -352,7 +352,7 @@ func TestQuietNativeIntervalReportsOnlyObservedTime(t *testing.T) {
 	}
 	sample, _ := f.config.Clock.Sample()
 	f.sign(t, nil, f.now, f.now.Add(time.Minute))
-	p := &FlowPolicy{verifier: v, version: 1, start: f.now, end: f.now.Add(time.Minute), received: sample, opening: mapTimeAuthority{serverTime: f.now, sent: sample}, openingReceipt: sample}
+	p := &FlowPolicy{sessionID: testwire.DeviceControlSessionID(), verifier: v, version: 1, start: f.now, end: f.now.Add(time.Minute), received: sample, opening: mapTimeAuthority{serverTime: f.now, sent: sample}, openingReceipt: sample}
 	value := Map{profileID: v.profileID, generation: v.generation, verified: sample, snapshot: f.value}
 	m := new(FlowMonitor)
 	defer m.Reset()
@@ -374,7 +374,7 @@ func TestQuietNativeIntervalReportsOnlyObservedTime(t *testing.T) {
 	}
 	seen := map[FilterClass]bool{}
 	var lost *wire.ReportFlowCoverageRequest
-	transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+	transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 		assertNodeRequest(t, r, f)
 		b, err := io.ReadAll(r.Body)
 		report := new(wire.ReportFlowCoverageRequest)
@@ -405,7 +405,7 @@ func TestActiveCoverageWaitsForLastWindowReceipt(t *testing.T) {
 	}
 	sample, _ := f.config.Clock.Sample()
 	f.sign(t, nil, f.now, f.now.Add(time.Minute))
-	p := &FlowPolicy{verifier: v, version: 1, start: f.now, end: f.now.Add(time.Minute), received: sample, opening: mapTimeAuthority{serverTime: f.now, sent: sample}, openingReceipt: sample}
+	p := &FlowPolicy{sessionID: testwire.DeviceControlSessionID(), verifier: v, version: 1, start: f.now, end: f.now.Add(time.Minute), received: sample, opening: mapTimeAuthority{serverTime: f.now, sent: sample}, openingReceipt: sample}
 	value := Map{profileID: v.profileID, generation: v.generation, verified: sample, snapshot: f.value}
 	m := new(FlowMonitor)
 	defer m.Reset()
@@ -488,7 +488,7 @@ func TestFlowMonitorExpiresWhileIdleAndAcrossSuspend(t *testing.T) {
 		now, _ := f.config.Clock.Sample()
 		f.sign(t, nil, f.now, f.now.Add(time.Minute))
 		value := Map{profileID: v.profileID, generation: v.generation, verified: now, snapshot: f.value}
-		p := &FlowPolicy{verifier: v, version: 7, start: now.Wall, end: now.Wall.Add(time.Second), received: now, opening: mapTimeAuthority{serverTime: f.now, sent: now}, openingReceipt: now}
+		p := &FlowPolicy{sessionID: testwire.DeviceControlSessionID(), verifier: v, version: 7, start: now.Wall, end: now.Wall.Add(time.Second), received: now, opening: mapTimeAuthority{serverTime: f.now, sent: now}, openingReceipt: now}
 		m := new(FlowMonitor)
 		defer m.Reset()
 		m.activate(t.Context(), p, 1)
@@ -503,7 +503,7 @@ func TestFlowMonitorExpiresWhileIdleAndAcrossSuspend(t *testing.T) {
 			t.Fatal("fixture did not retain an unconfirmed window")
 		}
 		started, release, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
-		transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+		transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 			close(started)
 			<-release
 			return testwire.UnaryResponse(r, &wire.ReportFlowLogResponse{WindowId: pending.WindowId})
@@ -539,7 +539,7 @@ func TestClassificationRequiresCurrentCaptureAndLeavesCountersUnmeasured(t *test
 	}
 	sample, _ := f.config.Clock.Sample()
 	f.sign(t, nil, f.now, f.now.Add(time.Minute))
-	p := &FlowPolicy{verifier: v, version: 1, start: f.now, end: f.now.Add(40 * time.Second), received: sample, opening: mapTimeAuthority{serverTime: f.now, sent: sample}, openingReceipt: sample}
+	p := &FlowPolicy{sessionID: testwire.DeviceControlSessionID(), verifier: v, version: 1, start: f.now, end: f.now.Add(40 * time.Second), received: sample, opening: mapTimeAuthority{serverTime: f.now, sent: sample}, openingReceipt: sample}
 	value := Map{profileID: v.profileID, generation: v.generation, verified: sample, snapshot: f.value}
 	m := new(FlowMonitor)
 	defer m.Reset()

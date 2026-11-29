@@ -66,12 +66,13 @@ type VerifierConfig struct {
 }
 
 type Verifier struct {
-	config                                                        VerifierConfig
-	profileID, origin, account, network, node, public, credential string
-	anchorID                                                      string
-	generation                                                    uint64
-	floor                                                         *state.MapCursor
-	credentialEnds                                                time.Time
+	identityPrivate                                   ed25519.PrivateKey
+	config                                            VerifierConfig
+	profileID, origin, account, network, node, public string
+	anchorID                                          string
+	generation                                        uint64
+	floor                                             *state.MapCursor
+	sessionEnds                                       time.Time
 }
 
 func (*Verifier) String() string   { return "[private connectivity verifier]" }
@@ -88,11 +89,7 @@ func newBinding(p state.Profile, c VerifierConfig, connected bool) (*Verifier, e
 	if p.Connection == nil || p.Connection.Generation == 0 || p.Connection.Intent != state.IntentConnected && p.Connection.Intent != state.IntentDisconnected || connected && p.Connection.Intent != state.IntentConnected || p.Attempt != nil && !pathID(p.Attempt.NodeID) {
 		return nil, ErrConfig
 	}
-	credential, credentialEnds, credentialErr := p.CurrentNodeCredential()
-	if p.Attempt != nil && c.Now != nil && (credentialErr != nil || credentialEnds.IsZero() || !credentialEnds.After(c.Now())) {
-		return nil, ErrCredentialExpired
-	}
-	if c.Announcements == nil || c.Now == nil || c.MaxBytes < 1 || c.MaxPeers < 1 || c.MaxRules < 1 || c.MaxCredentialBytes < 1 || c.CallTimeout < time.Millisecond || c.CallTimeout > 30*time.Second || p.Attempt == nil || p.Attempt.Validate() != nil || p.Attempt.Phase != enrollment.Registered || p.Attempt.Uncertain || p.Attempt.ProfileID != p.ID || p.Attempt.ControlOrigin != p.ControlOrigin || p.Trust.AnnouncementID == "" || credentialErr != nil || credential == "" {
+	if c.Announcements == nil || c.Now == nil || c.MaxBytes < 1 || c.MaxPeers < 1 || c.MaxRules < 1 || c.MaxCredentialBytes < 1 || c.CallTimeout < time.Millisecond || c.CallTimeout > 30*time.Second || p.Attempt == nil || p.Attempt.Validate() != nil || p.Attempt.Phase != enrollment.Registered || p.Attempt.Uncertain || p.Attempt.ProfileID != p.ID || p.Attempt.ControlOrigin != p.ControlOrigin || p.Trust.AnnouncementID == "" {
 		return nil, ErrConfig
 	}
 	fingerprint, err := p.Keys.Fingerprint()
@@ -109,7 +106,7 @@ func newBinding(p state.Profile, c VerifierConfig, connected bool) (*Verifier, e
 	if err != nil {
 		return nil, err
 	}
-	return &Verifier{config: c, profileID: p.ID, origin: p.ControlOrigin, account: p.Attempt.AccountID, network: p.Attempt.NetworkID, node: p.Attempt.NodeID, public: base64.StdEncoding.EncodeToString(private.PublicKey().Bytes()), credential: credential, credentialEnds: credentialEnds, anchorID: p.Trust.AnnouncementID, generation: p.Connection.Generation, floor: floor}, nil
+	return &Verifier{identityPrivate: slices.Clone(p.Keys.IdentityPrivate), config: c, profileID: p.ID, origin: p.ControlOrigin, account: p.Attempt.AccountID, network: p.Attempt.NetworkID, node: p.Attempt.NodeID, public: base64.StdEncoding.EncodeToString(private.PublicKey().Bytes()), anchorID: p.Trust.AnnouncementID, generation: p.Connection.Generation, floor: floor}, nil
 }
 
 func (v *Verifier) previous(cursor *state.MapCursor) (*state.MapCursor, error) {
@@ -136,12 +133,11 @@ type mapTrust struct {
 	signing.ServerKeyResponse
 	announcement control.Announcement
 	rootVerified bool
-	nodeKey      signing.BootstrapTrustKey
 }
 
-func (v *Verifier) currentTrust(parent context.Context, scope string) (mapTrust, error) {
+func (v *Verifier) currentTrust(parent context.Context) (mapTrust, error) {
 	var empty mapTrust
-	if !v.credentialEnds.After(v.config.Now()) {
+	if !v.sessionEnds.IsZero() && !v.sessionEnds.After(v.config.Now()) {
 		return empty, ErrCredentialExpired
 	}
 	if parent.Err() != nil {
@@ -172,28 +168,13 @@ func (v *Verifier) currentTrust(parent context.Context, scope string) (mapTrust,
 	if json.Unmarshal(announcement.Bundle, &trust) != nil {
 		return empty, ErrTrust
 	}
-	claims, err := coordinator.DecodeNodeCredential(v.credential, v.config.MaxCredentialBytes)
-	if err != nil {
-		return empty, ErrCredentialInvalid
-	}
-	key, err := signing.ResolveBootstrapKey(trust.NodeCredentialTrustBundle, claims.KeyID, now)
-	if err != nil || key.NotAfter != nil && claims.ExpiresAt.After(*key.NotAfter) {
-		return empty, ErrTrust
-	}
-	public, err := base64.RawURLEncoding.Strict().DecodeString(key.PublicKey)
-	if err != nil {
-		return empty, ErrTrust
-	}
-	verified, err := coordinator.VerifyNodeCredential(v.credential, v.config.MaxCredentialBytes, ed25519.PublicKey(public), v.network, v.node, scope, now)
-	if err != nil || !verified.ExpiresAt.Equal(v.credentialEnds) {
-		return empty, ErrCredentialInvalid
-	}
-	return mapTrust{ServerKeyResponse: trust, announcement: announcement, rootVerified: rootVerified, nodeKey: key}, nil
+	return mapTrust{ServerKeyResponse: trust, announcement: announcement, rootVerified: rootVerified}, nil
 }
 
 // Map is immutable verified input. Its cursor may be durably recorded before
 // application, but it is never restored as authority after a daemon restart.
 type Map struct {
+	access          *deviceSession
 	candidateNonce  string
 	candidates      map[string]candidatePlan
 	candidateSerial uint64
@@ -319,7 +300,7 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 	if value == nil || value.MapSignature == nil || event.ResultSignature == nil || !sameSignature(value.MapSignature, event.ResultSignature) || event.To != value.Revision || value.Revision.Network == 0 || value.Revision.Global != 0 || value.Network.Revision != value.Revision.Network || value.RegistrationBinding != "" {
 		return empty, ErrMap
 	}
-	trust, err := v.currentTrust(parent, "node:map")
+	trust, err := v.currentTrust(parent)
 	if err != nil {
 		return empty, err
 	}
@@ -359,7 +340,7 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 	if !start.Before(sig.ExpiresAt) {
 		return empty, ErrMapAlreadyExpired
 	}
-	if sig.ExpiresAt.After(v.credentialEnds) {
+	if !v.sessionEnds.IsZero() && sig.ExpiresAt.After(v.sessionEnds) {
 		return empty, ErrMapCredentialBound
 	}
 	if sig.ExpiresAt.Sub(sig.IssuedAt) > 300*time.Second {
@@ -398,7 +379,7 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 		return empty, ErrResync
 	}
 	denied := value.Node.Status == "revoked"
-	if relayMap(*value, trust.ServerKeyResponse, end) != nil {
+	if relayMap(*value) != nil {
 		return empty, ErrMapRelay
 	}
 	if v.profile(*value, end, denied) != nil {
@@ -417,11 +398,11 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 		if err != nil {
 			return empty, err
 		}
-		if !end.Before(sig.ExpiresAt) || !sample.Wall.Before(sig.ExpiresAt) || value.RelayCredential != nil && !end.Before(value.RelayCredential.ExpiresAt) {
+		if !end.Before(sig.ExpiresAt) || !sample.Wall.Before(sig.ExpiresAt) {
 			return empty, ErrExpired
 		}
 		if trust.rootVerified && !trust.announcement.VerifiedAt(end) ||
-			!keyCurrentAt(key, end) || !keyCurrentAt(trust.nodeKey, end) {
+			!keyCurrentAt(key, end) {
 			return empty, ErrTrust
 		}
 	}

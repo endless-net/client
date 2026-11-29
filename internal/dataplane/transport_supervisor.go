@@ -326,7 +326,7 @@ func (g *transportSupervisor) ensureMux(now connectivity.ClockSample) {
 	for id := range g.peers {
 		g.retire(id)
 	}
-	if !g.lease.Permissions().NewFlows || !g.lease.MatchesMap(g.current) || g.snapshot.RelayCredential == nil || len(g.snapshot.Relays) == 0 || !negotiationDue(now, g.lastDial, g.config.retry) {
+	if !g.lease.Permissions().NewFlows || !g.lease.MatchesMap(g.current) || len(g.snapshot.Relays) == 0 || !negotiationDue(now, g.lastDial, g.config.retry) {
 		return
 	}
 	g.lastDial = now

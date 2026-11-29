@@ -4,13 +4,15 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
@@ -38,13 +40,10 @@ func (f *candidateFixture) withRelayLifetime(t *testing.T, address string, lifet
 	if err := json.Unmarshal(f.trust.Bundle, &trust); err != nil {
 		t.Fatal(err)
 	}
-	credential := &relay.Credential{Algorithm: relay.CredentialAlgorithm, KeyID: trust.RelayTrustBundle.ActiveKeyID, NetworkID: f.snapshot.Network.ID, NodeID: f.snapshot.Node.ID, ExpiresAt: expires}
-	payload, err := relay.CredentialSigningPayload(credential.KeyID, credential.NetworkID, credential.NodeID, expires)
-	if err != nil {
-		t.Fatal(err)
+	f.relayGrant = newFixtureRelayGrant(f.snapshot.Network.ID, f.snapshot.Node.ID, f.snapshot.Node.PublicKey, f.profile.Keys.IdentityPrivate, expires)
+	if f.relayGrant.token.KeyID != trust.RelayTrustBundle.ActiveKeyID {
+		t.Fatal("fixture relay trust key mismatch")
 	}
-	credential.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(ed25519.NewKeyFromSeed(bytes.Repeat([]byte{83}, 32)), payload))
-	f.snapshot.RelayCredential = credential
 	f.snapshot.Relays = []relay.Endpoint{{ID: "edge", Addr: address, Protocol: relay.EndpointProtocolTLS}}
 	cursor := f.verified.Cursor()
 	f.clock.advance(time.Millisecond, time.Millisecond)
@@ -53,14 +52,17 @@ func (f *candidateFixture) withRelayLifetime(t *testing.T, address string, lifet
 
 // net.Pipe and the injected TLS state exercise published frame I/O only. This
 // fixture does not claim a real TLS handshake or external Relay authentication.
-type relayPipeSocket struct{ net.Conn }
+type relayPipeSocket struct {
+	net.Conn
+	state tls.ConnectionState
+}
 
 func (*relayPipeSocket) RemoteAddr() net.Addr {
 	return &net.TCPAddr{IP: net.IPv4(192, 0, 2, 96), Port: 443}
 }
 
-func (*relayPipeSocket) ConnectionState() tls.ConnectionState {
-	return tls.ConnectionState{Version: tls.VersionTLS13, HandshakeComplete: true, VerifiedChains: [][]*x509.Certificate{{{}}}}
+func (s *relayPipeSocket) ConnectionState() tls.ConnectionState {
+	return s.state
 }
 
 func relayPipeFixture(t *testing.T) (*RelayTransport, *candidateFixture, <-chan *relay.ClientFrame, func(string, []byte)) {
@@ -72,13 +74,16 @@ func relayPipeFixture(t *testing.T) (*RelayTransport, *candidateFixture, <-chan 
 
 func relayPipeFixtureFor(t *testing.T, f *candidateFixture) (*RelayTransport, *candidateFixture, <-chan *relay.ClientFrame, func(string, []byte)) {
 	t.Helper()
-	transport, err := NewRelayTransport(t.Context(), f.verified, f.lease, "edge", RelayConfig{Now: func() time.Time { s, _ := f.clock.Sample(); return s.Wall }, DialTimeout: time.Second, IOTimeout: 2 * time.Second, HeartbeatInterval: time.Second})
+	transport, err := scopedRelayTransport(t.Context(), f.verified, f.lease, "edge", RelayConfig{Now: func() time.Time { s, _ := f.clock.Sample(); return s.Wall }, DialTimeout: time.Second, IOTimeout: 2 * time.Second, HeartbeatInterval: time.Second}, f.relayGrant)
 	if err != nil {
 		t.Fatal(err)
 	}
 	first, second := net.Pipe()
 	t.Cleanup(func() { _ = second.Close() })
-	transport.dial = func(context.Context, string, *tls.Config) (relaySocket, error) { return &relayPipeSocket{first}, nil }
+	tlsState := fixtureTLSState(t)
+	transport.dial = func(context.Context, string, *tls.Config) (relaySocket, error) {
+		return &relayPipeSocket{first, tlsState}, nil
+	}
 	sent := make(chan *relay.ClientFrame, 16)
 	var writer sync.Mutex
 	write := func(message relay.Message) error {
@@ -388,4 +393,44 @@ func TestRelayPeerIntentChangeRetiresOldCipherBinding(t *testing.T) {
 	if !mux.transport.Ready() {
 		t.Fatal("one peer restart destroyed shared TLS connection")
 	}
+}
+
+type fixtureRelayGrant struct {
+	token relay.Credential
+	key   ed25519.PrivateKey
+}
+
+func (g *fixtureRelayGrant) WatchRelayCredential() (relay.Credential, <-chan struct{}, bool) {
+	return g.token, nil, true
+}
+func (g *fixtureRelayGrant) RelayProof(token relay.Credential, endpoint string, exporter []byte, seq uint32) (relay.DeviceProof, error) {
+	payload, err := relay.DeviceProofPayload(token, endpoint, exporter, seq)
+	if err != nil {
+		return relay.DeviceProof{}, err
+	}
+	return relay.DeviceProof{Sequence: seq, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(g.key, payload))}, nil
+}
+func newFixtureRelayGrant(network, node, wg string, key ed25519.PrivateKey, expiry time.Time) *fixtureRelayGrant {
+	issuer := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{83}, 32))
+	digest := sha256.Sum256(issuer[32:])
+	token := relay.Credential{DeviceClaims: relay.DeviceClaims{Algorithm: relay.CredentialAlgorithm, KeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:]), Issuer: "https://control.example", Audience: relay.RelayAudience, Scope: relay.RelayConnectScope, NetworkID: network, NodeID: node, WireGuardPublicKey: wg, IdentityPublicKey: "enp_" + base64.RawURLEncoding.EncodeToString(key[32:]), SessionID: "session", AccessRevision: 1, ExpiresAt: expiry}}
+	payload, err := relay.CredentialSigningPayload(token.DeviceClaims)
+	if err != nil {
+		panic(err)
+	}
+	token.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(issuer, payload))
+	return &fixtureRelayGrant{token, key}
+}
+func fixtureTLSState(t *testing.T) tls.ConnectionState {
+	t.Helper()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }))
+	defer srv.Close()
+	resp, err := srv.Client().Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resp.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return *resp.TLS
 }

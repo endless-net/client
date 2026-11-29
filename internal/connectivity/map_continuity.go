@@ -16,9 +16,6 @@ func (m Map) continuesWith(next Map) bool {
 		b.MapSignature.ExpiresAt.Before(a.MapSignature.ExpiresAt) || deadlineShortened(a.Node.EndpointExpiresAt, b.Node.EndpointExpiresAt) {
 		return false
 	}
-	if a.RelayCredential != nil && b.RelayCredential != nil && b.RelayCredential.ExpiresAt.Before(a.RelayCredential.ExpiresAt) {
-		return false
-	}
 	a.Peers, b.Peers = nil, nil
 	return reflect.DeepEqual(transportConfiguration(a), transportConfiguration(b))
 }
@@ -63,10 +60,5 @@ func transportConfiguration(s coordinator.NetworkMapSnapshot) coordinator.Networ
 		s.Node.Transport = &ad
 	}
 	s.Node.UpdatedAt, s.Node.LastSeen = time.Time{}, time.Time{}
-	if s.RelayCredential != nil {
-		c := *s.RelayCredential
-		c.ExpiresAt, c.Signature = time.Time{}, ""
-		s.RelayCredential = &c
-	}
 	return s
 }

@@ -32,7 +32,7 @@ func CaptureDirectStop(ctx context.Context, p state.Profile, c VerifierConfig, r
 	if err := reader.VerifyDirectPathStopped(ctx); err != nil {
 		return nil, err
 	}
-	if end := c.Now(); end.Before(at) || !end.Before(v.credentialEnds) {
+	if end := c.Now(); end.Before(at) {
 		return nil, ErrCredentialExpired
 	}
 	if err := ctx.Err(); err != nil {
@@ -52,7 +52,7 @@ func observeDirectStop(ctx context.Context, p state.Profile, v *Verifier, ch *wi
 		return nil, empty, err
 	}
 	now := v.config.Now()
-	if !now.Before(v.credentialEnds) || readback.VerifiedAt.After(now) {
+	if readback.VerifiedAt.After(now) {
 		return nil, empty, ErrCredentialExpired
 	}
 	obs := &wire.DirectStopObservation{Challenge: ch, VerifiedAt: timestamppb.New(readback.VerifiedAt), PacketSwitchDrained: true, NativePeerAbsent: true}
@@ -82,11 +82,12 @@ func (t *Transport) ReportStoppedDirectPaths(parent context.Context, p state.Pro
 	}
 	client := t.client(t.calls, v.origin)
 	for parent.Err() == nil {
-		if _, err := v.currentTrust(parent, "node:map"); err != nil {
+		session, err := t.deviceSession(parent, v)
+		if err != nil {
 			return err
 		}
 		get := connect.NewRequest(&wire.GetDirectStopChallengeRequest{NodeId: v.node})
-		get.Header().Set("X-EndlessNet-Node-Credential", v.credential)
+		get.Header().Set("Authorization", "Bearer "+session.bearer)
 		call, cancel := context.WithTimeout(parent, t.config.CallTimeout)
 		reply, err := client.GetDirectStopChallenge(call, get)
 		cancel()
@@ -104,7 +105,7 @@ func (t *Transport) ReportStoppedDirectPaths(parent context.Context, p state.Pro
 			return err
 		}
 		req := connect.NewRequest(report)
-		req.Header().Set("X-EndlessNet-Node-Credential", v.credential)
+		req.Header().Set("Authorization", "Bearer "+session.bearer)
 		// A lost response may follow a committed observation. Retry only the same signed bytes.
 		for attempt := 0; attempt < 2; attempt++ {
 			if parent.Err() != nil {

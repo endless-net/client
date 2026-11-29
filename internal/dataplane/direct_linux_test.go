@@ -166,6 +166,7 @@ func runLinuxDirectPeer(t *testing.T, role, directory string, withRelay, allProt
 		t.Fatal(err)
 	}
 	fixture.clock.sample = sample
+	fixture.verificationClock = clock
 	fixture.verify(t, nil)
 	budget, err := connectivity.NewOperationBudget(clock, fixture.profile.ID, 1, sample, 10*time.Second)
 	if err != nil {
@@ -489,6 +490,7 @@ func linuxDirectFixture(t *testing.T, role, relayAddress string) *candidateFixtu
 	}
 	f.verify(t, nil)
 	if relayAddress != "" {
+		f.deviceLogin = true
 		f.withRelayAt(t, relayAddress)
 	}
 	return f

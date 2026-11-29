@@ -30,6 +30,9 @@ func (a candidateAnnouncements) Fetch(context.Context, string) (control.Announce
 // Unit-only keys and signed maps exercise the real producer canonicalizer and
 // Client verifier. This fixture grants no native or external-network authority.
 type candidateFixture struct {
+	verificationClock      connectivity.Clock
+	deviceLogin            bool
+	relayGrant             *fixtureRelayGrant
 	resourceRoutes         bool
 	resolverDNS            bool
 	independentGrantExpiry bool
@@ -185,18 +188,25 @@ func (f *candidateFixture) verifyResult(t *testing.T, previous *state.MapCursor)
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256(payload)
-	signature := &coordinator.MapSignature{Version: 7, Algorithm: "ed25519-network-map-v7", KeyID: f.trust.KeyID, IssuedAt: now, ExpiresAt: expires, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapKey, payload))}
+	signature := &coordinator.MapSignature{Version: 9, Algorithm: "ed25519-network-map-v9", KeyID: f.trust.KeyID, IssuedAt: now, ExpiresAt: expires, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapKey, payload))}
 	f.snapshot.MapSignature = signature
 	event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + signature.PayloadHash, To: f.snapshot.Revision, Snapshot: &f.snapshot, ResultSignature: signature}
 	raw, err := json.Marshal(event)
 	if err != nil {
 		t.Fatal(err)
 	}
-	verifier, err := connectivity.NewVerifier(f.profile, connectivity.VerifierConfig{UnavailableResourceGuards: f.resourceRoutes, IPv4ResourceRoutes: f.resourceRoutes, IPv4ResourceForwarding: f.resourceRoutes, IndependentGrantExpiry: f.independentGrantExpiry, ResolverDNS: f.resolverDNS, Now: func() time.Time { s, _ := f.clock.Sample(); return s.Wall }, Clock: f.clock, CallTimeout: time.Second, MaxBytes: 65536, MaxPeers: 8, MaxRules: 16, MaxCredentialBytes: 8192, Announcements: candidateAnnouncements{f.trust}})
+	clock := f.verificationClock
+	if clock == nil {
+		clock = f.clock
+	}
+	verifier, err := connectivity.NewVerifier(f.profile, connectivity.VerifierConfig{UnavailableResourceGuards: f.resourceRoutes, IPv4ResourceRoutes: f.resourceRoutes, IPv4ResourceForwarding: f.resourceRoutes, IndependentGrantExpiry: f.independentGrantExpiry, ResolverDNS: f.resolverDNS, Now: func() time.Time { s, _ := f.clock.Sample(); return s.Wall }, Clock: clock, CallTimeout: time.Second, MaxBytes: 65536, MaxPeers: 8, MaxRules: 16, MaxCredentialBytes: 8192, Announcements: candidateAnnouncements{f.trust}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.verified, err = verifier.VerifySnapshot(t.Context(), raw, previous)
+	if err == nil && f.deviceLogin {
+		err = f.openDeviceMap(t, verifier)
+	}
 	return err
 }
 

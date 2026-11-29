@@ -3,8 +3,9 @@ package dataplane
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/tls"
-	"crypto/x509"
+	"encoding/base64"
 	"io"
 	"net"
 	"os"
@@ -83,9 +84,8 @@ func relayTransportFixture(t *testing.T, frames ...relay.Message) (*RelayTranspo
 	now := time.Now().UTC()
 	expires := now.Add(time.Minute)
 	snapshot := coordinator.NetworkMapSnapshot{Network: coordinator.Network{ID: "network"}, Node: coordinator.Node{ID: "node"},
-		Relays:          []relay.Endpoint{{ID: "edge", Addr: "relay.example:443", Protocol: relay.EndpointProtocolTLS}},
-		RelayCredential: &relay.Credential{Algorithm: relay.CredentialAlgorithm, KeyID: "ed25519:" + base64RelayKey(), NetworkID: "network", NodeID: "node", ExpiresAt: expires, Signature: base64RelaySignature()},
-		Peers:           []coordinator.Peer{{ID: "peer", NetworkID: "network", ACLGrants: []coordinator.ACLGrant{{DestinationCIDRs: []string{"100.64.0.2/32"}, AllowedPorts: []coordinator.ACLPort{{Protocol: "tcp", Port: 443}}}}}}}
+		Relays: []relay.Endpoint{{ID: "edge", Addr: "relay.example:443", Protocol: relay.EndpointProtocolTLS}},
+		Peers:  []coordinator.Peer{{ID: "peer", NetworkID: "network", ACLGrants: []coordinator.ACLGrant{{DestinationCIDRs: []string{"100.64.0.2/32"}, AllowedPorts: []coordinator.ACLPort{{Protocol: "tcp", Port: 443}}}}}}}
 	p := &packetPermission{p: connectivity.Permission{NewFlows: true, ExistingFlows: true, ExpiresAt: expires}}
 	var input bytes.Buffer
 	ready, _ := relay.MarshalMessage(&relay.Ready{Type: relay.MessageReady, ProtocolVersion: relay.Version, Ready: true})
@@ -97,8 +97,9 @@ func relayTransportFixture(t *testing.T, frames ...relay.Message) (*RelayTranspo
 		}
 		input.Write(raw)
 	}
-	socket := &relaySocketFixture{input: bytes.NewReader(input.Bytes()), chunk: len(ready), state: tls.ConnectionState{Version: tls.VersionTLS13, HandshakeComplete: true, VerifiedChains: [][]*x509.Certificate{{{}}}}}
-	transport, err := newRelayTransport(t.Context(), snapshot, p.get, "edge", RelayConfig{Now: time.Now, DialTimeout: time.Second, IOTimeout: 2 * time.Second, HeartbeatInterval: time.Second})
+	socket := &relaySocketFixture{input: bytes.NewReader(input.Bytes()), chunk: len(ready), state: fixtureTLSState(t)}
+	grant := newFixtureRelayGrant("network", "node", base64.StdEncoding.EncodeToString(make([]byte, 32)), ed25519.NewKeyFromSeed(make([]byte, 32)), expires)
+	transport, err := newRelayTransport(t.Context(), snapshot, grant, p.get, "edge", RelayConfig{Now: time.Now, DialTimeout: time.Second, IOTimeout: 2 * time.Second, HeartbeatInterval: time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +117,7 @@ func openingRelayMapFixture(t *testing.T) (*RelayTransport, *relaySocketFixture,
 	t.Helper()
 	f := newCandidateFixture(t)
 	f.withRelay(t)
-	transport, err := NewRelayTransport(t.Context(), f.verified, f.lease, "edge", RelayConfig{Now: func() time.Time { s, _ := f.clock.Sample(); return s.Wall }, DialTimeout: time.Second, IOTimeout: 2 * time.Second, HeartbeatInterval: time.Second})
+	transport, err := scopedRelayTransport(t.Context(), f.verified, f.lease, "edge", RelayConfig{Now: func() time.Time { s, _ := f.clock.Sample(); return s.Wall }, DialTimeout: time.Second, IOTimeout: 2 * time.Second, HeartbeatInterval: time.Second}, f.relayGrant)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +125,7 @@ func openingRelayMapFixture(t *testing.T) (*RelayTransport, *relaySocketFixture,
 	if err != nil {
 		t.Fatal(err)
 	}
-	socket := &relaySocketFixture{input: bytes.NewReader(raw), chunk: len(raw), state: tls.ConnectionState{Version: tls.VersionTLS13, HandshakeComplete: true, VerifiedChains: [][]*x509.Certificate{{{}}}}}
+	socket := &relaySocketFixture{input: bytes.NewReader(raw), chunk: len(raw), state: fixtureTLSState(t)}
 	transport.dial = func(context.Context, string, *tls.Config) (relaySocket, error) { return socket, nil }
 	t.Cleanup(transport.Close)
 	return transport, socket, f
@@ -239,11 +240,6 @@ func TestRelayHeartbeatPreservesSocketDuringSoftFenceWithoutAdmittingPeerData(t 
 	if err := transport.write(t.Context(), heartbeat, false); err == nil {
 		t.Fatal("hard revocation allowed keepalive")
 	}
-}
-
-func base64RelayKey() string { return "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }
-func base64RelaySignature() string {
-	return "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 }
 
 func TestRelayLinkRequiresFreshInboundHeartbeat(t *testing.T) {
@@ -477,4 +473,53 @@ type relayWaitingContext struct {
 func (c *relayWaitingContext) Done() <-chan struct{} {
 	c.once.Do(func() { close(c.waiting) })
 	return c.Context.Done()
+}
+func TestRelayRotatesGrantOnExistingConnectionAfterMatchingACK(t *testing.T) {
+	tr, socket, _ := relayTransportFixture(t)
+	if err := tr.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	original := tr.credential
+	grant := tr.grant.(*fixtureRelayGrant)
+	next := newFixtureRelayGrant(original.NetworkID, original.NodeID, original.WireGuardPublicKey, grant.key, original.ExpiresAt.Add(time.Minute))
+	if err := tr.refreshCredential(next.token); err != nil {
+		t.Fatal(err)
+	}
+	if err := tr.refreshCredential(next.token); err != nil {
+		t.Fatal(err)
+	}
+	socket.mu.Lock()
+	raw := bytes.Clone(socket.output.Bytes())
+	socket.mu.Unlock()
+	decoder := relay.NewDecoder(bytes.NewReader(raw))
+	hello, err := decoder.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := hello.(*relay.ClientHello)
+	state := socket.ConnectionState()
+	exporter, err := state.ExportKeyingMaterial(relay.DeviceProofExporterLabel, nil, 32)
+	if err != nil || !relay.VerifyDeviceProof(original, tr.edge.Addr, exporter, 1, first.Proof) {
+		t.Fatal("opening proof rejected", err)
+	}
+	for range 2 {
+		msg, err := decoder.Read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		update := msg.(*relay.UpdateCredential)
+		if update.Credential != next.token || !relay.VerifyDeviceProof(update.Credential, tr.edge.Addr, exporter, 2, update.Proof) {
+			t.Fatal("rotation changed sequence or channel proof")
+		}
+	}
+	if tr.acceptCredential(&relay.CredentialUpdated{Sequence: 2, ExpiresAt: original.ExpiresAt}) || !tr.acceptedExpiry().Equal(original.ExpiresAt) {
+		t.Fatal("expiry moved without a matching acknowledgement")
+	}
+	ack := &relay.CredentialUpdated{Sequence: 2, ExpiresAt: next.token.ExpiresAt}
+	if !tr.acceptCredential(ack) {
+		t.Fatal("valid rotation acknowledgement rejected")
+	}
+	if !tr.acceptCredential(ack) || !tr.acceptedExpiry().Equal(next.token.ExpiresAt) || !tr.Ready() {
+		t.Fatal("rotation lost the active socket")
+	}
 }

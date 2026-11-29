@@ -33,9 +33,6 @@ func MapSnapshot(m *wire.NetworkMapSnapshot) (coordinator.NetworkMapSnapshot, er
 			return relay.Endpoint{ID: e.Id, Addr: e.Addr, Protocol: e.Protocol, Region: e.Region, Priority: int(e.Priority)}
 		}),
 	}
-	if c := m.RelayCredential; c != nil {
-		value.RelayCredential = &relay.Credential{Algorithm: c.Algorithm, KeyID: c.KeyId, NetworkID: c.NetworkId, NodeID: c.NodeId, ExpiresAt: d.timestamp(c.ExpiresAt), Signature: c.Signature}
-	}
 	if s := m.MapSignature; s != nil {
 		value.MapSignature = &coordinator.MapSignature{Version: int(s.Version), KeyID: s.KeyId, Algorithm: s.Algorithm, PayloadHash: s.PayloadHash, IssuedAt: d.timestamp(s.IssuedAt), ExpiresAt: d.timestamp(s.ExpiresAt), Signature: s.Signature}
 	}
@@ -307,6 +304,6 @@ func registrationResult(r *wire.NodeRegistration) (coordinator.RegisterNodeRespo
 	return coordinator.RegisterNodeResponse{
 		SchemaVersion: coordinator.SchemaVersion, IdempotencyID: r.IdempotencyId, NodeCredential: r.NodeCredential,
 		Revision: m.Revision, Network: m.Network, Node: m.Node, Peers: m.Peers, RegistrationBinding: m.RegistrationBinding,
-		STUNEndpoints: m.STUNEndpoints, Relays: m.Relays, RelayCredential: m.RelayCredential, MapSignature: m.MapSignature,
+		STUNEndpoints: m.STUNEndpoints, Relays: m.Relays, MapSignature: m.MapSignature,
 	}, nil
 }

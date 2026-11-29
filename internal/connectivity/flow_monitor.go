@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/state"
-	coordinator "github.com/endless-net/coordinator/api/enrollment"
+
 	wire "github.com/endless-net/coordinator/api/public/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -120,7 +120,7 @@ func (m *FlowMonitor) activate(ctx context.Context, p *FlowPolicy, n int) {
 		return
 	}
 	old := m.policy
-	if old == nil || old.version != p.version || old.verifier.credential != p.verifier.credential || old.verifier.profileID != p.verifier.profileID || old.verifier.generation != p.verifier.generation || !old.start.Equal(p.start) || old.remaining(sample) <= 0 || sample.Wall.Before(m.last.Wall) || sample.Uptime < m.last.UpperUptime {
+	if old == nil || old.version != p.version || old.sessionID != p.sessionID || old.verifier.profileID != p.verifier.profileID || old.verifier.generation != p.verifier.generation || !old.start.Equal(p.start) || old.remaining(sample) <= 0 || sample.Wall.Before(m.last.Wall) || sample.Uptime < m.last.UpperUptime {
 		m.resetLocked()
 		m.open = make(map[flowTuple]*wire.FlowWindow)
 	} else if m.ctx.Err() != nil || m.ctx.Done() != ctx.Done() || old.verifier != p.verifier || old.opening != p.opening || old.openingReceipt != p.openingReceipt || (m.capture != nil && p.remaining(sample) < m.capture.policy.remaining(sample)) {
@@ -489,11 +489,6 @@ func (m *FlowMonitor) acknowledge(p *FlowPolicy, w *wire.FlowWindow) {
 // stream rotation may resume the buffer before its independent expiry timer.
 func (m *FlowMonitor) Run(ctx context.Context, t *Transport, v *Verifier, opening Map, interval time.Duration) {
 	if t == nil || v == nil || interval <= 0 {
-		return
-	}
-	claims, err := coordinator.DecodeNodeCredential(v.credential, v.config.MaxCredentialBytes)
-	if err != nil || !slices.Contains(claims.Scopes, coordinator.NodeFlowScope) {
-		m.Reset()
 		return
 	}
 	ticker := time.NewTicker(interval)

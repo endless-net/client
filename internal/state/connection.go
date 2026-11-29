@@ -152,8 +152,7 @@ func validEndpointRequest(p Profile) bool {
 		return false
 	}
 	if pending.Receipt != nil {
-		_, credentialEnds, err := p.CurrentNodeCredential()
-		return err == nil && pending.Sent && coordinator.ValidateEndpointReceipt(r, *pending.Receipt, p.Attempt.NodeID, p.Attempt.NetworkID) == nil && !pending.Receipt.ExpiresAt.After(credentialEnds)
+		return pending.Sent && coordinator.ValidateEndpointReceipt(r, *pending.Receipt, p.Attempt.NodeID, p.Attempt.NetworkID) == nil
 	}
 	return true
 }

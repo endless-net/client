@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,7 +21,7 @@ func TestNodeReadsBoundedFlowConsent(t *testing.T) {
 		name string
 		want error
 	}{
-		{"active", nil}, {"disabled", nil}, {"unscoped", ErrCredentialInvalid}, {"missing-start", ErrProtocol}, {"no-version", ErrProtocol}, {"expired", ErrExpired}, {"future", ErrExpired}, {"beyond-credential", ErrProtocol},
+		{"active", nil}, {"disabled", nil}, {"unscoped", ErrDenied}, {"missing-start", ErrProtocol}, {"no-version", ErrProtocol}, {"expired", ErrExpired}, {"future", ErrExpired}, {"beyond-credential", ErrProtocol},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var scopes []string
@@ -46,11 +47,14 @@ func TestNodeReadsBoundedFlowConsent(t *testing.T) {
 			case "future":
 				p.CollectionNotBefore = timestamppb.New(f.now.Add(time.Second))
 			case "beyond-credential":
-				p.CollectionExpiresAt = timestamppb.New(v.credentialEnds.Add(time.Nanosecond))
+				p.CollectionExpiresAt = timestamppb.New(f.now.Add(time.Hour + time.Nanosecond))
 			}
 			calls := 0
-			transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+			transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 				calls++
+				if tc.name == "unscoped" {
+					return &http.Response{StatusCode: 403, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}, nil
+				}
 				assertNodeRequest(t, r, f)
 				b, err := io.ReadAll(r.Body)
 				req := new(wire.GetFlowLogPolicyRequest)
@@ -63,7 +67,7 @@ func TestNodeReadsBoundedFlowConsent(t *testing.T) {
 			if !errors.Is(err, tc.want) || tc.want == nil && (got == nil || got.verifier != v || got.version != p.ConsentVersion || (p.CollectionExpiresAt != nil && !got.end.Equal(p.CollectionExpiresAt.AsTime())) || (p.CollectionExpiresAt == nil && !got.end.IsZero())) || tc.want != nil && got != nil {
 				t.Fatalf("policy accepted incorrectly: %v", err)
 			}
-			if tc.name == "unscoped" && calls != 0 || tc.name != "unscoped" && calls != 1 {
+			if calls != 1 {
 				t.Fatal("unexpected flow RPC count", calls)
 			}
 		})
@@ -79,7 +83,7 @@ func TestNodeReportsOnlyItsLiveImmutableFlowWindow(t *testing.T) {
 	w := &wire.FlowWindow{WindowId: "id-1", Source: "10.0.0.1", Destination: "10.0.0.2", DestinationPort: 443, Protocol: "tcp", Decision: "deny", Direction: wire.FlowDirection_FLOW_DIRECTION_INGRESS, Bytes: proto.Uint64(120), Packets: proto.Uint64(2), WindowStart: timestamppb.New(f.now), WindowEnd: timestamppb.New(f.now.Add(time.Second))}
 	p := &wire.GetFlowLogPolicyResponse{ConsentVersion: 7, CollectionNotBefore: timestamppb.New(f.now), CollectionExpiresAt: timestamppb.New(f.now.Add(time.Minute))}
 	reports := 0
-	transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+	transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 		assertNodeRequest(t, r, f)
 		if r.URL.Path == publicv1connect.FlowLogServiceGetFlowLogPolicyProcedure {
 			return testwire.UnaryResponse(r, p)

@@ -287,6 +287,7 @@ func TestWindowsConnectionRecoveryRefreshesHistoricalEndpointACKBeforeReady(t *t
 }
 
 type connectionBackendFixture struct {
+	login        testwire.DeviceLogin
 	updates      chan []byte
 	nextMap      func() ([]byte, error)
 	bound        func() bool
@@ -330,7 +331,7 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 	}
 	mapBundle, mapKey := bundle(61)
 	nodeBundle, nodeKey := bundle(62)
-	relayBundle, _ := bundle(63)
+	relayBundle, relayKey := bundle(63)
 	raw, err := json.Marshal(signing.ServerKeyResponse{TrustBundle: mapBundle, NodeCredentialTrustBundle: nodeBundle, RelayTrustBundle: relayBundle})
 	if err != nil {
 		t.Fatal(err)
@@ -339,10 +340,16 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	fixture.store, fixture.backend = workerStorePrepared(t, func(p *state.Profile) {
 		if prepare != nil {
 			prepare(p)
 		}
+		wg, err := ecdh.X25519().NewPrivateKey(p.Keys.WireGuardPrivate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixture.login = testwire.DeviceLogin{RelayKey: relayKey, Origin: announcement.Origin, Node: p.Attempt.NodeID, Network: p.Attempt.NetworkID, WireGuard: base64.StdEncoding.EncodeToString(wg.PublicKey().Bytes()), Identity: bytes.Clone(p.Keys.IdentityPrivate[32:]), RelayKeyID: relayBundle.ActiveKeyID, Now: func() time.Time { return fixture.now() }}
 		p.Trust = state.ServerTrust{KeyID: announcement.KeyID, AnnouncementID: announcement.ID, Bundle: announcement.Bundle}
 		scopes := []string{"node:register", "node:map", "node:endpoint"}
 		payload, err := coordinator.NodeCredentialSigningPayload(nodeBundle.ActiveKeyID, p.Attempt.NetworkID, p.Attempt.NodeID, scopes, p.Attempt.CredentialEnds)
@@ -442,7 +449,7 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 				return nil, err
 			}
 			hash := sha256.Sum256(payload)
-			m.MapSignature = &coordinator.MapSignature{Version: 7, Algorithm: "ed25519-network-map-v7", KeyID: mapBundle.ActiveKeyID, IssuedAt: issued, ExpiresAt: expires, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, payload))}
+			m.MapSignature = &coordinator.MapSignature{Version: 9, Algorithm: "ed25519-network-map-v9", KeyID: mapBundle.ActiveKeyID, IssuedAt: issued, ExpiresAt: expires, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, payload))}
 			event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + m.MapSignature.PayloadHash, To: m.Revision, Snapshot: &m, ResultSignature: m.MapSignature}
 			if opening {
 				proof := coordinator.MapTimeProof{Nonce: watch.Nonce, MapHash: m.MapSignature.PayloadHash, ServerTime: issued}
@@ -466,7 +473,7 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 		fixture.mu.Unlock()
 		return testwire.StreamResponse(request, stream), nil
 	})
-	transport, err := connectivity.NewTransport(&http.Client{Transport: trip}, connectivity.HTTPConfig{CallTimeout: time.Second, StreamDuration: 2 * idle, ReadIdleTimeout: idle, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
+	transport, err := connectivity.NewTransport(&http.Client{Transport: roundTrip(testwire.DeviceLoginTransport(fixture.login, trip))}, connectivity.HTTPConfig{CallTimeout: time.Second, StreamDuration: 2 * idle, ReadIdleTimeout: idle, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1325,5 +1332,33 @@ func TestMapApplyFailureKeepsWatchAndAppliesNextSnapshot(t *testing.T) {
 				t.Fatalf("recovery generation=%d revision=%d watches=%d owners=%d stops=%d starts=%d", c.Generation, c.MapCursor.Revision.Network, watches.Load(), creations.Load(), f.native.stops.Load(), next.starts.Load())
 			}
 		})
+	}
+}
+func TestWindowsDriverRestoresRegisteredDeviceAfterFortyHours(t *testing.T) {
+	expired := time.Now().UTC().Add(-40 * time.Hour)
+	f := newConnectionBackendFixturePrepared(t, func(p *state.Profile) {
+		p.Attempt.CredentialEnds = expired
+	}, time.Second)
+	owner, err := f.factory.newOwner(t.Context(), workerProfile, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := owner.(*connectionDriver)
+	t.Cleanup(func() {
+		if err := d.Disconnect(workerCallContext(t)); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := d.Connect(backendOperation(t, f), true); err != nil {
+		t.Fatal(err)
+	}
+	current, err := f.store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clearConnectionKeys(current)
+	p := current.Profiles[workerProfile]
+	if !p.Attempt.CredentialEnds.Equal(expired) || p.Connection.MapCursor == nil || p.Connection.EndpointRequest == nil || p.Connection.EndpointRequest.Receipt == nil || !p.Connection.EndpointRequest.Receipt.ExpiresAt.After(time.Now()) || f.native.starts.Load() != 1 {
+		t.Fatal("registered device did not restore endpoint and signed map independently of its old credential")
 	}
 }

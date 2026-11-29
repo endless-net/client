@@ -10,10 +10,10 @@ require (
 	github.com/cilium/ebpf v0.22.0
 	github.com/endless-net/billing/api v0.9.0
 	github.com/endless-net/client/api v0.14.0
-	github.com/endless-net/coordinator/api v0.60.0
+	github.com/endless-net/coordinator/api v0.62.0
 	github.com/endless-net/identity/api v0.9.0
 	github.com/endless-net/management/api v0.36.1
-	github.com/endless-net/relay/api v0.4.0
+	github.com/endless-net/relay/api v0.6.0
 	github.com/endless-net/signing/api v0.3.0
 	github.com/google/uuid v1.6.0
 	github.com/mdlayher/genetlink v1.4.0

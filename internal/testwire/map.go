@@ -21,12 +21,6 @@ func Map(m contract.NetworkMapSnapshot) *wire.NetworkMapSnapshot {
 			return &wire.MapRelayEndpoint{Id: e.ID, Addr: e.Addr, Protocol: e.Protocol, Region: e.Region, Priority: int32(e.Priority)}
 		}),
 	}
-	if c := m.RelayCredential; c != nil {
-		response.RelayCredential = &wire.MapRelayCredential{
-			Algorithm: c.Algorithm, KeyId: c.KeyID, NetworkId: c.NetworkID, NodeId: c.NodeID,
-			ExpiresAt: timestamppb.New(c.ExpiresAt), Signature: c.Signature,
-		}
-	}
 	if s := m.MapSignature; s != nil {
 		response.MapSignature = &wire.MapSignature{
 			Version: uint32(s.Version), KeyId: s.KeyID, Algorithm: s.Algorithm, PayloadHash: s.PayloadHash,

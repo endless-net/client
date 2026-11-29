@@ -38,7 +38,7 @@ func TestDomainDiscoveryReportsFreshAnswersAndWithdrawals(t *testing.T) {
 		t.Fatal(err)
 	}
 	var reports []*wire.ReportApplicationDiscoveryRequest
-	transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+	transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 		assertNodeRequest(t, r, f)
 		data, err := io.ReadAll(r.Body)
 		req := new(wire.ReportApplicationDiscoveryRequest)

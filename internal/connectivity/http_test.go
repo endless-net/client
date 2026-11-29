@@ -3,10 +3,18 @@ package connectivity
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
+
 	"encoding/json"
 	"errors"
+
+	relay "github.com/endless-net/relay/api/wire"
+	signing "github.com/endless-net/signing/api/contract"
+
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -29,9 +37,14 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func transportFixture(t *testing.T, roundTrip roundTripFunc) *Transport {
+func transportFixture(t *testing.T, f *mapFixture, roundTrip roundTripFunc) *Transport {
 	t.Helper()
-	transport, err := NewTransport(&http.Client{Transport: roundTrip}, HTTPConfig{CallTimeout: time.Second, StreamDuration: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
+	var trust signing.ServerKeyResponse
+	if err := json.Unmarshal(f.trust.Bundle, &trust); err != nil {
+		t.Fatal(err)
+	}
+	login := testwire.DeviceLogin{RelayKey: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{63}, 32)), Origin: f.trust.Origin, Network: f.value.Network.ID, Node: f.value.Node.ID, WireGuard: f.value.Node.PublicKey, Identity: f.profile.Keys.IdentityPrivate[32:], RelayKeyID: trust.RelayTrustBundle.ActiveKeyID, Now: f.config.Now}
+	transport, err := NewTransport(&http.Client{Transport: roundTripFunc(testwire.DeviceLoginTransport(login, roundTrip))}, HTTPConfig{CallTimeout: time.Second, StreamDuration: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +79,7 @@ func fixtureFrames(t *testing.T, records ...[]byte) []byte {
 }
 func assertNodeRequest(t *testing.T, r *http.Request, f *mapFixture) {
 	t.Helper()
-	if r.URL.Scheme != "https" || r.URL.Host != "control.example" || r.Header.Get("X-EndlessNet-Node-Credential") != f.profile.Secrets.NodeCredential || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+	if r.URL.Scheme != "https" || r.URL.Host != "control.example" || r.Header.Get("X-EndlessNet-Node-Credential") != "" || r.Header.Get("Authorization") != "Bearer "+testwire.DeviceControlSession() || r.Header.Get("Cookie") != "" {
 		t.Fatal("node request changed origin/credential class")
 	}
 	if _, ok := r.Context().Deadline(); !ok {
@@ -96,7 +109,7 @@ func TestTransportStreamsMapsWithoutPromotingReplayAndPreservesRevocation(t *tes
 	f.value.Peers = []coordinator.Peer{}
 	last := f.sign(t, &cursor, f.now, f.now.Add(time.Minute))
 	calls := 0
-	transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+	transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 		calls++
 		assertNodeRequest(t, r, f)
 		request := watchRequest(t, r)
@@ -142,7 +155,7 @@ func TestFullStreamReplayWaitsForNewMapWithoutRenewing(t *testing.T) {
 	f.value.Network.Revision++
 	f.value.Revision.Network++
 	next := f.sign(t, &cursor, f.now, f.now.Add(time.Minute))
-	tr := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+	tr := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 		opening := f.openingRecord(t, raw, watchRequest(t, r).Nonce)
 		return testwire.StreamResponse(r, io.NopCloser(bytes.NewReader(fixtureFrames(t, opening, next)))), nil
 	})
@@ -177,7 +190,7 @@ func TestTransportResumesExactUint64CursorAndClosesOnCancellation(t *testing.T) 
 	defer cancel()
 	closed := false
 	received := 0
-	transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+	transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 		assertNodeRequest(t, r, f)
 		request := watchRequest(t, r)
 		if request.Cursor.GetRevision().GetNetwork() != 9007199254740993 || request.Cursor.GetMapHash() != cursor.PayloadHash || request.Cursor.GetRevision().GetGlobal() != 0 {
@@ -222,7 +235,7 @@ func TestStreamRotationRequiresOwnDeadlineAndVerifiedMap(t *testing.T) {
 					t.Fatal(err)
 				}
 				raw := append(f.sign(t, nil, f.now, expiry), '\n')
-				transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+				transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 					opening := f.openingRecord(t, raw, watchRequest(t, r).Nonce)
 					body := io.MultiReader(bytes.NewReader(fixtureFrames(t, opening)), streamDeadlineReader{ctx: r.Context()})
 					switch name {
@@ -241,6 +254,13 @@ func TestStreamRotationRequiresOwnDeadlineAndVerifiedMap(t *testing.T) {
 					}
 					return testwire.StreamResponse(r, io.NopCloser(body)), nil
 				})
+				if name == "credential-deadline" {
+					session, err := transport.deviceSession(t.Context(), v)
+					if err != nil {
+						t.Fatal(err)
+					}
+					session.expires = expiry
+				}
 				ctx := context.Background()
 				want := ErrUnavailable
 				switch name {
@@ -282,7 +302,7 @@ func TestTransportRejectsBadStreamsAndBoundsIdleRecordsAndCapacity(t *testing.T)
 			}
 			raw := append(f.sign(t, nil, f.now, f.now.Add(time.Minute)), '\n')
 			calls, received := 0, 0
-			transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+			transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 				calls++
 				if name == "outage" {
 					return nil, errors.New("secret-network-diagnostic")
@@ -362,7 +382,7 @@ func TestEndpointTransportUsesNodeClassExactACKAndNeverRetriesUncertainMutation(
 			}
 			input := coordinator.UpdateNodeEndpointRequest{Endpoint: "192.0.2.1:51820", Generation: f.profile.Connection.EndpointGeneration, Status: status, TTL: "30s"}
 			calls := 0
-			transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+			transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 				calls++
 				assertNodeRequest(t, r, f)
 				if r.Method != http.MethodPost || r.URL.Path != publicqueryv1connect.ConnectivityServiceUpdateNodeEndpointProcedure || r.URL.RawQuery != "" {
@@ -492,7 +512,7 @@ func TestOpeningMapUsesSignedTimeAndRejectsInvalidAuthority(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			requests, received := 0, 0
-			transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+			transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 				requests++
 				nonce := watchRequest(t, r).Nonce
 				if coordinator.ValidateMapStreamNonce(nonce) != nil {
@@ -567,7 +587,7 @@ func TestOpeningMapLeaseCountsRoundTripSleepAndRestart(t *testing.T) {
 	var first []byte
 	var received int
 	var calls int
-	transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+	transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 		calls++
 		nonce := watchRequest(t, r).Nonce
 		if calls == 1 {
@@ -649,7 +669,7 @@ func TestOpeningTimeProofCannotAuthorizeLaterStreamRecords(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
+				transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 					opening := f.openingRecord(t, first, watchRequest(t, r).Nonce)
 					second := append(bytes.Clone(later), '\n')
 					if test.replay {
@@ -699,5 +719,58 @@ func TestMapStreamFailureClassification(t *testing.T) {
 				t.Fatalf("got %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestDeviceStreamRotatesAndBlocksWithoutMovingMapCursor(t *testing.T) {
+	f := newMapFixture(t)
+	v, err := NewVerifier(f.profile, f.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := f.sign(t, nil, f.now, f.now.Add(time.Minute))
+	var access *deviceSession
+	var before state.MapCursor
+	var mapped Map
+	var calls int
+	tr := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
+		assertNodeRequest(t, r, f)
+		req := watchRequest(t, r)
+		frames := fixtureFrames(t, f.openingRecord(t, raw, req.Nonce))
+		token := access.relay
+		token.ExpiresAt = token.ExpiresAt.Add(time.Minute)
+		payload, err := relay.CredentialSigningPayload(token.DeviceClaims)
+		if err != nil {
+			t.Fatal(err)
+		}
+		token.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(ed25519.NewKeyFromSeed(bytes.Repeat([]byte{63}, 32)), payload))
+		data, err := json.Marshal(token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		revision := &wire.MapRevision{Network: f.value.Revision.Network}
+		rotate := &wire.WatchMapsResponse{EventId: "relay:fixture", From: revision, Update: &wire.WatchMapsResponse_RelayAccess{RelayAccess: &wire.DeviceRelayAccess{Revision: token.AccessRevision, SignedCredentialJson: data}}}
+		block := &wire.WatchMapsResponse{EventId: "block:2", From: revision, Update: &wire.WatchMapsResponse_AccessBlocked{AccessBlocked: &wire.DeviceAccessBlocked{NetworkId: v.network, NodeId: v.node, SessionId: token.SessionID, Revision: 2}}}
+		for _, msg := range []*wire.WatchMapsResponse{rotate, block} {
+			frame, err := testwire.Frame(msg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			frames = append(frames, frame...)
+		}
+		return testwire.StreamResponse(r, io.NopCloser(bytes.NewReader(frames))), nil
+	})
+	access, err = tr.deviceSession(t.Context(), v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := access.relay
+	err = tr.Stream(t.Context(), v, nil, func(ctx context.Context, m Map) error { calls++; mapped = m; before = m.Cursor(); return nil })
+	after, _, allowed := mapped.WatchRelayCredential()
+	if !errors.Is(err, ErrRevoked) || allowed || calls != 1 || before != mapped.Cursor() || !after.ExpiresAt.After(old.ExpiresAt) {
+		t.Fatal("stream lost rotation, revocation or cursor isolation", err, calls)
+	}
+	if _, err = tr.deviceSession(t.Context(), v); !errors.Is(err, ErrRevoked) {
+		t.Fatal("blocked session reused", err)
 	}
 }

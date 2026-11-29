@@ -26,17 +26,18 @@ type announcementsFunc func(context.Context, string) (control.Announcement, erro
 
 type clockFunc func() (ClockSample, error)
 
-func TestRecoveryNeverTreatsUnknownOrExpiredCredentialAsUnlimited(t *testing.T) {
-	for _, unknown := range []bool{false, true} {
-		f := newMapFixture(t)
-		if unknown {
-			f.profile.Attempt.CredentialEnds = time.Time{}
-		} else {
-			f.profile.Attempt.CredentialEnds = f.now
-		}
-		if _, err := NewVerifier(f.profile, f.config); !errors.Is(err, ErrCredentialExpired) {
-			t.Fatal("credential recovery classification lost", unknown, err)
-		}
+func TestExpiredRegistrationCredentialAllowsDeviceLogin(t *testing.T) {
+	f := newMapFixture(t)
+	f.profile.Attempt.CredentialEnds = f.now.Add(-40 * time.Hour)
+	f.profile.Secrets.NodeCredential = ""
+	v, err := NewVerifier(f.profile, f.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := transportFixture(t, f, nil)
+	session, err := tr.deviceSession(t.Context(), v)
+	if err != nil || !session.expires.After(f.now) {
+		t.Fatal("device login after sleep", err)
 	}
 }
 
@@ -143,7 +144,7 @@ func (f *mapFixture) sign(t *testing.T, previous *state.MapCursor, issued, expir
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256(payload)
-	f.value.MapSignature = &coordinator.MapSignature{Version: 7, Algorithm: "ed25519-network-map-v7", KeyID: key, IssuedAt: issued, ExpiresAt: expires, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapPrivate, payload))}
+	f.value.MapSignature = &coordinator.MapSignature{Version: 9, Algorithm: "ed25519-network-map-v9", KeyID: key, IssuedAt: issued, ExpiresAt: expires, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapPrivate, payload))}
 	event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + f.value.MapSignature.PayloadHash, To: f.value.Revision, Snapshot: &f.value, ResultSignature: f.value.MapSignature}
 	if previous != nil {
 		event.Type = "resync"
@@ -284,6 +285,9 @@ func TestVerifierRejectsSignedButUnsafeDeviceProfiles(t *testing.T) {
 			v, err := NewVerifier(f.profile, f.config)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if name == "credential-bound" {
+				v.sessionEnds = f.profile.Attempt.CredentialEnds
 			}
 			m, err := v.Verify(context.Background(), f.sign(t, nil, issued, expires), nil)
 			if err == nil || !m.ExpiresAt().IsZero() {
@@ -473,7 +477,7 @@ func TestMapAndEndpointKeepBootstrapOutageSeparateFromTrust(t *testing.T) {
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					announcement, fetchErr = tc.announcement, tc.fetchErr
-					trust, err := v.currentTrust(t.Context(), scope)
+					trust, err := v.currentTrust(t.Context())
 					if !errors.Is(err, tc.want) || trust.announcement.ID != tc.announcement.ID && err == nil ||
 						err != nil && trust.announcement.ID != "" {
 						t.Errorf("trust = %q, error = %v, expected %v", trust.announcement.ID, err, tc.want)
@@ -481,18 +485,6 @@ func TestMapAndEndpointKeepBootstrapOutageSeparateFromTrust(t *testing.T) {
 				})
 			}
 		})
-	}
-}
-
-func TestInvalidNodeCredentialIsNotReportedAsInvalidMap(t *testing.T) {
-	f := newMapFixture(t)
-	v, err := NewVerifier(f.profile, f.config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	v.credential = "invalid"
-	if _, err := v.currentTrust(t.Context(), "node:map"); !errors.Is(err, ErrCredentialInvalid) {
-		t.Fatalf("invalid credential was misclassified: %v", err)
 	}
 }
 
@@ -520,4 +512,41 @@ func TestSignedDirectoryRequiresMatchingOutboundGrant(t *testing.T) {
 	s.Ports[0] = coordinator.ServicePort{Protocol: "tcp", Port: 443}
 	s.Hosts[0].PublicKey = f.value.Node.PublicKey
 	check(false)
+}
+func TestDeviceLoginAfterFortyHoursDiscardsCachedControlAndRelay(t *testing.T) {
+	f := newMapFixture(t)
+	var trust signing.ServerKeyResponse
+	if err := json.Unmarshal(f.trust.Bundle, &trust); err != nil {
+		t.Fatal(err)
+	}
+	until := f.now.Add(48 * time.Hour)
+	for _, bundle := range []*signing.BootstrapTrustBundle{&trust.TrustBundle, &trust.NodeCredentialTrustBundle, &trust.RelayTrustBundle} {
+		bundle.Keys[0].NotAfter = &until
+	}
+	raw, err := json.Marshal(trust)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.trust, err = control.DecodeAnnouncement(f.profile.ControlOrigin, raw, f.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.profile.Trust = state.ServerTrust{KeyID: f.trust.KeyID, AnnouncementID: f.trust.ID, Bundle: raw}
+	tr := transportFixture(t, f, nil)
+	v, err := NewVerifier(f.profile, f.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := tr.deviceSession(t.Context(), v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(40 * time.Hour)
+	if old.expires.After(f.now) || old.relay.ExpiresAt.After(f.now) {
+		t.Fatal("fixture retained expired credentials")
+	}
+	fresh, err := tr.deviceSession(t.Context(), v)
+	if err != nil || fresh == old || !fresh.expires.After(f.now) || !fresh.relay.ExpiresAt.After(f.now) || fresh.binding != old.binding {
+		t.Fatal("wake did not reauthenticate the same registered device", err)
+	}
 }

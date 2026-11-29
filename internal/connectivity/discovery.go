@@ -109,7 +109,8 @@ func (t *Transport) discoverDomain(ctx context.Context, v *Verifier, m Map, app 
 		return ErrUnavailable
 	}
 	operation = "discovery.check_trust"
-	if _, err := v.currentTrust(ctx, "node:endpoint"); err != nil {
+	session, err := t.deviceSession(ctx, v)
+	if err != nil {
 		return err
 	}
 	operation = "discovery.lookup"
@@ -149,7 +150,7 @@ func (t *Transport) discoverDomain(ctx context.Context, v *Verifier, m Map, app 
 		return ErrMap
 	}
 	req := connect.NewRequest(&wire.ReportApplicationDiscoveryRequest{NodeId: v.node, ApplicationId: app.ID, PolicyHash: app.PolicyHash, Addresses: addresses, TtlSeconds: uint32(ttl)})
-	req.Header().Set("X-EndlessNet-Node-Credential", v.credential)
+	req.Header().Set("Authorization", "Bearer "+session.bearer)
 	client := publicv1connect.NewConnectorServiceClient(t.calls, v.origin, connect.WithReadMaxBytes(t.config.MaxResponseBytes), connect.WithSendMaxBytes(t.config.MaxRequestBytes))
 	operation = "discovery.report"
 	reply, err := client.ReportApplicationDiscovery(ctx, req)

@@ -82,7 +82,7 @@ func (v *Verifier) pairUpdate(ctx context.Context, base Map, frame *wire.SignedP
 	if s.MapSignature == nil || base.Denied() || s.Node.Transport == nil {
 		return empty, ErrMapEvent
 	}
-	trust, err := v.currentTrust(ctx, "node:map")
+	trust, err := v.currentTrust(ctx)
 	if err != nil {
 		return empty, err
 	}

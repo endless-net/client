@@ -9,48 +9,21 @@ import (
 	"testing"
 	"time"
 
+	wire "github.com/endless-net/coordinator/api/publicquery/v1"
 	relay "github.com/endless-net/relay/api/wire"
 	signing "github.com/endless-net/signing/api/contract"
 )
 
-func TestMapRelayCredentialRequiresCurrentPurposeSubjectAndOriginalInterval(t *testing.T) {
-	for _, name := range []string{"valid", "missing", "bad-signature", "wrong-purpose", "foreign-network", "foreign-node", "longer-than-map", "expired", "foreign-protocol", "duplicate-edge", "edge-without-credential", "credential-without-edge", "nine-edges", "ambiguous-port"} {
+func TestMapRelayEndpoints(t *testing.T) {
+	for _, name := range []string{"valid", "foreign-protocol", "duplicate-edge", "nine-edges", "ambiguous-port"} {
 		t.Run(name, func(t *testing.T) {
 			f := newMapFixture(t)
-			expires := f.now.Add(30 * time.Second)
-			var trust signing.ServerKeyResponse
-			if json.Unmarshal(f.trust.Bundle, &trust) != nil {
-				t.Fatal("invalid fixture trust")
-			}
-			bundle := trust.RelayTrustBundle
-			payload, err := relay.CredentialSigningPayload(bundle.ActiveKeyID, f.value.Network.ID, f.value.Node.ID, expires)
-			if err != nil {
-				t.Fatal(err)
-			}
 			f.value.Relays = []relay.Endpoint{{ID: "edge", Addr: "relay.example:443", Protocol: relay.EndpointProtocolTLS, Priority: 0}}
-			f.value.RelayCredential = &relay.Credential{Algorithm: relay.CredentialAlgorithm, KeyID: bundle.ActiveKeyID, NetworkID: f.value.Network.ID, NodeID: f.value.Node.ID, ExpiresAt: expires,
-				Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(ed25519.NewKeyFromSeed(bytes.Repeat([]byte{63}, 32)), payload))}
 			switch name {
-			case "missing", "edge-without-credential":
-				f.value.RelayCredential = nil
-			case "bad-signature":
-				f.value.RelayCredential.Signature = base64.RawURLEncoding.EncodeToString(make([]byte, 64))
-			case "wrong-purpose":
-				f.value.RelayCredential.KeyID = trust.TrustBundle.ActiveKeyID
-			case "foreign-network":
-				f.value.RelayCredential.NetworkID = "foreign"
-			case "foreign-node":
-				f.value.RelayCredential.NodeID = "foreign"
-			case "longer-than-map":
-				f.value.RelayCredential.ExpiresAt = f.now.Add(2 * time.Minute)
-			case "expired":
-				f.value.RelayCredential.ExpiresAt = f.now
 			case "foreign-protocol":
 				f.value.Relays[0].Protocol = "plaintext"
 			case "duplicate-edge":
 				f.value.Relays = append(f.value.Relays, f.value.Relays[0])
-			case "credential-without-edge":
-				f.value.Relays = nil
 			case "nine-edges":
 				for i := 0; i < 8; i++ {
 					edge := f.value.Relays[0]
@@ -71,13 +44,80 @@ func TestMapRelayCredentialRequiresCurrentPurposeSubjectAndOriginalInterval(t *t
 					t.Fatal("valid Relay map rejected", err)
 				}
 				snapshot, err := value.Snapshot()
-				if err != nil || snapshot.RelayCredential == nil || len(snapshot.Relays) != 1 {
+				if err != nil || len(snapshot.Relays) != 1 {
 					t.Fatal("Relay projection lost")
 				}
 				return
 			}
 			if err == nil {
 				t.Fatal("invalid Relay input accepted despite a valid map signature", name)
+			}
+		})
+	}
+}
+
+func TestDeviceGrantRequiresSignatureAndDeviceSessionBinding(t *testing.T) {
+	f := newMapFixture(t)
+	var trust signing.ServerKeyResponse
+	if err := json.Unmarshal(f.trust.Bundle, &trust); err != nil {
+		t.Fatal(err)
+	}
+	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{63}, 32))
+	b := deviceBinding{origin: f.trust.Origin, network: f.value.Network.ID, node: f.value.Node.ID, wireGuard: f.value.Node.PublicKey, identity: "enp_" + base64.RawURLEncoding.EncodeToString(f.profile.Keys.IdentityPrivate[32:])}
+	s := deviceSession{binding: b, id: "session-A", expires: f.now.Add(time.Hour), key: f.profile.Keys.IdentityPrivate}
+	base := relay.DeviceClaims{Algorithm: relay.CredentialAlgorithm, KeyID: trust.RelayTrustBundle.ActiveKeyID, Issuer: b.origin, Audience: relay.RelayAudience, Scope: relay.RelayConnectScope, WireGuardPublicKey: b.wireGuard, IdentityPublicKey: b.identity, NetworkID: b.network, NodeID: b.node, SessionID: s.id, AccessRevision: 3, ExpiresAt: f.now.Add(time.Minute)}
+	for _, name := range []string{"valid", "issuer", "network", "node", "identity", "wg", "session", "revision", "expired", "after-session", "signature", "wrong-key"} {
+		t.Run(name, func(t *testing.T) {
+			c := base
+			switch name {
+			case "issuer":
+				c.Issuer = "https://other.example"
+			case "network":
+				c.NetworkID = "other"
+			case "node":
+				c.NodeID = "other"
+			case "session":
+				c.SessionID = "other"
+			case "identity":
+				c.IdentityPublicKey = "enp_" + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
+			case "wg":
+				c.WireGuardPublicKey = base64.StdEncoding.EncodeToString(make([]byte, 32))
+			case "revision":
+				c.AccessRevision++
+			case "expired":
+				c.ExpiresAt = f.now
+			case "after-session":
+				c.ExpiresAt = s.expires.Add(time.Second)
+			case "wrong-key":
+				c.KeyID = trust.TrustBundle.ActiveKeyID
+			}
+			payload, err := relay.CredentialSigningPayload(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			signature := ed25519.Sign(key, payload)
+			if name == "signature" {
+				signature[0] ^= 1
+			}
+			token := relay.Credential{DeviceClaims: c, Signature: base64.RawURLEncoding.EncodeToString(signature)}
+			raw, err := json.Marshal(token)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := s.verifyRelay(&wire.DeviceRelayAccess{Revision: 3, SignedCredentialJson: raw}, trust, f.now)
+			if name != "valid" {
+				if err == nil {
+					t.Fatal("accepted mismatched grant")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.relay = got
+			proof, err := (Map{access: &s}).RelayProof(got, "relay.example:443", make([]byte, 32), 1)
+			if err != nil || !relay.VerifyDeviceProof(got, "relay.example:443", make([]byte, 32), 1, proof) {
+				t.Fatal("device proof rejected", err)
 			}
 		})
 	}

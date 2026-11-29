@@ -38,9 +38,18 @@ type relaySocket interface {
 	ConnectionState() tls.ConnectionState
 }
 
-// RelayTransport carries only encrypted engine frames. TLS/Ready does not prove
-// a peer path. The receiving engine must still validate AEAD/replay/source.
+type relayGrant interface {
+	WatchRelayCredential() (relay.Credential, <-chan struct{}, bool)
+	RelayProof(relay.Credential, string, []byte, uint32) (relay.DeviceProof, error)
+}
+
+// RelayTransport carries encrypted engine frames on an authenticated Relay socket.
 type RelayTransport struct {
+	grant                  relayGrant
+	sequence               uint32
+	exporter               []byte
+	pending                *relay.UpdateCredential
+	acknowledged           chan struct{}
 	mu                     sync.Mutex
 	config                 RelayConfig
 	edge                   relay.Endpoint
@@ -88,6 +97,11 @@ func (t *RelayTransport) permitsProbeRoute(local, peer string) bool {
 }
 
 func NewRelayTransport(parent context.Context, m connectivity.Map, lease *connectivity.Lease, edgeID string, c RelayConfig) (*RelayTransport, error) {
+	return scopedRelayTransport(parent, m, lease, edgeID, c, m)
+}
+
+func scopedRelayTransport(parent context.Context, m connectivity.Map, lease *connectivity.Lease, edgeID string, c RelayConfig, grant relayGrant) (*RelayTransport, error) {
+
 	if parent == nil || parent.Err() != nil || lease == nil || !lease.MatchesMap(m) || m.Denied() || c.Validate() != nil {
 		return nil, ErrConfiguration
 	}
@@ -95,22 +109,27 @@ func NewRelayTransport(parent context.Context, m connectivity.Map, lease *connec
 	if err != nil {
 		return nil, ErrConfiguration
 	}
-	transport, err := newRelayTransport(parent, snapshot, lease.Permissions, edgeID, c)
+	transport, err := newRelayTransport(parent, snapshot, grant, lease.Permissions, edgeID, c)
 	if err != nil {
 		return nil, err
 	}
 	transport.lease = lease
 	transport.scope = lease.MatchesMap
 	transport.originalExpiryCurrent = func(wall time.Time) bool {
-		return lease.OriginalExpiryCurrent(m, transport.credential.ExpiresAt, wall)
+		return lease.OriginalExpiryCurrent(m, transport.acceptedExpiry(), wall)
 	}
 	transport.handshakeMap = lease.CurrentMap
 	transport.mapValue = m
 	return transport, nil
 }
 
-func newRelayTransport(parent context.Context, snapshot coordinator.NetworkMapSnapshot, permissions permissionCheck, edgeID string, c RelayConfig) (*RelayTransport, error) {
-	if parent == nil || parent.Err() != nil || permissions == nil || c.Validate() != nil || snapshot.RelayCredential == nil || snapshot.Network.ID == "" || snapshot.Node.ID == "" || snapshot.RelayCredential.NetworkID != snapshot.Network.ID || snapshot.RelayCredential.NodeID != snapshot.Node.ID {
+func newRelayTransport(parent context.Context, snapshot coordinator.NetworkMapSnapshot, grant relayGrant, permissions permissionCheck, edgeID string, c RelayConfig) (*RelayTransport, error) {
+	token, _, ok := grant.WatchRelayCredential()
+	if !ok {
+		return nil, ErrConfiguration
+	}
+
+	if parent == nil || parent.Err() != nil || permissions == nil || c.Validate() != nil || snapshot.Network.ID == "" || snapshot.Node.ID == "" || token.NetworkID != snapshot.Network.ID || token.NodeID != snapshot.Node.ID {
 		return nil, ErrConfiguration
 	}
 	var edge relay.Endpoint
@@ -131,7 +150,7 @@ func newRelayTransport(parent context.Context, snapshot coordinator.NetworkMapSn
 	if c.Roots != nil {
 		c.Roots = c.Roots.Clone()
 	}
-	t := &RelayTransport{config: c, edge: edge, credential: *snapshot.RelayCredential, network: snapshot.Network.ID, node: snapshot.Node.ID,
+	t := &RelayTransport{grant: grant, acknowledged: make(chan struct{}, 1), config: c, edge: edge, credential: token, network: snapshot.Network.ID, node: snapshot.Node.ID,
 		peers: peers, permission: permissions, lifetime: lifetime, cancel: cancel, done: make(chan struct{}), writeGate: make(chan struct{}, 1), readGate: make(chan struct{}, 1)}
 	t.dial = func(ctx context.Context, address string, config *tls.Config) (relaySocket, error) {
 		dialer := tls.Dialer{NetDialer: underlay.Dialer(c.DialTimeout), Config: config}
@@ -190,15 +209,15 @@ func (t *RelayTransport) authorityGone() bool {
 
 func (t *RelayTransport) credentialCurrent(now time.Time) bool {
 	if t.originalExpiryCurrent == nil {
-		return now.Before(t.credential.ExpiresAt)
+		return now.Before(t.acceptedExpiry())
 	}
 	return t.originalExpiryCurrent(now)
 }
 
 func (t *RelayTransport) deadline(ctx context.Context) time.Time {
 	expires := t.config.Now().Add(t.config.IOTimeout)
-	if t.credential.ExpiresAt.Before(expires) {
-		expires = t.credential.ExpiresAt
+	if cap := t.acceptedExpiry(); cap.Before(expires) {
+		expires = cap
 	}
 	p := t.permission()
 	if !p.ExpiresAt.IsZero() && p.ExpiresAt.Before(expires) {
@@ -262,7 +281,17 @@ func (t *RelayTransport) Open(parent context.Context) (result error) {
 	t.socket = socket
 	t.decoder = relay.NewDecoder(socket)
 	t.mu.Unlock()
-	if err := t.write(ctx, &relay.ClientHello{Type: relay.MessageClientHello, ProtocolVersion: relay.Version, Credential: t.credential, HeartbeatIntervalMS: int(t.config.HeartbeatInterval / time.Millisecond)}, true); err != nil {
+	exporter, err := state.ExportKeyingMaterial(relay.DeviceProofExporterLabel, nil, 32)
+	if err != nil {
+		t.Close()
+		return ErrRelay
+	}
+	proof, err := t.grant.RelayProof(t.credential, t.edge.Addr, exporter, 1)
+	if err != nil {
+		t.Close()
+		return ErrRelay
+	}
+	if err := t.write(ctx, &relay.ClientHello{Type: relay.MessageClientHello, ProtocolVersion: relay.Version, Credential: t.credential, Proof: proof, HeartbeatIntervalMS: int(t.config.HeartbeatInterval / time.Millisecond)}, true); err != nil {
 		t.Close()
 		return err
 	}
@@ -277,6 +306,8 @@ func (t *RelayTransport) Open(parent context.Context) (result error) {
 		t.mu.Unlock()
 		return ErrClosed
 	}
+	t.sequence = 1
+	t.exporter = exporter
 	t.ready = true
 	t.mu.Unlock()
 	go t.heartbeats()
@@ -461,6 +492,12 @@ func (t *RelayTransport) Receive(ctx context.Context) (string, []byte, error) {
 			return "", nil, err
 		}
 		switch value := message.(type) {
+		case *relay.CredentialUpdated:
+			if !t.acceptCredential(value) {
+				t.Close()
+				return "", nil, ErrRelay
+			}
+			continue
 		case *relay.Heartbeat:
 			t.mu.Lock()
 			t.lastHeartbeat = t.config.Now()
@@ -544,15 +581,41 @@ func (t *RelayTransport) connected() bool {
 func (t *RelayTransport) heartbeats() {
 	ticker := time.NewTicker(t.config.HeartbeatInterval)
 	defer ticker.Stop()
-	expiry := time.NewTimer(max(time.Duration(0), t.credential.ExpiresAt.Sub(t.config.Now())))
+	expiry := time.NewTimer(t.acceptedExpiry().Sub(t.config.Now()))
 	defer expiry.Stop()
 	for {
+		token, changed, ok := t.grant.WatchRelayCredential()
+		if !ok {
+			t.Close()
+			return
+		}
+		if err := t.refreshCredential(token); err != nil {
+			if errors.Is(err, connectivity.ErrRelayGrantChanged) {
+				continue
+			}
+			if !errors.Is(err, ErrNoAuthority) || t.authorityGone() {
+				t.Close()
+				return
+			}
+			// Map adoption may momentarily fence writes. Keep the same signed
+			// update queued until the lease permits traffic or its deadline passes.
+		}
 		select {
 		case <-t.lifetime.Done():
 			return
+		case <-t.acknowledged:
+			expiry.Reset(max(time.Duration(0), t.acceptedExpiry().Sub(t.config.Now())))
+			continue
+		case <-changed:
+			continue
 		case <-expiry.C:
-			t.Close()
-			return
+			remaining := t.acceptedExpiry().Sub(t.config.Now())
+			if remaining <= 0 {
+				t.Close()
+				return
+			}
+			expiry.Reset(remaining)
+			continue
 		case <-ticker.C:
 			ctx, cancel := context.WithTimeout(t.lifetime, t.config.IOTimeout)
 			err := t.write(ctx, &relay.Heartbeat{Type: relay.MessageHeartbeat, ProtocolVersion: relay.Version, Time: t.config.Now().UTC().Format(time.RFC3339Nano)}, false)
@@ -582,4 +645,55 @@ func (t *RelayTransport) Close() {
 		}
 		close(t.done)
 	})
+}
+
+func (t *RelayTransport) acceptedExpiry() time.Time {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.credential.ExpiresAt
+}
+
+func (t *RelayTransport) refreshCredential(token relay.Credential) error {
+	t.mu.Lock()
+	update := t.pending
+	if update == nil && token != t.credential {
+		if token.SessionID != t.credential.SessionID || t.sequence == ^uint32(0) {
+			t.mu.Unlock()
+			return ErrRelay
+		}
+		proof, err := t.grant.RelayProof(token, t.edge.Addr, t.exporter, t.sequence+1)
+		if err != nil {
+			t.mu.Unlock()
+			return err
+		}
+		update = &relay.UpdateCredential{Type: relay.MessageUpdateCredential, ProtocolVersion: relay.Version, Credential: token, Proof: proof}
+		t.pending = update
+	}
+	t.mu.Unlock()
+	if update == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(t.lifetime, t.config.IOTimeout)
+	defer cancel()
+	return t.write(ctx, update, false)
+}
+
+func (t *RelayTransport) acceptCredential(ack *relay.CredentialUpdated) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if ack.Sequence == t.sequence {
+		return ack.ExpiresAt.Equal(t.credential.ExpiresAt)
+	}
+	pending := t.pending
+	if pending == nil || ack.Sequence != pending.Proof.Sequence || !ack.ExpiresAt.Equal(pending.Credential.ExpiresAt) {
+		return false
+	}
+	t.credential = pending.Credential
+	t.sequence = ack.Sequence
+	t.pending = nil
+	select {
+	case t.acknowledged <- struct{}{}:
+	default:
+	}
+	return true
 }
