@@ -268,6 +268,23 @@ func TestLinuxKernelFlowConsentAndRemoval(t *testing.T) {
 	}, coordinator.ACLPort{Protocol: "udp", Port: 443})
 }
 
+func TestSendIngressFixture(t *testing.T) {
+	if os.Getenv("EN_TEST_SEND_INGRESS_FIXTURE") != "1" {
+		t.Skip("invoked by the ingress test inside the peer namespace")
+	}
+	socket, err := net.ListenUDP("udp4", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = socket.Close() })
+	for _, port := range []int{5300, 5301} {
+		_, err := socket.WriteToUDP([]byte("fixture"), &net.UDPAddr{IP: net.IPv4(100, 64, 0, 1), Port: port})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestLinuxKernelFlowReportsAuthenticatedIngress(t *testing.T) {
 	runLinuxObserverFixture(t, true, func(t *testing.T, d *connectionDriver, f *recoveryGatewayFixture) {
 		ctx := t.Context()
@@ -320,7 +337,20 @@ func TestLinuxKernelFlowReportsAuthenticatedIngress(t *testing.T) {
 			out, err := exec.CommandContext(ctx, "nft", "list", "ruleset").Output()
 			return local.Applied && err == nil && bytes.Contains(out, []byte("expires"))
 		})
-		run(true, "", "python3", "-c", "import socket; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); [s.sendto(b'fixture',('100.64.0.1',p)) for p in (5300,5301)]")
+		// Trigger the peer handshake before the two measured packets. Keepalives
+		// do not contain IP payloads and do not count towards either flow.
+		run(true, "", "wg", "set", "wgfixture", "peer", f.nodePublic, "persistent-keepalive", "1")
+		waitRecoveryObservation(t, d, func(connectivity.LocalObservation) bool {
+			cmd := exec.CommandContext(ctx, "nsenter", "-t", pid, "-n", "--", "wg", "show", "wgfixture", "latest-handshakes")
+			out, err := cmd.Output()
+			fields := bytes.Fields(out)
+			return err == nil && len(fields) == 2 && string(fields[1]) != "0"
+		})
+		binary, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		run(true, "", "env", "EN_TEST_SEND_INGRESS_FIXTURE=1", binary, "-test.run=^TestSendIngressFixture$")
 		var buf [16]byte
 		if err := sockets[0].SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
 			t.Fatal(err)
