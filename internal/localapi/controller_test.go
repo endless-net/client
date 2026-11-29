@@ -102,7 +102,7 @@ func (r *testRunner) Wake(ctx context.Context, profile, attempt string) error {
 	return r.err
 }
 func config(now *time.Time) Config {
-	return Config{WatchInterval: time.Millisecond, Announcements: &testAnnouncements{now: now}, RuntimeID: runtimeID, DefaultProfileID: defaultID, DefaultControlOrigin: "https://control.example", ContractDigest: [32]byte{7}, Build: &clientv0.BuildIdentity{Version: "fixture", Commit: "fixture", Architecture: "amd64"}, MaxProfiles: 2, MaxRegistrationBytes: 16384, MaxDisplayNameBytes: 128, MaxHostnameBytes: 253, DefaultProfileDisplayName: "fixture-profile", Now: func() time.Time { return *now }}
+	return Config{WatchInterval: time.Millisecond, Announcements: &testAnnouncements{now: now}, RuntimeID: runtimeID, DefaultProfileID: defaultID, DefaultControlOrigin: "https://control.example", ContractDigest: [32]byte{7}, Build: &clientv0.BuildIdentity{Version: "fixture", Commit: "fixture", Architecture: "amd64"}, MaxRegistrationBytes: 16384, MaxDisplayNameBytes: 128, MaxHostnameBytes: 253, DefaultProfileDisplayName: "fixture-profile", Now: func() time.Time { return *now }}
 }
 func fixture(t *testing.T) (*Controller, *memory, *testRunner, *time.Time) {
 	t.Helper()
@@ -490,5 +490,26 @@ func TestQuotaDenialAllowsNewJoinAndPreservesEarlierReceipt(t *testing.T) {
 	lookup, err := c.get(ctx, caller, &clientv0.GetEnrollmentAttemptRequest{Selector: &clientv0.GetEnrollmentAttemptRequest_AttemptId{AttemptId: first.Attempt.AttemptId}})
 	if err != nil || lookup.GetAttempt().GetPhase() != clientv0.EnrollmentPhase_ENROLLMENT_PHASE_DENIED {
 		t.Fatal("denied attempt lookup", err)
+	}
+}
+func TestCreateMultipleLocalProfiles(t *testing.T) {
+	c, _, _, _ := fixture(t)
+	caller := localipc.Principal{SID: "S-1-5-21-11"}
+	for i := 0; i < 6; i++ {
+		s, err := c.store.Load(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = c.createProfile(t.Context(), caller, &clientv0.CreateProfileRequest{
+			Mutation:      &clientv0.MutationContext{ExpectedInstanceId: runtimeID, ExpectedRevision: s.Revision},
+			ControlOrigin: "https://chosen.example", DisplayName: "fixture-profile",
+		})
+		if err != nil {
+			t.Fatalf("creating profile %d: %v", i+1, err)
+		}
+	}
+	s, err := c.store.Load(t.Context())
+	if err != nil || len(s.Profiles) != 6 {
+		t.Fatalf("stored profiles: %d, error: %v", len(s.Profiles), err)
 	}
 }

@@ -53,7 +53,7 @@ type Config struct {
 	DefaultProfileDisplayName                         string
 	ContractDigest                                    [32]byte
 	Build                                             *clientv0.BuildIdentity
-	MaxProfiles, MaxRegistrationBytes                 int
+	MaxRegistrationBytes                              int
 	MaxDisplayNameBytes, MaxHostnameBytes             int
 	Now                                               func() time.Time
 }
@@ -101,7 +101,7 @@ func New(store *state.Store, runner Runner, config Config) (*Controller, error) 
 	if (config.Targets == nil) != (config.TargetPageKey == [32]byte{}) {
 		return nil, state.ErrCorrupt
 	}
-	if store == nil || runner == nil || config.Announcements == nil || !validID(config.RuntimeID) || !validID(config.DefaultProfileID) || !validOrigin(config.DefaultControlOrigin) || config.ContractDigest == [32]byte{} || config.Build == nil || config.MaxProfiles <= 0 || config.MaxRegistrationBytes <= 0 || config.MaxDisplayNameBytes <= 0 || config.MaxHostnameBytes <= 0 || strings.TrimSpace(config.DefaultProfileDisplayName) == "" || len(config.DefaultProfileDisplayName) > config.MaxDisplayNameBytes || strings.IndexFunc(config.DefaultProfileDisplayName, unicode.IsControl) >= 0 {
+	if store == nil || runner == nil || config.Announcements == nil || !validID(config.RuntimeID) || !validID(config.DefaultProfileID) || !validOrigin(config.DefaultControlOrigin) || config.ContractDigest == [32]byte{} || config.Build == nil || config.MaxRegistrationBytes <= 0 || config.MaxDisplayNameBytes <= 0 || config.MaxHostnameBytes <= 0 || strings.TrimSpace(config.DefaultProfileDisplayName) == "" || len(config.DefaultProfileDisplayName) > config.MaxDisplayNameBytes || strings.IndexFunc(config.DefaultProfileDisplayName, unicode.IsControl) >= 0 {
 		return nil, state.ErrCorrupt
 	}
 	config.Build = proto.Clone(config.Build).(*clientv0.BuildIdentity)
@@ -151,7 +151,7 @@ func rpcError(err error) error {
 	case codes.NotFound:
 		code, typed, reason = codes.NotFound, clientv0.ErrorCode_ERROR_CODE_NOT_FOUND, "client.enrollment.not_found"
 	case codes.ResourceExhausted:
-		code, typed, reason = codes.ResourceExhausted, clientv0.ErrorCode_ERROR_CODE_LIMIT_EXCEEDED, "client.profile.limit"
+		code, typed, reason = codes.ResourceExhausted, clientv0.ErrorCode_ERROR_CODE_LIMIT_EXCEEDED, "client.resource.exhausted"
 	}
 	switch {
 	case errors.Is(err, errBindingConflict):
@@ -306,9 +306,6 @@ func (c *Controller) createProfile(ctx context.Context, p localipc.Principal, re
 	err = c.store.Update(ctx, req.Mutation.ExpectedRevision, func(s *state.State) error {
 		if err := owner(s, p, true); err != nil {
 			return err
-		}
-		if len(s.Profiles) >= c.config.MaxProfiles {
-			return status.Error(codes.ResourceExhausted, "profile limit reached")
 		}
 		if s.Profiles == nil {
 			s.Profiles = map[string]state.Profile{}

@@ -46,7 +46,6 @@ type Config struct {
 	MaxMessageBytes     int           `env:"MAX_MESSAGE_BYTES,required"`
 	MaxConnections      int           `env:"MAX_CONNECTIONS,required"`
 	MaxConcurrentRPCs   uint32        `env:"MAX_CONCURRENT_RPCS,required"`
-	MaxProfiles         int           `env:"MAX_PROFILES,required"`
 	MaxDisplayNameBytes int           `env:"MAX_DISPLAY_NAME_BYTES,required"`
 	MaxHostnameBytes    int           `env:"MAX_HOSTNAME_BYTES,required"`
 	MaxPending          int           `env:"MAX_PENDING,required"`
@@ -139,12 +138,12 @@ func (c Config) Validate() error {
 		}
 		seen[sid] = true
 	}
-	for _, n := range []int{c.MaxMessageBytes, c.MaxConnections, c.MaxProfiles, c.MaxDisplayNameBytes, c.MaxHostnameBytes, c.MaxPending, c.MaxCommitRetries, c.MaxBootstrapBytes, c.MaxRequestBytes, c.MaxResponseBytes, c.MaxCredentialBytes, c.MaxQueryCalls, c.MaxAccounts, c.MaxTargets} {
+	for _, n := range []int{c.MaxMessageBytes, c.MaxConnections, c.MaxDisplayNameBytes, c.MaxHostnameBytes, c.MaxPending, c.MaxCommitRetries, c.MaxBootstrapBytes, c.MaxRequestBytes, c.MaxResponseBytes, c.MaxCredentialBytes, c.MaxQueryCalls, c.MaxAccounts, c.MaxTargets} {
 		if n <= 0 {
 			return ErrConfig
 		}
 	}
-	if c.MaxBootstrapBytes == math.MaxInt || c.MaxPending < c.MaxProfiles || c.UpstreamPageSize == 0 || c.UpstreamPageSize > 500 || c.MaxConcurrentRPCs == 0 {
+	if c.MaxBootstrapBytes == math.MaxInt || c.UpstreamPageSize == 0 || c.UpstreamPageSize > 500 || c.MaxConcurrentRPCs == 0 {
 		return ErrConfig
 	}
 	if strings.TrimSpace(c.ProfileDisplayName) == "" || len(c.ProfileDisplayName) > c.MaxDisplayNameBytes || strings.IndexFunc(c.ProfileDisplayName, unicode.IsControl) >= 0 {

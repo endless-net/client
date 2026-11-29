@@ -6,12 +6,11 @@ import (
 	"github.com/endless-net/client/internal/state"
 )
 
-func TestWindowsStartupAcceptsProfilesAboveCreationLimit(t *testing.T) {
+func TestWindowsStartupAcceptsStoredProfiles(t *testing.T) {
 	cfg, err := ParseWindows(configEnvironment())
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.MaxProfiles = 1
 	first := cfg.DefaultProfileID
 	second := "29405e6f-8f39-4fb3-a3d0-6f4ceff5069a"
 	s := state.State{
@@ -27,6 +26,6 @@ func TestWindowsStartupAcceptsProfilesAboveCreationLimit(t *testing.T) {
 	}
 	protected := ProtectedState{config: cfg}
 	if !protected.accepts(s) {
-		t.Fatal("existing profiles rejected at startup after lowering creation limit")
+		t.Fatal("existing profiles rejected at startup")
 	}
 }
