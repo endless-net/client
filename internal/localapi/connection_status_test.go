@@ -2,10 +2,14 @@ package localapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/endless-net/client/api/transport"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
@@ -21,6 +25,45 @@ import (
 type observedConnection struct {
 	value connectivity.Observation
 	calls int
+}
+
+func TestEndpointExchangeTracksDispatchAndValidatedReceipt(t *testing.T) {
+	confirmed := time.Unix(100, 0).UTC()
+	announcement := coordinator.UpdateNodeEndpointRequest{
+		Status: "online", Generation: 2, TTL: "1m", Endpoint: "192.0.2.1:1234",
+		Transport: &coordinator.TransportAdvertisement{
+			IntentGeneration: 3,
+			Capabilities:     transport.Capabilities{Version: 1, Engines: []transport.Capability{{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: 1}}},
+			Endpoints: []coordinator.TransportEndpoint{
+				{ProfileID: "wg", ProfileDigest: strings.Repeat("a", 64), Endpoint: "192.0.2.1:1234"},
+				{ProfileID: "wg", ProfileDigest: strings.Repeat("a", 64), Endpoint: "192.0.2.2:1234"},
+			},
+		},
+	}
+	raw, err := json.Marshal(announcement)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := &state.EndpointRequest{IntentGeneration: 3, Sent: true, PreviousConfirmedAt: confirmed, Request: raw}
+	connection := &state.ConnectionState{Generation: 3, EndpointRequest: request}
+	before := endpointExchange(connection)
+	if before.Acknowledged || !before.LastConfirmedAt.AsTime().Equal(confirmed) || len(before.Endpoints) != 0 {
+		t.Fatal(before)
+	}
+	request.DispatchedAt = confirmed.Add(time.Second)
+	pending := endpointExchange(connection)
+	if pending == nil || pending.Acknowledged || !pending.AnnouncedOnline || !slices.Equal(pending.Endpoints, []string{"192.0.2.1:1234", "192.0.2.2:1234"}) {
+		t.Fatal(pending)
+	}
+	request.Receipt = &coordinator.UpdateNodeEndpointResponse{UpdatedAt: confirmed.Add(2 * time.Second), ExpiresAt: confirmed.Add(time.Minute)}
+	ack := endpointExchange(connection)
+	if !ack.Acknowledged || !ack.LastConfirmedAt.AsTime().Equal(request.Receipt.UpdatedAt) || !ack.ExpiresAt.AsTime().Equal(request.Receipt.ExpiresAt) {
+		t.Fatal(ack)
+	}
+	connection.Generation++
+	if endpointExchange(connection) != nil {
+		t.Fatal("exposed a previous intent")
+	}
 }
 
 func TestRegistrationFailureInOwnerStatus(t *testing.T) {

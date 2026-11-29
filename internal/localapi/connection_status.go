@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	coordinator "github.com/endless-net/coordinator/api/enrollment"
+
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/state"
@@ -115,11 +117,53 @@ func observedMapMatchesTarget(local connectivity.LocalObservation, target *state
 	return target == nil || local.MapRevision == target.Revision.Network && local.MapPayloadHash == target.PayloadHash
 }
 
+func endpointExchange(connection *state.ConnectionState) *clientv0.EndpointExchange {
+	pending := connection.EndpointRequest
+	if pending == nil || pending.IntentGeneration != connection.Generation {
+		return nil
+	}
+	exchange := &clientv0.EndpointExchange{}
+	if !pending.PreviousConfirmedAt.IsZero() {
+		exchange.LastConfirmedAt = timestamppb.New(pending.PreviousConfirmedAt)
+	}
+	if pending.DispatchedAt.IsZero() && pending.Receipt == nil {
+		if exchange.LastConfirmedAt == nil {
+			return nil
+		}
+		return exchange
+	}
+	request, err := coordinator.DecodeUpdateNodeEndpointRequest(pending.Request, len(pending.Request))
+	if err != nil {
+		return nil
+	}
+	exchange.AnnouncedOnline = request.Status == "online"
+	exchange.Endpoints = []string{request.Endpoint}
+	seen := map[string]bool{request.Endpoint: true}
+	if request.Transport != nil {
+		for _, candidate := range request.Transport.Endpoints {
+			if !seen[candidate.Endpoint] {
+				exchange.Endpoints = append(exchange.Endpoints, candidate.Endpoint)
+				seen[candidate.Endpoint] = true
+			}
+		}
+	}
+	if !pending.DispatchedAt.IsZero() {
+		exchange.DispatchedAt = timestamppb.New(pending.DispatchedAt)
+	}
+	if receipt := pending.Receipt; receipt != nil {
+		exchange.Acknowledged = true
+		exchange.LastConfirmedAt = timestamppb.New(receipt.UpdatedAt)
+		exchange.ExpiresAt = timestamppb.New(receipt.ExpiresAt)
+	}
+	return exchange
+}
+
 func projectConnection(r *clientv0.Status, p state.Profile, v connectivity.Observation) {
 	connection := p.Connection
 	if connection == nil {
 		return
 	}
+	r.EndpointExchange = endpointExchange(connection)
 	desired := clientv0.DesiredState_DESIRED_STATE_DISCONNECTED
 	if connection.Intent == state.IntentConnected {
 		desired = clientv0.DesiredState_DESIRED_STATE_CONNECTED

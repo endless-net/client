@@ -173,6 +173,10 @@ func validAnnouncement(p state.Profile, r coordinator.UpdateNodeEndpointRequest)
 // and request. Lost/malformed replies remain uncertain; the ACK grants no traffic
 // authority. A disconnected intent can publish only an offline announcement.
 func (t *Transport) UpdateEndpoint(parent context.Context, p state.Profile, c VerifierConfig) (coordinator.UpdateNodeEndpointResponse, error) {
+	return t.updateEndpoint(parent, p, c, nil)
+}
+
+func (t *Transport) updateEndpoint(parent context.Context, p state.Profile, c VerifierConfig, dispatch func(context.Context) error) (coordinator.UpdateNodeEndpointResponse, error) {
 	var empty coordinator.UpdateNodeEndpointResponse
 	if parent.Err() != nil {
 		return empty, parent.Err()
@@ -205,6 +209,11 @@ func (t *Transport) UpdateEndpoint(parent context.Context, p state.Profile, c Ve
 	}
 	request := connect.NewRequest(control.EndpointRequest(binding.node, input))
 	request.Header().Set("X-EndlessNet-Node-Credential", binding.credential)
+	if dispatch != nil {
+		if err := dispatch(ctx); err != nil {
+			return empty, err
+		}
+	}
 	response, err := t.client(t.calls, binding.origin).UpdateNodeEndpoint(ctx, request)
 	if err != nil {
 		return empty, &EndpointFailure{cause: connectivityCallError(err, true), Step: "call", RPCCode: connect.CodeOf(err).String(), Generation: input.Generation}

@@ -117,10 +117,12 @@ type ConnectionRequest struct {
 // dispatch. Sent is persisted before HTTP; a missing receipt then means an
 // unresolved outcome, not permission to silently change the same generation.
 type EndpointRequest struct {
-	IntentGeneration uint64
-	Request          []byte
-	Sent             bool
-	Receipt          *coordinator.UpdateNodeEndpointResponse `json:",omitempty"`
+	DispatchedAt        time.Time `json:",omitzero"`
+	PreviousConfirmedAt time.Time `json:",omitzero"`
+	IntentGeneration    uint64
+	Request             []byte
+	Sent                bool
+	Receipt             *coordinator.UpdateNodeEndpointResponse `json:",omitempty"`
 }
 
 func validEndpointRequest(p Profile) bool {

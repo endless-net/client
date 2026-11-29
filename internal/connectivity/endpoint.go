@@ -47,7 +47,14 @@ func PrepareEndpoint(ctx context.Context, store *state.Store, profileID string, 
 		if !validAnnouncement(p, request) {
 			return ErrConfig
 		}
-		p.Connection.EndpointRequest = &state.EndpointRequest{IntentGeneration: generation, Request: raw}
+		nextRequest := &state.EndpointRequest{IntentGeneration: generation, Request: raw}
+		if previous := p.Connection.EndpointRequest; previous != nil && previous.IntentGeneration == generation {
+			nextRequest.PreviousConfirmedAt = previous.PreviousConfirmedAt
+			if previous.Receipt != nil {
+				nextRequest.PreviousConfirmedAt = previous.Receipt.UpdatedAt
+			}
+		}
+		p.Connection.EndpointRequest = nextRequest
 		value.Profiles[profileID] = p
 		return nil
 	})
@@ -98,7 +105,21 @@ func SendEndpoint(ctx context.Context, store *state.Store, transport *Transport,
 		return *receipt, nil
 	}
 	original := append([]byte(nil), p.Connection.EndpointRequest.Request...)
-	result, err := transport.UpdateEndpoint(ctx, p, config)
+	result, err := transport.updateEndpoint(ctx, p, config, func(ctx context.Context) error {
+		return store.UpdateCurrent(ctx, func(value *state.State) error {
+			current, err := endpointProfile(*value, profileID, intentGeneration, endpointGeneration)
+			if err != nil {
+				return err
+			}
+			pending := current.Connection.EndpointRequest
+			if !pending.Sent || pending.Receipt != nil || !bytes.Equal(original, pending.Request) {
+				return state.ErrStale
+			}
+			pending.DispatchedAt = config.Now().UTC()
+			value.Profiles[profileID] = current
+			return nil
+		})
+	})
 	if err != nil {
 		return empty, err
 	}
