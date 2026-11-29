@@ -1543,6 +1543,14 @@ const Status$json = {
       '6': '.client.v0.WindowsUpdatePolicy',
       '10': 'windowsUpdatePolicy'
     },
+    {
+      '1': 'endpoint_exchange',
+      '3': 31,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.EndpointExchange',
+      '10': 'endpointExchange'
+    },
   ],
 };
 
@@ -1572,7 +1580,51 @@ final $typed_data.Uint8List statusDescriptor = $convert.base64Decode(
     'YwLkNyZWRlbnRpYWxTdGF0dXNSCmNyZWRlbnRpYWwSRwoPcGVlcl90cmFuc3BvcnRzGB0gAygL'
     'Mh4uY2xpZW50LnYwLlBlZXJUcmFuc3BvcnRTdGF0dXNSDnBlZXJUcmFuc3BvcnRzElIKFXdpbm'
     'Rvd3NfdXBkYXRlX3BvbGljeRgeIAEoCzIeLmNsaWVudC52MC5XaW5kb3dzVXBkYXRlUG9saWN5'
-    'UhN3aW5kb3dzVXBkYXRlUG9saWN5');
+    'UhN3aW5kb3dzVXBkYXRlUG9saWN5EkgKEWVuZHBvaW50X2V4Y2hhbmdlGB8gASgLMhsuY2xpZW'
+    '50LnYwLkVuZHBvaW50RXhjaGFuZ2VSEGVuZHBvaW50RXhjaGFuZ2U=');
+
+@$core.Deprecated('Use endpointExchangeDescriptor instead')
+const EndpointExchange$json = {
+  '1': 'EndpointExchange',
+  '2': [
+    {'1': 'endpoints', '3': 1, '4': 3, '5': 9, '10': 'endpoints'},
+    {
+      '1': 'dispatched_at',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.google.protobuf.Timestamp',
+      '10': 'dispatchedAt'
+    },
+    {
+      '1': 'last_confirmed_at',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.google.protobuf.Timestamp',
+      '10': 'lastConfirmedAt'
+    },
+    {'1': 'acknowledged', '3': 4, '4': 1, '5': 8, '10': 'acknowledged'},
+    {'1': 'announced_online', '3': 5, '4': 1, '5': 8, '10': 'announcedOnline'},
+    {
+      '1': 'expires_at',
+      '3': 6,
+      '4': 1,
+      '5': 11,
+      '6': '.google.protobuf.Timestamp',
+      '10': 'expiresAt'
+    },
+  ],
+};
+
+/// Descriptor for `EndpointExchange`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List endpointExchangeDescriptor = $convert.base64Decode(
+    'ChBFbmRwb2ludEV4Y2hhbmdlEhwKCWVuZHBvaW50cxgBIAMoCVIJZW5kcG9pbnRzEj8KDWRpc3'
+    'BhdGNoZWRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wUgxkaXNwYXRjaGVk'
+    'QXQSRgoRbGFzdF9jb25maXJtZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW'
+    '1wUg9sYXN0Q29uZmlybWVkQXQSIgoMYWNrbm93bGVkZ2VkGAQgASgIUgxhY2tub3dsZWRnZWQS'
+    'KQoQYW5ub3VuY2VkX29ubGluZRgFIAEoCFIPYW5ub3VuY2VkT25saW5lEjkKCmV4cGlyZXNfYX'
+    'QYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wUglleHBpcmVzQXQ=');
 
 @$core.Deprecated('Use windowsUpdatePolicyDescriptor instead')
 const WindowsUpdatePolicy$json = {

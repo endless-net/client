@@ -2675,6 +2675,7 @@ class Status extends $pb.GeneratedMessage {
     CredentialStatus? credential,
     $core.Iterable<PeerTransportStatus>? peerTransports,
     WindowsUpdatePolicy? windowsUpdatePolicy,
+    EndpointExchange? endpointExchange,
   }) {
     final result = create();
     if (metadata != null) result.metadata = metadata;
@@ -2706,6 +2707,7 @@ class Status extends $pb.GeneratedMessage {
     if (peerTransports != null) result.peerTransports.addAll(peerTransports);
     if (windowsUpdatePolicy != null)
       result.windowsUpdatePolicy = windowsUpdatePolicy;
+    if (endpointExchange != null) result.endpointExchange = endpointExchange;
     return result;
   }
 
@@ -2768,6 +2770,8 @@ class Status extends $pb.GeneratedMessage {
         subBuilder: PeerTransportStatus.create)
     ..aOM<WindowsUpdatePolicy>(30, _omitFieldNames ? '' : 'windowsUpdatePolicy',
         subBuilder: WindowsUpdatePolicy.create)
+    ..aOM<EndpointExchange>(31, _omitFieldNames ? '' : 'endpointExchange',
+        subBuilder: EndpointExchange.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3022,6 +3026,135 @@ class Status extends $pb.GeneratedMessage {
   void clearWindowsUpdatePolicy() => $_clearField(30);
   @$pb.TagNumber(30)
   WindowsUpdatePolicy ensureWindowsUpdatePolicy() => $_ensure(26);
+
+  @$pb.TagNumber(31)
+  EndpointExchange get endpointExchange => $_getN(27);
+  @$pb.TagNumber(31)
+  set endpointExchange(EndpointExchange value) => $_setField(31, value);
+  @$pb.TagNumber(31)
+  $core.bool hasEndpointExchange() => $_has(27);
+  @$pb.TagNumber(31)
+  void clearEndpointExchange() => $_clearField(31);
+  @$pb.TagNumber(31)
+  EndpointExchange ensureEndpointExchange() => $_ensure(27);
+}
+
+/// Local dispatch describes an attempt. Only the receipt confirms server state.
+class EndpointExchange extends $pb.GeneratedMessage {
+  factory EndpointExchange({
+    $core.Iterable<$core.String>? endpoints,
+    $0.Timestamp? dispatchedAt,
+    $0.Timestamp? lastConfirmedAt,
+    $core.bool? acknowledged,
+    $core.bool? announcedOnline,
+    $0.Timestamp? expiresAt,
+  }) {
+    final result = create();
+    if (endpoints != null) result.endpoints.addAll(endpoints);
+    if (dispatchedAt != null) result.dispatchedAt = dispatchedAt;
+    if (lastConfirmedAt != null) result.lastConfirmedAt = lastConfirmedAt;
+    if (acknowledged != null) result.acknowledged = acknowledged;
+    if (announcedOnline != null) result.announcedOnline = announcedOnline;
+    if (expiresAt != null) result.expiresAt = expiresAt;
+    return result;
+  }
+
+  EndpointExchange._();
+
+  factory EndpointExchange.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory EndpointExchange.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'EndpointExchange',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
+      createEmptyInstance: create)
+    ..pPS(1, _omitFieldNames ? '' : 'endpoints')
+    ..aOM<$0.Timestamp>(2, _omitFieldNames ? '' : 'dispatchedAt',
+        subBuilder: $0.Timestamp.create)
+    ..aOM<$0.Timestamp>(3, _omitFieldNames ? '' : 'lastConfirmedAt',
+        subBuilder: $0.Timestamp.create)
+    ..aOB(4, _omitFieldNames ? '' : 'acknowledged')
+    ..aOB(5, _omitFieldNames ? '' : 'announcedOnline')
+    ..aOM<$0.Timestamp>(6, _omitFieldNames ? '' : 'expiresAt',
+        subBuilder: $0.Timestamp.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  EndpointExchange clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  EndpointExchange copyWith(void Function(EndpointExchange) updates) =>
+      super.copyWith((message) => updates(message as EndpointExchange))
+          as EndpointExchange;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static EndpointExchange create() => EndpointExchange._();
+  @$core.override
+  EndpointExchange createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static EndpointExchange getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<EndpointExchange>(create);
+  static EndpointExchange? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<$core.String> get endpoints => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $0.Timestamp get dispatchedAt => $_getN(1);
+  @$pb.TagNumber(2)
+  set dispatchedAt($0.Timestamp value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasDispatchedAt() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearDispatchedAt() => $_clearField(2);
+  @$pb.TagNumber(2)
+  $0.Timestamp ensureDispatchedAt() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  $0.Timestamp get lastConfirmedAt => $_getN(2);
+  @$pb.TagNumber(3)
+  set lastConfirmedAt($0.Timestamp value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasLastConfirmedAt() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearLastConfirmedAt() => $_clearField(3);
+  @$pb.TagNumber(3)
+  $0.Timestamp ensureLastConfirmedAt() => $_ensure(2);
+
+  @$pb.TagNumber(4)
+  $core.bool get acknowledged => $_getBF(3);
+  @$pb.TagNumber(4)
+  set acknowledged($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasAcknowledged() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearAcknowledged() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.bool get announcedOnline => $_getBF(4);
+  @$pb.TagNumber(5)
+  set announcedOnline($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasAnnouncedOnline() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearAnnouncedOnline() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $0.Timestamp get expiresAt => $_getN(5);
+  @$pb.TagNumber(6)
+  set expiresAt($0.Timestamp value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasExpiresAt() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearExpiresAt() => $_clearField(6);
+  @$pb.TagNumber(6)
+  $0.Timestamp ensureExpiresAt() => $_ensure(5);
 }
 
 /// Selected by the signed map of this profile. An empty target selects the latest stable release.

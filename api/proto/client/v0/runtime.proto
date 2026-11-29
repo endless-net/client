@@ -415,6 +415,17 @@ message Status {
   CredentialStatus credential = 28;
   repeated PeerTransportStatus peer_transports = 29;
   WindowsUpdatePolicy windows_update_policy = 30;
+  EndpointExchange endpoint_exchange = 31;
+}
+
+// Local dispatch describes an attempt. Only the receipt confirms server state.
+message EndpointExchange {
+  repeated string endpoints = 1;
+  google.protobuf.Timestamp dispatched_at = 2;
+  google.protobuf.Timestamp last_confirmed_at = 3;
+  bool acknowledged = 4;
+  bool announced_online = 5;
+  google.protobuf.Timestamp expires_at = 6;
 }
 
 // Selected by the signed map of this profile. An empty target selects the latest stable release.
