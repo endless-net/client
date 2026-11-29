@@ -25,6 +25,7 @@ import (
 )
 
 type WindowsSessionConfig struct {
+	ReportSTUNBinding                                                  func(string)
 	ReportFailure                                                      func(uint64, string, error)
 	MaxPeers, MaxGrants, MaxProtected, MaxInventoryRows, MaxInterfaces int
 	MTU                                                                int
@@ -509,7 +510,7 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 		return err
 	}
 	s.packets.flows.Store(&s.flows)
-	socket := &sessionUDP{Bind: s.outer}
+	socket := &sessionUDP{Bind: s.outer, reportBinding: s.config.ReportSTUNBinding}
 	s.engine, err = NewEngine(wireGuardPort{s.packets.primary}, socket, s.config.MaxPeers, s.config.ListenPort, s.lease)
 	if err != nil {
 		return err

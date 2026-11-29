@@ -102,6 +102,7 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 			driver := c.connectionDriver(clock, bootstrap)
 			driver.ClientVersion = build.GetVersion()
 			driver.Native.ReportFailure = t.Signals().windowsNetworkFailure
+			driver.Native.ReportSTUNBinding = t.Signals().stunBinding
 			driver.PrepareCredentials = credentials.Ensure
 			driver.RefreshCredentials = credentials.Refresh
 			factory, err := NewWindowsConnectionFactory(r.state.Store(), transport, driver)

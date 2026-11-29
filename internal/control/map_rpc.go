@@ -215,6 +215,15 @@ func (d *mapDecoder) advertisement(a *wire.TransportAdvertisement) *coordinator.
 	}
 }
 
+func PairPlan(p *wire.PeerTransportPlan) (*coordinator.PeerTransportPlan, error) {
+	if p == nil || !knownRPC(p.ProtoReflect()) {
+		return nil, errMapShape
+	}
+	d := mapDecoder{}
+	plan := d.peerTransport(p)
+	return plan, d.err
+}
+
 func (d *mapDecoder) peerTransport(p *wire.PeerTransportPlan) *coordinator.PeerTransportPlan {
 	if p == nil {
 		return nil

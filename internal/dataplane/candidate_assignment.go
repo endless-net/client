@@ -32,7 +32,7 @@ func newCandidateAssignment(m connectivity.Map, lease *connectivity.Lease, peerI
 	if lease == nil || m.Denied() || !lease.MatchesMap(m) || !lease.Permissions().NewFlows {
 		return candidateAssignment{}, ErrNoAuthority
 	}
-	snapshot, err := m.Snapshot()
+	snapshot, err := m.TransportSnapshot()
 	if err != nil {
 		return candidateAssignment{}, ErrNoAuthority
 	}
@@ -52,6 +52,7 @@ func signedPeerAssignment(m connectivity.Map, lease *connectivity.Lease, snapsho
 		return candidateAssignment{}, ErrNoAuthority
 	}
 	plan := *peer.Transport
+	snapshot.Node = m.LocalCandidateNode(snapshot.Node, peer.ID)
 	if plan.LocalIntentGeneration != m.IntentGeneration() || coordinator.ValidatePeerTransportPlan(plan, snapshot.Network, snapshot.Node, peer, snapshot.Revision, snapshot.MapSignature.IssuedAt, snapshot.MapSignature.ExpiresAt) != nil || !lease.AllowsPeerPath(m, peer.ID) || !lease.WindowCurrent(m, plan.IssuedAt, plan.ExpiresAt, now) {
 		return candidateAssignment{}, ErrNoAuthority
 	}

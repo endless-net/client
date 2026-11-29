@@ -191,14 +191,17 @@ func (v *Verifier) currentTrust(parent context.Context, scope string) (mapTrust,
 // Map is immutable verified input. Its cursor may be durably recorded before
 // application, but it is never restored as authority after a daemon restart.
 type Map struct {
-	servicePeers map[coordinator.ServiceHost]servicePeerAuthority
-	snapshot     coordinator.NetworkMapSnapshot
-	profileID    string
-	anchorID     string
-	generation   uint64
-	denied       bool
-	verified     ClockSample
-	timeProof    mapTimeAuthority
+	candidateNonce  string
+	candidates      map[string]candidatePlan
+	candidateSerial uint64
+	servicePeers    map[coordinator.ServiceHost]servicePeerAuthority
+	snapshot        coordinator.NetworkMapSnapshot
+	profileID       string
+	anchorID        string
+	generation      uint64
+	denied          bool
+	verified        ClockSample
+	timeProof       mapTimeAuthority
 }
 
 func (Map) String() string   { return "[verified connectivity map]" }
@@ -274,7 +277,12 @@ func (v *Verifier) verify(parent context.Context, raw []byte, previous *state.Ma
 }
 
 func (v *Verifier) verifyEvent(parent context.Context, event coordinator.MapStreamEvent, previous *state.MapCursor, full bool, challenge *mapTimeChallenge) (Map, error) {
+	return v.verifyStreamEvent(parent, event, previous, full, challenge, false)
+}
+
+func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.MapStreamEvent, previous *state.MapCursor, full bool, challenge *mapTimeChallenge, retainReplay bool) (Map, error) {
 	var empty Map
+	var replay bool
 	if parent.Err() != nil {
 		return empty, parent.Err()
 	}
@@ -362,9 +370,11 @@ func (v *Verifier) verifyEvent(parent context.Context, event coordinator.MapStre
 			return empty, ErrMapIssueRollback
 		}
 		if sig.PayloadHash == previous.PayloadHash {
-			return empty, ErrReplay
-		}
-		if value.Revision == previous.Revision && !sig.IssuedAt.After(previous.IssuedAt) {
+			if !retainReplay || challenge == nil {
+				return empty, ErrReplay
+			}
+			replay = true
+		} else if value.Revision == previous.Revision && !sig.IssuedAt.After(previous.IssuedAt) {
 			return empty, ErrMapContentConflict
 		}
 		fullSnapshot := full && event.Type == "snapshot" && event.From == (coordinator.MapRevision{})
@@ -417,7 +427,11 @@ func (v *Verifier) verifyEvent(parent context.Context, event coordinator.MapStre
 	if !denied && len(value.Network.Services) > 0 {
 		servicePeers = servicePeerAuthorities(*value)
 	}
-	return Map{servicePeers: servicePeers, snapshot: *value, profileID: v.profileID, anchorID: v.anchorID, generation: v.generation, denied: denied, verified: sample, timeProof: timeProof}, nil
+	m := Map{servicePeers: servicePeers, snapshot: *value, profileID: v.profileID, anchorID: v.anchorID, generation: v.generation, denied: denied, verified: sample, timeProof: timeProof}
+	if replay {
+		return m, ErrReplay
+	}
+	return m, nil
 }
 
 func sameSignature(a, b *coordinator.MapSignature) bool {

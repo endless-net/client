@@ -328,6 +328,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 	}
 	defer func() { _ = stream.Close() }()
 	receivedMap := false
+	var candidateBase Map
 	for count := 0; count < t.config.MaxRecords; count++ {
 		if ctx.Err() != nil {
 			return streamContextError(ctx)
@@ -366,6 +367,24 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		}
 		detail.Records++
 		detail.Step = "decode_event"
+		msg := stream.Msg()
+		if frame := msg.GetPairCandidates(); frame != nil {
+			if !receivedMap || msg.TimeProof != nil || msg.From == nil || !pathID(msg.EventId) || control.MapRevision(msg.From) != candidateBase.Cursor().Revision {
+				return ErrMapEvent
+			}
+			next, err := v.pairUpdate(ctx, candidateBase, frame, challenge.nonce)
+			if errors.Is(err, ErrReplay) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if err := receive(ctx, next); err != nil {
+				return err
+			}
+			candidateBase = next
+			continue
+		}
 		event, err := control.MapUpdate(stream.Msg())
 		if err != nil || !pathID(event.EventID) {
 			return ErrMapEvent
@@ -374,7 +393,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		detail.EventRevision = event.To.Network
 		var m Map
 		if count == 0 {
-			m, err = v.verifyEvent(ctx, event, cursor, full, &challenge)
+			m, err = v.verifyStreamEvent(ctx, event, cursor, full, &challenge, true)
 		} else {
 			if err = t.waitSnapshotIssuedAt(ctx, v, event); err != nil {
 				return err
@@ -388,6 +407,11 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 			// A nonce-bound opening snapshot may match the durable cursor.
 			// Keep reading without granting or extending packet authority.
 			receivedMap = true
+			if count == 0 {
+				// Recover the authenticated base for signals without reapplying
+				// this map or moving the durable authority cursor.
+				candidateBase = m
+			}
 			continue
 		}
 		if errors.Is(err, ErrNoMap) {
@@ -414,6 +438,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 			return callbackErr
 		}
 		receivedMap = true
+		candidateBase = m
 		next := m.Cursor()
 		cursor = &next
 	}

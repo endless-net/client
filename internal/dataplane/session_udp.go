@@ -12,6 +12,8 @@ import (
 // receive functions; a second reader would race the engine for its datagrams.
 type sessionUDP struct {
 	conn.Bind
+	reportBinding       func(string)
+	outcome             string
 	channels            []*sessionChannel
 	mappedSource        netip.Addr
 	mu                  sync.Mutex
@@ -73,6 +75,7 @@ func (s *sessionUDP) Close() error {
 }
 
 func (s *sessionUDP) resetDiscovery(server netip.AddrPort) {
+	s.outcome = ""
 	s.server = server
 	s.mappedSource = netip.Addr{}
 	s.public = netip.AddrPort{}
@@ -94,6 +97,7 @@ func (s *sessionUDP) acceptSTUN(endpoint conn.Endpoint, packet []byte) bool {
 		if mapped, ok := s.transaction.mapped(from, packet); ok {
 			s.mappedSource = endpoint.SrcIP()
 			s.public, s.observed, s.transaction = mapped, time.Now(), stunTransaction{}
+			s.bindingOutcome("measured")
 		}
 	}
 	return true
@@ -105,20 +109,37 @@ func (s *sessionUDP) discover(server netip.AddrPort) {
 	if server != s.server {
 		s.resetDiscovery(server)
 	}
+	if s.transaction.server.IsValid() && time.Since(s.requested) >= 3*time.Second {
+		s.transaction = stunTransaction{}
+		s.bindingOutcome("timeout")
+	}
 	if !server.IsValid() || s.port == 0 || time.Since(s.requested) < 15*time.Second {
 		return
 	}
+	s.requested = time.Now()
 	ep, err := s.ParseEndpoint(server.String())
 	if err != nil {
+		s.bindingOutcome("prepare_failed")
 		return
 	}
 	tx, request, err := newSTUNTransaction(server)
 	if err != nil {
+		s.bindingOutcome("prepare_failed")
 		return
 	}
 	s.transaction, s.requested = tx, time.Now()
 	if err := s.Send([][]byte{request[:]}, ep, 0); err != nil {
 		s.transaction = stunTransaction{}
+		s.bindingOutcome("send_failed")
+	}
+}
+
+func (s *sessionUDP) bindingOutcome(outcome string) {
+	if s.outcome != outcome {
+		s.outcome = outcome
+		if s.reportBinding != nil {
+			s.reportBinding(outcome)
+		}
 	}
 }
 

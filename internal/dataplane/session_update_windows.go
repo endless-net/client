@@ -235,6 +235,12 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 	if s.stopped || s.engine == nil {
 		return ErrClosed
 	}
+	if m.CandidateSerial() != 0 {
+		if m.Cursor() == s.current.Cursor() && s.supervisor != nil {
+			s.supervisor.Update(m)
+		}
+		return nil
+	}
 	if m.Cursor() == s.current.Cursor() {
 		return connectivity.ErrReplay
 	}

@@ -244,8 +244,9 @@ func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock
 		return nil, err
 	}
 	native := dataplane.LinuxSessionConfig{
-		Publication:  publications,
-		FlowCapacity: 128, FlowDumpBytes: linuxMessageBytes,
+		ReportSTUNBinding: signals.stunBinding,
+		Publication:       publications,
+		FlowCapacity:      128, FlowDumpBytes: linuxMessageBytes,
 		MTU: 1420, MaxPeers: linuxMaxPeers, MaxGrants: linuxMaxGrants, MaxProtected: 32,
 		ProbeInterval: time.Second, RetryInterval: time.Second,
 		Relay: dataplane.RelayConfig{DialTimeout: 3 * time.Second, IOTimeout: 5 * time.Second, HeartbeatInterval: time.Second, Now: func() time.Time {

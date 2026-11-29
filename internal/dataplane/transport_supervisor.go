@@ -192,14 +192,27 @@ func (g *transportSupervisor) applyDesired() {
 	g.mu.Lock()
 	value := g.desired
 	g.mu.Unlock()
-	if g.applied && value.Cursor() == g.current.Cursor() || !g.mapAvailable(value) {
+	if g.applied && value.Cursor() == g.current.Cursor() && value.SameCandidates(g.current) || !g.mapAvailable(value) {
 		return
 	}
-	snapshot, err := value.Snapshot()
+	snapshot, err := value.TransportSnapshot()
 	if err != nil || value.Denied() {
 		return
 	}
+	previous := g.current
 	g.current, g.snapshot = value, snapshot
+	if value.CandidateSerial() != 0 && value.Cursor() == previous.Cursor() && g.applied {
+		for id, peer := range g.peers {
+			if !value.SamePeerCandidates(previous, id) {
+				if !g.updateDirect(peer, value) {
+					g.applied = false
+					return
+				}
+				g.refreshProfileSet(peer)
+			}
+		}
+		return
+	}
 	if g.hints != nil {
 		g.hints.request(value)
 	}

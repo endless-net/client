@@ -294,7 +294,7 @@ func (d *connectionDriver) enqueue(native nativeConnectionSession, frame connect
 	// Never discard an offline transition or cross an authority change.
 	select {
 	case pending := <-d.frames:
-		if frame.ctx == nil || pending.ctx == nil || pending.epoch != frame.epoch {
+		if pending.value.CandidateSerial() == 0 && (frame.ctx == nil || pending.ctx == nil || pending.epoch != frame.epoch) {
 			d.failSource(native, connectivity.FailureMapQueue)
 			return connectivity.FailureMapQueue
 		}
@@ -337,6 +337,14 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 		discoveryMaps := make(chan connectivity.Map, 1)
 		if err == nil {
 			err = d.factory.stream(streamContext, verifier, cursor, func(ctx context.Context, m connectivity.Map) error {
+				if m.CandidateSerial() != 0 {
+					select {
+					case d.frames <- connectionFrame{ctx: ctx, value: m}:
+						return nil
+					case <-ctx.Done():
+						return ctx.Err()
+					}
+				}
 				d.mapOffline.Store(false)
 				if m.Denied() {
 					d.failSource(native, connectivity.ErrRevoked)
@@ -433,6 +441,18 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 			d.mapApplyMu.Lock()
 			if frame.ctx != nil && frame.ctx.Err() != nil {
 				d.mapApplyMu.Unlock()
+				continue
+			}
+			if frame.value.CandidateSerial() != 0 {
+				if started {
+					err := native.Refresh(frame.ctx, frame.value)
+					d.mapApplyMu.Unlock()
+					if err != nil {
+						return err
+					}
+				} else {
+					d.mapApplyMu.Unlock()
+				}
 				continue
 			}
 			parent := d.lifetime

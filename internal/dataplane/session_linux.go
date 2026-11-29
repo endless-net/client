@@ -26,6 +26,7 @@ import (
 )
 
 type LinuxSessionConfig struct {
+	ReportSTUNBinding                      func(string)
 	Publication                            *publicationproxy.LinuxRuntime
 	FlowCapacity, FlowDumpBytes            int
 	MTU, MaxPeers, MaxGrants, MaxProtected int
@@ -130,6 +131,12 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 			return err
 		}
 		s.operation = operation
+	}
+	if value.CandidateSerial() != 0 {
+		if !first && s.current.Cursor() == value.Cursor() && s.supervisor != nil {
+			s.supervisor.Update(value)
+		}
+		return nil
 	}
 	if !first && s.current.Cursor() == value.Cursor() {
 		return connectivity.ErrReplay
@@ -302,7 +309,7 @@ func (s *LinuxSession) startTransport(ctx context.Context, value connectivity.Ma
 		reservation.release()
 		return err
 	}
-	socket := &sessionUDP{Bind: &networkBind{}}
+	socket := &sessionUDP{Bind: &networkBind{}, reportBinding: s.config.ReportSTUNBinding}
 	s.engine, err = NewEngine(wireGuardPort{s.packets.primary}, socket, s.config.MaxPeers, s.config.ListenPort, s.lease)
 	if err != nil {
 		reservation.release()

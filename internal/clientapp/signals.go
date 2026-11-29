@@ -26,6 +26,12 @@ type Signals struct {
 	requestDuration metric.Float64Histogram
 }
 
+func (s *Signals) stunBinding(outcome string) {
+	if s != nil && s.logger != nil {
+		s.logger.Info("STUN Binding", "stage", "stun_binding", "outcome", outcome)
+	}
+}
+
 func (s *Signals) valid() bool {
 	return s != nil && s.logger != nil && s.tracer != nil && s.count != nil && s.duration != nil && s.requests != nil && s.requestDuration != nil
 }
