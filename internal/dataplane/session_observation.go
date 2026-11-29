@@ -2,9 +2,11 @@ package dataplane
 
 import (
 	"net/netip"
+	"time"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
+	coordinator "github.com/endless-net/coordinator/api/enrollment"
 )
 
 // Only a completed native apply publishes these handles. Their observation
@@ -20,7 +22,7 @@ func transportObservation(value connectivity.Map, lease *connectivity.Lease, eng
 	if engine == nil || packets == nil || packets.Err() != nil {
 		return connectivity.LocalObservation{Permission: lease.Permissions()}
 	}
-	m, err := value.Snapshot()
+	m, err := value.TransportSnapshot()
 	if err != nil {
 		return connectivity.LocalObservation{}
 	}
@@ -53,6 +55,7 @@ func transportObservation(value connectivity.Map, lease *connectivity.Lease, eng
 				v.Peers = append(v.Peers, &clientv0.Peer{
 					Id: peer.ID, Hostname: peer.Hostname,
 					OverlayAddresses: []string{address.Addr().String()},
+					Candidates:       observedPeerCandidates(value, lease, peer, time.Now()),
 				})
 			}
 		}
@@ -69,4 +72,22 @@ func transportObservation(value connectivity.Map, lease *connectivity.Lease, eng
 		}
 	}
 	return v
+}
+
+func observedPeerCandidates(value connectivity.Map, lease *connectivity.Lease, peer coordinator.Peer, now time.Time) []*clientv0.PathCandidate {
+	plan := peer.Transport
+	if plan == nil || !lease.AllowsPeerPath(value, peer.ID) || !lease.WindowCurrent(value, plan.IssuedAt, plan.ExpiresAt, now) {
+		return nil
+	}
+	seen := make(map[string]bool)
+	var candidates []*clientv0.PathCandidate
+	for _, offer := range plan.Profiles {
+		for _, endpoint := range offer.PeerEndpoints {
+			if !seen[endpoint] {
+				seen[endpoint] = true
+				candidates = append(candidates, &clientv0.PathCandidate{Kind: clientv0.PathKind_PATH_KIND_DIRECT, Endpoint: endpoint})
+			}
+		}
+	}
+	return candidates
 }

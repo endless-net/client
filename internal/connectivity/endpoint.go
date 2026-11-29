@@ -24,7 +24,7 @@ func endpointProfile(value state.State, profileID string, intentGeneration, endp
 // PrepareEndpoint is an explicit new announcement/renewal, not retry recovery.
 // Its caller chooses the next generation from a current snapshot. Counter and
 // exact producer request commit together under the intent and endpoint generations.
-func PrepareEndpoint(ctx context.Context, store *state.Store, profileID string, generation uint64, request coordinator.UpdateNodeEndpointRequest) error {
+func PrepareEndpoint(ctx context.Context, store *state.Store, profileID string, generation uint64, request coordinator.UpdateNodeEndpointRequest, sources state.EndpointSources) error {
 	if store == nil || generation == 0 {
 		return ErrConfig
 	}
@@ -47,7 +47,7 @@ func PrepareEndpoint(ctx context.Context, store *state.Store, profileID string, 
 		if !validAnnouncement(p, request) {
 			return ErrConfig
 		}
-		nextRequest := &state.EndpointRequest{IntentGeneration: generation, Request: raw}
+		nextRequest := &state.EndpointRequest{IntentGeneration: generation, Request: raw, Sources: sources}
 		if previous := p.Connection.EndpointRequest; previous != nil && previous.IntentGeneration == generation {
 			nextRequest.PreviousConfirmedAt = previous.PreviousConfirmedAt
 			if previous.Receipt != nil {

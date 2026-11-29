@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"slices"
 
+	"github.com/endless-net/client/internal/state"
+
 	"github.com/endless-net/client/api/transport"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 )
@@ -50,6 +52,25 @@ func (g *transportSupervisor) preparedListeners() []preparedListener {
 		return cmp.Or(cmp.Compare(a.id, b.id), cmp.Compare(a.digest, b.digest))
 	})
 	return result
+}
+
+func listenerSources(listeners []preparedListener, addresses []netip.Addr) state.EndpointSources {
+	var sources state.EndpointSources
+	for _, listener := range listeners {
+		for _, addr := range addresses {
+			endpoint := netip.AddrPortFrom(addr, listener.port).String()
+			if !slices.Contains(sources.Interface, endpoint) {
+				sources.Interface = append(sources.Interface, endpoint)
+			}
+		}
+		for _, mapped := range listener.mapped {
+			endpoint := mapped.String()
+			if !slices.Contains(sources.STUN, endpoint) {
+				sources.STUN = append(sources.STUN, endpoint)
+			}
+		}
+	}
+	return sources
 }
 
 func listenerAdvertisement(generation uint64, listeners []preparedListener, addresses ...netip.Addr) coordinator.TransportAdvertisement {
@@ -110,6 +131,10 @@ func (g *transportSupervisor) publishListeners() {
 }
 
 func (g *transportSupervisor) advertisement(addresses ...netip.Addr) coordinator.TransportAdvertisement {
+	return listenerAdvertisement(g.generation, g.advertisedListeners(), addresses...)
+}
+
+func (g *transportSupervisor) advertisedListeners() []preparedListener {
 	g.mu.Lock()
 	listeners := append([]preparedListener(nil), g.listeners...)
 	g.mu.Unlock()
@@ -119,5 +144,5 @@ func (g *transportSupervisor) advertisement(addresses ...netip.Addr) coordinator
 			listeners[i].mapped = mapped
 		}
 	}
-	return listenerAdvertisement(g.generation, listeners, addresses...)
+	return listeners
 }

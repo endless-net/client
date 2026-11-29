@@ -41,7 +41,7 @@ type nativeConnectionSession interface {
 	CheckReady(context.Context) error
 	ProbePaths(context.Context) error
 	BoundPort() (uint16, error)
-	TransportAdvertisement(netip.Addr) (coordinator.TransportAdvertisement, error)
+	TransportAdvertisement(netip.Addr, *state.EndpointSources) (coordinator.TransportAdvertisement, error)
 	AdvertisementSignal() <-chan struct{}
 	MapEpoch(connectivity.Map) uint64
 	BlockSource() uint64
@@ -769,9 +769,10 @@ func (d *connectionDriver) announce(ctx context.Context, mode endpointAnnounceme
 			return connectivity.FailurePath
 		}
 	}
+	var sources state.EndpointSources
 	var desired *coordinator.TransportAdvertisement
 	if online {
-		ad, err := native.TransportAdvertisement(endpoint.Addr())
+		ad, err := native.TransportAdvertisement(endpoint.Addr(), &sources)
 		if errors.Is(err, dataplane.ErrTransportCapacity) {
 			return err
 		}
@@ -843,7 +844,7 @@ func (d *connectionDriver) announce(ctx context.Context, mode endpointAnnounceme
 					attachCertificateProof(&current, request.Receipt, p.Attempt.AttemptID)
 				}
 			}
-			if err := connectivity.PrepareEndpoint(ctx, d.factory.store, d.profile, d.generation, current); err != nil {
+			if err := connectivity.PrepareEndpoint(ctx, d.factory.store, d.profile, d.generation, current, sources); err != nil {
 				return err
 			}
 		}

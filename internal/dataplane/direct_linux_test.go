@@ -358,7 +358,7 @@ func linuxTestTransportDiscovery(t *testing.T, ctx context.Context, session *Lin
 	var published, previousLocal, previousRemote []byte
 	return func() {
 		t.Helper()
-		local, err := session.TransportAdvertisement(netip.MustParseAddr(address))
+		local, err := session.TransportAdvertisement(netip.MustParseAddr(address), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

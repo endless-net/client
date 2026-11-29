@@ -95,8 +95,7 @@ func currentPeerObservation(profile state.Profile, source connectivity.Observati
 		return false
 	}
 	result.SnapshotState = clientv0.AgentSnapshotState_AGENT_SNAPSHOT_STATE_CURRENT
-	// The caller only receives the selected transport observation, never map keys
-	// or remote underlay endpoints.
+	// The owner receives peer endpoint candidates and the independently observed path.
 	transports := make(map[string]*clientv0.PeerTransportStatus, len(local.PeerTransports))
 	for _, transport := range local.PeerTransports {
 		transports[transport.GetPeerId()] = transport

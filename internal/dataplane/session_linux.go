@@ -707,7 +707,7 @@ func (s *LinuxSession) BoundPort() (uint16, error) {
 	return s.engine.BoundPort()
 }
 
-func (s *LinuxSession) TransportAdvertisement(addr netip.Addr) (coordinator.TransportAdvertisement, error) {
+func (s *LinuxSession) TransportAdvertisement(addr netip.Addr, sources *state.EndpointSources) (coordinator.TransportAdvertisement, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.supervisor == nil {
@@ -724,7 +724,11 @@ func (s *LinuxSession) TransportAdvertisement(addr netip.Addr) (coordinator.Tran
 		}
 	}
 	s.lanAddresses = addresses
-	ad := s.supervisor.advertisement(addresses...)
+	listeners := s.supervisor.advertisedListeners()
+	ad := listenerAdvertisement(s.generation, listeners, addresses...)
+	if sources != nil {
+		*sources = listenerSources(listeners, addresses)
+	}
 	if !announcementFits(ad) {
 		return coordinator.TransportAdvertisement{}, ErrTransportCapacity
 	}

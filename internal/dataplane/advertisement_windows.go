@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/endless-net/client/internal/state"
+
 	"github.com/endless-net/client/api/transport"
 	"golang.org/x/sys/windows"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
@@ -15,7 +17,7 @@ import (
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 )
 
-func (s *WindowsSession) TransportAdvertisement(underlay netip.Addr) (coordinator.TransportAdvertisement, error) {
+func (s *WindowsSession) TransportAdvertisement(underlay netip.Addr, sources *state.EndpointSources) (coordinator.TransportAdvertisement, error) {
 	if !underlay.Is4() || !underlay.IsGlobalUnicast() || underlay.IsLoopback() {
 		return coordinator.TransportAdvertisement{}, ErrConfiguration
 	}
@@ -53,7 +55,11 @@ func (s *WindowsSession) TransportAdvertisement(underlay netip.Addr) (coordinato
 				listeners[i].mapped = mapped
 			}
 		}
-		return lanAdvertisement(s.generation, listeners, addresses)
+		ad, err := lanAdvertisement(s.generation, listeners, addresses)
+		if err == nil && sources != nil {
+			*sources = listenerSources(listeners, addresses)
+		}
+		return ad, err
 	}
 	return transportAdvertisement(s.generation), nil
 }

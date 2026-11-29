@@ -136,6 +136,8 @@ func endpointExchange(connection *state.ConnectionState) *clientv0.EndpointExcha
 	if err != nil {
 		return nil
 	}
+	exchange.InterfaceEndpoints = pending.Sources.Interface
+	exchange.StunMappedEndpoints = pending.Sources.STUN
 	exchange.AnnouncedOnline = request.Status == "online"
 	exchange.Endpoints = []string{request.Endpoint}
 	seen := map[string]bool{request.Endpoint: true}

@@ -113,12 +113,18 @@ type ConnectionRequest struct {
 	Uptime, UpperUptime time.Duration `json:",omitempty"`
 }
 
+type EndpointSources struct {
+	Interface []string `json:",omitempty"`
+	STUN      []string `json:",omitempty"`
+}
+
 // EndpointRequest freezes the exact credential-free producer request before
 // dispatch. Sent is persisted before HTTP; a missing receipt then means an
 // unresolved outcome, not permission to silently change the same generation.
 type EndpointRequest struct {
-	DispatchedAt        time.Time `json:",omitzero"`
-	PreviousConfirmedAt time.Time `json:",omitzero"`
+	Sources             EndpointSources `json:",omitzero"`
+	DispatchedAt        time.Time       `json:",omitzero"`
+	PreviousConfirmedAt time.Time       `json:",omitzero"`
 	IntentGeneration    uint64
 	Request             []byte
 	Sent                bool

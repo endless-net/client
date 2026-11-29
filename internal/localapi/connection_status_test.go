@@ -50,9 +50,10 @@ func TestEndpointExchangeTracksDispatchAndValidatedReceipt(t *testing.T) {
 	if before.Acknowledged || !before.LastConfirmedAt.AsTime().Equal(confirmed) || len(before.Endpoints) != 0 {
 		t.Fatal(before)
 	}
+	request.Sources = state.EndpointSources{Interface: []string{announcement.Endpoint}, STUN: []string{"192.0.2.2:1234"}}
 	request.DispatchedAt = confirmed.Add(time.Second)
 	pending := endpointExchange(connection)
-	if pending == nil || pending.Acknowledged || !pending.AnnouncedOnline || !slices.Equal(pending.Endpoints, []string{"192.0.2.1:1234", "192.0.2.2:1234"}) {
+	if pending == nil || !slices.Equal(pending.InterfaceEndpoints, request.Sources.Interface) || !slices.Equal(pending.StunMappedEndpoints, request.Sources.STUN) || pending.Acknowledged || !pending.AnnouncedOnline || !slices.Equal(pending.Endpoints, []string{"192.0.2.1:1234", "192.0.2.2:1234"}) {
 		t.Fatal(pending)
 	}
 	request.Receipt = &coordinator.UpdateNodeEndpointResponse{UpdatedAt: confirmed.Add(2 * time.Second), ExpiresAt: confirmed.Add(time.Minute)}

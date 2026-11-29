@@ -146,7 +146,7 @@ func (n *connectionNativeFixture) BoundPort() (uint16, error) {
 	return 51820, nil
 }
 
-func (n *connectionNativeFixture) TransportAdvertisement(netip.Addr) (coordinator.TransportAdvertisement, error) {
+func (n *connectionNativeFixture) TransportAdvertisement(netip.Addr, *state.EndpointSources) (coordinator.TransportAdvertisement, error) {
 	if ad := n.advertisement.Load(); ad != nil {
 		return *ad, nil
 	}
@@ -197,13 +197,13 @@ func TestWindowsConnectionRecoveryRefreshesHistoricalEndpointACKBeforeReady(t *t
 				input.AdvertisedCIDRs = []string{"10.20.0.0/24"}
 			}
 			if mode == "current" || mode == "prefix_withdrawn" {
-				ad, err := f.native.TransportAdvertisement(f.config.Endpoint.Addr())
+				ad, err := f.native.TransportAdvertisement(f.config.Endpoint.Addr(), nil)
 				if err != nil {
 					t.Fatal(err)
 				}
 				input.Transport = &ad
 			}
-			if err := connectivity.PrepareEndpoint(context.Background(), f.store, workerProfile, 1, input); err != nil {
+			if err := connectivity.PrepareEndpoint(context.Background(), f.store, workerProfile, 1, input, state.EndpointSources{}); err != nil {
 				t.Fatal(err)
 			}
 			value, err := f.store.Load(context.Background())
@@ -587,7 +587,7 @@ func TestPreparedListenerSignalPublishesBeforePeriodicRenewal(t *testing.T) {
 	if announcements != 1 {
 		t.Fatalf("unchanged listener generated %d endpoint updates, want 1", announcements)
 	}
-	ad, err := f.native.TransportAdvertisement(f.config.Endpoint.Addr())
+	ad, err := f.native.TransportAdvertisement(f.config.Endpoint.Addr(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

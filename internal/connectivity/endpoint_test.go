@@ -30,7 +30,7 @@ func TestEndpointPrepareCanCommitAlongsideUnrelatedRevision(t *testing.T) {
 		}
 	}
 	request := coordinator.UpdateNodeEndpointRequest{Endpoint: "192.0.2.1:51820", Generation: 1, Status: "online", TTL: "30s"}
-	if err := PrepareEndpoint(ctx, store, f.profile.ID, 1, request); err != nil {
+	if err := PrepareEndpoint(ctx, store, f.profile.ID, 1, request, state.EndpointSources{}); err != nil {
 		t.Fatal(err)
 	}
 	value, err := store.Load(ctx)
@@ -52,7 +52,7 @@ func TestEndpointAdvertisementCannotChangeProtectedIntentGeneration(t *testing.T
 	}
 	ad := &coordinator.TransportAdvertisement{IntentGeneration: 2, Capabilities: transportprofile.Capabilities{Version: 1, Engines: []transportprofile.Capability{{Engine: transportprofile.WireGuard, ProtocolVersion: "1", ProfileVersion: 1}}}, Endpoints: []coordinator.TransportEndpoint{}}
 	request := coordinator.UpdateNodeEndpointRequest{Endpoint: "192.0.2.1:51820", Generation: 1, Status: "online", TTL: "30s", Transport: ad}
-	if err := PrepareEndpoint(t.Context(), store, f.profile.ID, 1, request); !errors.Is(err, ErrConfig) {
+	if err := PrepareEndpoint(t.Context(), store, f.profile.ID, 1, request, state.EndpointSources{}); !errors.Is(err, ErrConfig) {
 		t.Fatal("advertisement changed local intent", err)
 	}
 	after, err := store.Load(t.Context())
@@ -75,7 +75,7 @@ func TestEndpointExecutorRecoversOriginalRequestAndNeverRenewsKnownACK(t *testin
 	f := newMapFixture(t)
 	store, b := cursorStore(t, f)
 	request := coordinator.UpdateNodeEndpointRequest{Endpoint: "192.0.2.1:51820", Generation: 1, Status: "online", TTL: "30s"}
-	if err := PrepareEndpoint(context.Background(), store, f.profile.ID, 1, request); err != nil {
+	if err := PrepareEndpoint(context.Background(), store, f.profile.ID, 1, request, state.EndpointSources{}); err != nil {
 		t.Fatal(err)
 	}
 	calls := 0
@@ -121,7 +121,7 @@ func TestEndpointExecutorFencesIntentChangedWhileHTTPWasInFlight(t *testing.T) {
 	f := newMapFixture(t)
 	store, _ := cursorStore(t, f)
 	request := coordinator.UpdateNodeEndpointRequest{Endpoint: "192.0.2.1:51820", Generation: 1, Status: "online", TTL: "30s"}
-	if err := PrepareEndpoint(context.Background(), store, f.profile.ID, 1, request); err != nil {
+	if err := PrepareEndpoint(context.Background(), store, f.profile.ID, 1, request, state.EndpointSources{}); err != nil {
 		t.Fatal(err)
 	}
 	transport := transportFixture(t, func(r *http.Request) (*http.Response, error) {
@@ -152,7 +152,7 @@ func TestEndpointExecutorFencesIntentChangedWhileHTTPWasInFlight(t *testing.T) {
 	}
 	request.Generation = 2
 	request.Status = "offline"
-	if err := PrepareEndpoint(context.Background(), store, f.profile.ID, 2, request); err != nil {
+	if err := PrepareEndpoint(context.Background(), store, f.profile.ID, 2, request, state.EndpointSources{}); err != nil {
 		t.Fatal("explicit offline supersession failed", err)
 	}
 	if _, err := SendEndpoint(context.Background(), store, transport, f.config, f.profile.ID, 1, 1); !errors.Is(err, state.ErrStale) {

@@ -107,6 +107,14 @@ func TestWatchPairCandidatesKeepMapAuthority(t *testing.T) {
 		if base.Peers[0].Transport.Profiles[0].PeerEndpoints[0] == changed {
 			t.Fatal("signed map was modified")
 		}
+		current, err := m.TransportSnapshot()
+		if err != nil {
+			return err
+		}
+		candidates := observedPeerCandidates(m, f.lease, current.Peers[0], now)
+		if count == 2 && (len(candidates) != 1 || candidates[0].Endpoint != changed) || count == 3 && len(candidates) != 0 {
+			t.Fatalf("unexpected peer candidates after signal %d: %v", count, candidates)
+		}
 		if count == 3 {
 			view, err := m.TransportSnapshot()
 			if err != nil || len(view.Peers[0].Transport.Profiles[0].PeerEndpoints) != 0 {
