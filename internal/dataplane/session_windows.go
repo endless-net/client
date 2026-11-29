@@ -273,17 +273,23 @@ func (s *WindowsSession) replaceFilters(ctx context.Context, m connectivity.Map,
 // session; no mutation retries occur. Stop uses a separate bounded context to
 // reconcile the retained journal, including when this method's context expired.
 func (s *WindowsSession) Start(ctx context.Context, m connectivity.Map) error {
-	return s.start(ctx, m, false)
+	return s.start(ctx, m, false, s.created)
 }
 
 // Restore requires a fresh verifier receipt after this session's creation and
 // an explicit <=30s deadline accepted by the daemon's restart reconciliation.
 // It preserves the old durable intent/generation and never renews an old grant.
 func (s *WindowsSession) Restore(ctx context.Context, m connectivity.Map) error {
-	return s.start(ctx, m, true)
+	return s.start(ctx, m, true, s.created)
 }
 
-func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore bool) (err error) {
+// RestoreFromStream accepts an already queued, verified map from the ongoing
+// subscription when rebuilding local resources in the same intent generation.
+func (s *WindowsSession) RestoreFromStream(ctx context.Context, m connectivity.Map, streamStart connectivity.ClockSample) error {
+	return s.start(ctx, m, true, streamStart)
+}
+
+func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore bool, freshSince connectivity.ClockSample) (err error) {
 	stage := "apply_preflight"
 	var applyErr, releaseErr error
 	defer func() {
@@ -353,7 +359,7 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 	deadline := p.Connection.Deadline
 	if restore {
 		requested, bounded := ctx.Deadline()
-		if !bounded || time.Until(requested) > 30*time.Second || !m.FreshSince(s.created) {
+		if !bounded || time.Until(requested) > 30*time.Second || !m.FreshSince(freshSince) {
 			return ErrConfiguration
 		}
 		deadline = requested

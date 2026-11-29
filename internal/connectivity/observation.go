@@ -66,6 +66,7 @@ type LocalObservation struct {
 	DNS                                *clientv0.DnsApplication
 	Known, Applied                     bool
 	SoleNodeReady                      bool
+	MapApplyPending                    bool
 	ControlUnavailable                 bool
 	EndpointRefreshUnconfirmed         bool
 	Permission                         Permission

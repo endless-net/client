@@ -813,3 +813,31 @@ func TestSessionPeerRemovalKeepsDenyAfterRouteDeletion(t *testing.T) {
 		t.Fatal("removed peer lost its guard or retained route/session")
 	}
 }
+
+func TestRebuildUsesMapVerifiedDuringLiveSubscription(t *testing.T) {
+	s, _, _, first, _, _, _, _, clock := wiredSessionFixture(t)
+	streamStart := s.created
+	clock.advance(time.Second)
+	queued := nextSessionMap(t, s, first, clock, func(*coordinator.NetworkMapSnapshot) {})
+	clock.advance(time.Second)
+	s.created, _ = clock.Sample()
+	if queued.FreshSince(s.created) {
+		t.Fatal("fixture map must predate replacement")
+	}
+	parent, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	ctx, budget := sessionFixtureOperation(t, s, parent, true)
+	ctx = WithSourceEpoch(ctx, s.MapEpoch(queued))
+	if err := s.RestoreFromStream(ctx, queued, streamStart); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CheckReady(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := budget.Complete(); err != nil {
+		t.Fatal(err)
+	}
+	if !s.lease.Permissions().NewFlows || s.current.Cursor() != queued.Cursor() {
+		t.Fatal("queued map was not activated")
+	}
+}

@@ -257,7 +257,11 @@ func projectConnection(r *clientv0.Status, p state.Profile, v connectivity.Obser
 		} else if local.EndpointRefreshUnconfirmed {
 			r.ControlState = clientv0.ControlState_CONTROL_STATE_DEGRADED
 		}
-		if local.Known && local.Applied && local.PeerCount == 0 && local.Address != "" && !local.ControlUnavailable {
+		if local.MapApplyPending {
+			r.ServiceState = clientv0.ServiceState_SERVICE_STATE_DEGRADED
+			r.ConnectionPhase = clientv0.ConnectionPhase_CONNECTION_PHASE_CONNECTING
+			r.Failures = append(r.Failures, connectionDetails(connectivity.FailureApply))
+		} else if local.Known && local.Applied && local.PeerCount == 0 && local.Address != "" && !local.ControlUnavailable {
 			r.ServiceState = clientv0.ServiceState_SERVICE_STATE_LOCAL_READY
 			r.ConnectionPhase = clientv0.ConnectionPhase_CONNECTION_PHASE_LOCAL_READY
 		}

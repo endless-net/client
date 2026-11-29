@@ -67,10 +67,12 @@ func clearConnectionKeys(value state.State) {
 }
 
 type connectionFrame struct {
-	ctx   context.Context
-	value connectivity.Map
-	epoch uint64
-	err   error
+	owner    nativeConnectionSession
+	sequence uint64
+	ctx      context.Context
+	value    connectivity.Map
+	epoch    uint64
+	err      error
 }
 
 type connectionDriver struct {
@@ -89,6 +91,10 @@ type connectionDriver struct {
 	credentialsReady     chan struct{}
 	credentialsStarted   chan struct{}
 	native               nativeConnectionSession
+	mapSequence          uint64
+	sourceFailed         bool
+	streamStart          connectivity.ClockSample
+	recovering           atomic.Bool
 	used                 bool
 	done                 chan struct{}
 	loopErr              error
@@ -106,11 +112,16 @@ func (*connectionDriver) GoString() string { return "[private connection]" }
 func (d *connectionDriver) ConnectionLocal() connectivity.LocalObservation {
 	d.mu.Lock()
 	native := d.native
+	sourceFailed := d.sourceFailed
 	d.mu.Unlock()
 	if native == nil {
 		return connectivity.LocalObservation{}
 	}
 	local := native.ConnectionLocal()
+	if d.recovering.Load() && !sourceFailed {
+		// Local cleanup revokes this native lease. It is not a remote access revocation.
+		local = connectivity.LocalObservation{MapApplyPending: true, DNS: local.DNS}
+	}
 	local.ControlUnavailable = d.mapOffline.Load()
 	local.EndpointRefreshUnconfirmed = d.endpointUnconfirmed.Load()
 	return local
@@ -164,6 +175,10 @@ func (d *connectionDriver) Connect(operation context.Context, restore bool) erro
 		if err := prepare(operation, d.profile, d.generation); err != nil {
 			return nativeConnectionFailure(err, connectivity.FailureControl)
 		}
+	}
+	d.streamStart, err = d.verifier.Clock.Sample()
+	if err != nil {
+		return err
 	}
 	native, err := d.factory.makeNative(d.lifetime, d.profile, d.generation)
 	if err != nil {
@@ -246,7 +261,13 @@ func transientMapError(err error) bool {
 }
 
 func (d *connectionDriver) failSource(native nativeConnectionSession, err error) {
+	d.mu.Lock()
+	d.sourceFailed = true
+	if d.native != nil {
+		native = d.native
+	}
 	native.RevokeSource()
+	d.mu.Unlock()
 	select {
 	case d.fatal <- err:
 	default:
@@ -308,12 +329,11 @@ func (d *connectionDriver) enqueue(native nativeConnectionSession, frame connect
 func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 	var retryBase time.Duration
 	var flows *connectivity.FlowMonitor
-	if owner, ok := native.(interface {
-		FlowMonitor() *connectivity.FlowMonitor
-	}); ok {
-		flows = owner.FlowMonitor()
-		defer flows.Reset()
-	}
+	defer func() {
+		if flows != nil {
+			flows.Reset()
+		}
+	}()
 	for {
 		if d.lifetime.Err() != nil {
 			return
@@ -334,6 +354,7 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 		}
 		cancel()
 		var flowDone chan struct{}
+		var cancelFlows context.CancelFunc
 		var discoveryDone chan struct{}
 		discoveryMaps := make(chan connectivity.Map, 1)
 		if err == nil {
@@ -353,12 +374,36 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 					return connectivity.ErrRevoked
 				}
 				retryBase = 0
+				d.mu.Lock()
+				native = d.native
 				epoch := native.MapEpoch(m)
+				d.mapSequence++
+				sequence := d.mapSequence
+				d.mu.Unlock()
+				var monitor *connectivity.FlowMonitor
+				if owner, ok := native.(interface {
+					FlowMonitor() *connectivity.FlowMonitor
+				}); ok {
+					monitor = owner.FlowMonitor()
+				}
+				if monitor != flows {
+					if flowDone != nil {
+						cancelFlows()
+						<-flowDone
+						flowDone = nil
+					}
+					if flows != nil {
+						flows.Reset()
+					}
+					flows = monitor
+				}
 				if flows != nil && flowDone == nil {
 					flowDone = make(chan struct{})
+					flowCtx, stopFlows := context.WithCancel(streamContext)
+					cancelFlows = stopFlows
 					go func() {
 						defer close(flowDone)
-						flows.Run(streamContext, d.factory.transport, verifier, m, d.factory.config.RenewalInterval)
+						flows.Run(flowCtx, d.factory.transport, verifier, m, d.factory.config.RenewalInterval)
 					}()
 				}
 				if d.factory.transport != nil {
@@ -375,7 +420,7 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 					}
 					discoveryMaps <- m
 				}
-				return d.enqueue(native, connectionFrame{ctx: ctx, value: m, epoch: epoch})
+				return d.enqueue(native, connectionFrame{ctx: ctx, value: m, epoch: epoch, owner: native, sequence: sequence})
 			})
 		}
 		d.mapMu.Lock()
@@ -387,9 +432,11 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 			<-discoveryDone
 		}
 		if flowDone != nil {
+			cancelFlows()
 			<-flowDone
 		}
-		if flows != nil && (handoff || (!errors.Is(err, connectivity.ErrStreamRotation) && !transientMapError(err))) {
+		retryStream := transientMapError(err) || d.recovering.Load() && (errors.Is(err, connectivity.ErrExpired) || errors.Is(err, connectivity.ErrMapAlreadyExpired))
+		if flows != nil && (handoff || (!errors.Is(err, connectivity.ErrStreamRotation) && !retryStream)) {
 			flows.Reset()
 		}
 		if d.lifetime.Err() != nil {
@@ -402,8 +449,11 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 		}
 		d.mapOffline.Store(true)
 		d.reportNativeFailure("map_stream_ended", err)
+		d.mu.Lock()
+		native = d.native
 		epoch := native.BlockSource()
-		if !transientMapError(err) {
+		d.mu.Unlock()
+		if !retryStream {
 			d.failSource(native, err)
 			return
 		}
@@ -422,6 +472,77 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 	}
 }
 
+// Only the local data plane changes owner. The map subscription, verifier
+// and credential maintenance retain their connection lifetime.
+func (d *connectionDriver) replaceMapSession(old nativeConnectionSession) (nativeConnectionSession, error) {
+	ctx, cancel := context.WithTimeout(d.lifetime, 30*time.Second)
+	defer cancel()
+	if err := old.Stop(ctx); err != nil {
+		return nil, d.classifyCleanup(err)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.sourceFailed || d.lifetime.Err() != nil {
+		return nil, context.Canceled
+	}
+	next, err := d.factory.makeNative(d.lifetime, d.profile, d.generation)
+	if err == nil {
+		d.native = next
+	}
+	return next, err
+}
+
+func (d *connectionDriver) restoreStreamMap(ctx context.Context, native nativeConnectionSession, m connectivity.Map) error {
+	if restorer, ok := native.(interface {
+		RestoreFromStream(context.Context, connectivity.Map, connectivity.ClockSample) error
+	}); ok {
+		return restorer.RestoreFromStream(ctx, m, d.streamStart)
+	}
+	return native.Restore(ctx, m)
+}
+
+func recoverMapApplication(err error) bool {
+	if errors.Is(err, connectivity.ErrExpired) {
+		return true
+	}
+	switch nativeConnectionFailure(err, connectivity.FailureApply) {
+	case connectivity.FailureApply, connectivity.FailureMap, connectivity.FailureConflict, connectivity.FailurePermission, connectivity.FailureDNSAssignment, connectivity.FailureDNSUnsupported, context.DeadlineExceeded:
+		return true
+	}
+	return false
+}
+
+func (d *connectionDriver) rebuildMap(ctx context.Context, native nativeConnectionSession, m connectivity.Map) error {
+	receipt, err := d.verifier.Clock.Sample()
+	if err != nil {
+		return err
+	}
+	budget, err := connectivity.NewOperationBudget(d.verifier.Clock, d.profile, d.generation, receipt, d.factory.config.ApplyTimeout)
+	if err != nil {
+		return err
+	}
+	ctx = connectivity.WithOperationBudget(ctx, budget)
+	err = d.restoreStreamMap(ctx, native, m)
+	if err != nil {
+		return err
+	}
+	// The replacement may bind a different socket. Confirm the endpoint
+	// under the same map-apply and credential handoff fence before readiness.
+	if err = d.announce(ctx, renewEndpoint, native); err != nil {
+		d.endpointUnconfirmed.Store(true)
+		d.reportNativeFailure("endpoint_refresh", err)
+		if errors.Is(err, connectivity.ErrUnavailable) || errors.Is(err, connectivity.ErrEndpointUncertain) {
+			return connectivity.FailureApply
+		}
+		return err
+	}
+	d.endpointUnconfirmed.Store(false)
+	if err = native.CheckReady(ctx); err != nil {
+		return err
+	}
+	return budget.Complete()
+}
+
 func (d *connectionDriver) applyMaps(initial context.Context, restore bool, native nativeConnectionSession) error {
 	advertisements := native.AdvertisementSignal()
 	renew := time.NewTicker(d.factory.config.RenewalInterval)
@@ -429,6 +550,18 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 	probe := time.NewTicker(d.factory.config.ProbeInterval)
 	defer probe.Stop()
 	started := false
+	needsReplacement := false
+	replaceNative := func() bool {
+		next, err := d.replaceMapSession(native)
+		needsReplacement = err != nil
+		if err != nil {
+			d.reportNativeFailure("cleanup_map_session", err)
+			return false
+		}
+		native = next
+		advertisements = next.AdvertisementSignal()
+		return true
+	}
 	waitingForReady := initial.Done()
 	for {
 		select {
@@ -457,13 +590,31 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 				}
 				continue
 			}
+			if frame.err == nil && needsReplacement && !replaceNative() {
+				d.mapApplyMu.Unlock()
+				continue
+			}
+			if frame.err == nil && frame.owner != nil && frame.owner != native {
+				// An already queued map can cross a local rebuild. Only the
+				// latest admitted snapshot may open the replacement's gate.
+				d.mu.Lock()
+				current := frame.sequence == d.mapSequence && !d.sourceFailed
+				if current {
+					frame.epoch = native.MapEpoch(frame.value)
+				}
+				d.mu.Unlock()
+				if !current {
+					d.mapApplyMu.Unlock()
+					continue
+				}
+			}
 			parent := d.lifetime
 			if waitingForReady != nil {
 				parent = initial
 			}
 			var ctx context.Context
 			var cancel context.CancelFunc
-			if !started && frame.err == nil {
+			if !started && frame.err == nil && waitingForReady != nil {
 				ctx, cancel = context.WithCancel(parent)
 			} else {
 				ctx, cancel = context.WithTimeout(parent, d.factory.config.ApplyTimeout)
@@ -492,8 +643,12 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 					cancel()
 				}
 			})
-			if !started {
-				if restore {
+			if !started && waitingForReady == nil {
+				err = d.rebuildMap(ctx, native, frame.value)
+			} else if !started {
+				if restore && d.recovering.Load() {
+					err = d.restoreStreamMap(ctx, native, frame.value)
+				} else if restore {
 					err = native.Restore(ctx, frame.value)
 				} else {
 					err = native.Start(ctx, frame.value)
@@ -504,16 +659,24 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 			stop()
 			cancel()
 			d.mapApplyMu.Unlock()
-			if err != nil && !errors.Is(err, connectivity.ErrReplay) {
-				if started {
+			if err != nil && (!started || !errors.Is(err, connectivity.ErrReplay)) {
+				if recoverMapApplication(err) && (waitingForReady == nil || initial.Err() == nil) && d.lifetime.Err() == nil {
 					d.reportNativeFailure("apply_refresh", err)
+					d.recovering.Store(true)
+					native.RevokeSource()
+					started = false
+					replaceNative()
+					continue
 				}
 				return nativeConnectionFailure(err, connectivity.FailureApply)
 			}
 			if !started {
 				started = true
-				if err := d.announce(initial, renewEndpoint, native); err != nil {
-					return atConnectionStage(err, connectivity.FailureEndpointAnnouncement)
+				d.recovering.Store(false)
+				if waitingForReady != nil {
+					if err := d.announce(initial, renewEndpoint, native); err != nil {
+						return atConnectionStage(err, connectivity.FailureEndpointAnnouncement)
+					}
 				}
 			}
 			if waitingForReady != nil {

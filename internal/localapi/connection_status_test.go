@@ -177,6 +177,7 @@ func TestConnectionStatusRequiresCurrentGenerationAndAppliedTunnel(t *testing.T)
 		{"applied_relay", connectivity.PhaseConnected, relay, false, clientv0.ServiceState_SERVICE_STATE_CONNECTED, clientv0.ConnectionPhase_CONNECTION_PHASE_CONNECTED},
 		{"relay_with_unsupported_direct", connectivity.PhaseConnected, unsupported, false, clientv0.ServiceState_SERVICE_STATE_CONNECTED, clientv0.ConnectionPhase_CONNECTION_PHASE_CONNECTED},
 		{"unsupported_stale_generation", connectivity.PhaseConnected, unsupported, true, clientv0.ServiceState_SERVICE_STATE_RECOVERING, clientv0.ConnectionPhase_CONNECTION_PHASE_UNSPECIFIED},
+		{"waiting_for_next_map", connectivity.PhaseConnected, connectivity.LocalObservation{MapApplyPending: true}, false, clientv0.ServiceState_SERVICE_STATE_DEGRADED, clientv0.ConnectionPhase_CONNECTION_PHASE_CONNECTING},
 		{"busy_unknown", connectivity.PhaseConnected, connectivity.LocalObservation{}, false, clientv0.ServiceState_SERVICE_STATE_CONNECTED, clientv0.ConnectionPhase_CONNECTION_PHASE_CONNECTED},
 		{"stale_generation", connectivity.PhaseConnected, online, true, clientv0.ServiceState_SERVICE_STATE_RECOVERING, clientv0.ConnectionPhase_CONNECTION_PHASE_UNSPECIFIED},
 		{"listener_without_path", connectivity.PhaseConnected, connectivity.LocalObservation{Known: true, Applied: true, Permission: online.Permission}, false, clientv0.ServiceState_SERVICE_STATE_CONNECTED, clientv0.ConnectionPhase_CONNECTION_PHASE_CONNECTED},
@@ -205,7 +206,11 @@ func TestConnectionStatusRequiresCurrentGenerationAndAppliedTunnel(t *testing.T)
 			if !tc.stale && tc.local.Known && tc.local.Applied && (got.Status.Agent == nil || got.Status.Agent.RelayPathCount != tc.local.RelayPaths || got.Status.Agent.DirectPathCount != tc.local.DirectPaths) {
 				t.Fatal("measured path counts were lost in the producer IPC projection")
 			}
-			if got.Status.ControlState == clientv0.ControlState_CONTROL_STATE_READY && got.Status.ServiceState != clientv0.ServiceState_SERVICE_STATE_CONNECTED && got.Status.ServiceState != clientv0.ServiceState_SERVICE_STATE_LOCAL_READY {
+			if tc.local.MapApplyPending {
+				if got.Status.ControlState != clientv0.ControlState_CONTROL_STATE_READY || len(got.Status.Failures) != 1 || got.Status.Failures[0].ReasonKey != "client.connection.apply_failed" {
+					t.Fatal("map failure obscured live control connection", got.Status)
+				}
+			} else if got.Status.ControlState == clientv0.ControlState_CONTROL_STATE_READY && got.Status.ServiceState != clientv0.ServiceState_SERVICE_STATE_CONNECTED && got.Status.ServiceState != clientv0.ServiceState_SERVICE_STATE_LOCAL_READY {
 				t.Fatal("unconfirmed path claimed ready control")
 			}
 			if !tc.stale && tc.local.Known && tc.local.Applied && len(tc.local.PeerTransports) > 0 {

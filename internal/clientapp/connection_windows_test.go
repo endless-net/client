@@ -39,6 +39,7 @@ func (a connectionAnnouncement) Fetch(context.Context, string) (control.Announce
 }
 
 type connectionStreamBody struct {
+	updates <-chan []byte
 	trailer <-chan []byte
 	data    *bytes.Reader
 	closed  chan struct{}
@@ -51,6 +52,9 @@ func (b *connectionStreamBody) Read(p []byte) (int, error) {
 		return b.data.Read(p)
 	}
 	select {
+	case frame := <-b.updates:
+		b.data.Reset(frame)
+		return b.data.Read(p)
 	case frame := <-b.trailer:
 		b.data.Reset(frame)
 		_ = b.Close()
@@ -71,13 +75,18 @@ type connectionNativeFixture struct {
 	probes                        atomic.Uint64
 	wrongPort                     bool
 	refreshError                  atomic.Pointer[error]
-	refreshHook                   func(context.Context) error
+	startHook, refreshHook        func(context.Context) error
 	readyHook                     func() error
 	advertisement                 atomic.Pointer[coordinator.TransportAdvertisement]
 	advertisementChanged          chan struct{}
 }
 
 func (n *connectionNativeFixture) Start(ctx context.Context, m connectivity.Map) error {
+	if n.startHook != nil {
+		if err := n.startHook(ctx); err != nil {
+			return err
+		}
+	}
 	if err := connectivity.PersistCursor(ctx, n.store, 1, m); err != nil {
 		return err
 	}
@@ -278,6 +287,9 @@ func TestWindowsConnectionRecoveryRefreshesHistoricalEndpointACKBeforeReady(t *t
 }
 
 type connectionBackendFixture struct {
+	updates      chan []byte
+	nextMap      func() ([]byte, error)
+	bound        func() bool
 	trailer      chan []byte
 	dnsConfig    *coordinator.DNSConfig
 	backend      *workerMemory
@@ -348,13 +360,14 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 		t.Fatal(err)
 	}
 	fixture.native = &connectionNativeFixture{store: fixture.store}
+	fixture.bound = fixture.native.bound.Load
 	var revision atomic.Uint64
 	trip := roundTrip(func(request *http.Request) (*http.Response, error) {
 		if fixture.checkRequest != nil {
 			fixture.checkRequest(request)
 		}
 		if request.URL.Path == publicqueryv1connect.ConnectivityServiceUpdateNodeEndpointProcedure {
-			if !fixture.native.bound.Load() {
+			if !fixture.bound() {
 				return nil, errors.New("announcement before socket receipt")
 			}
 			raw, err := io.ReadAll(request.Body)
@@ -418,32 +431,38 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 			return nil, err
 		}
 		peer, _ := ecdh.X25519().NewPrivateKey(bytes.Repeat([]byte{12}, 32))
-		issued := fixture.now().UTC()
-		expires := issued.Add(time.Minute)
-		version := revision.Add(1)
-		m := coordinator.NetworkMapSnapshot{Revision: coordinator.MapRevision{Network: version}, Network: coordinator.Network{ID: "network", AccountID: "account", CIDR: "100.64.0.0/24", Revision: version}, Node: coordinator.Node{ID: "node", NetworkID: "network", PublicKey: base64.StdEncoding.EncodeToString(private.PublicKey().Bytes()), AssignedIP: "100.64.0.1", ApprovalState: "approved", Status: "online"}, Peers: []coordinator.Peer{{ID: "peer", NetworkID: "network", PublicKey: base64.StdEncoding.EncodeToString(peer.PublicKey().Bytes()), Endpoint: "192.0.2.2:51820", EndpointGeneration: 1, EndpointExpiresAt: &expires, AllowedIPs: []string{"100.64.0.2/32"}, ACLRestricted: true, ACLGrants: []coordinator.ACLGrant{{DestinationCIDRs: []string{"100.64.0.2/32"}, AllowedPorts: []coordinator.ACLPort{{Protocol: "tcp", Port: 443}}}}}}}
-		m.Network.DNSConfig = fixture.dnsConfig
-		payload, err := coordinator.NetworkMapSigningPayload(m, mapBundle.ActiveKeyID, issued, expires)
+		signedFrame := func(opening bool) ([]byte, error) {
+			issued := fixture.now().UTC()
+			expires := issued.Add(time.Minute)
+			version := revision.Add(1)
+			m := coordinator.NetworkMapSnapshot{Revision: coordinator.MapRevision{Network: version}, Network: coordinator.Network{ID: "network", AccountID: "account", CIDR: "100.64.0.0/24", Revision: version}, Node: coordinator.Node{ID: "node", NetworkID: "network", PublicKey: base64.StdEncoding.EncodeToString(private.PublicKey().Bytes()), AssignedIP: "100.64.0.1", ApprovalState: "approved", Status: "online"}, Peers: []coordinator.Peer{{ID: "peer", NetworkID: "network", PublicKey: base64.StdEncoding.EncodeToString(peer.PublicKey().Bytes()), Endpoint: "192.0.2.2:51820", EndpointGeneration: 1, EndpointExpiresAt: &expires, AllowedIPs: []string{"100.64.0.2/32"}, ACLRestricted: true, ACLGrants: []coordinator.ACLGrant{{DestinationCIDRs: []string{"100.64.0.2/32"}, AllowedPorts: []coordinator.ACLPort{{Protocol: "tcp", Port: 443}}}}}}}
+			m.Network.DNSConfig = fixture.dnsConfig
+			payload, err := coordinator.NetworkMapSigningPayload(m, mapBundle.ActiveKeyID, issued, expires)
+			if err != nil {
+				return nil, err
+			}
+			hash := sha256.Sum256(payload)
+			m.MapSignature = &coordinator.MapSignature{Version: 7, Algorithm: "ed25519-network-map-v7", KeyID: mapBundle.ActiveKeyID, IssuedAt: issued, ExpiresAt: expires, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, payload))}
+			event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + m.MapSignature.PayloadHash, To: m.Revision, Snapshot: &m, ResultSignature: m.MapSignature}
+			if opening {
+				proof := coordinator.MapTimeProof{Nonce: watch.Nonce, MapHash: m.MapSignature.PayloadHash, ServerTime: issued}
+				message, err := coordinator.MapTimeProofSigningPayload(proof, *m.MapSignature)
+				if err != nil {
+					return nil, err
+				}
+				proof.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, message))
+				event.TimeProof = &proof
+			}
+			return testwire.Frame(testwire.Update(event))
+		}
+		body, err := signedFrame(true)
 		if err != nil {
 			return nil, err
 		}
-		hash := sha256.Sum256(payload)
-		m.MapSignature = &coordinator.MapSignature{Version: 7, Algorithm: "ed25519-network-map-v7", KeyID: mapBundle.ActiveKeyID, IssuedAt: issued, ExpiresAt: expires, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, payload))}
-		event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + m.MapSignature.PayloadHash, To: m.Revision, Snapshot: &m, ResultSignature: m.MapSignature}
-		proof := coordinator.MapTimeProof{Nonce: watch.Nonce, MapHash: m.MapSignature.PayloadHash, ServerTime: issued}
-		message, err := coordinator.MapTimeProofSigningPayload(proof, *m.MapSignature)
-		if err != nil {
-			return nil, err
-		}
-		proof.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, message))
-		event.TimeProof = &proof
-		body, err := testwire.Frame(testwire.Update(event))
-		if err != nil {
-			return nil, err
-		}
-		stream := &connectionStreamBody{trailer: fixture.trailer, data: bytes.NewReader(body), closed: make(chan struct{}), ctx: request.Context()}
+		stream := &connectionStreamBody{updates: fixture.updates, trailer: fixture.trailer, data: bytes.NewReader(body), closed: make(chan struct{}), ctx: request.Context()}
 		fixture.mu.Lock()
 		fixture.streamBody = stream
+		fixture.nextMap = func() ([]byte, error) { return signedFrame(false) }
 		fixture.mu.Unlock()
 		return testwire.StreamResponse(request, stream), nil
 	})
@@ -1152,5 +1171,112 @@ func TestWindowsConnectionDriverAnnouncesPortChosenByOS(t *testing.T) {
 	defer f.mu.Unlock()
 	if len(f.requests) == 0 || f.requests[0].Endpoint != "192.0.2.1:51821" {
 		t.Fatal("first announcement did not use the opened port")
+	}
+}
+
+func TestMapApplyFailureKeepsWatchAndAppliesNextSnapshot(t *testing.T) {
+	for _, stage := range []string{"initial", "refresh", "queued_refresh"} {
+		t.Run(stage, func(t *testing.T) {
+			f := newConnectionBackendFixturePrepared(t, nil, 10*time.Second)
+			f.updates = make(chan []byte, 2)
+			next := &connectionNativeFixture{store: f.store}
+			f.bound = func() bool { return f.native.bound.Load() || next.bound.Load() }
+			var creations, watches atomic.Int32
+			f.factory.makeNative = func(context.Context, string, uint64) (nativeConnectionSession, error) {
+				if creations.Add(1) == 1 {
+					return f.native, nil
+				}
+				return next, nil
+			}
+			f.checkRequest = func(req *http.Request) {
+				if req.URL.Path == publicqueryv1connect.ConnectivityServiceWatchMapsProcedure {
+					watches.Add(1)
+				}
+			}
+			failed := make(chan struct{})
+			resume := make(chan struct{})
+			failMap := func(ctx context.Context) error {
+				close(failed)
+				select {
+				case <-resume:
+					return errors.New("filter transaction failed")
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			wantRevision := uint64(3)
+			if stage == "initial" {
+				f.native.startHook = failMap
+				wantRevision = 2
+			} else {
+				f.native.refreshHook = failMap
+			}
+			owner, err := f.factory.newOwner(t.Context(), workerProfile, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d := owner.(*connectionDriver)
+			t.Cleanup(func() { _ = d.Disconnect(workerCallContext(t)) })
+			operation := backendOperation(t, f)
+			connected := make(chan error, 1)
+			go func() { connected <- d.Connect(operation, false) }()
+			waitConnected := func() {
+				t.Helper()
+				select {
+				case err := <-connected:
+					if err != nil {
+						t.Fatal(err)
+					}
+				case <-operation.Done():
+					t.Fatal(operation.Err())
+				}
+			}
+			if stage != "initial" {
+				waitConnected()
+			}
+			send := func() {
+				t.Helper()
+				f.mu.Lock()
+				build := f.nextMap
+				f.mu.Unlock()
+				b, err := build()
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.updates <- b
+			}
+			if stage != "initial" {
+				send()
+			}
+			ctx := workerCallContext(t)
+			select {
+			case <-failed:
+			case <-ctx.Done():
+				t.Fatal("refresh never received")
+			}
+			// The following signed map arrives while the old owner's apply is in flight.
+			if stage == "queued_refresh" {
+				send()
+				awaitCredentialCondition(t, func() bool { return f.native.epochs.Load() >= wantRevision })
+				close(resume)
+			} else {
+				close(resume)
+				awaitCredentialCondition(t, func() bool { return creations.Load() == 2 && d.ConnectionLocal().MapApplyPending })
+				send()
+			}
+			if stage == "initial" {
+				waitConnected()
+			}
+			awaitCredentialCondition(t, func() bool { return next.checks.Load() > 0 && !d.recovering.Load() })
+			v, err := f.store.Load(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer clearConnectionKeys(v)
+			c := v.Profiles[workerProfile].Connection
+			if c.Generation != 1 || c.Intent != state.IntentConnected || c.MapCursor.Revision.Network != wantRevision || watches.Load() != 1 || creations.Load() != 2 || f.native.stops.Load() != 1 || next.starts.Load() != 1 {
+				t.Fatalf("recovery generation=%d revision=%d watches=%d owners=%d stops=%d starts=%d", c.Generation, c.MapCursor.Revision.Network, watches.Load(), creations.Load(), f.native.stops.Load(), next.starts.Load())
+			}
+		})
 	}
 }
