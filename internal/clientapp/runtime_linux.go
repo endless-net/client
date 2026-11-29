@@ -44,10 +44,18 @@ const (
 	linuxListenPort      = 51820
 )
 
+func openLinuxState(ctx context.Context, directory string, initialize bool) (*state.Store, error) {
+	limits, err := readStateLimits(os.LookupEnv)
+	if err != nil {
+		return nil, err
+	}
+	return state.OpenLinux(ctx, directory, initialize, limits.plain, limits.cipher)
+}
+
 func InitializeLinuxState(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, linuxCallTimeout)
 	defer cancel()
-	store, err := state.OpenLinux(ctx, linuxStateDirectory, true, linuxMessageBytes, 2*linuxMessageBytes)
+	store, err := openLinuxState(ctx, linuxStateDirectory, true)
 	if err != nil {
 		return err
 	}
@@ -61,7 +69,7 @@ func InitializeLinuxState(ctx context.Context) error {
 func ValidateLinuxState(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, linuxCallTimeout)
 	defer cancel()
-	store, err := state.OpenLinux(ctx, linuxStateDirectory, false, linuxMessageBytes, 2*linuxMessageBytes)
+	store, err := openLinuxState(ctx, linuxStateDirectory, false)
 	if err != nil {
 		return err
 	}
@@ -121,7 +129,7 @@ func newLinuxApp(build *clientv0.BuildIdentity, digest [32]byte, output io.Write
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), linuxStartTimeout)
 	defer cancel()
-	store, err := state.OpenLinux(ctx, stateDir, false, linuxMessageBytes, 2*linuxMessageBytes)
+	store, err := openLinuxState(ctx, stateDir, false)
 	if err != nil {
 		return nil, err
 	}

@@ -144,7 +144,7 @@ func prepareOwnerChainState(t *testing.T, c Config, bootstrap []byte) state.Prof
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := state.New(backend, protector, c.InstallationID, c.MaxStatePlainBytes, c.MaxStateCipherBytes)
+	store, err := state.New(backend, protector, c.InstallationID, c.limits.plain, c.limits.cipher)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func prepareOwnerChainProfile(t *testing.T, c Config, bootstrap []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := state.New(backend, protector, c.InstallationID, c.MaxStatePlainBytes, c.MaxStateCipherBytes)
+	store, err := state.New(backend, protector, c.InstallationID, c.limits.plain, c.limits.cipher)
 	if err != nil {
 		t.Fatal(err)
 	}

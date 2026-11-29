@@ -20,6 +20,11 @@ func TestInstallationDefaultsNeedOnlyMachineFactsAndServer(t *testing.T) {
 	if _, present := values["ENDLESSNET_CLIENT_CONNECTION_CLEANUP_TIMEOUT"]; present {
 		t.Fatal("MSI would install a registry override for the Windows cleanup timeout")
 	}
+	for _, key := range []string{"ENDLESSNET_CLIENT_MAX_STATE_PLAIN_BYTES", "ENDLESSNET_CLIENT_MAX_STATE_CIPHER_BYTES"} {
+		if _, present := values[key]; present {
+			t.Fatalf("unexpected state limit in installation defaults: %s", key)
+		}
+	}
 	fixture := configEnvironment()
 	for _, key := range []string{"APPROVAL_BASE", "INSTALLATION_ID", "DEFAULT_PROFILE_ID", "STATE_DIRECTORY", "SERVICE_SID", "ALLOWED_SIDS", "CONTROL_ORIGIN", "CONNECTION_ENDPOINT"} {
 		name := "ENDLESSNET_CLIENT_" + key

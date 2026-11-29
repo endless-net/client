@@ -41,7 +41,7 @@ func NewProtectedState(lifecycle fx.Lifecycle, signals *Signals, config Config) 
 	idle := make(chan struct{})
 	close(idle)
 	gate := &stateGate{idle: idle, closed: make(chan struct{})}
-	store, err := state.New(gate, protector, config.InstallationID, config.MaxStatePlainBytes, config.MaxStateCipherBytes)
+	store, err := state.New(gate, protector, config.InstallationID, config.limits.plain, config.limits.cipher)
 	if err != nil {
 		return nil, ErrProtectedState
 	}
@@ -76,7 +76,7 @@ func (s *ProtectedState) start(ctx context.Context) error {
 		_ = backend.Close()
 		return ErrProtectedState
 	}
-	startup, err := state.New(backend, protector, s.config.InstallationID, s.config.MaxStatePlainBytes, s.config.MaxStateCipherBytes)
+	startup, err := state.New(backend, protector, s.config.InstallationID, s.config.limits.plain, s.config.limits.cipher)
 	if err != nil {
 		_ = backend.Close()
 		return ErrProtectedState

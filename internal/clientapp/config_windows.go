@@ -23,6 +23,7 @@ var ErrConfig = errors.New("invalid client configuration")
 // installation/profile IDs are explicit; per-process instance IDs, paging keys
 // and the installed API descriptor digest must be provided by composition.
 type Config struct {
+	limits              stateLimits
 	ApprovalBase        string        `env:"APPROVAL_BASE,required"`
 	InstallationID      string        `env:"INSTALLATION_ID,required"`
 	StateDirectory      string        `env:"STATE_DIRECTORY,required"`
@@ -42,8 +43,6 @@ type Config struct {
 	CallTimeout         time.Duration `env:"CALL_TIMEOUT,required"`
 	RetryInterval       time.Duration `env:"RETRY_INTERVAL,required"`
 	WriteBudget         time.Duration `env:"WRITE_BUDGET,required"`
-	MaxStatePlainBytes  int64         `env:"MAX_STATE_PLAIN_BYTES,required"`
-	MaxStateCipherBytes int64         `env:"MAX_STATE_CIPHER_BYTES,required"`
 	MaxMessageBytes     int           `env:"MAX_MESSAGE_BYTES,required"`
 	MaxConnections      int           `env:"MAX_CONNECTIONS,required"`
 	MaxConcurrentRPCs   uint32        `env:"MAX_CONCURRENT_RPCS,required"`
@@ -73,6 +72,14 @@ func ParseWindows(environment map[string]string) (Config, error) {
 	if err := env.ParseWithOptions(&c, env.Options{Environment: environment, Prefix: "ENDLESSNET_CLIENT_"}); err != nil {
 		return Config{}, ErrConfig
 	}
+	limits, err := readStateLimits(func(key string) (string, bool) {
+		value, present := environment[key]
+		return value, present
+	})
+	if err != nil {
+		return Config{}, ErrConfig
+	}
+	c.limits = limits
 	if err := c.Validate(); err != nil {
 		return Config{}, ErrConfig
 	}
@@ -137,7 +144,7 @@ func (c Config) Validate() error {
 			return ErrConfig
 		}
 	}
-	if c.MaxStatePlainBytes <= 0 || c.MaxStateCipherBytes <= c.MaxStatePlainBytes || c.MaxStateCipherBytes >= int64(math.MaxInt) || c.MaxBootstrapBytes == math.MaxInt || c.MaxPending < c.MaxProfiles || c.UpstreamPageSize == 0 || c.UpstreamPageSize > 500 || c.MaxConcurrentRPCs == 0 {
+	if c.MaxBootstrapBytes == math.MaxInt || c.MaxPending < c.MaxProfiles || c.UpstreamPageSize == 0 || c.UpstreamPageSize > 500 || c.MaxConcurrentRPCs == 0 {
 		return ErrConfig
 	}
 	if strings.TrimSpace(c.ProfileDisplayName) == "" || len(c.ProfileDisplayName) > c.MaxDisplayNameBytes || strings.IndexFunc(c.ProfileDisplayName, unicode.IsControl) >= 0 {

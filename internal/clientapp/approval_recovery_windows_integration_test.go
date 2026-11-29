@@ -159,7 +159,7 @@ func prepareBrowserRecoveryState(t *testing.T, c Config, bundle []byte, f *appro
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := state.New(backend, protector, c.InstallationID, c.MaxStatePlainBytes, c.MaxStateCipherBytes)
+	store, err := state.New(backend, protector, c.InstallationID, c.limits.plain, c.limits.cipher)
 	if err != nil {
 		t.Fatal(err)
 	}

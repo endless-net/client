@@ -144,7 +144,11 @@ type State struct {
 	HintObservedAt  time.Time       `json:",omitempty"`
 }
 
-const CurrentVersion uint32 = 9
+const (
+	CurrentVersion uint32 = 9
+	MaxPlainBytes         = 64 << 20
+	MaxCipherBytes        = MaxPlainBytes + (1 << 20)
+)
 
 func (s State) Validate(installation string) error {
 	if s.Version != CurrentVersion || !validID(s.InstallationID) || s.InstallationID != installation || s.Revision == 0 || (len(s.Profiles) == 0) != (s.OwnerSID == "") {

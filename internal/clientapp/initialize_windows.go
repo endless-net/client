@@ -33,7 +33,7 @@ func InitializeWindowsState(ctx context.Context, config Config) (err error) {
 			err = ErrProtectedState
 		}
 	}()
-	store, err := state.New(backend, protector, config.InstallationID, config.MaxStatePlainBytes, config.MaxStateCipherBytes)
+	store, err := state.New(backend, protector, config.InstallationID, config.limits.plain, config.limits.cipher)
 	if err != nil || store.Initialize(ctx) != nil {
 		return ErrProtectedState
 	}

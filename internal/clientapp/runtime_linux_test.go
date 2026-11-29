@@ -23,7 +23,7 @@ func TestLinuxRuntimeBootstrapsAuthenticatedCLI(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	store, err := state.OpenLinux(t.Context(), stateDir, true, linuxMessageBytes, 2*linuxMessageBytes)
+	store, err := state.OpenLinux(t.Context(), stateDir, true, state.MaxPlainBytes, state.MaxCipherBytes)
 	if err != nil {
 		t.Fatal(err)
 	}
