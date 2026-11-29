@@ -80,6 +80,9 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 			if err != nil {
 				return err
 			}
+			if err := t.bindClientMetrics(lc, c.TelemetryConfig, r.state.Store()); err != nil {
+				return err
+			}
 			r.http, err = t.Signals().NewHTTPClient(c)
 			if err != nil {
 				return err
@@ -110,7 +113,8 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 				return err
 			}
 			r.connection, err = NewConnectionWorker(r.state.Store(), factory, ConnectionWorkerConfig{
-				Clock: clock, RuntimeID: instance, ReadTimeout: c.WriteBudget, PollInterval: c.PollInterval, CleanupTimeout: windowsCleanupTimeout,
+				DeliverDirectStops: directStopDelivery{r.state.Store(), transport, driver.Verifier}.deliver,
+				Clock:              clock, RuntimeID: instance, ReadTimeout: c.WriteBudget, PollInterval: c.PollInterval, CleanupTimeout: windowsCleanupTimeout,
 				RefreshSession: credentials.RefreshSession, SessionRetryInterval: driver.RetryInterval, Logger: t.Signals().logger,
 			})
 			if err != nil {

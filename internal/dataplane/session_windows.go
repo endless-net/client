@@ -731,3 +731,20 @@ func setOwnedMTU(ctx context.Context, record state.AdapterRecord, mtu int) error
 	}
 	return nil
 }
+
+func (s *WindowsSession) VerifyDirectPathStopped(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.stopped || s.packets == nil || s.tunnel == nil || s.cleanup == nil || s.cleanup.adapter == nil {
+		return ErrAdapterUncertain
+	}
+	select {
+	case <-s.packets.done:
+	default:
+		return ErrAdapterUncertain
+	}
+	if err := s.packets.Close(); err != nil {
+		return err
+	}
+	return s.cleanup.adapter.ConfirmAbsent(ctx, s.tunnel.Record())
+}

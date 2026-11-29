@@ -26,8 +26,12 @@ type executorRoutes interface {
 }
 
 type controlLoop struct {
-	routes       executorRoutes
-	management   rpc.PublicationExecutorServiceClient
+	sockets    *socketListeners
+	routes     executorRoutes
+	management interface {
+		GetPublicationRoutes(context.Context, *connect.Request[api.GetPublicationRoutesRequest]) (*connect.Response[api.GetPublicationRoutesResponse], error)
+		ReportPublicationRoutes(context.Context, *connect.Request[api.ReportPublicationRoutesRequest]) (*connect.Response[api.ReportPublicationRoutesResponse], error)
+	}
 	gate         *routeGate
 	certificate  func(*tls.ClientHelloInfo) (*tls.Certificate, error)
 	probe        func(context.Context, string) bool
@@ -50,6 +54,9 @@ func (c *controlLoop) update(parent context.Context) error {
 	s := fetched.Msg
 	if !proto.Equal(s, c.snapshot) {
 		c.observations = nil
+		if c.sockets != nil {
+			c.sockets.stop()
+		}
 		if err = c.gate.replace(parent, func() error { return c.routes.Install(s) }); err != nil {
 			// The gate is fenced even when install rejected a stale or malformed set.
 			c.snapshot = nil
@@ -61,6 +68,9 @@ func (c *controlLoop) update(parent context.Context) error {
 	}
 	if !c.now().Before(s.GetValidUntil().AsTime()) {
 		return connectivity.ErrPublication
+	}
+	if c.sockets != nil {
+		c.sockets.sync(parent, s)
 	}
 	if c.pending == nil {
 		r := &api.ReportPublicationRoutesRequest{Executor: c.routes.Executor(), Generation: s.Generation, LeaseId: s.LeaseId}
@@ -95,6 +105,14 @@ func (c *controlLoop) observe(parent context.Context, s *api.GetPublicationRoute
 		}
 		at := c.now()
 		o := &api.PublicationRouteObservation{ServiceId: route.ServiceId, Version: route.Version, ObservedAt: timestamppb.New(at), State: api.PublicationRouteState_PUBLICATION_ROUTE_STATE_TARGET_UNAVAILABLE}
+		if route.Socket != nil {
+			if c.sockets != nil && c.sockets.listening(route.Hostname) {
+				ready = append(ready, i)
+			} else {
+				result[i] = o
+			}
+			continue
+		}
 		if !c.routes.AllowsCertificate(route.Hostname) {
 			result[i] = o
 			continue
@@ -127,6 +145,12 @@ func (c *controlLoop) observe(parent context.Context, s *api.GetPublicationRoute
 				route := s.Routes[i]
 				host := route.Hostname
 				result[i] = &api.PublicationRouteObservation{ServiceId: route.ServiceId, Version: route.Version, ObservedAt: timestamppb.New(c.now()), State: api.PublicationRouteState_PUBLICATION_ROUTE_STATE_TARGET_UNAVAILABLE}
+				if route.Socket != nil {
+					if c.sockets.probe(ctx, route) {
+						result[i].State = api.PublicationRouteState_PUBLICATION_ROUTE_STATE_SERVING
+					}
+					continue
+				}
 				if !c.probe(ctx, host) {
 					continue
 				}
@@ -158,15 +182,34 @@ func (c *controlLoop) certificateUntil(host string, at time.Time) time.Time {
 
 // Serve runs one proxy instance on an already-bound listener. The private
 // Management client carries the registered workload's transport credentials.
-func Serve(ctx context.Context, listener net.Listener, server *http.Server, certs *Certificates, routes *connectivity.PublicationRoutes, management rpc.PublicationExecutorServiceClient, dial func(context.Context, netip.AddrPort) (net.Conn, error)) error {
+func Serve(ctx context.Context, listener net.Listener, server *http.Server, certs *Certificates, routes *connectivity.PublicationRoutes, management rpc.PublicationExecutorServiceClient, dial func(context.Context, netip.AddrPort) (net.Conn, error), sockets *socketListeners) error {
 	if listener == nil || server == nil || server.Handler == nil || certs == nil || routes == nil || management == nil || dial == nil {
 		return connectivity.ErrConfig
 	}
 	run, cancel := context.WithCancel(ctx)
 	defer cancel()
+	if h, ok := server.Handler.(*Handler); ok {
+		h.EventScope = routes.PublicationEventScope
+		h.ReportEvent = func(ctx context.Context, r *api.IngestPublicationEventRequest) error {
+			ack, err := management.IngestPublicationEvent(ctx, connect.NewRequest(r))
+			if err != nil {
+				return err
+			}
+			if ack == nil || ack.Msg.GetEventId() != r.Event.EventId {
+				return connectivity.ErrPublication
+			}
+			return nil
+		}
+	}
+	if sockets != nil {
+		defer sockets.stop()
+		if h, ok := server.Handler.(*Handler); ok {
+			sockets.report = h.ReportEvent
+		}
+	}
 	gate := &routeGate{next: server.Handler}
 	server.Handler = gate
-	control := &controlLoop{routes: routes, management: management, gate: gate, certificate: certs.GetCertificate, now: certs.now, probe: func(ctx context.Context, host string) bool { return probeAvailable(ctx, host, routes, dial) }}
+	control := &controlLoop{sockets: sockets, routes: routes, management: management, gate: gate, certificate: certs.GetCertificate, now: certs.now, probe: func(ctx context.Context, host string) bool { return probeAvailable(ctx, host, routes, dial) }}
 	tlsDone := make(chan error, 1)
 	go func() { tlsDone <- server.ServeTLS(listener, "", ""); cancel() }()
 	certDone := make(chan struct{})

@@ -152,7 +152,19 @@ func newLinuxApp(build *clientv0.BuildIdentity, digest [32]byte, output io.Write
 	var telemetry *Telemetry
 	app := fx.New(fx.NopLogger, fx.StartTimeout(linuxStartTimeout), fx.StopTimeout(linuxStopTimeout),
 		fx.Provide(func(lc fx.Lifecycle) (*Telemetry, error) {
-			t, err := NewTelemetry(lc, TelemetryConfig{LogLevel: "info", LogFormat: "json", LogQueueSize: 16, MaxLogBytes: 2048, SampleRatio: 1, Export: "disabled"}, output)
+			config := TelemetryConfig{LogLevel: "info", LogFormat: "json", LogQueueSize: 16, MaxLogBytes: 2048, SampleRatio: 1, Export: "disabled"}
+			if mode := os.Getenv("ENDLESSNET_CLIENT_TELEMETRY_EXPORT"); mode != "" {
+				config.Export = mode
+			}
+			if config.Export == "otlp-metrics" {
+				config.MetricsEndpoint = os.Getenv("ENDLESSNET_CLIENT_METRICS_ENDPOINT")
+				config.MetricsInterval, _ = time.ParseDuration(os.Getenv("ENDLESSNET_CLIENT_METRICS_INTERVAL"))
+				config.MetricsTimeout, _ = time.ParseDuration(os.Getenv("ENDLESSNET_CLIENT_METRICS_TIMEOUT"))
+			}
+			t, err := NewTelemetry(lc, config, output)
+			if err == nil {
+				err = t.bindClientMetrics(lc, config, store)
+			}
 			telemetry = t
 			return t, err
 		}),
@@ -291,7 +303,8 @@ func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock
 		},
 	}
 	return NewConnectionWorker(store, factory.newOwner, ConnectionWorkerConfig{
-		Clock: clock, RuntimeID: instance, ReadTimeout: linuxWriteBudget, PollInterval: linuxPollInterval,
+		DeliverDirectStops: directStopDelivery{store, factory.transport, factory.config.Verifier}.deliver,
+		Clock:              clock, RuntimeID: instance, ReadTimeout: linuxWriteBudget, PollInterval: linuxPollInterval,
 		CleanupTimeout: 5 * time.Second, RefreshSession: credentials.RefreshSession, SessionRetryInterval: time.Second, Logger: signals.logger,
 	})
 }

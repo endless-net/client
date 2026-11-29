@@ -48,10 +48,12 @@ type wfpClassifyEvent struct {
 	_                     uint32     // family
 	_                     uintptr    // pkg
 	kind                  uint32
-	classify              *struct {
-		filterID uint64
-		layerID  uint16
-	}
+	classify              *wfpClassifyFields
+}
+
+type wfpClassifyFields struct {
+	filterID uint64
+	layerID  uint16
 }
 
 type wfpEventSubscription struct {
@@ -80,12 +82,20 @@ func (o *wfpFlowObserver) record(e *wfpClassifyEvent) {
 		return
 	default:
 	}
+	rule, port, protocol, ok := o.classification(e)
+	if ok {
+		o.monitor.ObserveClassification(o.capture, o.value, time.Unix(0, e.stamp.Nanoseconds()), wfpIPv4(e.local[0]), wfpIPv4(e.remote[0]), port, protocol, rule.ingress, rule.allow)
+	}
+}
+
+func (o *wfpFlowObserver) classification(e *wfpClassifyEvent) (wfpDecision, uint16, string, bool) {
 	if e == nil || (e.kind != 3 && e.kind != 6) || e.classify == nil {
-		return
+		return wfpDecision{}, 0, "", false
 	}
 	rule, owned := o.scope.rules[e.classify.filterID]
-	if !owned || o.layers[rule.layer] != e.classify.layerID || rule.allow != (e.kind == 6) || e.version != 0 {
-		return
+	layerID, knownLayer := o.layers[rule.layer]
+	if !owned || !knownLayer || layerID != e.classify.layerID || rule.allow != (e.kind == 6) || e.version != 0 {
+		return wfpDecision{}, 0, "", false
 	}
 	// IP_VERSION, IP_PROTOCOL, both addresses and the destination port.
 	flags, port := uint32(0x107|0x10), e.remotePort
@@ -93,18 +103,16 @@ func (o *wfpFlowObserver) record(e *wfpClassifyEvent) {
 		flags, port = 0x107|0x8, e.localPort
 	}
 	if e.flags&flags != flags {
-		return
+		return wfpDecision{}, 0, "", false
 	}
-	var protocol string
 	switch e.protocol {
 	case 6:
-		protocol = "tcp"
+		return rule, port, "tcp", true
 	case 17:
-		protocol = "udp"
+		return rule, port, "udp", true
 	default:
-		return
+		return wfpDecision{}, 0, "", false
 	}
-	o.monitor.ObserveClassification(o.capture, o.value, time.Unix(0, e.stamp.Nanoseconds()), wfpIPv4(e.local[0]), wfpIPv4(e.remote[0]), port, protocol, rule.ingress, rule.allow)
 }
 
 var (
@@ -162,21 +170,46 @@ func (o *wfpFlowObserver) listen(s *WindowsSession) {
 		}
 		o.layers[key] = id
 	}
-	id := uintptr(wfpObserverID.Add(1))
-	wfpObservers.Store(id, o)
-	defer wfpObservers.Delete(id)
-	var sub wfpEventSubscription
-	var handle windows.Handle
-	code, _, _ := subscribeWFP.Call(uintptr(engine.handle), uintptr(unsafe.Pointer(&sub)), wfpEventCallback, id, uintptr(unsafe.Pointer(&handle)))
-	if code != 0 {
+	if o.monitor.FilterIntervalRemaining(o.capture, o.value) <= 0 {
 		return
 	}
+	observeWFPSubscription(o.capture.Done(), o.scope.done, s.lifetime.Done(), func() func() {
+		id := uintptr(wfpObserverID.Add(1))
+		wfpObservers.Store(id, o)
+		var sub wfpEventSubscription
+		var handle windows.Handle
+		code, _, _ := subscribeWFP.Call(uintptr(engine.handle), uintptr(unsafe.Pointer(&sub)), wfpEventCallback, id, uintptr(unsafe.Pointer(&handle)))
+		if code != 0 {
+			wfpObservers.Delete(id)
+			return nil
+		}
+		return func() {
+			wfpObservers.Delete(id)
+			_, _, _ = unsubscribeWFP.Call(uintptr(engine.handle), uintptr(handle))
+		}
+	})
+}
+
+func observeWFPSubscription(captureDone, rulesDone, sessionDone <-chan struct{}, subscribe func() func()) {
 	select {
-	case <-o.capture.Done():
-	case <-o.scope.done:
-	case <-s.lifetime.Done():
+	case <-captureDone:
+		return
+	case <-rulesDone:
+		return
+	case <-sessionDone:
+		return
+	default:
 	}
-	_, _, _ = unsubscribeWFP.Call(uintptr(engine.handle), uintptr(handle))
+	unsubscribe := subscribe()
+	if unsubscribe == nil {
+		return
+	}
+	defer unsubscribe()
+	select {
+	case <-captureDone:
+	case <-rulesDone:
+	case <-sessionDone:
+	}
 }
 
 // FWPM_LAYER0 carries the runtime layer ID reported in classify events.

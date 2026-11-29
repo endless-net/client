@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/endless-net/client/internal/performance"
+
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/localapi"
@@ -42,6 +44,7 @@ type ConnectionWorkerConfig struct {
 	RuntimeID                                 string
 	ReadTimeout, PollInterval, CleanupTimeout time.Duration
 	RefreshSession                            func(context.Context, string, uint64) error
+	DeliverDirectStops                        func(context.Context)
 	SessionRetryInterval                      time.Duration
 	Logger                                    *slog.Logger
 }
@@ -62,15 +65,16 @@ const (
 type ConnectionObservation = connectivity.Observation
 
 type connectionTarget struct {
-	attempt      uint64
-	profile      string
-	loginRequest string
-	generation   uint64
-	intent       state.DesiredIntent
-	deadline     time.Time
-	restore      bool
-	receipt      connectivity.ClockSample
-	budget       *connectivity.OperationBudget
+	attempt           uint64
+	profile           string
+	loginRequest      string
+	generation        uint64
+	intent            state.DesiredIntent
+	deadline          time.Time
+	restore           bool
+	directStopPending bool
+	receipt           connectivity.ClockSample
+	budget            *connectivity.OperationBudget
 }
 
 type connectionJob struct {
@@ -195,7 +199,7 @@ func (w *ConnectionWorker) target(ctx context.Context) (*connectionTarget, error
 	if !restore {
 		receipt = connectivity.ClockSample{Wall: c.AcceptedAt, Epoch: c.Request.ClockEpoch, Uptime: c.Request.Uptime, UpperUptime: c.Request.UpperUptime}
 	}
-	t := &connectionTarget{profile: p.ID, generation: c.Generation, intent: c.Intent, restore: restore, receipt: receipt}
+	t := &connectionTarget{profile: p.ID, generation: c.Generation, intent: c.Intent, restore: restore, receipt: receipt, directStopPending: c.DirectStop != nil}
 	if p.ActiveSession != nil && p.ActiveSession.Native != nil {
 		t.loginRequest = p.ActiveSession.RequestID
 	}
@@ -483,7 +487,9 @@ func (w *ConnectionWorker) runJob(job *connectionJob, results chan<- connectionR
 	if err == nil && t.intent == state.IntentConnected {
 		err = connectivity.CheckOperation(op)
 		if err == nil {
+			finish := performance.Begin(op, t.profile, performance.Connect)
 			err = atConnectionStage(session.Connect(op, t.restore), connectivity.FailureSessionConnect)
+			finish()
 		}
 		if err == nil {
 			err = connectivity.CheckOperation(op)
@@ -597,6 +603,14 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 	w.mu.Unlock()
 	poll := time.NewTicker(w.config.PollInterval)
 	defer poll.Stop()
+	var directStops chan struct{}
+	if w.config.DeliverDirectStops != nil {
+		directStops = make(chan struct{}, 1)
+		delivery, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); w.deliverDirectStops(delivery, directStops) }()
+		defer func() { cancel(); <-done }()
+	}
 	results := make(chan connectionResult, 3)
 	var current *connectionJob
 	var desired, pending *connectionTarget
@@ -721,6 +735,12 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 			}
 			t, err := w.target(readCtx)
 			cancel()
+			if t != nil && t.directStopPending {
+				select {
+				case directStops <- struct{}{}:
+				default:
+				}
+			}
 			if err != nil {
 				if !operationOpen && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
 					// A bounded background read can time out under local contention.

@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	pathrule "github.com/endless-net/management/api/publication"
+	"github.com/google/uuid"
 	"log/slog"
 	"net"
 	"net/http"
@@ -34,11 +36,16 @@ type Handler struct {
 	DialOverlay func(context.Context, netip.AddrPort) (net.Conn, error)
 	Now         func() time.Time
 	Logger      *slog.Logger
+	EventScope  func(string) *api.IngestPublicationEventRequest
+	ReportEvent func(context.Context, *api.IngestPublicationEventRequest) error
 }
 
-func logPublicationRequest(ctx context.Context, logger *slog.Logger, outcome, publication string, backendStatus int) {
+func logPublicationRequest(ctx context.Context, logger *slog.Logger, outcome, publication string, backendStatus int, target *connectivity.PublicationTarget) {
 	if logger == nil {
 		logger = slog.Default()
+	}
+	if target != nil {
+		logger = logger.With("service_id", target.ServiceID, "publication_version", target.Version, "target_node_id", target.Peer.NodeID)
 	}
 	logger.InfoContext(ctx, "publication.request", "outcome", outcome, "hostname", publication, "backend_status", backendStatus)
 }
@@ -47,8 +54,32 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	outcome := "access_denied"
 	var publication string
 	var backendStatus int
+	var selected *connectivity.PublicationTarget
+	var event *api.IngestPublicationEventRequest
 	defer func() {
-		logPublicationRequest(r.Context(), h.Logger, outcome, publication, backendStatus)
+		logPublicationRequest(r.Context(), h.Logger, outcome, publication, backendStatus, selected)
+		if event != nil && h.ReportEvent != nil {
+			e := event.Event
+			e.EventId = uuid.NewString()
+			switch outcome {
+			case "forwarded":
+				e.Outcome = api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_FORWARDED
+				status := uint32(backendStatus)
+				e.BackendStatus = &status
+			case "target_unavailable":
+				e.Outcome = api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_TARGET_UNAVAILABLE
+			default:
+				e.Outcome = api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_ACCESS_DENIED
+			}
+			if selected != nil {
+				e.TargetNodeId = &selected.Peer.NodeID
+			}
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Second)
+			defer cancel()
+			if err := h.ReportEvent(ctx, event); err != nil {
+				slog.WarnContext(ctx, "publication event unacknowledged", "event_id", e.EventId)
+			}
+		}
 	}()
 	if h.Routes == nil || h.Identity == nil || h.DialOverlay == nil || h.Now == nil || r.TLS == nil || r.TLS.ServerName == "" || r.Method == http.MethodConnect {
 		http.NotFound(w, r)
@@ -71,6 +102,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if h.EventScope != nil {
+		event = h.EventScope(host)
+	}
 	target, err := h.Routes.Resolve(host, identity.Peer)
 	if err != nil {
 		if errors.Is(err, connectivity.ErrPublicationTarget) {
@@ -79,7 +113,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if !pathrule.MatchesPath(target.PathPrefix, r.URL.EscapedPath()) {
+		publication = host
+		http.NotFound(w, r)
+		return
+	}
 	publication, outcome = host, "target_unavailable"
+	selected = &target
 	end := target.Until
 	if identity.CertificateUntil.Before(end) {
 		end = identity.CertificateUntil

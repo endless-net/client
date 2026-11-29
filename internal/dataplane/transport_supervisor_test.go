@@ -6,7 +6,9 @@ import (
 	"crypto/ecdh"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -162,6 +164,67 @@ func TestRelayAdmissionDoesNotStarveBehindUnconfirmedPassivePeers(t *testing.T) 
 	g.ensurePeers()
 	if g.peers["peer-third"].channel == nil || g.peers["aaa-first"].channel == nil || g.peers["aaa-second"].channel == nil {
 		t.Fatal("rotating reconstruction lost unrelated peer channel")
+	}
+}
+
+func TestLazyPeerAdmissionUsesAuthorizedPacketsAndReleasesIdleCipher(t *testing.T) {
+	f := newCandidateFixture(t)
+	f.withRelay(t)
+	connection, _, _, _ := relayPipeFixtureFor(t, f)
+	mux, err := newRelayMux(t.Context(), connection, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(mux.Close)
+	packets, _ := switchFixture(t, f)
+	budget, err := newTransportBudget(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, profile: f.profile.ID, generation: 1, private: f.profile.Keys.WireGuardPrivate, budget: budget, packets: packets, mux: mux, peers: make(map[string]*supervisedRelay), config: supervisorConfig{mtu: 576}}
+	t.Cleanup(func() {
+		for id := range g.peers {
+			g.dropPeer(id)
+		}
+	})
+	g.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 1, LazyConnectionsEnabled: true}
+	g.ensurePeers()
+	if len(g.peers) != 0 {
+		t.Fatal("idle map opened relay channel")
+	}
+	raw := switchPacket(t, packets, false, 1)
+	foreign := slices.Clone(raw)
+	foreign[19] ^= 0xff
+	if !errors.Is(packets.send(foreign), ErrNoAuthority) {
+		t.Fatal("foreign destination admitted")
+	}
+	g.ensurePeers()
+	if len(g.peers) != 0 {
+		t.Fatal("denied traffic opened relay channel")
+	}
+	if err := packets.send(raw); err != nil {
+		t.Fatal(err)
+	}
+	g.ensurePeers()
+	if p := g.peers["peer"]; p == nil || p.channel == nil {
+		t.Fatal("authorized traffic did not open relay")
+	}
+	packets.mu.Lock()
+	packets.activity["peer"] = time.Now().Add(-peerIdleInterval)
+	packets.mu.Unlock()
+	g.ensurePeers()
+	if len(g.peers) != 0 {
+		t.Fatal("idle cipher retained")
+	}
+	packets.remoteDemand("foreign")
+	g.ensurePeers()
+	if len(g.peers) != 0 {
+		t.Fatal("foreign peer signaled demand")
+	}
+	packets.remoteDemand("peer")
+	g.ensurePeers()
+	if g.peers["peer"] == nil {
+		t.Fatal("current peer did not wake channel")
 	}
 }
 

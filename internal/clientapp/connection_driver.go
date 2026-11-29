@@ -95,6 +95,7 @@ type connectionDriver struct {
 	frames               chan connectionFrame
 	fatal                chan error
 	applied              chan struct{}
+	revokedMap           atomic.Bool
 	mapOffline           atomic.Bool
 	endpointUnconfirmed  atomic.Bool
 }
@@ -347,6 +348,7 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 				}
 				d.mapOffline.Store(false)
 				if m.Denied() {
+					d.revokedMap.Store(true)
 					d.failSource(native, connectivity.ErrRevoked)
 					return connectivity.ErrRevoked
 				}
@@ -772,6 +774,24 @@ func (d *connectionDriver) Disconnect(ctx context.Context) error {
 			return nil
 		}
 		return err
+	}
+	if d.revokedMap.Load() && d.factory.transport != nil {
+		if reader, ok := native.(connectivity.DirectStopReader); ok {
+			// Journal the native readback before the delivery worker contacts
+			// the control plane. An unreachable server cannot delay teardown.
+			deadline, _ := ctx.Deadline()
+			budget := min(d.factory.config.WriteBudget, time.Until(deadline)/2)
+			reportCtx, cancel := context.WithTimeout(ctx, budget)
+			var journalErr error
+			if observation, err := connectivity.CaptureDirectStop(reportCtx, p, d.verifier, reader); err == nil {
+				journalErr = changeDirectStop(reportCtx, d.factory.store, p.ID, p.Connection.DirectStop, observation)
+			}
+			cancel()
+			if journalErr != nil && !errors.Is(journalErr, state.ErrStale) {
+				clearConnectionKeys(value)
+				return d.classifyCleanup(journalErr)
+			}
+		}
 	}
 	disconnected := p.Connection.Intent == state.IntentDisconnected
 	clearConnectionKeys(value)

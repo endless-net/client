@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/endless-net/client/internal/performance"
+
 	"connectrpc.com/connect"
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/state"
@@ -427,7 +429,9 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 			return streamContextError(ctx)
 		}
 		detail.Step = "apply_event"
+		finish := performance.Begin(ctx, v.profileID, performance.Sync)
 		callbackErr := receive(ctx, m)
+		finish()
 		if m.Denied() {
 			if callbackErr != nil {
 				return errors.Join(ErrRevoked, callbackErr)

@@ -3,6 +3,7 @@ package connectivity
 import (
 	"context"
 	"errors"
+	"github.com/endless-net/management/api/publication"
 	"net/netip"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	contract "github.com/endless-net/coordinator/api/enrollment"
 	api "github.com/endless-net/management/api/v1"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 var ErrPublication = errors.New("publication route unavailable")
@@ -68,11 +70,24 @@ func (p *PublicationRoutes) Install(s *api.GetPublicationRoutesResponse) error {
 	copy := proto.CloneOf(s)
 	routes := make(map[string]*api.PublicationRoute, len(copy.Routes))
 	services := map[string]bool{}
+	type binding struct {
+		protocol string
+		port     uint32
+	}
+	sockets := map[binding]bool{}
 	for _, r := range copy.Routes {
 		host, ok := dnsDomain(r.GetHostname())
 		_, ipErr := netip.ParseAddr(host)
-		if r == nil || len(r.ProtoReflect().GetUnknown()) != 0 || !ok || !strings.Contains(host, ".") || ipErr == nil || r.Hostname != host || !identifier(r.ServiceId) || services[r.ServiceId] || routes[host] != nil || r.Version == 0 || r.TargetPort == 0 || r.TargetPort > 65535 || r.DomainValidUntil.CheckValid() != nil || !r.DomainValidUntil.AsTime().After(s.IssuedAt.AsTime()) || !validPublicationPeers(r.Targets) || !validPublicationPeers(r.AllowedSources) {
+		protocol, valid := publication.BackendProtocol(r.GetSocket(), r.GetHttpPathPrefix(), r.GetTargetHttps())
+		if r == nil || !valid || len(r.ProtoReflect().GetUnknown()) != 0 || !ok || !strings.Contains(host, ".") || ipErr == nil || r.Hostname != host || !identifier(r.ServiceId) || services[r.ServiceId] || routes[host] != nil || r.Version == 0 || r.TargetPort == 0 || r.TargetPort > 65535 || r.DomainValidUntil.CheckValid() != nil || !r.DomainValidUntil.AsTime().After(s.IssuedAt.AsTime()) || !validPublicationPeers(r.Targets) || !validPublicationPeers(r.AllowedSources) {
 			return ErrPublication
+		}
+		if r.Socket != nil {
+			key := binding{protocol, r.Socket.ListenPort}
+			if sockets[key] {
+				return ErrPublication
+			}
+			sockets[key] = true
 		}
 		switch r.Access {
 		case api.PublicationAccess_PUBLICATION_ACCESS_PUBLIC:
@@ -104,6 +119,9 @@ func (p *PublicationRoutes) Install(s *api.GetPublicationRoutesResponse) error {
 // PublicationTarget contains only the address and name from the verified peer
 // map. Generation is cancelled immediately when the snapshot is replaced.
 type PublicationTarget struct {
+	PathPrefix string
+	ServiceID  string
+	Version    uint64
 	Peer       contract.ServiceHost
 	Address    netip.AddrPort
 	TLSName    string
@@ -115,7 +133,28 @@ type PublicationTarget struct {
 // Resolve checks both authorities for every admission. An optional source must
 // be the peer authenticated by the overlay transport handling this connection.
 func (p *PublicationRoutes) Resolve(host string, source *api.PublicationPeer) (PublicationTarget, error) {
-	return p.resolve(host, source, false)
+	return p.resolve(host, nil, source, false)
+}
+
+// PublicationEventScope attributes an admission to the installed lease, even if
+// the request has no eligible peer or target. It never authorizes a connection.
+func (p *PublicationRoutes) PublicationEventScope(host string) *api.IngestPublicationEventRequest {
+	return p.SocketEventScope(host, nil)
+}
+
+func (p *PublicationRoutes) SocketEventScope(host string, socket *api.PublicationSocket) *api.IngestPublicationEventRequest {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	route := p.routes[host]
+	if route == nil || !proto.Equal(route.Socket, socket) || p.snapshot == nil {
+		return nil
+	}
+	at := p.now()
+	if at.Before(p.snapshot.IssuedAt.AsTime()) || !at.Before(p.snapshot.ValidUntil.AsTime()) || !at.Before(route.DomainValidUntil.AsTime()) {
+		return nil
+	}
+	return &api.IngestPublicationEventRequest{Executor: proto.CloneOf(p.executor), LeaseId: p.snapshot.LeaseId, Event: &api.PublicationRequestEvent{
+		Socket: proto.CloneOf(socket), Scope: &api.PublicationScope{AccountId: p.executor.AccountId, NetworkId: p.executor.NetworkId, ServiceId: route.ServiceId}, PublicationVersion: route.Version, ObservedAt: timestamppb.New(at)}}
 }
 
 // AllowsCertificate authorizes certificate selection and issuance for an exact
@@ -128,12 +167,30 @@ func (p *PublicationRoutes) AllowsCertificate(host string) bool {
 // ProbeTarget resolves a backend for the executor's transport check.
 // Forwarding a user request requires Resolve with the actual source.
 func (p *PublicationRoutes) ProbeTarget(host string) (PublicationTarget, error) {
-	return p.resolve(host, nil, true)
+	return p.resolve(host, nil, nil, true)
 }
 
-func (p *PublicationRoutes) resolve(host string, source *api.PublicationPeer, executorCheck bool) (PublicationTarget, error) {
+// ResolveSocket admits a connection only for the exact installed listener.
+func (p *PublicationRoutes) ResolveSocket(host string, socket *api.PublicationSocket, source *api.PublicationPeer) (PublicationTarget, error) {
+	if socket == nil {
+		return PublicationTarget{}, ErrPublication
+	}
+	return p.resolve(host, socket, source, false)
+}
+
+func (p *PublicationRoutes) ProbeSocket(host string, socket *api.PublicationSocket) (PublicationTarget, error) {
+	if socket == nil {
+		return PublicationTarget{}, ErrPublication
+	}
+	return p.resolve(host, socket, nil, true)
+}
+
+func (p *PublicationRoutes) resolve(host string, socket *api.PublicationSocket, source *api.PublicationPeer, executorCheck bool) (PublicationTarget, error) {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
+	if !proto.Equal(p.routes[host].GetSocket(), socket) {
+		return PublicationTarget{}, ErrPublication
+	}
 	return p.resolveLocked(host, source, executorCheck)
 }
 
@@ -179,9 +236,10 @@ func (p *PublicationRoutes) resolveLocked(host string, source *api.PublicationPe
 		}
 	}
 	authorities := m.servicePeers
-	port := contract.ACLPort{Protocol: "tcp", Port: int(r.TargetPort)}
+	protocol, _ := publication.BackendProtocol(r.Socket, r.HttpPathPrefix, r.TargetHttps)
+	port := contract.ACLPort{Protocol: protocol, Port: int(r.TargetPort)}
 	for _, svc := range snap.Network.Services {
-		if svc.ID != r.ServiceId || !slices.ContainsFunc(svc.Ports, func(v contract.ServicePort) bool { return v.Protocol == "tcp" && int(v.Port) == port.Port }) {
+		if svc.ID != r.ServiceId || !slices.ContainsFunc(svc.Ports, func(v contract.ServicePort) bool { return v.Protocol == protocol && int(v.Port) == port.Port }) {
 			continue
 		}
 		for i := range r.Targets {
@@ -204,7 +262,11 @@ func (p *PublicationRoutes) resolveLocked(host string, source *api.PublicationPe
 				continue
 			}
 			name, _ := dnsDomain(svc.DNSName)
-			return PublicationTarget{h, netip.AddrPortFrom(netip.AddrFrom4(a.ip), uint16(r.TargetPort)), name, r.TargetHttps, end, p.generationCtx}, nil
+			return PublicationTarget{
+				PathPrefix: r.HttpPathPrefix, ServiceID: r.ServiceId, Version: r.Version, Peer: h,
+				Address: netip.AddrPortFrom(netip.AddrFrom4(a.ip), uint16(r.TargetPort)),
+				TLSName: name, HTTPS: r.TargetHttps, Until: end, Generation: p.generationCtx,
+			}, nil
 		}
 	}
 	return PublicationTarget{}, ErrPublicationTarget
@@ -216,8 +278,10 @@ func (p *PublicationRoutes) CertificateNames() []string {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	names := make([]string, 0, len(p.routes))
-	for name := range p.routes {
-		names = append(names, name)
+	for name, route := range p.routes {
+		if route.Socket == nil {
+			names = append(names, name)
+		}
 	}
 	slices.Sort(names)
 	return names

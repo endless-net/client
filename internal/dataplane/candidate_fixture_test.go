@@ -56,6 +56,11 @@ func newCandidateEngineFixture(t *testing.T, engine string) *candidateFixture {
 
 func candidateFixtureAt(t *testing.T, engine string, now time.Time) *candidateFixture {
 	t.Helper()
+	return candidateAccountFixture(t, engine, now, "account")
+}
+
+func candidateAccountFixture(t *testing.T, engine string, now time.Time, account string) *candidateFixture {
+	t.Helper()
 	f := &candidateFixture{clock: &probeClock{sample: connectivity.ClockSample{Wall: now, Uptime: time.Hour, UpperUptime: time.Hour, Epoch: "candidate-unit"}}}
 	bundle := func(seed byte) (signing.BootstrapTrustBundle, ed25519.PrivateKey) {
 		key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, 32))
@@ -91,7 +96,7 @@ func candidateFixtureAt(t *testing.T, engine string, now time.Time) *candidateFi
 		t.Fatal(err)
 	}
 	attempt.Phase = enrollment.Registered
-	attempt.AccountID = "account"
+	attempt.AccountID = account
 	attempt.NetworkID = "network"
 	attempt.NodeID = "node"
 	attempt.CredentialEnds = now.Add(time.Hour)
@@ -130,8 +135,8 @@ func candidateFixtureAt(t *testing.T, engine string, now time.Time) *candidateFi
 	local := coordinator.Node{ID: "node", NetworkID: "network", PublicKey: base64.StdEncoding.EncodeToString(localKey.PublicKey().Bytes()), AssignedIP: "100.70.0.1", ApprovalState: "approved", Status: "online", EndpointExpiresAt: &expires, Transport: localAd}
 	peer := coordinator.Peer{ID: "peer", NetworkID: "network", PublicKey: base64.StdEncoding.EncodeToString(peerKey.PublicKey().Bytes()), Endpoint: "192.0.2.20:51820", EndpointGeneration: 1, EndpointExpiresAt: &expires, AllowedIPs: []string{"100.70.0.2/32"}, ACLRestricted: true, ACLGrants: []coordinator.ACLGrant{{DestinationCIDRs: []string{"100.70.0.2/32"}, AllowedPorts: []coordinator.ACLPort{{Protocol: "tcp", Port: 443}}}}}
 	revision := coordinator.MapRevision{Network: 1}
-	peer.Transport = &coordinator.PeerTransportPlan{Version: coordinator.PeerTransportPlanVersion, Availability: coordinator.TransportAvailable, AccountID: "account", NetworkID: "network", LocalNodeID: local.ID, LocalPublicKey: local.PublicKey, PeerNodeID: peer.ID, PeerPublicKey: peer.PublicKey, LocalIntentGeneration: 1, Revision: revision, IssuedAt: now, ExpiresAt: expires, PeerAdvertisement: peerAd, Profiles: []coordinator.TransportProfileOffer{{Profile: profile, Digest: digest, LocalEndpoints: []string{localAd.Endpoints[0].Endpoint}, PeerEndpoints: []string{peerAd.Endpoints[0].Endpoint}}}}
-	f.snapshot = coordinator.NetworkMapSnapshot{Revision: revision, Network: coordinator.Network{ID: "network", AccountID: "account", CIDR: "100.70.0.0/24", Revision: 1}, Node: local, Peers: []coordinator.Peer{peer}}
+	peer.Transport = &coordinator.PeerTransportPlan{Version: coordinator.PeerTransportPlanVersion, Availability: coordinator.TransportAvailable, AccountID: account, NetworkID: "network", LocalNodeID: local.ID, LocalPublicKey: local.PublicKey, PeerNodeID: peer.ID, PeerPublicKey: peer.PublicKey, LocalIntentGeneration: 1, Revision: revision, IssuedAt: now, ExpiresAt: expires, PeerAdvertisement: peerAd, Profiles: []coordinator.TransportProfileOffer{{Profile: profile, Digest: digest, LocalEndpoints: []string{localAd.Endpoints[0].Endpoint}, PeerEndpoints: []string{peerAd.Endpoints[0].Endpoint}}}}
+	f.snapshot = coordinator.NetworkMapSnapshot{Revision: revision, Network: coordinator.Network{ID: "network", AccountID: account, CIDR: "100.70.0.0/24", Revision: 1}, Node: local, Peers: []coordinator.Peer{peer}}
 	f.lease, err = connectivity.NewLease(t.Context(), f.clock, profileID, 1)
 	if err != nil {
 		t.Fatal(err)

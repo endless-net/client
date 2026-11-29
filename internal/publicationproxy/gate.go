@@ -28,7 +28,7 @@ func (g *routeGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	epoch := g.generation
 	if epoch == nil || epoch.fenced || epoch.ctx.Err() != nil {
 		g.mu.Unlock()
-		logPublicationRequest(r.Context(), nil, "access_denied", "", 0)
+		logPublicationRequest(r.Context(), nil, "access_denied", "", 0, nil)
 		http.NotFound(w, r)
 		return
 	}

@@ -146,13 +146,58 @@ func (p *LinuxRuntime) Start(ctx context.Context, lease *connectivity.Lease, ind
 		peers[prefix.Addr().String()] = &api.PublicationPeer{NodeId: peer.ID, PublicKey: peer.PublicKey}
 	}
 	both := combineListeners(listener, overlay, peers)
+	sockets := &socketListeners{routes: routes, identity: authenticatedPeer,
+		dial: func(ctx context.Context, protocol string, dst netip.AddrPort) (net.Conn, error) {
+			if protocol == "udp" {
+				udp := &net.Dialer{LocalAddr: net.UDPAddrFromAddrPort(netip.AddrPortFrom(address, 0)), Control: bindOverlay(index)}
+				return udp.DialContext(ctx, "udp4", dst.String())
+			}
+			if protocol != "tcp" {
+				return nil, connectivity.ErrConfig
+			}
+			return dial(ctx, dst)
+		},
+		bindUDP: func(ctx context.Context, port uint16) ([]packetListener, error) {
+			var publicConfig net.ListenConfig
+			public, err := publicConfig.ListenPacket(ctx, "udp", netip.AddrPortFrom(p.PublicAddress.Addr(), port).String())
+			if err != nil {
+				return nil, err
+			}
+			private, err := listen.ListenPacket(ctx, "udp4", netip.AddrPortFrom(address, port).String())
+			if err != nil {
+				_ = public.Close()
+				return nil, err
+			}
+			lookup := func(a net.Addr) *api.PublicationPeer {
+				remote, ok := a.(*net.UDPAddr)
+				if !ok {
+					return nil
+				}
+				return peers[remote.IP.String()]
+			}
+			return []packetListener{{PacketConn: public}, {PacketConn: private, peer: lookup}}, nil
+		},
+		bindTCP: func(ctx context.Context, port uint16) (net.Listener, error) {
+			var publicConfig net.ListenConfig
+			public, err := publicConfig.Listen(ctx, "tcp", netip.AddrPortFrom(p.PublicAddress.Addr(), port).String())
+			if err != nil {
+				return nil, err
+			}
+			private, err := listen.Listen(ctx, "tcp4", netip.AddrPortFrom(address, port).String())
+			if err != nil {
+				_ = public.Close()
+				return nil, err
+			}
+			return combineListeners(public, private, peers), nil
+		},
+	}
 	run, cancel := context.WithCancel(ctx)
 	worker := &LinuxWorker{done: make(chan struct{}), cancel: cancel, address: address.String(), peers: peers}
 	p.worker = worker
 	go func() {
 		defer close(worker.done)
 		defer cancel()
-		worker.err = Serve(run, both, server, certs, routes, p.Management, dial)
+		worker.err = Serve(run, both, server, certs, routes, p.Management, dial, sockets)
 	}()
 	return worker, nil
 }

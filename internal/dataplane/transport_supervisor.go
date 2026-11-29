@@ -125,6 +125,9 @@ func newTransportSupervisor(parent context.Context, value connectivity.Map, leas
 		}
 	}
 	g.openRelay = open
+	packets.mu.Lock()
+	packets.notifyDemand = g.notify
+	packets.mu.Unlock()
 	if config.hintStore != nil && config.networkContext != nil {
 		g.hints = newTransportHintRuntime(ctx, config.hintStore, clock, lease, profile, generation, g.private, config.networkContext, g.notify)
 	}
@@ -200,6 +203,15 @@ func (g *transportSupervisor) applyDesired() {
 		return
 	}
 	previous := g.current
+	if g.applied && (g.snapshot.Network.ClientSettings == nil || !g.snapshot.Network.ClientSettings.LazyConnectionsEnabled) &&
+		snapshot.Network.ClientSettings != nil && snapshot.Network.ClientSettings.LazyConnectionsEnabled {
+		// Give existing established paths a full idle interval after opt-in.
+		for id, p := range g.peers {
+			if p.route.Current() != peerRouteNone {
+				g.packets.remoteDemand(id)
+			}
+		}
+	}
 	g.current, g.snapshot = value, snapshot
 	if value.CandidateSerial() != 0 && value.Cursor() == previous.Cursor() && g.applied {
 		for id, peer := range g.peers {
@@ -278,6 +290,9 @@ func (g *transportSupervisor) ensureMux(now connectivity.ClockSample) {
 				if t.Update(g.current) == nil {
 					mux, err := newRelayMux(g.ctx, t, g.config.maxPeers)
 					if err == nil {
+						mux.mu.Lock()
+						mux.remoteDemand = g.packets.remoteDemand
+						mux.mu.Unlock()
 						g.mux = mux
 					} else if !g.mapAvailable(g.current) {
 						return
@@ -322,17 +337,33 @@ func (g *transportSupervisor) ensureMux(now connectivity.ClockSample) {
 }
 
 func (g *transportSupervisor) ensurePeers() {
-	if g.mux == nil || !g.lease.Permissions().NewFlows || !g.lease.MatchesMap(g.current) || g.snapshot.Node.Transport == nil || g.snapshot.Node.Transport.IntentGeneration != g.generation {
+	if g.mux == nil && len(g.peers) == 0 {
 		return
 	}
+	if !g.lease.Permissions().NewFlows || !g.lease.MatchesMap(g.current) || g.snapshot.Node.Transport == nil || g.snapshot.Node.Transport.IntentGeneration != g.generation {
+		return
+	}
+	lazy := g.snapshot.Network.ClientSettings != nil && g.snapshot.Network.ClientSettings.LazyConnectionsEnabled
+	now := time.Now()
+	if lazy {
+		for id := range g.peers {
+			if !g.packets.peerActive(id, now) {
+				_ = g.packets.SetRoute(id, nil)
+				g.dropPeer(id)
+			}
+		}
+	}
 	created := 0
-	if len(g.snapshot.Peers) == 0 {
+	if g.mux == nil || len(g.snapshot.Peers) == 0 {
 		return
 	}
 	start := g.peerCursor % len(g.snapshot.Peers)
 	for i := range g.snapshot.Peers {
 		index := (start + i) % len(g.snapshot.Peers)
 		peer := g.snapshot.Peers[index]
+		if lazy && !g.packets.peerActive(peer.ID, now) {
+			continue
+		}
 		// Construct only the next two probe candidates before scheduling own
 		// health. A large peer set must not postpone the first usable Relay
 		// behind construction of every other peer's cryptographic device.

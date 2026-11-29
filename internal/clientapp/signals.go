@@ -18,12 +18,14 @@ var ErrSignals = errors.New("client telemetry unavailable")
 // Signals uses caller-owned providers and logger. It starts no exporters, sets
 // no global providers and never accepts profile, credential or state values.
 type Signals struct {
-	logger          *slog.Logger
-	tracer          trace.Tracer
-	count           metric.Int64Counter
-	duration        metric.Float64Histogram
-	requests        metric.Int64Counter
-	requestDuration metric.Float64Histogram
+	performanceDuration metric.Float64Histogram
+	push                *clientMetricsPush
+	logger              *slog.Logger
+	tracer              trace.Tracer
+	count               metric.Int64Counter
+	duration            metric.Float64Histogram
+	requests            metric.Int64Counter
+	requestDuration     metric.Float64Histogram
 }
 
 func (s *Signals) stunBinding(outcome string) {
@@ -56,7 +58,11 @@ func NewSignals(logger *slog.Logger, tracer trace.Tracer, meter metric.Meter) (*
 	if err != nil {
 		return nil, ErrSignals
 	}
-	return &Signals{logger: logger.With("service", "client"), tracer: tracer, count: count, duration: duration, requests: requests, requestDuration: requestDuration}, nil
+	perf, err := meter.Float64Histogram("client.performance.duration", metric.WithUnit("s"))
+	if err != nil {
+		return nil, ErrSignals
+	}
+	return &Signals{performanceDuration: perf, logger: logger.With("service", "client"), tracer: tracer, count: count, duration: duration, requests: requests, requestDuration: requestDuration}, nil
 }
 
 func (s *Signals) hook(component string, start, stop func(context.Context) error) fx.Hook {

@@ -87,3 +87,25 @@ func TestVerifierClassifiesDNSOnlyForCurrentSignedMap(t *testing.T) {
 		t.Fatal("foreign map classified as local DNS", err)
 	}
 }
+
+func TestVerifierAcceptsManagedPeerNamesOnlyWithSignedResolverZone(t *testing.T) {
+	f := newMapFixture(t)
+	f.config.ResolverDNS = true
+	v, err := NewVerifier(f.profile, f.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &coordinator.DNSConfig{MagicDNSEnabled: true, Suffix: "lab.example", SearchDomains: []string{"lab.example"}}
+	f.value.Network.DNSConfig = d
+	verify := func() error {
+		_, err := v.Verify(t.Context(), f.sign(t, nil, f.now, f.now.Add(time.Minute)), nil)
+		return err
+	}
+	if err := verify(); !errors.Is(err, ErrDNSUnsupported) {
+		t.Fatal("missing signed zone", err)
+	}
+	d.Zones = []coordinator.DNSZone{{Name: "lab.example.", Version: 1, Records: []coordinator.DNSRecord{{Name: "desk-0-2.lab.example.", Type: "A", Value: "10.0.0.2"}}}}
+	if err := verify(); err != nil {
+		t.Fatal("signed name", err)
+	}
+}

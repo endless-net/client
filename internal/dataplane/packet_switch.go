@@ -29,17 +29,19 @@ type packetBinding struct {
 // WireGuard, read virtual ports. Closing an engine cannot close the shared TUN.
 // The native session must remove dynamic permits before calling Close.
 type packetSwitch struct {
-	flows     atomic.Pointer[connectivity.FlowMonitor]
-	mu        sync.Mutex
-	writeMu   sync.Mutex
-	closeOnce sync.Once
-	ctx       context.Context
-	cancel    context.CancelFunc
-	native    tun.Device
-	primary   *packetPort
-	lease     *connectivity.Lease
-	maxPeers  int
-	mapValue  connectivity.Map
+	flows        atomic.Pointer[connectivity.FlowMonitor]
+	mu           sync.Mutex
+	writeMu      sync.Mutex
+	closeOnce    sync.Once
+	ctx          context.Context
+	cancel       context.CancelFunc
+	native       tun.Device
+	primary      *packetPort
+	lease        *connectivity.Lease
+	maxPeers     int
+	activity     map[string]time.Time
+	notifyDemand func()
+	mapValue     connectivity.Map
 	packetPolicy
 	fragments          tcpFragments
 	routes             map[string]*peerRoute
@@ -418,6 +420,11 @@ func (s *packetSwitch) updatePolicy(value connectivity.Map, paths []connectivity
 		fragment.epoch = epochs[key.peer]
 		s.fragments[key] = fragment
 	}
+	for id := range s.activity {
+		if next, ok := policy.pairs[id]; !ok || next != s.pairs[id] {
+			delete(s.activity, id)
+		}
+	}
 	s.mapValue, s.packetPolicy, s.routeEpoch = value, policy, epochs
 	s.mu.Unlock()
 	for _, route := range removed {
@@ -428,6 +435,44 @@ func (s *packetSwitch) updatePolicy(value connectivity.Map, paths []connectivity
 
 func (s *packetSwitch) admittedLocked() bool {
 	return !s.closed && !s.switchingResources && s.ctx.Err() == nil && s.lease.AllowsPathMap(s.mapValue) && s.lease.Permissions().ExistingFlows
+}
+
+// NetBird's default userspace peer inactivity interval. Control probes do
+// not prolong application demand.
+const peerIdleInterval = 15 * time.Minute
+
+func (s *packetSwitch) noteActivityLocked(id string, now time.Time) {
+	if s.activity == nil {
+		s.activity = make(map[string]time.Time)
+	}
+	previous := s.activity[id]
+	s.activity[id] = now
+	if (previous.IsZero() || now.Sub(previous) >= peerIdleInterval) && s.notifyDemand != nil {
+		s.notifyDemand()
+	}
+}
+
+func (s *packetSwitch) notePeerActivity(binding packetBinding, observed connectivity.Map, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.mapValue.Cursor() == observed.Cursor() && s.pairs[binding.peerID] == binding && s.admittedLocked() {
+		s.noteActivityLocked(binding.peerID, now)
+	}
+}
+
+func (s *packetSwitch) remoteDemand(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, known := s.pairs[id]; known && s.admittedLocked() && s.lease.AllowsPeerPath(s.mapValue, id) {
+		s.noteActivityLocked(id, time.Now())
+	}
+}
+
+func (s *packetSwitch) peerActive(id string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	last := s.activity[id]
+	return !last.IsZero() && now.Sub(last) < peerIdleInterval
 }
 
 // SetRoute transfers only output choice, never resource ownership. The peer
@@ -528,6 +573,7 @@ func (s *packetSwitch) send(raw []byte) error {
 	if !withinDeadline() {
 		return ErrNoAuthority
 	}
+	s.notePeerActivity(b, observedMap, time.Now())
 	current := func() bool { return s.routeCurrent(b, route, epoch) && withinDeadline() }
 	// The native interface delivered this outbound application packet after OS
 	// filtering. This observation says nothing about remote delivery.
@@ -620,6 +666,9 @@ func (s *packetSwitch) ingress(b packetBinding, raw []byte) error {
 	}
 	s.mu.Lock()
 	allowed = s.lease.AllowsPeerPath(s.mapValue, b.peerID) && s.admittedLocked() && s.pairs[b.peerID] == b
+	if allowed {
+		s.noteActivityLocked(b.peerID, time.Now())
+	}
 	s.mu.Unlock()
 	if !allowed {
 		return ErrNoAuthority

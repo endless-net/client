@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/endless-net/client/internal/performance"
+
 	"github.com/endless-net/client/internal/state"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -77,9 +79,16 @@ func (t *workerTelemetry) start(ctx context.Context, job loginJob) (context.Cont
 	// Preserve the application's cancellation/deadline and all non-telemetry
 	// context values even if a supplied tracer returns a different context.
 	ctx = trace.ContextWithSpan(ctx, span)
+	var loginDone func()
+	if t.component == "session_login" {
+		loginDone = performance.Begin(ctx, job.profile, performance.Login)
+	}
 	started := time.Now()
 	return ctx, func(due time.Time, err error) {
 		defer span.End()
+		if loginDone != nil {
+			loginDone()
+		}
 		outcome := "completed"
 		if !due.IsZero() {
 			outcome = "rescheduled"

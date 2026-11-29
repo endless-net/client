@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/endless-net/client/internal/performance"
+
 	"go.uber.org/fx"
 )
 
@@ -71,7 +73,7 @@ func (w *Workers) start(ctx context.Context) error {
 		return ErrLifecycle
 	}
 	w.used, w.running = true, true
-	runCtx, cancel := context.WithCancelCause(context.Background())
+	runCtx, cancel := context.WithCancelCause(performance.WithRecorder(context.Background(), w.signals))
 	w.cancel, w.done = cancel, make(chan struct{})
 	var joined sync.WaitGroup
 	loops := []struct {

@@ -7,6 +7,7 @@ import (
 	"math"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/endless-net/client/internal/localapi"
 	"go.opentelemetry.io/otel/attribute"
@@ -19,6 +20,10 @@ import (
 )
 
 type TelemetryConfig struct {
+	MetricsEndpoint string        `env:"METRICS_ENDPOINT"`
+	MetricsInterval time.Duration `env:"METRICS_INTERVAL"`
+	MetricsTimeout  time.Duration `env:"METRICS_TIMEOUT"`
+
 	LogLevel     string  `env:"LOG_LEVEL,required"`
 	LogFormat    string  `env:"LOG_FORMAT,required"`
 	LogQueueSize int     `env:"LOG_QUEUE_SIZE,required"`
@@ -33,15 +38,14 @@ func (c TelemetryConfig) Validate() error {
 	default:
 		return ErrSignals
 	}
-	if c.LogFormat != "json" || c.LogQueueSize <= 0 || c.MaxLogBytes <= 0 || c.LogQueueSize > math.MaxInt/c.MaxLogBytes || math.IsNaN(c.SampleRatio) || math.IsInf(c.SampleRatio, 0) || c.SampleRatio < 0 || c.SampleRatio > 1 || c.Export != "disabled" {
+	if c.LogFormat != "json" || c.LogQueueSize <= 0 || c.MaxLogBytes <= 0 || c.LogQueueSize > math.MaxInt/c.MaxLogBytes || math.IsNaN(c.SampleRatio) || math.IsInf(c.SampleRatio, 0) || c.SampleRatio < 0 || c.SampleRatio > 1 || !c.validMetricsExport() {
 		return ErrSignals
 	}
 	return nil
 }
 
 // Telemetry owns local SDK providers and a bounded asynchronous JSON sink.
-// Export is explicitly disabled in this adapter: no exporter, collector URL,
-// environment autodetection, global provider or network callback is installed.
+// Account-scoped performance export uses a separate aggregate and explicit receiver.
 type Telemetry struct {
 	signals   *Signals
 	traces    *sdktrace.TracerProvider

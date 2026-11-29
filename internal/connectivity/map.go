@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -237,7 +238,17 @@ func (m Map) Cursor() state.MapCursor {
 	if m.snapshot.MapSignature == nil {
 		return state.MapCursor{}
 	}
-	return state.MapCursor{Revision: m.snapshot.Revision, PayloadHash: m.snapshot.MapSignature.PayloadHash, IssuedAt: m.snapshot.MapSignature.IssuedAt}
+	cursor := state.MapCursor{Revision: m.snapshot.Revision, PayloadHash: m.snapshot.MapSignature.PayloadHash, IssuedAt: m.snapshot.MapSignature.IssuedAt}
+	if settings := m.snapshot.Network.ClientSettings; settings != nil {
+		cursor.ClientSettings = *settings
+		if settings.MetricsPushEnabled && !m.denied {
+			cursor.MetricsUntil = m.snapshot.MapSignature.ExpiresAt
+		}
+	}
+	if p := m.snapshot.Network.WindowsUpdatePolicy; p != nil {
+		cursor.WindowsUpdatePolicy = *p
+	}
+	return cursor
 }
 
 // Snapshot returns a deep copy so an adapter cannot change the verified map or
@@ -419,7 +430,10 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 		if _, err := CompileMapDNS(*value, nil); err != nil {
 			return empty, err
 		}
-		if !v.config.ResolverDNS || d.MagicDNSEnabled || d.HTTPSCertsEnabled || d.Suffix != "" {
+		peerZone := d.MagicDNSEnabled && d.Suffix != "" && slices.ContainsFunc(d.Zones, func(zone coordinator.DNSZone) bool {
+			return strings.EqualFold(strings.TrimSuffix(zone.Name, "."), strings.TrimSuffix(d.Suffix, "."))
+		})
+		if !v.config.ResolverDNS || d.HTTPSCertsEnabled || (d.MagicDNSEnabled || d.Suffix != "") && !peerZone {
 			return empty, ErrDNSUnsupported
 		}
 	}

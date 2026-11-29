@@ -858,3 +858,158 @@ func TestTCPHandshakeUsesInitiatorsGrant(t *testing.T) {
 		}
 	}
 }
+
+func TestTwoClientsEnforceOneWayTCPRuleAcrossMapRevisions(t *testing.T) {
+	a := newCandidateFixture(t)
+	b := reverseSearchFixture(t, a)
+	refresh := func(f *candidateFixture) {
+		t.Helper()
+		previous := f.verified.Cursor()
+		f.snapshot.Revision.Network++
+		f.snapshot.Network.Revision = f.snapshot.Revision.Network
+		f.refresh(t, &previous)
+	}
+	a.clock.advance(time.Millisecond, time.Millisecond)
+	b.snapshot.Peers[0].ACLGrants = nil
+	b.snapshot.Peers[0].IngressACLGrants = a.snapshot.Peers[0].ACLGrants
+	refresh(a)
+	refresh(b)
+	left, leftTUN := switchFixture(t, a)
+	right, rightTUN := switchFixture(t, b)
+	atA, err := left.Sink(a.verified, b.snapshot.Node.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	atB, err := right.Sink(b.verified, a.snapshot.Node.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	packet := func(from, to string, src, dst uint16, flags byte, seq, ack uint32, data string) []byte {
+		raw := make([]byte, 40+len(data))
+		raw[0], raw[8] = 0x45, 64
+		srcIP, dstIP := netip.MustParseAddr(from).As4(), netip.MustParseAddr(to).As4()
+		copy(raw[12:16], srcIP[:])
+		copy(raw[16:20], dstIP[:])
+		raw[9], raw[32], raw[33] = 6, 0x50, flags
+		binary.BigEndian.PutUint16(raw[2:4], uint16(len(raw)))
+		binary.BigEndian.PutUint16(raw[20:22], src)
+		binary.BigEndian.PutUint16(raw[22:24], dst)
+		binary.BigEndian.PutUint32(raw[24:28], seq)
+		binary.BigEndian.PutUint32(raw[28:32], ack)
+		binary.BigEndian.PutUint16(raw[34:36], 4096)
+		copy(raw[40:], data)
+		binary.BigEndian.PutUint16(raw[10:12], packetChecksum(raw[:20], 0))
+		pseudo := uint32(6 + len(raw) - 20)
+		for i := 12; i < 20; i += 2 {
+			pseudo += uint32(binary.BigEndian.Uint16(raw[i : i+2]))
+		}
+		binary.BigEndian.PutUint16(raw[36:38], packetChecksum(raw[20:], pseudo))
+		return raw
+	}
+	deliver := func(sender *packetSwitch, receive func([]byte) error, target *switchTUN, raw []byte) {
+		t.Helper()
+		if err := sender.send(raw); err != nil {
+			t.Fatal("sender rejected allowed segment", err)
+		}
+		if err := receive(nextSwitchPrimary(t, sender).data); err != nil {
+			t.Fatal("receiver rejected allowed segment", err)
+		}
+		select {
+		case got := <-target.output:
+			if !bytes.Equal(got, raw) {
+				t.Fatal("unexpected TUN payload")
+			}
+		default:
+			t.Fatal("allowed segment never reached destination TUN")
+		}
+	}
+	deny := func(sender *packetSwitch, receive func([]byte) error, target *switchTUN, raw []byte) {
+		t.Helper()
+		if err := sender.send(raw); !errors.Is(err, ErrNoAuthority) {
+			t.Fatal("sender admitted denied segment", err)
+		}
+		if err := receive(raw); !errors.Is(err, ErrNoAuthority) {
+			t.Fatal("receiver admitted denied segment", err)
+		}
+		select {
+		case <-target.output:
+			t.Fatal("denied segment reached destination TUN")
+		default:
+		}
+	}
+	ipA, ipB := a.snapshot.Node.AssignedIP, b.snapshot.Node.AssignedIP
+	syn := packet(ipA, ipB, 12000, 443, 0x02, 100, 0, "")
+	reply := packet(ipB, ipA, 443, 12000, 0x12, 300, 101, "")
+	ack := packet(ipA, ipB, 12000, 443, 0x10, 101, 301, "")
+	deliver(left, atB, rightTUN, syn)
+	deliver(right, atA, leftTUN, reply)
+	deliver(left, atB, rightTUN, ack)
+	requestData := packet(ipA, ipB, 12000, 443, 0x18, 101, 301, "request")
+	replyData := packet(ipB, ipA, 443, 12000, 0x18, 301, 108, "reply")
+	deliver(left, atB, rightTUN, requestData)
+	deliver(right, atA, leftTUN, replyData)
+	deny(left, atB, rightTUN, packet(ipA, ipB, 12001, 22, 0x02, 100, 0, ""))
+	deny(right, atA, leftTUN, packet(ipB, ipA, 12002, 443, 0x02, 100, 0, ""))
+	a.clock.advance(time.Millisecond, time.Millisecond)
+	// The owner omits the peer after disabling the last matching rule.
+	a.snapshot.Peers, b.snapshot.Peers = nil, nil
+	refresh(a)
+	refresh(b)
+	if err := left.Update(a.verified); err != nil {
+		t.Fatal(err)
+	}
+	if err := right.Update(b.verified); err != nil {
+		t.Fatal(err)
+	}
+	deny(left, atB, rightTUN, requestData)
+	deny(right, atA, leftTUN, replyData)
+	deny(left, atB, rightTUN, packet(ipA, ipB, 12003, 443, 0x02, 100, 0, ""))
+}
+
+func TestAccountClosureStopsIssuedDirectTrafficOnlyInItsAccount(t *testing.T) {
+	now := time.Now().UTC()
+	open := func(account string) (*candidateFixture, *packetSwitch, []byte) {
+		t.Helper()
+		f := candidateAccountFixture(t, transport.AmneziaWG, now, account)
+		previous := f.verified.Cursor()
+		f.clock.advance(time.Millisecond, time.Millisecond)
+		f.snapshot.Network.Revision++
+		f.snapshot.Revision.Network++
+		f.snapshot.Peers[0].ACLGrants[0].AllowedPorts[0].Protocol = "udp"
+		f.refresh(t, &previous)
+		s, _ := switchFixture(t, f)
+		return f, s, switchPacket(t, s, false, 0x45)
+	}
+	deliver := func(s *packetSwitch, data []byte) {
+		t.Helper()
+		if err := s.send(data); err != nil {
+			t.Fatal("active Direct route rejected packet", err)
+		}
+		if !bytes.Equal(nextSwitchPrimary(t, s).data, data) {
+			t.Fatal("Direct payload changed")
+		}
+	}
+	closing, revoked, payload := open("closing-account")
+	_, neighbor, adjacentPayload := open("other-account")
+	deliver(revoked, payload)
+	deliver(neighbor, adjacentPayload)
+	previous := closing.verified.Cursor()
+	closing.clock.advance(time.Millisecond, time.Millisecond)
+	closing.snapshot.Network.Revision++
+	closing.snapshot.Revision.Network++
+	closing.snapshot.Node.Status = "revoked"
+	closing.snapshot.Node.Transport = nil
+	closing.snapshot.Node.EndpointExpiresAt = nil
+	closing.snapshot.Peers = nil
+	closing.verify(t, &previous)
+	if !closing.verified.Denied() {
+		t.Fatal("missing signed withdrawal")
+	}
+	if err := closing.lease.Confirm(closing.verified); !errors.Is(err, connectivity.ErrRevoked) {
+		t.Fatal("revoked lease", err)
+	}
+	if err := revoked.send(payload); !errors.Is(err, ErrNoAuthority) {
+		t.Fatal("old Direct path admitted traffic after closure", err)
+	}
+	deliver(neighbor, adjacentPayload)
+}

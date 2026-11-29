@@ -83,6 +83,19 @@ func (d *mapDecoder) network(n *wire.MapNetwork) coordinator.Network {
 		Applications: decodeSlice(n.Applications, d.application), Services: decodeSlice(n.Services, decodeService),
 		SharePeerGrants: decodeSlice(n.SharePeerGrants, d.shareGrant),
 	}
+	if v := n.ClientSettings; v != nil {
+		if v.SourceRevision == 0 || len(v.ProtoReflect().GetUnknown()) != 0 {
+			d.err = errMapShape
+		}
+		value.ClientSettings = &coordinator.MapClientSettings{SourceRevision: v.SourceRevision, LazyConnectionsEnabled: v.LazyConnectionsEnabled, MetricsPushEnabled: v.MetricsPushEnabled}
+	}
+	if v := n.WindowsUpdatePolicy; v != nil {
+		policy := &coordinator.WindowsUpdatePolicy{SourceRevision: v.SourceRevision, TargetTag: v.TargetTag}
+		if !policy.Valid() {
+			d.err = errMapShape
+		}
+		value.WindowsUpdatePolicy = policy
+	}
 	if v := n.DnsConfig; v != nil {
 		value.DNSConfig = &coordinator.DNSConfig{MagicDNSEnabled: v.MagicdnsEnabled, HTTPSCertsEnabled: v.HttpsCertsEnabled,
 			OverrideLocalDNS: v.OverrideLocalDns, Suffix: v.Suffix, SearchDomains: v.SearchDomains,

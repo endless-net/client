@@ -284,3 +284,35 @@ func TestWindowsCleanupRetriesOnlyBeforeWFPDeletionWithReleasedHandle(t *testing
 		})
 	}
 }
+
+func TestDirectStopReadsAdapterOnlyAfterPacketSwitchDrain(t *testing.T) {
+	packets, _ := switchFixture(t, newCandidateFixture(t))
+	receipt := state.AdapterRecord{ID: "adapter-id", Name: "owned", LUID: 12}
+	var calls int
+	absenceErr := ErrAdapterUncertain
+	cleanup := &WindowsCleanup{adapter: cleanupAdapterFunc(func(ctx context.Context, got state.AdapterRecord) error {
+		calls++
+		if got != receipt {
+			t.Fatal("queried another adapter", got)
+		}
+		return absenceErr
+	})}
+	session := &WindowsSession{cleanup: cleanup, packets: packets, tunnel: &WindowsTUN{receipt: receipt}}
+	if err := session.VerifyDirectPathStopped(t.Context()); err == nil {
+		t.Fatal("active session witnessed")
+	}
+	session.stopped = true
+	if err := session.VerifyDirectPathStopped(t.Context()); err == nil || calls != 0 {
+		t.Fatal("live reader witnessed")
+	}
+	if err := packets.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.VerifyDirectPathStopped(t.Context()); !errors.Is(err, ErrAdapterUncertain) {
+		t.Fatal("accepted uncertain readback", err)
+	}
+	absenceErr = nil
+	if err := session.VerifyDirectPathStopped(t.Context()); err != nil || calls != 2 {
+		t.Fatal("missing independent readback", calls, err)
+	}
+}

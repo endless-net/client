@@ -96,10 +96,11 @@ type ConnectionState struct {
 	// announcement must reuse its generation; restart cannot reset the counter.
 	EndpointGeneration uint64
 	Journal            *ResourceJournal
-	MapCursor          *MapCursor         `json:",omitempty"`
-	LastAppliedMap     *MapCursor         `json:",omitempty"`
-	EndpointRequest    *EndpointRequest   `json:",omitempty"`
-	Request            *ConnectionRequest `json:",omitempty"`
+	DirectStop         *DirectStopReadback `json:",omitempty"`
+	MapCursor          *MapCursor          `json:",omitempty"`
+	LastAppliedMap     *MapCursor          `json:",omitempty"`
+	EndpointRequest    *EndpointRequest    `json:",omitempty"`
+	Request            *ConnectionRequest  `json:",omitempty"`
 }
 
 // ConnectionRequest identifies an accepted IPC attempt using the published
@@ -186,13 +187,25 @@ func endpointRequestUpdate(before, after *ConnectionState) bool {
 // MapCursor is an anti-rollback high-water mark, not a cached access grant.
 // Restart still requires a fresh authenticated map before enabling traffic.
 type MapCursor struct {
-	Revision    coordinator.MapRevision
-	PayloadHash string
-	IssuedAt    time.Time
+	MetricsUntil        time.Time                       `json:",omitzero"`
+	ClientSettings      coordinator.MapClientSettings   `json:",omitzero"`
+	WindowsUpdatePolicy coordinator.WindowsUpdatePolicy `json:",omitzero"`
+	Revision            coordinator.MapRevision
+	PayloadHash         string
+	IssuedAt            time.Time
 }
 
 func validCursor(c *MapCursor) bool {
-	return c == nil || c.Revision.Network > 0 && c.Revision.Global == 0 && fingerprint(c.PayloadHash) && !c.IssuedAt.IsZero()
+	if c == nil {
+		return true
+	}
+	if c.ClientSettings.SourceRevision == 0 && c.ClientSettings != (coordinator.MapClientSettings{}) {
+		return false
+	}
+	if !c.MetricsUntil.IsZero() && (!c.ClientSettings.MetricsPushEnabled || !c.MetricsUntil.After(c.IssuedAt)) {
+		return false
+	}
+	return (c.WindowsUpdatePolicy == (coordinator.WindowsUpdatePolicy{}) || c.WindowsUpdatePolicy.Valid()) && c.Revision.Network > 0 && c.Revision.Global == 0 && fingerprint(c.PayloadHash) && !c.IssuedAt.IsZero()
 }
 
 func cursorUpdate(before, after *MapCursor) bool {
@@ -205,7 +218,18 @@ func cursorUpdate(before, after *MapCursor) bool {
 	if after == nil || after.Revision.Network < before.Revision.Network || after.IssuedAt.Before(before.IssuedAt) {
 		return false
 	}
+	old, next := before.WindowsUpdatePolicy, after.WindowsUpdatePolicy
+	settings, previous := after.ClientSettings, before.ClientSettings
+	if settings.SourceRevision < previous.SourceRevision || settings.SourceRevision == previous.SourceRevision && settings != previous {
+		return false
+	}
+	if next.SourceRevision < old.SourceRevision || next.SourceRevision == old.SourceRevision && next.TargetTag != old.TargetTag {
+		return false
+	}
 	if before.PayloadHash == after.PayloadHash {
+		if old != next || settings != previous || !before.MetricsUntil.IsZero() && !before.MetricsUntil.Equal(after.MetricsUntil) {
+			return false
+		}
 		return before.Revision == after.Revision && before.IssuedAt.Equal(after.IssuedAt)
 	}
 	return before.Revision != after.Revision || after.IssuedAt.After(before.IssuedAt)
@@ -215,7 +239,7 @@ func sameCursor(before, after *MapCursor) bool {
 	if before == nil || after == nil {
 		return before == nil && after == nil
 	}
-	return before.Revision == after.Revision && before.PayloadHash == after.PayloadHash && before.IssuedAt.Equal(after.IssuedAt)
+	return before.MetricsUntil.Equal(after.MetricsUntil) && before.ClientSettings == after.ClientSettings && before.WindowsUpdatePolicy == after.WindowsUpdatePolicy && before.Revision == after.Revision && before.PayloadHash == after.PayloadHash && before.IssuedAt.Equal(after.IssuedAt)
 }
 
 func (c *ConnectionState) AcceptIntent(intent DesiredIntent, now time.Time) (bool, error) {
@@ -345,6 +369,9 @@ func validateConnection(profile Profile) error {
 	if !validEndpointRequest(profile) {
 		return ErrCorrupt
 	}
+	if c.DirectStop != nil && !c.DirectStop.Matches(profile) {
+		return ErrCorrupt
+	}
 	j := c.Journal
 	if j == nil {
 		return nil
@@ -437,7 +464,7 @@ func connectionUpdate(before, after *ConnectionState) error {
 		if after == nil {
 			return nil
 		}
-		if after.Generation != 1 || after.EndpointGeneration != 0 || after.Journal != nil || after.MapCursor != nil || after.LastAppliedMap != nil || after.EndpointRequest != nil {
+		if after.Generation != 1 || after.EndpointGeneration != 0 || after.Journal != nil || after.DirectStop != nil || after.MapCursor != nil || after.LastAppliedMap != nil || after.EndpointRequest != nil {
 			return ErrCorrupt
 		}
 		return nil
@@ -453,6 +480,12 @@ func connectionUpdate(before, after *ConnectionState) error {
 	}
 	if !endpointRequestUpdate(before, after) {
 		return ErrCorrupt
+	}
+	if r := after.DirectStop; r != nil && !reflect.DeepEqual(before.DirectStop, r) {
+		if r.Generation != before.Generation || r.Generation != after.Generation || after.Journal != nil ||
+			before.DirectStop != nil && !r.VerifiedAt.After(before.DirectStop.VerifiedAt) {
+			return ErrCorrupt
+		}
 	}
 	if !sameCursor(before.MapCursor, after.MapCursor) && (after.Intent != IntentConnected || before.Generation != after.Generation) {
 		return ErrCorrupt

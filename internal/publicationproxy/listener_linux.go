@@ -15,6 +15,13 @@ type overlayConn struct {
 	peer *api.PublicationPeer
 }
 
+func (c *overlayConn) CloseWrite() error {
+	if half, ok := c.Conn.(interface{ CloseWrite() error }); ok {
+		return half.CloseWrite()
+	}
+	return c.Close()
+}
+
 func authenticatedPeer(conn net.Conn) *api.PublicationPeer {
 	if secure, ok := conn.(*tls.Conn); ok {
 		conn = secure.NetConn()

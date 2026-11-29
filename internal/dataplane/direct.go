@@ -308,6 +308,11 @@ func (e *Engine) ProbeDirect(ctx context.Context) error {
 	if e.bind == nil || !e.bind.permissions().NewFlows {
 		return ErrNoAuthority
 	}
+	// WireGuard itself initiates handshakes on authorized outbound data and
+	// responds to inbound handshakes without a proactive keepalive.
+	if e.lazy {
+		return nil
+	}
 	d, ok := e.device.(interface {
 		LookupPeer(device.NoisePublicKey) *device.Peer
 	})

@@ -16,6 +16,55 @@ import (
 const journalID = "a47f5341-4c8a-443b-a498-8e632369d6a7"
 const filterKey = "d605f76b-bae3-4a4c-81c3-3e035d8ee644"
 
+func TestWindowsUpdatePolicyCursor(t *testing.T) {
+	before := MapCursor{PayloadHash: strings.Repeat("ab", 32), IssuedAt: time.Unix(100, 0)}
+	before.Revision.Network = 1
+	before.WindowsUpdatePolicy.SourceRevision = 3
+	before.WindowsUpdatePolicy.TargetTag = "v0.4.0"
+	if !cursorUpdate(&before, &before) {
+		t.Fatal("exact replay rejected")
+	}
+	for _, tc := range []struct {
+		revision uint64
+		tag      string
+		accepted bool
+	}{
+		{0, "", false}, {2, "v0.4.0", false}, {3, "", false},
+		{3, "v0.4.0", true}, {4, "", true}, {4, "v0.3.0", true},
+		{4, "latest", false},
+	} {
+		next := before
+		next.Revision.Network++
+		next.PayloadHash = strings.Repeat("cd", 32)
+		next.WindowsUpdatePolicy.SourceRevision = tc.revision
+		next.WindowsUpdatePolicy.TargetTag = tc.tag
+		if got := cursorUpdate(&before, &next); got != tc.accepted {
+			t.Errorf("policy revision %d target %q accepted = %t", tc.revision, tc.tag, got)
+		}
+	}
+	changed := before
+	changed.WindowsUpdatePolicy.SourceRevision++
+	if sameCursor(&before, &changed) || cursorUpdate(&before, &changed) {
+		t.Fatal("policy change accepted for identical signed map hash")
+	}
+}
+
+func TestAccountClientSettingsCursorRejectsStaleConsent(t *testing.T) {
+	before := MapCursor{PayloadHash: strings.Repeat("ab", 32), IssuedAt: time.Unix(100, 0)}
+	before.Revision.Network = 2
+	before.ClientSettings.SourceRevision = 4
+	next := before
+	next.Revision.Network++
+	next.PayloadHash = strings.Repeat("cd", 32)
+	next.ClientSettings.MetricsPushEnabled = true
+	for _, version := range []uint64{0, 3, 4, 5} {
+		next.ClientSettings.SourceRevision = version
+		if got := cursorUpdate(&before, &next); got != (version == 5) {
+			t.Fatalf("consent at revision %d accepted = %t", version, got)
+		}
+	}
+}
+
 func registeredStateFixture(t *testing.T) (*Store, *memoryBackend, time.Time) {
 	t.Helper()
 	s, b := fixture(t)

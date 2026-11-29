@@ -64,6 +64,7 @@ type LinuxSession struct {
 	policy            linuxFilterPlan
 	retained          []netip.Addr
 	prepared, stopped bool
+	drainedPackets    *packetSwitch
 	flows             connectivity.FlowMonitor
 	publication       *publicationproxy.LinuxWorker
 	resourcePathState
@@ -566,6 +567,9 @@ func (s *LinuxSession) Stop(ctx context.Context) error {
 	var closeErr error
 	if s.packets != nil {
 		closeErr = s.packets.Close()
+		if closeErr == nil {
+			s.drainedPackets = s.packets
+		}
 		s.packets, s.link = nil, nil
 	} else if s.link != nil {
 		closeErr = s.link.device.Close()
@@ -784,6 +788,29 @@ func (s *LinuxSession) reconcileResourcePaths(ctx context.Context) error {
 		defer clear(profile.Keys.WireGuardPrivate)
 		return s.engine.applyPaths(ctx, m, profile.Keys.WireGuardPrivate, paths)
 	})
+}
+
+func (s *LinuxSession) VerifyDirectPathStopped(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.stopped || s.prepared || s.drainedPackets == nil || s.engine != nil || s.link != nil || s.identity.tunnel == "" {
+		return ErrAdapterOwnership
+	}
+	select {
+	case <-s.drainedPackets.done:
+	default:
+		return ErrAdapterOwnership
+	}
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return err
+	}
+	for _, iface := range interfaces {
+		if iface.Name == s.identity.tunnel {
+			return ErrAdapterOwnership
+		}
+	}
+	return ctx.Err()
 }
 
 func (s *LinuxSession) underlayAddresses() ([]netip.Addr, error) {

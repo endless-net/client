@@ -18,15 +18,16 @@ import (
 // relayMux has one frame reader per TLS connection. Ciphertext is demultiplexed
 // into bounded per-peer queues; the engine must authenticate it independently.
 type relayMux struct {
-	mu        sync.Mutex
-	ctx       context.Context
-	cancel    context.CancelFunc
-	transport *RelayTransport
-	maxPeers  int
-	peers     map[string]*relayPeerBind
-	wake      chan struct{}
-	done      chan struct{}
-	closed    bool
+	mu           sync.Mutex
+	ctx          context.Context
+	cancel       context.CancelFunc
+	transport    *RelayTransport
+	maxPeers     int
+	peers        map[string]*relayPeerBind
+	wake         chan struct{}
+	done         chan struct{}
+	closed       bool
+	remoteDemand func(string)
 }
 
 func newRelayMux(parent context.Context, t *RelayTransport, maxPeers int) (*relayMux, error) {
@@ -61,9 +62,12 @@ func (m *relayMux) run() {
 		}
 		m.mu.Lock()
 		bind := m.peers[peer]
+		demand := m.remoteDemand
 		m.mu.Unlock()
 		if bind != nil {
 			bind.enqueue(raw)
+		} else if demand != nil {
+			demand(peer)
 		}
 	}
 }

@@ -20,9 +20,9 @@ func TestPublicationRequiresLiveLeaseAndSignedTargetPort(t *testing.T) {
 	g := peer.ACLGrants[0]
 	g.ValidUntil = &cutoff
 	long := peer.ACLGrants[0]
-	long.AllowedPorts = []contract.ACLPort{{Protocol: "tcp", Port: 8443}}
+	long.AllowedPorts = []contract.ACLPort{{Protocol: "tcp", Port: 8443}, {Protocol: "udp", Port: 5353}}
 	f.value.Peers[0].ACLGrants = []contract.ACLGrant{g, long}
-	f.value.Network.Services = []contract.AdvertisedService{{ID: "docs", Name: "Docs", DNSName: "docs.internal", Hosts: []contract.ServiceHost{{NodeID: peer.ID, PublicKey: peer.PublicKey}}, Ports: []contract.ServicePort{{Protocol: "tcp", Port: 443}, {Protocol: "tcp", Port: 8443}}}}
+	f.value.Network.Services = []contract.AdvertisedService{{ID: "docs", Name: "Docs", DNSName: "docs.internal", Hosts: []contract.ServiceHost{{NodeID: peer.ID, PublicKey: peer.PublicKey}}, Ports: []contract.ServicePort{{Protocol: "tcp", Port: 443}, {Protocol: "tcp", Port: 8443}, {Protocol: "udp", Port: 5353}}}}
 	second := peer
 	second.ID = "other"
 	second.PublicKey = newMapFixture(t).value.Node.PublicKey
@@ -68,6 +68,61 @@ func TestPublicationRequiresLiveLeaseAndSignedTargetPort(t *testing.T) {
 		}
 		return b
 	}
+	t.Run("socket listeners require an exact binding and signed protocol", func(t *testing.T) {
+		isolated, err := NewPublicationRoutes(exe, lease, func() time.Time { return now })
+		if err != nil {
+			t.Fatal(err)
+		}
+		snapshot := proto.CloneOf(packet)
+		raw := snapshot.Routes[0]
+		raw.TargetHttps = false
+		raw.Socket = &api.PublicationSocket{Protocol: api.PublicationSocketProtocol_PUBLICATION_SOCKET_PROTOCOL_TCP, ListenPort: 9443}
+		if err := isolated.Install(snapshot); err != nil {
+			t.Fatal(err)
+		}
+		dst, err := isolated.ResolveSocket(host, raw.Socket, who)
+		if err != nil || dst.Address.Port() != 443 {
+			t.Fatal(dst, err)
+		}
+		if _, err := isolated.ResolveSocket(host, raw.Socket, nil); err != ErrPublication {
+			t.Fatal("source admission", err)
+		}
+		if _, err := isolated.Resolve(host, who); err != ErrPublication || isolated.AllowsCertificate(host) || len(isolated.CertificateNames()) != 0 {
+			t.Fatal("HTTP admitted socket", err)
+		}
+		wrong := proto.CloneOf(raw.Socket)
+		wrong.ListenPort++
+		if _, err := isolated.ResolveSocket(host, wrong, who); err != ErrPublication {
+			t.Fatal("different listener admitted", err)
+		}
+		other := proto.CloneOf(raw)
+		other.Hostname, other.ServiceId = "other.example.org", "other"
+		snapshot.Generation++
+		snapshot.Routes = append(snapshot.Routes, other)
+		if err := isolated.Install(snapshot); err != ErrPublication {
+			t.Fatal("duplicate listener", err)
+		}
+		raw.Socket.Protocol = api.PublicationSocketProtocol_PUBLICATION_SOCKET_PROTOCOL_UDP
+		if err := isolated.Install(snapshot); err != nil {
+			t.Fatal("distinct transports", err)
+		}
+		if _, err := isolated.ResolveSocket(host, raw.Socket, who); err != ErrPublicationTarget {
+			t.Fatal("UDP accepted TCP-only service", err)
+		}
+		raw.TargetPort = 5353
+		snapshot.Generation++
+		if err := isolated.Install(snapshot); err != nil {
+			t.Fatal(err)
+		}
+		b, err := isolated.ResolveSocket(host, raw.Socket, who)
+		if err != nil || b.Address.Port() != 5353 {
+			t.Fatal(b, err)
+		}
+		if ev := isolated.SocketEventScope(host, raw.Socket); ev == nil || !proto.Equal(ev.Event.Socket, raw.Socket) || isolated.PublicationEventScope(host) != nil {
+			t.Fatal("wrong event transport", ev)
+		}
+
+	})
 	install()
 	resolve(nil, false)
 	spoof := proto.CloneOf(who)

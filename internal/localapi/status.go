@@ -90,6 +90,10 @@ func (c *Controller) statusAndObservation(s state.State, caller localipc.Princip
 			r.ServiceState = clientv0.ServiceState_SERVICE_STATE_DISCONNECTED
 			r.ControlState = clientv0.ControlState_CONTROL_STATE_REGISTERED
 			r.AccountId = a.AccountID
+			if conn := profile.Connection; conn != nil && conn.MapCursor != nil && conn.MapCursor.WindowsUpdatePolicy.Valid() {
+				target := conn.MapCursor.WindowsUpdatePolicy
+				r.WindowsUpdatePolicy = &clientv0.WindowsUpdatePolicy{SourceRevision: target.SourceRevision, TargetTag: target.TargetTag}
+			}
 			r.NodeId = a.NodeID
 			r.Network = &clientv0.Network{Id: a.NetworkID}
 		}

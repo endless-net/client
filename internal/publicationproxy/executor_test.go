@@ -38,6 +38,10 @@ type publicationControl struct {
 	lost    bool
 }
 
+func (*publicationControl) IngestPublicationEvent(context.Context, *connect.Request[api.IngestPublicationEventRequest]) (*connect.Response[api.IngestPublicationEventResponse], error) {
+	return nil, errors.New("unexpected request event during route reconciliation")
+}
+
 func (f *publicationControl) GetPublicationRoutes(ctx context.Context, req *connect.Request[api.GetPublicationRoutesRequest]) (*connect.Response[api.GetPublicationRoutesResponse], error) {
 	if _, ok := ctx.Deadline(); !ok || !proto.Equal(req.Msg.Executor, f.s.Executor) {
 		return nil, connectivity.ErrConfig
