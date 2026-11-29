@@ -104,7 +104,9 @@ func (s *ProtectedState) start(ctx context.Context) error {
 
 func (s *ProtectedState) accepts(snapshot state.State) bool {
 	c := s.config
-	if len(snapshot.Profiles) > c.MaxProfiles || (snapshot.OwnerSID != "" && !configSID(snapshot.OwnerSID)) {
+	// MaxProfiles limits profile creation. Loading an existing installation
+	// must also work when its configured limit has since been lowered.
+	if snapshot.OwnerSID != "" && !configSID(snapshot.OwnerSID) {
 		return false
 	}
 	for _, p := range snapshot.Profiles {
