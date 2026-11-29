@@ -174,7 +174,7 @@ type metricsTransport struct{ http.RoundTripper }
 func (t metricsTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	response, err := t.RoundTripper.RoundTrip(r)
 	if err == nil && (response.StatusCode < 200 || response.StatusCode >= 300) {
-		response.Body.Close()
+		_ = response.Body.Close()
 		return nil, metricsHTTPStatus(response.StatusCode)
 	}
 	return response, err
