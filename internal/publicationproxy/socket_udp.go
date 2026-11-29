@@ -26,7 +26,7 @@ func (s *socketListeners) serveUDP(parent context.Context, r *api.PublicationRou
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	defer cancel()
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	var mu sync.Mutex
 	sessions := make(map[string]chan []byte)
 	buffer := make([]byte, 65535)
@@ -82,7 +82,7 @@ func (s *socketListeners) forwardUDP(ctx context.Context, r *api.PublicationRout
 		s.event(run, event, api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_TARGET_UNAVAILABLE, target.Peer.NodeID)
 		return
 	}
-	defer backend.Close()
+	defer func() { _ = backend.Close() }()
 	current := func() bool {
 		if run.Err() != nil || target.Generation.Err() != nil {
 			return false

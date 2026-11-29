@@ -58,7 +58,11 @@ func TestClientMetricsOTLPUsesConfiguredReceiverAndStageOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer exp.Shutdown(context.Background())
+	defer func() {
+		if err := exp.Shutdown(context.Background()); err != nil {
+			t.Errorf("shutdown metrics exporter: %v", err)
+		}
+	}()
 	p := &clientMetricsPush{windows: make(map[performance.Stage]metricWindow), timeout: time.Second, export: exp.Export,
 		read: func(context.Context) (metricsScope, time.Time) {
 			return metricsScope{profile: "profile", account: "account"}, time.Now().Add(time.Hour)

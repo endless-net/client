@@ -5,8 +5,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	pathrule "github.com/endless-net/management/api/publication"
-	"github.com/google/uuid"
 	"log/slog"
 	"net"
 	"net/http"
@@ -15,6 +13,9 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	pathrule "github.com/endless-net/management/api/publication"
+	"github.com/google/uuid"
 
 	"github.com/endless-net/client/internal/connectivity"
 	api "github.com/endless-net/management/api/v1"

@@ -3,7 +3,6 @@ package publicationproxy
 import (
 	"context"
 	"errors"
-	"google.golang.org/protobuf/types/known/timestamppb"
 	"io"
 	"net"
 	"net/netip"
@@ -11,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/endless-net/client/internal/connectivity"
 	contract "github.com/endless-net/coordinator/api/enrollment"
@@ -62,8 +63,8 @@ func TestSocketAdmissionForwardingAndWithdrawal(t *testing.T) {
 			}
 			route := &api.PublicationRoute{Hostname: "app.example.org", Socket: sock}
 			proxySide, service := net.Pipe()
-			defer service.Close()
-			defer proxySide.Close()
+			defer func() { _ = service.Close() }()
+			defer func() { _ = proxySide.Close() }()
 			_ = service.SetDeadline(time.Now().Add(2 * time.Second))
 			events := make(chan *api.PublicationRequestEvent, 2)
 			s := &socketListeners{routes: socketFixture{target, source}, identity: func(net.Conn) *api.PublicationPeer { return source },
@@ -78,7 +79,7 @@ func TestSocketAdmissionForwardingAndWithdrawal(t *testing.T) {
 			done := make(chan struct{})
 			if protocol == "tcp" {
 				caller, front := net.Pipe()
-				defer caller.Close()
+				defer func() { _ = caller.Close() }()
 				_ = caller.SetDeadline(time.Now().Add(2 * time.Second))
 				go func() { defer close(done); s.forwardTCP(ctx, route, front) }()
 				go func() { _, _ = caller.Write([]byte("ask")) }()

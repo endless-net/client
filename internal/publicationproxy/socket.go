@@ -112,7 +112,7 @@ func (s *socketListeners) sync(ctx context.Context, lease *api.GetPublicationRou
 func (s *socketListeners) acceptTCP(ctx context.Context, l net.Listener, r *api.PublicationRoute) {
 	stop := context.AfterFunc(ctx, func() { _ = l.Close() })
 	defer stop()
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	var workers sync.WaitGroup
 	run, cancel := context.WithCancel(ctx)
 	defer workers.Wait()
@@ -180,7 +180,7 @@ func (s *socketListeners) event(ctx context.Context, req *api.IngestPublicationE
 }
 
 func (s *socketListeners) forwardTCP(ctx context.Context, r *api.PublicationRoute, front net.Conn) {
-	defer front.Close()
+	defer func() { _ = front.Close() }()
 	source := s.identity(front)
 	event := s.routes.SocketEventScope(r.Hostname, r.Socket)
 	target, err := s.routes.ResolveSocket(r.Hostname, r.Socket, source)
@@ -201,7 +201,7 @@ func (s *socketListeners) forwardTCP(ctx context.Context, r *api.PublicationRout
 		s.event(run, event, api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_TARGET_UNAVAILABLE, target.Peer.NodeID)
 		return
 	}
-	defer back.Close()
+	defer func() { _ = back.Close() }()
 	current := func() bool {
 		if run.Err() != nil || target.Generation.Err() != nil {
 			return false
