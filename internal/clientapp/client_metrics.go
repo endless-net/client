@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/performance"
 	"github.com/endless-net/client/internal/state"
@@ -201,10 +202,12 @@ func (t *Telemetry) bindClientMetrics(lc fx.Lifecycle, c TelemetryConfig, store 
 	httpClient := &http.Client{Transport: metricsTransport{transport}, Timeout: c.MetricsTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	var exporter sdkmetric.Exporter
 	p := &clientMetricsPush{logger: t.signals.logger, interval: c.MetricsInterval, timeout: c.MetricsTimeout, windows: make(map[performance.Stage]metricWindow), refreshRequest: make(chan struct{}, 1)}
+	reporter := diagnostics.New(t.signals.logger, operationFailureCode)
 	p.read = func(ctx context.Context) (metricsScope, time.Time) {
 		s, err := store.Load(ctx)
 		defer clearConnectionStateKeys(s)
 		if err != nil {
+			diagnostics.Report(reporter.Context(ctx), "metrics.read_consent", err)
 			return metricsScope{}, time.Time{}
 		}
 		return metricConsent(s, time.Now())

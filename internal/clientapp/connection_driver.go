@@ -14,6 +14,7 @@ import (
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/dataplane"
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 )
@@ -50,13 +51,14 @@ type nativeConnectionSession interface {
 }
 
 type connectionFactory struct {
-	store      *state.Store
-	transport  *connectivity.Transport
-	config     connectionConfig
-	makeNative func(context.Context, string, uint64) (nativeConnectionSession, error)
-	cleanup    func(context.Context, string) error
-	stream     func(context.Context, *connectivity.Verifier, *state.MapCursor, func(context.Context, connectivity.Map) error) error
-	endpoint   func() (netip.AddrPort, error)
+	diagnostics *diagnostics.Reporter
+	store       *state.Store
+	transport   *connectivity.Transport
+	config      connectionConfig
+	makeNative  func(context.Context, string, uint64) (nativeConnectionSession, error)
+	cleanup     func(context.Context, string) error
+	stream      func(context.Context, *connectivity.Verifier, *state.MapCursor, func(context.Context, connectivity.Map) error) error
+	endpoint    func() (netip.AddrPort, error)
 }
 
 func clearConnectionKeys(value state.State) {
@@ -131,7 +133,7 @@ func (f *connectionFactory) newOwner(lifetime context.Context, profile string, g
 	if lifetime == nil || lifetime.Err() != nil || !validConfigID(profile) || generation == 0 {
 		return nil, ErrConnectionWorker
 	}
-	ctx, cancel := context.WithCancel(lifetime)
+	ctx, cancel := context.WithCancel(f.diagnostics.Context(lifetime))
 	return &connectionDriver{factory: f, verifier: f.config.Verifier, profile: profile, generation: generation, lifetime: ctx, cancel: cancel, frames: make(chan connectionFrame, f.config.MaxQueuedMaps), fatal: make(chan error, 1), applied: make(chan struct{}, 1), credentialsReady: make(chan struct{}), credentialsStarted: make(chan struct{})}, nil
 }
 
@@ -935,6 +937,7 @@ func (d *connectionDriver) Disconnect(ctx context.Context) error {
 	if _, bounded := ctx.Deadline(); !bounded {
 		return ErrConnectionWorker
 	}
+	ctx = d.factory.diagnostics.Context(ctx)
 	d.cancel()
 	d.mu.Lock()
 	native, done := d.native, d.done
@@ -972,6 +975,9 @@ func (d *connectionDriver) Disconnect(ctx context.Context) error {
 			var journalErr error
 			if observation, err := connectivity.CaptureDirectStop(reportCtx, p, d.verifier, reader); err == nil {
 				journalErr = changeDirectStop(reportCtx, d.factory.store, p.ID, p.Connection.DirectStop, observation)
+				diagnostics.Report(ctx, "direct_stop.persist", journalErr)
+			} else {
+				diagnostics.Report(ctx, "direct_stop.capture", err)
 			}
 			cancel()
 			if journalErr != nil && !errors.Is(journalErr, state.ErrStale) {
@@ -985,7 +991,7 @@ func (d *connectionDriver) Disconnect(ctx context.Context) error {
 	if disconnected {
 		// This ACK is discovery only. Local teardown success does not depend on
 		// control-plane availability; the frozen pending request remains visible.
-		_ = d.announce(ctx, withdrawEndpoint, native)
+		diagnostics.Report(ctx, "endpoint.withdraw", d.announce(ctx, withdrawEndpoint, native))
 	}
 	return ctx.Err()
 }

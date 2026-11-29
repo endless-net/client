@@ -5,6 +5,7 @@ package dataplane
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"net/netip"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/diagnostics"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -91,6 +93,7 @@ func (p *sessionDNSProxy) reply(packet []byte) []byte {
 	if p.active() && p.ctx.Err() == nil {
 		ctx, cancel := context.WithTimeout(p.ctx, p.timeout)
 		response, err := p.routes.Exchange(ctx, packet, p)
+		diagnostics.Report(p.ctx, "dns.exchange", err)
 		cancel()
 		if err == nil && p.active() && p.ctx.Err() == nil {
 			return response
@@ -115,6 +118,7 @@ func (p *sessionDNSProxy) serveUDP() {
 	for {
 		n, from, err := p.udp.ReadFromUDPAddrPort(buf)
 		if err != nil {
+			diagnostics.Report(p.ctx, "dns.udp_read", err)
 			return
 		}
 		if !from.Addr().IsLoopback() {
@@ -122,7 +126,8 @@ func (p *sessionDNSProxy) serveUDP() {
 		}
 		if reply := p.reply(buf[:n]); reply != nil {
 			if datagram := dnsUDPReply(buf[:n], reply); len(datagram) > 0 {
-				_, _ = p.udp.WriteToUDPAddrPort(datagram, from)
+				_, err := p.udp.WriteToUDPAddrPort(datagram, from)
+				diagnostics.Report(p.ctx, "dns.udp_reply", err)
 			}
 		}
 	}
@@ -180,11 +185,14 @@ func (p *sessionDNSProxy) serveTCP() {
 	for {
 		c, err := p.tcp.AcceptTCP()
 		if err != nil {
+			diagnostics.Report(p.ctx, "dns.tcp_accept", err)
 			return
 		}
 		if c.RemoteAddr().(*net.TCPAddr).AddrPort().Addr().IsLoopback() {
 			stop := context.AfterFunc(p.ctx, func() { _ = c.Close() })
-			if c.SetDeadline(time.Now().Add(p.timeout)) == nil {
+			if err := c.SetDeadline(time.Now().Add(p.timeout)); err != nil {
+				diagnostics.Report(p.ctx, "dns.tcp_deadline", err)
+			} else {
 				p.tcpQuery(c)
 			}
 			stop()
@@ -195,10 +203,14 @@ func (p *sessionDNSProxy) serveTCP() {
 func (p *sessionDNSProxy) tcpQuery(c *net.TCPConn) {
 	var length [2]byte
 	if _, err := io.ReadFull(c, length[:]); err != nil {
+		if !errors.Is(err, io.EOF) {
+			diagnostics.Report(p.ctx, "dns.tcp_read_length", err)
+		}
 		return
 	}
 	packet := make([]byte, binary.BigEndian.Uint16(length[:]))
 	if _, err := io.ReadFull(c, packet); err != nil {
+		diagnostics.Report(p.ctx, "dns.tcp_read_query", err)
 		return
 	}
 	reply := p.reply(packet)
@@ -206,5 +218,6 @@ func (p *sessionDNSProxy) tcpQuery(c *net.TCPConn) {
 		return
 	}
 	binary.BigEndian.PutUint16(length[:], uint16(len(reply)))
-	_, _ = c.Write(append(length[:], reply...))
+	_, err := c.Write(append(length[:], reply...))
+	diagnostics.Report(p.ctx, "dns.tcp_reply", err)
 }

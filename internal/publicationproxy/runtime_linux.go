@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/diagnostics"
 	contract "github.com/endless-net/coordinator/api/enrollment"
 	api "github.com/endless-net/management/api/v1"
 	rpc "github.com/endless-net/management/api/v1/managementapiconnect"
@@ -20,6 +21,7 @@ import (
 // LinuxRuntime is installed only in the dedicated proxy process. Its node
 // session supplies the verified lease and the interface it actually owns.
 type LinuxRuntime struct {
+	Diagnostics   *diagnostics.Reporter
 	PublicAddress netip.AddrPort
 	Executor      *api.PublicationExecutor
 	Management    rpc.PublicationExecutorServiceClient
@@ -197,7 +199,7 @@ func (p *LinuxRuntime) Start(ctx context.Context, lease *connectivity.Lease, ind
 	go func() {
 		defer close(worker.done)
 		defer cancel()
-		worker.err = Serve(run, both, server, certs, routes, p.Management, dial, sockets)
+		worker.err = Serve(p.Diagnostics.Context(run), both, server, certs, routes, p.Management, dial, sockets)
 	}()
 	return worker, nil
 }

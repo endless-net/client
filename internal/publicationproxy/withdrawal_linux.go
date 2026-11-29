@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/diagnostics"
 	api "github.com/endless-net/management/api/v1"
 	"google.golang.org/protobuf/proto"
 )
@@ -30,7 +31,7 @@ func (p *LinuxRuntime) ReportIdleWithdrawals(ctx context.Context) {
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
 	for ctx.Err() == nil {
-		_ = p.reportIdle(ctx)
+		_ = p.reportIdle(p.Diagnostics.Context(ctx))
 		select {
 		case <-ctx.Done():
 			return
@@ -39,7 +40,9 @@ func (p *LinuxRuntime) ReportIdleWithdrawals(ctx context.Context) {
 	}
 }
 
-func (p *LinuxRuntime) reportIdle(parent context.Context) error {
+func (p *LinuxRuntime) reportIdle(parent context.Context) (failure error) {
+	operation := "publication.withdraw.fetch"
+	defer func() { diagnostics.Report(parent, operation, failure) }()
 	p.mu.Lock()
 	prior := p.worker
 	idle := p.drained()
@@ -58,6 +61,7 @@ func (p *LinuxRuntime) reportIdle(parent context.Context) error {
 	}
 	s := res.Msg
 	now := time.Now()
+	operation = "publication.withdraw.validate_lease"
 	if !proto.Equal(s.Executor, p.Executor) || s.Generation == 0 || s.LeaseId == "" || s.IssuedAt.CheckValid() != nil || s.ValidUntil.CheckValid() != nil || now.Before(s.IssuedAt.AsTime()) || !now.Before(s.ValidUntil.AsTime()) {
 		return connectivity.ErrPublication
 	}
@@ -69,12 +73,11 @@ func (p *LinuxRuntime) reportIdle(parent context.Context) error {
 	if prior != p.worker || !p.drained() {
 		return nil
 	}
+	operation = "publication.withdraw.report"
 	ack, err := p.Management.ReportPublicationRoutes(ctx, connect.NewRequest(&api.ReportPublicationRoutesRequest{Executor: p.Executor, Generation: s.Generation, LeaseId: s.LeaseId}))
 	if err != nil {
 		return err
 	}
-	if ack == nil || ack.Msg.GetAcknowledgedGeneration() != s.Generation || ack.Msg.GetLeaseId() != s.LeaseId {
-		return connectivity.ErrPublication
-	}
-	return nil
+	operation = "publication.withdraw.validate_ack"
+	return validatePublicationAck(ack, s.Generation, s.LeaseId)
 }

@@ -5,6 +5,7 @@ package localipc
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"strings"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
@@ -16,6 +17,9 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
+
+var ErrPipeAuthentication = errors.New("local pipe authentication failed")
+var ErrSocketAccess = errors.New("invalid or inaccessible Client Unix socket")
 
 type Principal struct {
 	SID           string

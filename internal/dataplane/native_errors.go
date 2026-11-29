@@ -3,6 +3,7 @@ package dataplane
 import "errors"
 
 var (
+	ErrAdapterUncertain  = errors.New("tunnel adapter outcome uncertain")
 	ErrAdapterPermission = errors.New("tunnel adapter permission denied")
 	ErrAdapterConflict   = errors.New("tunnel adapter conflicts with existing interface")
 	ErrAdapterOwnership  = errors.New("tunnel adapter ownership changed")

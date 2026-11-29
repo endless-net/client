@@ -13,6 +13,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/diagnostics"
 	api "github.com/endless-net/management/api/v1"
 	rpc "github.com/endless-net/management/api/v1/managementapiconnect"
 	"google.golang.org/protobuf/proto"
@@ -41,7 +42,9 @@ type controlLoop struct {
 	pending      *api.ReportPublicationRoutesRequest
 }
 
-func (c *controlLoop) update(parent context.Context) error {
+func (c *controlLoop) update(parent context.Context) (failure error) {
+	operation := "publication.fetch"
+	defer func() { diagnostics.Report(parent, operation, failure) }()
 	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 	fetched, err := c.management.GetPublicationRoutes(ctx, connect.NewRequest(&api.GetPublicationRoutesRequest{Executor: c.routes.Executor()}))
 	cancel()
@@ -57,6 +60,7 @@ func (c *controlLoop) update(parent context.Context) error {
 		if c.sockets != nil {
 			c.sockets.stop()
 		}
+		operation = "publication.install"
 		if err = c.gate.replace(parent, func() error { return c.routes.Install(s) }); err != nil {
 			// The gate is fenced even when install rejected a stale or malformed set.
 			c.snapshot = nil
@@ -66,6 +70,7 @@ func (c *controlLoop) update(parent context.Context) error {
 		c.snapshot = proto.CloneOf(s)
 		c.pending = nil
 	}
+	operation = "publication.validate_lease"
 	if !c.now().Before(s.GetValidUntil().AsTime()) {
 		return connectivity.ErrPublication
 	}
@@ -82,14 +87,30 @@ func (c *controlLoop) update(parent context.Context) error {
 	}
 	ctx, cancel = context.WithTimeout(parent, 5*time.Second)
 	defer cancel()
+	operation = "publication.report"
 	ack, err := c.management.ReportPublicationRoutes(ctx, connect.NewRequest(proto.CloneOf(c.pending)))
 	if err != nil {
 		return err
 	}
-	if ack == nil || ack.Msg.GetAcknowledgedGeneration() != s.Generation || ack.Msg.GetLeaseId() != s.LeaseId {
-		return connectivity.ErrPublication
+	operation = "publication.validate_ack"
+	if err := validatePublicationAck(ack, s.Generation, s.LeaseId); err != nil {
+		return err
 	}
 	c.pending = nil
+	return nil
+}
+
+// These fixed causes are local validation results, independent of transport success.
+func validatePublicationAck(ack *connect.Response[api.ReportPublicationRoutesResponse], generation uint64, lease string) error {
+	if ack == nil || ack.Msg == nil {
+		return errors.Join(connectivity.ErrPublication, diagnostics.Code("missing_ack"))
+	}
+	if ack.Msg.GetAcknowledgedGeneration() != generation {
+		return errors.Join(connectivity.ErrPublication, diagnostics.Code("ack_generation_mismatch"))
+	}
+	if ack.Msg.GetLeaseId() != lease {
+		return errors.Join(connectivity.ErrPublication, diagnostics.Code("ack_lease_mismatch"))
+	}
 	return nil
 }
 

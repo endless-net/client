@@ -1,16 +1,20 @@
 package connectivity
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/netip"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -92,7 +96,19 @@ func TestDNSExchangeConfinesRetriesAndTCPToSelectedZone(t *testing.T) {
 		dial := &dnsTestDialer{endpoints: map[string]string{first: udp(failed), second: udp(truncated), stream: tcp(nx)}}
 		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
-		got, err := routes.Exchange(ctx, query, dial)
+		var logs bytes.Buffer
+		reporter := diagnostics.New(slog.New(slog.NewJSONHandler(&logs, nil)), func(err error) string {
+			var code diagnostics.Code
+			if errors.As(err, &code) {
+				return string(code)
+			}
+			return "unexpected"
+		})
+		got, err := routes.Exchange(reporter.Context(ctx), query, dial)
+		var event struct{ Operation, Code string }
+		if err := json.Unmarshal(logs.Bytes(), &event); err != nil || event.Operation != "dns.upstream_udp" || event.Code != "dns_server_failure" {
+			t.Fatalf("unexpected DNS diagnostics: %s", logs.Bytes())
+		}
 		if err != nil || !slices.Equal(got, nx) || !slices.Equal(dial.calls, []string{first, second, stream}) {
 			t.Fatal("DNS response or upstream sequence", err, dial.calls)
 		}

@@ -56,6 +56,7 @@ func (i *IPC) start(ctx context.Context) error {
 	listener, err := i.listen()
 	if err != nil {
 		i.mu.Unlock()
+		logOperationFailure(ctx, i.logger, "ipc.listen", err)
 		return ErrIPC
 	}
 	i.listener = &ipcListener{Listener: listener, connections: make(map[*ipcConnection]struct{}), slots: make(chan struct{}, i.maxConnections), done: make(chan struct{})}
@@ -72,6 +73,12 @@ func (i *IPC) start(ctx context.Context) error {
 		close(i.served)
 	}()
 	err = i.probe(ctx)
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		logOperationFailure(ctx, i.logger, "ipc.probe", err)
+	}
 	if err == nil && ctx.Err() == nil {
 		select {
 		case <-i.served:
@@ -83,7 +90,9 @@ func (i *IPC) start(ctx context.Context) error {
 	// here as well; cleanup has its own explicit bounded budget.
 	cleanup, cancel := context.WithTimeout(context.Background(), i.drain)
 	defer cancel()
-	_ = i.stop(cleanup)
+	if err := i.stop(cleanup); err != nil {
+		logOperationFailure(cleanup, i.logger, "ipc.start_cleanup", err)
+	}
 	return ErrIPC
 }
 
@@ -142,12 +151,12 @@ func (i *IPC) stop(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
 		i.force()
-		return ErrIPC
+		return errors.Join(ErrIPC, ctx.Err())
 	case <-i.timedOut:
-		return ErrIPC
+		return errors.Join(ErrIPC, context.DeadlineExceeded)
 	case <-i.closed:
 		if ctx.Err() != nil {
-			return ErrIPC
+			return errors.Join(ErrIPC, ctx.Err())
 		}
 		i.mu.Lock()
 		defer i.mu.Unlock()
@@ -158,7 +167,7 @@ func (i *IPC) stop(ctx context.Context) error {
 func (i *IPC) force() {
 	i.forceOnce.Do(func() {
 		i.mu.Lock()
-		i.closeErr = ErrIPC
+		i.closeErr = errors.Join(ErrIPC, context.DeadlineExceeded)
 		i.mu.Unlock()
 		i.listener.abort()
 		close(i.timedOut)

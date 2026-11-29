@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/endless-net/client/api/transport"
+	"github.com/endless-net/client/internal/diagnostics"
 )
 
 var platformDirectPreparer kernelPreparer = prepareLinuxDirect
@@ -39,9 +40,9 @@ func prepareLinuxDirect(ctx context.Context, cfg directCipherConfig, channel *as
 	start := func(run func()) {
 		engine.workers.Go(func() { defer channel.cancel(); run() })
 	}
-	start(func() { _ = device.receiveCandidate(rx[0]) })
+	start(func() { diagnostics.Report(ctx, "direct.broker_receive", device.receiveCandidate(rx[0])) })
 	start(func() {
-		_ = out.forward(func(raw []byte, check func(int) error) error {
+		diagnostics.Report(ctx, "direct.broker_send", out.forward(func(raw []byte, check func(int) error) error {
 			b.mu.Lock()
 			addr := b.assignment.peerEndpoint
 			b.mu.Unlock()
@@ -49,8 +50,10 @@ func prepareLinuxDirect(ctx context.Context, cfg directCipherConfig, channel *as
 			if err != nil {
 				return err
 			}
-			return b.send([][]byte{raw}, ep, check)
-		})
+			err = b.send([][]byte{raw}, ep, check)
+			diagnostics.Report(channel.bind.ctx, "direct.send_packet", err)
+			return err
+		}))
 	})
 	start(func() {
 		for {

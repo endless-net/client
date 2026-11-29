@@ -10,6 +10,7 @@ import (
 
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/dataplane"
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/state"
 )
 
@@ -48,7 +49,7 @@ func NewWindowsConnectionFactory(store *state.Store, transport *connectivity.Tra
 	if err != nil {
 		return nil, err
 	}
-	f := &connectionFactory{store: store, transport: transport, config: c.shared(), stream: transport.StreamSnapshot}
+	f := &connectionFactory{diagnostics: diagnostics.New(c.Logger, operationFailureCode), store: store, transport: transport, config: c.shared(), stream: transport.StreamSnapshot}
 	f.endpoint = func() (netip.AddrPort, error) {
 		return underlayEndpoint(c.Endpoint, c.Native.MaxInventoryRows, c.Native.MaxInterfaces)
 	}

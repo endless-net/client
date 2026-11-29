@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/state"
 	"github.com/endless-net/client/internal/testwire"
 	contract "github.com/endless-net/coordinator/api/enrollment"
@@ -154,4 +156,27 @@ func TestDirectStopDeliveryRecoversAfterRestart(t *testing.T) {
 		t.Fatal("did not finish recovered delivery", reports, err)
 	}
 	clearConnectionKeys(stored)
+}
+
+type deniedReadback struct{ *connectionNativeFixture }
+
+func (deniedReadback) VerifyDirectPathStopped(context.Context) error { return fs.ErrPermission }
+
+func TestCaptureFailureRemainsVisibleAfterNativeTeardown(t *testing.T) {
+	f := newConnectionBackendFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var logs bytes.Buffer
+	f.factory.diagnostics = diagnostics.New(slog.New(slog.NewJSONHandler(&logs, nil)), operationFailureCode)
+	owner, err := f.factory.newOwner(ctx, workerProfile, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := owner.(*connectionDriver)
+	d.native = deniedReadback{f.native}
+	d.revokedMap.Store(true)
+	if err := d.Disconnect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	assertOperationFailure(t, logs.Bytes(), "direct_stop.capture", "permission_denied")
 }

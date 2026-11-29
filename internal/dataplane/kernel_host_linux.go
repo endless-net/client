@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/google/uuid"
 	"github.com/mdlayher/genetlink"
 )
@@ -115,8 +116,10 @@ func (e *linuxHostEngine) startProbe(a candidateAssignment) error {
 		return err
 	}
 	start := func(run func()) { e.workers.Go(func() { defer e.channel.cancel(); run() }) }
-	start(func() { _ = broker.receive() })
-	start(func() { _ = broker.send(nil) })
+	start(func() { diagnostics.Report(ctx, "direct.broker_receive", broker.receive()) })
+	start(func() {
+		diagnostics.Report(ctx, "direct.broker_send", broker.send(func(err error) { diagnostics.Report(ctx, "direct.send_packet", err) }))
+	})
 	start(func() {
 		select {
 		case <-ctx.Done():
@@ -130,7 +133,7 @@ func (e *linuxHostEngine) startProbe(a candidateAssignment) error {
 				return
 			}
 			if p.control && e.port.allowed(true) && (p.guard == nil || p.guard()) {
-				_ = e.service.sendControl(p.data, e.channel)
+				diagnostics.Report(ctx, "direct.send_control", e.service.sendControl(p.data, e.channel))
 			}
 			clear(p.data)
 		}
@@ -141,6 +144,7 @@ func (e *linuxHostEngine) startProbe(a candidateAssignment) error {
 			if err != nil {
 				var op *net.OpError
 				if errors.As(err, &op) {
+					diagnostics.Report(ctx, "direct.receive_control", err)
 					return
 				}
 				continue

@@ -27,6 +27,19 @@ func assertOperationFailure(t *testing.T, data []byte, operation, code string) {
 	}
 }
 
+func TestMetricsConsentReadFailureIsLogged(t *testing.T) {
+	store, memory := workerStore(t)
+	memory.data = nil
+	signals, _, logs, _ := requestSignals(t)
+	telemetry := &Telemetry{signals: signals}
+	config := TelemetryConfig{Export: "otlp-metrics", MetricsEndpoint: "https://metrics.invalid/v1/metrics", MetricsInterval: time.Minute, MetricsTimeout: time.Second}
+	if err := telemetry.bindClientMetrics(&hooks{}, config, store); err != nil {
+		t.Fatal(err)
+	}
+	signals.push.refresh(t.Context(), true)
+	assertOperationFailure(t, logs.Bytes(), "metrics.read_consent", "state_missing")
+}
+
 type metricsRoundTrip func(*http.Request) (*http.Response, error)
 
 func (fn metricsRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }

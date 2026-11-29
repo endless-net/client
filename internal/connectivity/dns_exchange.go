@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -62,8 +63,10 @@ func (r DNSRoutes) Exchange(ctx context.Context, packet []byte, dialer dnsDialer
 		budget := time.Until(deadline) / time.Duration(len(servers)-i)
 		attempt, cancel := context.WithTimeout(ctx, budget)
 		response, err := dnsExchange(attempt, dialer, ip, "udp", packet, h, q)
+		diagnostics.Report(ctx, "dns.upstream_udp", err)
 		if err == nil && response[2]&2 != 0 {
 			response, err = dnsExchange(attempt, dialer, ip, "tcp", packet, h, q)
+			diagnostics.Report(ctx, "dns.upstream_tcp", err)
 		}
 		cancel()
 		if ctx.Err() != nil {
@@ -99,8 +102,11 @@ func dnsExchange(ctx context.Context, dialer dnsDialer, ip netip.Addr, network s
 		request = append(size[:], packet...)
 	}
 	n, err := conn.Write(request)
-	if err != nil || n != len(request) {
-		return nil, ErrDNSUpstream
+	if err != nil {
+		return nil, err
+	}
+	if n != len(request) {
+		return nil, io.ErrShortWrite
 	}
 	var reply []byte
 	if network == "tcp" {
@@ -121,10 +127,13 @@ func dnsExchange(ctx context.Context, dialer dnsDialer, ip netip.Addr, network s
 	}
 	rh, rq, err := dnsQuestion(reply)
 	if err != nil || !rh.Response || rh.ID != h.ID || rq.Type != q.Type || rq.Class != q.Class || foldDNSName(rq.Name.String()) != foldDNSName(q.Name.String()) || (network == "tcp" && rh.Truncated) {
-		return nil, ErrDNSUpstream
+		return nil, diagnostics.Code("dns_invalid_response")
 	}
-	if rh.RCode == dnsmessage.RCodeServerFailure || rh.RCode == dnsmessage.RCodeRefused {
-		return nil, ErrDNSUpstream
+	if rh.RCode == dnsmessage.RCodeServerFailure {
+		return nil, diagnostics.Code("dns_server_failure")
+	}
+	if rh.RCode == dnsmessage.RCodeRefused {
+		return nil, diagnostics.Code("dns_refused")
 	}
 	return reply, nil
 }

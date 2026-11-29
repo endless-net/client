@@ -21,7 +21,7 @@ const linuxIPCProtocol = "unix-peer-credentials"
 const LinuxRuntimeDirectory = "/run/endlessnet-client"
 const linuxInstanceFile = "instance"
 
-var errLinuxSocket = errors.New("invalid or inaccessible Client Unix socket")
+var errLinuxSocket = ErrSocketAccess
 
 type LinuxSocketConfig struct {
 	Directory        string

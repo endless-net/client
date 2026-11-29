@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/endless-net/client/internal/diagnostics"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	wire "github.com/endless-net/coordinator/api/public/v1"
 	"github.com/endless-net/coordinator/api/public/v1/publicv1connect"
@@ -75,31 +76,43 @@ func (t *Transport) runDomainDiscovery(ctx context.Context, v *Verifier, maps <-
 	}
 }
 
-func (t *Transport) discoverDomain(ctx context.Context, v *Verifier, m Map, app coordinator.Application, interval time.Duration, lookup lookupDomain) error {
-	remaining := func() time.Duration {
+func (t *Transport) discoverDomain(ctx context.Context, v *Verifier, m Map, app coordinator.Application, interval time.Duration, lookup lookupDomain) (failure error) {
+	operation := "discovery.validate_map"
+	defer func() { diagnostics.Report(ctx, operation, failure) }()
+	checkLease := func() error {
 		now, err := v.config.Clock.Sample()
 		if err != nil {
-			return 0
+			return errors.Join(ErrMap, ErrClock, err)
 		}
 		margin, err := m.WallDeadlineAdvance(now)
 		if err != nil {
-			return 0
+			return errors.Join(ErrMap, err)
 		}
-		return m.ExpiresAt().Sub(now.Wall.Add(margin))
+		if m.ExpiresAt().Sub(now.Wall.Add(margin)) < time.Second {
+			return errors.Join(ErrMap, ErrExpired)
+		}
+		return nil
 	}
 	name, valid := dnsDomain(app.Target)
-	if !valid || !validDiscoveryHash(app.PolicyHash) || remaining() < time.Second {
+	if !valid || !validDiscoveryHash(app.PolicyHash) {
 		return ErrMap
+	}
+	operation = "discovery.check_lease"
+	if err := checkLease(); err != nil {
+		return err
 	}
 	select {
 	case t.activeCalls <- struct{}{}:
 		defer func() { <-t.activeCalls }()
 	default:
+		operation = "discovery.acquire_call"
 		return ErrUnavailable
 	}
+	operation = "discovery.check_trust"
 	if _, err := v.currentTrust(ctx, "node:endpoint"); err != nil {
 		return err
 	}
+	operation = "discovery.lookup"
 	answers, err := lookup(ctx, "ip4", name+".")
 	if err != nil {
 		var dnsErr *net.DNSError
@@ -108,6 +121,7 @@ func (t *Transport) discoverDomain(ctx context.Context, v *Verifier, m Map, app 
 		}
 		answers = nil
 	}
+	operation = "discovery.validate_addresses"
 	overlay, err := netip.ParsePrefix(m.snapshot.Network.CIDR)
 	if err != nil {
 		return ErrMap
@@ -126,15 +140,21 @@ func (t *Transport) discoverDomain(ctx context.Context, v *Verifier, m Map, app 
 	// A fresh observation can extend an earlier path. The server clips the
 	// requested interval to the router's current membership and endpoint.
 	ttl := 2 * interval / time.Second
-	if remaining() < time.Second || ttl < 1 || ttl > 1<<32-1 {
+	operation = "discovery.check_lease"
+	if err := checkLease(); err != nil {
+		return err
+	}
+	operation = "discovery.validate_ttl"
+	if ttl < 1 || ttl > 1<<32-1 {
 		return ErrMap
 	}
 	req := connect.NewRequest(&wire.ReportApplicationDiscoveryRequest{NodeId: v.node, ApplicationId: app.ID, PolicyHash: app.PolicyHash, Addresses: addresses, TtlSeconds: uint32(ttl)})
 	req.Header().Set("X-EndlessNet-Node-Credential", v.credential)
 	client := publicv1connect.NewConnectorServiceClient(t.calls, v.origin, connect.WithReadMaxBytes(t.config.MaxResponseBytes), connect.WithSendMaxBytes(t.config.MaxRequestBytes))
+	operation = "discovery.report"
 	reply, err := client.ReportApplicationDiscovery(ctx, req)
 	if err != nil {
-		return connectivityCallError(err, false)
+		return errors.Join(connectivityCallError(err, false), err)
 	}
 	if reply == nil || reply.Msg == nil || len(reply.Msg.ProtoReflect().GetUnknown()) != 0 {
 		return ErrProtocol

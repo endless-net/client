@@ -42,3 +42,15 @@ func TestUnexpectedIPCServeFailureIsLogged(t *testing.T) {
 	}
 	assertOperationFailure(t, logs.Bytes(), "ipc.serve", "permission_denied")
 }
+
+func TestIPCListenFailureIsLogged(t *testing.T) {
+	signals, _, logs, _ := requestSignals(t)
+	ipc, err := newIPC(&hooks{}, signals, grpc.NewServer(), func() (net.Listener, error) { return nil, fmt.Errorf("private-fixture: %w", fs.ErrPermission) }, nil, 1, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ipc.start(budget(t)); !errors.Is(err, ErrIPC) {
+		t.Fatal(err)
+	}
+	assertOperationFailure(t, logs.Bytes(), "ipc.listen", "permission_denied")
+}

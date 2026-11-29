@@ -22,7 +22,10 @@ func CaptureDirectStop(ctx context.Context, p state.Profile, c VerifierConfig, r
 	if err != nil {
 		return nil, err
 	}
-	if reader == nil || ctx.Err() != nil || p.Secrets.RegistrationID == "" {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if reader == nil || p.Secrets.RegistrationID == "" {
 		return nil, ErrMap
 	}
 	at := c.Now().UTC()

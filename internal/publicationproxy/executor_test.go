@@ -1,16 +1,20 @@
 package publicationproxy
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/diagnostics"
 	api "github.com/endless-net/management/api/v1"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -89,8 +93,17 @@ func TestExecutorReportsFullSnapshotAndRetriesExactLostResponse(t *testing.T) {
 	}
 	now = now.Add(time.Second)
 	service.badAck = true
-	if err := control.update(t.Context()); err == nil {
-		t.Fatal("wrong generation accepted")
+	var logs bytes.Buffer
+	classify := func(err error) string {
+		var code diagnostics.Code
+		if errors.As(err, &code) {
+			return string(code)
+		}
+		return "unexpected"
+	}
+	ctx := diagnostics.New(slog.New(slog.NewJSONHandler(&logs, nil)), classify).Context(t.Context())
+	if err := control.update(ctx); err == nil || !strings.Contains(logs.String(), `"operation":"publication.validate_ack"`) || !strings.Contains(logs.String(), `"code":"ack_generation_mismatch"`) {
+		t.Fatalf("expected generation mismatch in journal: %v %s", err, &logs)
 	}
 	service.badAck = false
 	if err := control.update(t.Context()); err != nil {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/endless-net/client/api/transport"
+	"github.com/endless-net/client/internal/diagnostics"
 	"golang.org/x/sys/windows"
 )
 
@@ -82,8 +83,10 @@ func (e *windowsDirectEngine) startProbe(a candidateAssignment) error {
 	start := func(run func()) {
 		e.workers.Go(func() { defer channel.cancel(); run() })
 	}
-	start(func() { _ = broker.receive() })
-	start(func() { _ = broker.send(nil) })
+	start(func() { diagnostics.Report(ctx, "direct.broker_receive", broker.receive()) })
+	start(func() {
+		diagnostics.Report(ctx, "direct.broker_send", broker.send(func(err error) { diagnostics.Report(ctx, "direct.send_packet", err) }))
+	})
 	start(func() {
 		select {
 		case <-ctx.Done():
@@ -97,12 +100,13 @@ func (e *windowsDirectEngine) startProbe(a candidateAssignment) error {
 				return
 			}
 			if guard := channel.controlSendGuard(packet.data); guard != nil {
-				_ = socket.send(packet.data, func(size int) error {
+				err := socket.send(packet.data, func(size int) error {
 					if !port.allowed(true) || packet.guard != nil && !packet.guard() {
 						return ErrNoAuthority
 					}
 					return guard(size)
 				})
+				diagnostics.Report(ctx, "direct.send_control", err)
 			}
 			clear(packet.data)
 		}
@@ -115,6 +119,7 @@ func (e *windowsDirectEngine) startProbe(a candidateAssignment) error {
 				continue
 			}
 			if err != nil {
+				diagnostics.Report(ctx, "direct.receive_control", err)
 				return
 			}
 			if channel.receiveControl(raw[:n], func(window *probeCycle) error {

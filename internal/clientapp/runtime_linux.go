@@ -17,6 +17,7 @@ import (
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/dataplane"
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/localapi"
 	"github.com/endless-net/client/internal/localipc"
 	"github.com/endless-net/client/internal/publicationproxy"
@@ -276,7 +277,11 @@ func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock
 			return sample.Wall
 		}},
 	}
-	factory := connectionFactory{
+	reporter := diagnostics.New(signals.logger, operationFailureCode)
+	if publications != nil {
+		publications.Diagnostics = reporter
+	}
+	factory := connectionFactory{diagnostics: reporter,
 		store: store, transport: transport, stream: transport.StreamSnapshot,
 		cleanup:  func(ctx context.Context, _ string) error { return dataplane.CleanLinuxNetwork(ctx, ledger) },
 		endpoint: linuxUnderlayEndpoint,

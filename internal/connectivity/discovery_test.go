@@ -1,9 +1,11 @@
 package connectivity
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -12,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/testwire"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	wire "github.com/endless-net/coordinator/api/public/v1"
@@ -45,9 +48,17 @@ func TestDomainDiscoveryReportsFreshAnswersAndWithdrawals(t *testing.T) {
 		reports = append(reports, req)
 		return testwire.UnaryResponse(r, &wire.ReportApplicationDiscoveryResponse{})
 	})
+	var logs bytes.Buffer
+	ctx := diagnostics.New(slog.New(slog.NewJSONHandler(&logs, nil)), func(err error) string {
+		if errors.Is(err, ErrExpired) {
+			return "expired"
+		}
+		return "dns_timeout"
+	}).Context(t.Context())
 	for _, outcome := range []string{"resolved", "timeout", "not found", "map expired during lookup"} {
 		count := len(reports)
-		err := transport.discoverDomain(t.Context(), v, m, app, 15*time.Second, func(_ context.Context, network, name string) ([]netip.Addr, error) {
+		logs.Reset()
+		err := transport.discoverDomain(ctx, v, m, app, 15*time.Second, func(_ context.Context, network, name string) ([]netip.Addr, error) {
 			if network != "ip4" || name != "printer.example." {
 				t.Fatal(network, name)
 			}
@@ -71,11 +82,11 @@ func TestDomainDiscoveryReportsFreshAnswersAndWithdrawals(t *testing.T) {
 				t.Fatal(outcome, reports, err)
 			}
 		case "timeout":
-			if err == nil || len(reports) != count {
+			if !strings.Contains(logs.String(), `"operation":"discovery.lookup"`) || strings.Contains(logs.String(), app.Target) || err == nil || len(reports) != count {
 				t.Fatal(outcome, reports, err)
 			}
 		default:
-			if !errors.Is(err, ErrMap) || len(reports) != count {
+			if !strings.Contains(logs.String(), `"operation":"discovery.check_lease"`) || !errors.Is(err, ErrMap) || len(reports) != count {
 				t.Fatal(outcome, reports, err)
 			}
 		}

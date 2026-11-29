@@ -17,7 +17,6 @@ import (
 
 var (
 	ErrAdapter                = errors.New("tunnel adapter failed")
-	ErrAdapterUncertain       = errors.New("tunnel adapter outcome uncertain")
 	ErrAdapterLimit           = errors.New("interface inventory limit exceeded")
 	ErrAdapterCleanupRequired = errors.New("tunnel adapter cleanup required")
 )
