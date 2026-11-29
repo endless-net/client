@@ -89,10 +89,10 @@ func (*Engine) GoString() string { return "[WireGuard engine]" }
 // the same current-intent Lease at TUN read/write and post-encryption UDP send.
 // Invalid arguments retain caller ownership; success transfers both tunnel and
 // bind to the Engine. The lease check alone is not a stateful ACL implementation.
-// listenPort is explicit and nonzero; the endpoint publisher must use a confirmed
-// BoundPort and the separately configured externally reachable Direct address.
+// A zero listenPort asks the OS for a free port. BoundPort reports the actual
+// port after the engine opens its bind.
 func NewEngine(tunnel tun.Device, bind conn.Bind, maxPeers int, listenPort uint16, lease *connectivity.Lease) (*Engine, error) {
-	if tunnel == nil || bind == nil || maxPeers <= 0 || listenPort == 0 || lease == nil {
+	if tunnel == nil || bind == nil || maxPeers <= 0 || lease == nil {
 		return nil, ErrConfiguration
 	}
 	// Upstream UAPI errors/logging may contain their input. Keep the engine
@@ -113,10 +113,14 @@ func (e *Engine) BoundPort() (uint16, error) {
 	if e.closed {
 		return 0, ErrClosed
 	}
-	if e.bind == nil || e.bind.port.Load() != uint32(e.listenPort) {
+	if e.bind == nil {
 		return 0, ErrEngine
 	}
-	return e.listenPort, nil
+	port := uint16(e.bind.port.Load())
+	if port == 0 {
+		return 0, ErrEngine
+	}
+	return port, nil
 }
 
 // Apply accepts only the immutable verifier result. The caller must fence its
@@ -190,7 +194,7 @@ func (e *Engine) applyPaths(ctx context.Context, snapshot coordinator.NetworkMap
 		}
 		return ErrEngine
 	}
-	if e.bind == nil || e.bind.port.Load() != uint32(e.listenPort) {
+	if e.bind == nil || e.bind.port.Load() == 0 {
 		e.close()
 		return ErrEngine
 	}
@@ -229,7 +233,7 @@ func configuration(m coordinator.NetworkMapSnapshot, private []byte, previousPub
 // retain the existing session. This uses the pinned engine's own remove/add UAPI.
 func configurationWithResets(m coordinator.NetworkMapSnapshot, private []byte, previousPublic string, previous map[string]bool, maxPeers int, listenPort uint16, reset map[string]bool, resourceIPs map[string][]string) ([]byte, string, map[string]bool, error) {
 	key, err := ecdh.X25519().NewPrivateKey(private)
-	if err != nil || len(private) != 32 || bytes.Equal(private, make([]byte, 32)) || maxPeers <= 0 || listenPort == 0 || len(m.Peers) > maxPeers || m.Node.Status == "revoked" {
+	if err != nil || len(private) != 32 || bytes.Equal(private, make([]byte, 32)) || maxPeers <= 0 || len(m.Peers) > maxPeers || m.Node.Status == "revoked" {
 		return nil, "", nil, ErrConfiguration
 	}
 	public := base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())

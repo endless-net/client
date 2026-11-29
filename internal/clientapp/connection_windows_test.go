@@ -1135,3 +1135,22 @@ func TestWatchAbortedResumesOnSameNativeSession(t *testing.T) {
 		t.Fatal("map conflict did not recover on existing native session")
 	}
 }
+func TestWindowsConnectionDriverAnnouncesPortChosenByOS(t *testing.T) {
+	f := newConnectionBackendFixture(t)
+	f.factory.config.ListenPort = 0
+	f.native.wrongPort = true // The opened socket differs from the installation endpoint.
+	owner, err := f.factory.newOwner(t.Context(), workerProfile, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := owner.(*connectionDriver)
+	t.Cleanup(func() { _ = d.Disconnect(workerCallContext(t)) })
+	if err := d.Connect(backendOperation(t, f), false); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.requests) == 0 || f.requests[0].Endpoint != "192.0.2.1:51821" {
+		t.Fatal("first announcement did not use the opened port")
+	}
+}

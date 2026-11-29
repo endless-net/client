@@ -249,7 +249,6 @@ func testTwoSupervisorsThroughSelection(t *testing.T, filterWG, preferAWG bool, 
 	var networkMu sync.Mutex
 	sockets := make(map[string]*searchSocket)
 	var plainWrites, obfuscatedWrites, failedLANWrites int
-	var socketSequence uint16
 	blockDirect := false
 	stores := make(map[string]*state.Store)
 	contextDigest := strings.Repeat("9", 64)
@@ -261,14 +260,7 @@ func testTwoSupervisorsThroughSelection(t *testing.T, filterWG, preferAWG bool, 
 				address = netip.MustParseAddrPort("192.0.2.20:21001")
 				other = "node"
 			}
-			if profile == "obfuscated" {
-				address = netip.AddrPortFrom(address.Addr(), address.Port()+1)
-			}
 			networkMu.Lock()
-			if multipleLAN {
-				socketSequence++
-				address = netip.AddrPortFrom(address.Addr(), address.Port()+socketSequence)
-			}
 			socket := &searchSocket{newCandidateSocketFixture(), address}
 			sockets[node+"/"+profile] = socket
 			networkMu.Unlock()
@@ -363,7 +355,12 @@ func testTwoSupervisorsThroughSelection(t *testing.T, filterWG, preferAWG bool, 
 		if err != nil {
 			t.Fatal(err)
 		}
-		primary, err := NewEngine(wireGuardPort{packets.primary}, &inertBind{}, 1, 51820, f.lease)
+		port := uint16(20001)
+		if f == b {
+			port = 21001
+		}
+		shared := &sessionUDP{Bind: &inertBind{}}
+		primary, err := NewEngine(wireGuardPort{packets.primary}, shared, 1, port, f.lease)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -384,7 +381,7 @@ func testTwoSupervisorsThroughSelection(t *testing.T, filterWG, preferAWG bool, 
 				primary.direct.authenticated(key, peer.endpoint, configured, time.Now())
 			}
 		}
-		config := supervisorConfig{relay: connection.config, probeInterval: time.Millisecond, retry: time.Second, mtu: 576, maxPeers: 1, listenCandidate: listen(f.snapshot.Node.ID), hintStore: store, networkContext: func(context.Context, []byte) (string, error) { return contextDigest, nil }}
+		config := supervisorConfig{relay: connection.config, probeInterval: time.Millisecond, retry: time.Second, mtu: 576, maxPeers: 1, sessionUDP: shared, listenCandidate: listen(f.snapshot.Node.ID), hintStore: store, networkContext: func(context.Context, []byte) (string, error) { return contextDigest, nil }}
 		if setupRoute != nil && f == a {
 			config.selectDirect = routeConfig.selectDirect
 			config.hostKernel = routeConfig.hostKernel

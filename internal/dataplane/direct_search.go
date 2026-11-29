@@ -363,21 +363,15 @@ func (g *transportSupervisor) prepareCandidate(p *supervisedRelay, offer coordin
 			return err
 		}
 		var factory func(uint16) (candidateSocket, error)
+		if g.config.sessionUDP != nil {
+			factory = g.config.sessionUDP.openChannel
+		}
 		if g.config.listenCandidate != nil {
 			factory = func(port uint16) (candidateSocket, error) {
 				return g.config.listenCandidate(p.scope.peerID, offer.Profile.ID, port)
 			}
 		}
-		var handoff *natHandoff
-		if l := p.listeners[offer.Profile.ID]; l != nil && l.digest == offer.Digest && l.nat != nil {
-			handoff = newNATHandoff(l.nat)
-			l.nat, l.socket = nil, nil
-			factory = handoff.open
-		}
-		c, err = g.budget.newAssigned(g.ctx, g.current, g.lease, p.scope.peerID, offer.Profile.ID, g.private, g.config.mtu, g.clock, sink, factory, g.kernelForPeer(p), p.takeListener(offer), index)
-		if handoff != nil {
-			handoff.release()
-		}
+		c, err = g.budget.newAssigned(g.ctx, g.current, g.lease, p.scope.peerID, offer.Profile.ID, g.private, g.config.mtu, g.clock, sink, factory, g.kernelForPeer(p), 0, index)
 		if err != nil {
 			child.cancel()
 			return err
@@ -406,7 +400,7 @@ func (g *transportSupervisor) prepareCandidate(p *supervisedRelay, offer coordin
 	c.bind.mu.Lock()
 	s.rx = c.bind.receiveConfirmed
 	c.bind.mu.Unlock()
-	if !g.admitPreparedListener() {
+	if !g.listenersFit() {
 		g.releaseCandidate(p, false)
 		return ErrTransportCapacity
 	}

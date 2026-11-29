@@ -3,12 +3,14 @@ package clientapp
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"io"
-	"net"
 	"net/netip"
 	"os"
+	"os/exec"
 	"runtime"
+	"strconv"
 	"time"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
@@ -244,7 +246,7 @@ func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock
 	native := dataplane.LinuxSessionConfig{
 		Publication:  publications,
 		FlowCapacity: 128, FlowDumpBytes: linuxMessageBytes,
-		MTU: 1420, MaxPeers: linuxMaxPeers, MaxGrants: linuxMaxGrants, MaxProtected: 32, ListenPort: linuxListenPort,
+		MTU: 1420, MaxPeers: linuxMaxPeers, MaxGrants: linuxMaxGrants, MaxProtected: 32,
 		ProbeInterval: time.Second, RetryInterval: time.Second,
 		Relay: dataplane.RelayConfig{DialTimeout: 3 * time.Second, IOTimeout: 5 * time.Second, HeartbeatInterval: time.Second, Now: func() time.Time {
 			sample, err := clock.Sample()
@@ -262,7 +264,7 @@ func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock
 			Verifier:    connectivity.VerifierConfig{IndependentGrantExpiry: true, UnavailableResourceGuards: true, IPv4ResourceRoutes: true, IPv4ResourceForwarding: true, IPv4ExitRouting: true, ResolverDNS: true, Announcements: bootstrap, Clock: clock, Now: time.Now, CallTimeout: linuxCallTimeout, MaxBytes: linuxMessageBytes, MaxPeers: linuxMaxPeers, MaxRules: linuxMaxGrants, MaxCredentialBytes: linuxCredentialBytes},
 			EndpointTTL: 120 * time.Second, RenewalInterval: 30 * time.Second, RetryInterval: time.Second,
 			ProbeInterval: time.Second, WriteBudget: linuxWriteBudget, MaxQueuedMaps: 8,
-			ApplyTimeout: 20 * time.Second, ListenPort: linuxListenPort,
+			ApplyTimeout:       20 * time.Second,
 			PrepareCredentials: credentials.Ensure, RefreshCredentials: credentials.Refresh,
 			ReportFailure: func(generation uint64, stage string, err error) {
 				if err != nil && !errors.Is(err, context.Canceled) {
@@ -286,20 +288,19 @@ func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock
 }
 
 func linuxUnderlayEndpoint() (netip.AddrPort, error) {
-	// UDP connect only asks the kernel to select a source address. No packet is
-	// sent to the documentation address.
-	socket, err := underlay.Dialer(linuxCallTimeout).Dial("udp4", "192.0.2.1:9")
-	if err != nil {
+	// Ask the marked routing table for its preferred source without allocating
+	// another UDP port during each endpoint renewal.
+	ctx, cancel := context.WithTimeout(context.Background(), linuxWriteBudget)
+	defer cancel()
+	raw, err := exec.CommandContext(ctx, "/usr/sbin/ip", "-j", "-4", "route", "get", "192.0.2.1", "mark", strconv.Itoa(underlay.Mark)).Output()
+	var routes []struct {
+		Source netip.Addr `json:"prefsrc"`
+	}
+	if err != nil || json.Unmarshal(raw, &routes) != nil || len(routes) != 1 {
 		return netip.AddrPort{}, connectivity.FailurePath
 	}
-	defer func() { _ = socket.Close() }()
-	local, ok := socket.LocalAddr().(*net.UDPAddr)
-	if !ok {
-		return netip.AddrPort{}, connectivity.FailurePath
-	}
-	address, ok := netip.AddrFromSlice(local.IP)
-	address = address.Unmap()
-	if !ok || !address.Is4() || !address.IsGlobalUnicast() {
+	address := routes[0].Source
+	if !address.Is4() || !address.IsGlobalUnicast() {
 		return netip.AddrPort{}, connectivity.FailurePath
 	}
 	return netip.AddrPortFrom(address, linuxListenPort), nil

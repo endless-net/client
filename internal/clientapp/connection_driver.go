@@ -607,10 +607,11 @@ func (d *connectionDriver) announce(ctx context.Context, mode endpointAnnounceme
 				d.reportNativeFailure("apply_listen_port", err)
 				return nativeConnectionFailure(err, connectivity.FailureApply)
 			}
-			if port != d.factory.config.ListenPort {
+			if port == 0 || d.factory.config.ListenPort != 0 && port != d.factory.config.ListenPort {
 				d.reportNativeFailure("apply_listen_port", connectivity.FailureApply)
 				return connectivity.FailureApply
 			}
+			endpoint = netip.AddrPortFrom(endpoint.Addr(), port)
 		}
 		value, p, err := d.profileAt(ctx)
 		if err != nil {

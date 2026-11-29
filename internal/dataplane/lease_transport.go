@@ -87,19 +87,24 @@ type leaseBind struct {
 	permissions permissionCheck
 	listenPort  uint16
 	port        atomic.Uint32
+	selected    atomic.Uint32
 }
 
 func (b *leaseBind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
-	if b.listenPort == 0 || port != b.listenPort {
+	requested := b.listenPort
+	if requested == 0 {
+		requested = uint16(b.selected.Load())
+	}
+	if port != requested && (b.listenPort != 0 || port != 0) {
 		return nil, 0, ErrConfiguration
 	}
-	fns, actual, err := b.Bind.Open(port)
+	fns, actual, err := b.Bind.Open(requested)
 	if err != nil {
 		b.port.Store(0)
 		_ = b.Bind.Close()
 		return nil, 0, ErrEngine
 	}
-	valid := actual == port && len(fns) > 0
+	valid := actual != 0 && (requested == 0 || actual == requested) && len(fns) > 0
 	for _, receive := range fns {
 		valid = valid && receive != nil
 	}
@@ -108,6 +113,7 @@ func (b *leaseBind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
 		_ = b.Bind.Close()
 		return nil, 0, ErrEngine
 	}
+	b.selected.Store(uint32(actual))
 	b.port.Store(uint32(actual))
 	return fns, actual, nil
 }

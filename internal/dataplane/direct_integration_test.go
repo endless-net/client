@@ -54,38 +54,7 @@ func TestActualUDPWireGuardDirectConfirmation(t *testing.T) {
 	if testing.Short() {
 		t.Skip("explicit local UDP transport/cryptography fixture")
 	}
-	interfaces, err := net.Interfaces()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var address netip.Addr
-	for _, i := range interfaces {
-		name := strings.ToLower(i.Name)
-		if i.Flags&net.FlagUp == 0 || i.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 || strings.Contains(name, "endless") || strings.Contains(name, "wireguard") || strings.Contains(name, "wintun") || strings.Contains(name, "tailscale") {
-			continue
-		}
-		addrs, err := i.Addrs()
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, a := range addrs {
-			prefix, err := netip.ParsePrefix(a.String())
-			if err != nil {
-				continue
-			}
-			ip := prefix.Addr().Unmap()
-			if ip.Is4() && ip.IsGlobalUnicast() && !ip.IsLoopback() {
-				address = ip
-				break
-			}
-		}
-		if address.IsValid() {
-			break
-		}
-	}
-	if !address.IsValid() {
-		t.Skip("not-verified: no existing physical non-loopback IPv4 for local-only socket fixture")
-	}
+	address := physicalTestIPv4(t)
 	firstReservation, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IP(address.AsSlice())})
 	if err != nil {
 		t.Fatal(err)
@@ -133,4 +102,41 @@ func TestActualUDPWireGuardDirectConfirmation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func physicalTestIPv4(t *testing.T) netip.Addr {
+	t.Helper()
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var address netip.Addr
+	for _, i := range interfaces {
+		name := strings.ToLower(i.Name)
+		if i.Flags&net.FlagUp == 0 || i.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 || strings.Contains(name, "endless") || strings.Contains(name, "wireguard") || strings.Contains(name, "wintun") || strings.Contains(name, "tailscale") {
+			continue
+		}
+		addrs, err := i.Addrs()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range addrs {
+			prefix, err := netip.ParsePrefix(a.String())
+			if err != nil {
+				continue
+			}
+			ip := prefix.Addr().Unmap()
+			if ip.Is4() && ip.IsGlobalUnicast() && !ip.IsLoopback() {
+				address = ip
+				break
+			}
+		}
+		if address.IsValid() {
+			break
+		}
+	}
+	if !address.IsValid() {
+		t.Skip("not-verified: no existing physical non-loopback IPv4 for local-only socket fixture")
+	}
+	return address
 }

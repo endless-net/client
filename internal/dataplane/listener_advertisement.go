@@ -13,55 +13,39 @@ import (
 type preparedListener struct {
 	id, digest string
 	port       uint16
-	local      netip.Addr
 	mapped     netip.AddrPort
 }
 
 func (g *transportSupervisor) preparedListeners() []preparedListener {
-	seen := make(map[*assignedCipher]bool)
-	unique := make(map[preparedListener]bool)
-	for _, p := range g.peers {
-		for _, l := range p.listeners {
-			if l.socket != nil {
-				listener := l.preparedListener
-				if l.nat != nil {
-					listener.local = l.nat.local.Addr()
-					listener.mapped = l.nat.mapping()
-				}
-				unique[listener] = true
-			}
-		}
-		channels := []*assignedCipher{p.direct, p.spare}
-		if p.search != nil {
-			channels = append(channels, p.search.candidate)
-		}
-		for _, c := range channels {
-			if c == nil || seen[c] {
-				continue
-			}
-			seen[c] = true
-			port, err := c.cipher.BoundPort()
-			if err != nil {
-				continue
-			}
-			c.bind.mu.Lock()
-			a := c.bind.assignment
-			listener := preparedListener{id: a.offer.Profile.ID, digest: a.offer.Digest, port: port}
-			if ns, ok := c.bind.socket.(*natSocket); ok {
-				listener.local = ns.local.Addr()
-				listener.mapped = ns.mapping()
-			}
-			c.bind.mu.Unlock()
-			unique[listener] = true
-		}
+	socket := g.config.sessionUDP
+	if socket == nil {
+		return nil
 	}
-	result := make([]preparedListener, 0, len(unique))
-	for ep := range unique {
-		result = append(result, ep)
+	socket.mu.Lock()
+	port := socket.port
+	socket.mu.Unlock()
+	now, err := g.clock.Sample()
+	if err != nil || port == 0 || g.snapshot.MapSignature == nil || !g.lease.OriginalExpiryCurrent(g.current, g.snapshot.MapSignature.ExpiresAt, now.Wall) {
+		return nil
+	}
+	mapping := socket.mapping()
+	var result []preparedListener
+	seen := make(map[preparedListener]bool)
+	for _, peer := range g.snapshot.Peers {
+		if peer.Transport == nil || !pairGranted(peer) || !g.lease.OriginalExpiryCurrent(g.current, peer.Transport.ExpiresAt, now.Wall) {
+			continue
+		}
+		for _, offer := range peer.Transport.Profiles {
+			listener := preparedListener{id: offer.Profile.ID, digest: offer.Digest, port: port, mapped: mapping}
+			if seen[listener] {
+				continue
+			}
+			seen[listener] = true
+			result = append(result, listener)
+		}
 	}
 	slices.SortFunc(result, func(a, b preparedListener) int {
-		return cmp.Or(cmp.Compare(a.id, b.id), cmp.Compare(a.digest, b.digest),
-			cmp.Compare(a.port, b.port), a.local.Compare(b.local), a.mapped.Compare(b.mapped))
+		return cmp.Or(cmp.Compare(a.id, b.id), cmp.Compare(a.digest, b.digest))
 	})
 	return result
 }
@@ -77,14 +61,8 @@ func listenerAdvertisement(generation uint64, listeners []preparedListener, addr
 		}
 	}
 	for _, ep := range listeners {
-		if ep.local.IsValid() {
-			if ep.mapped.IsValid() && ep.mapped != netip.AddrPortFrom(ep.local, ep.port) {
-				add(ep, ep.mapped)
-			}
-			if !multiInterfaceNAT {
-				add(ep, netip.AddrPortFrom(ep.local, ep.port))
-				continue
-			}
+		if ep.mapped.IsValid() {
+			add(ep, ep.mapped)
 		}
 		for _, address := range addresses {
 			add(ep, netip.AddrPortFrom(address, ep.port))
@@ -110,7 +88,6 @@ func announcementFits(ad coordinator.TransportAdvertisement) bool {
 }
 
 func (g *transportSupervisor) publishListeners() {
-	g.reconcileReservedListeners()
 	listeners := g.preparedListeners()
 	g.mu.Lock()
 	changed := len(listeners) != len(g.listeners)
@@ -133,5 +110,11 @@ func (g *transportSupervisor) advertisement(addresses ...netip.Addr) coordinator
 	g.mu.Lock()
 	listeners := append([]preparedListener(nil), g.listeners...)
 	g.mu.Unlock()
+	if socket := g.config.sessionUDP; socket != nil {
+		mapped := socket.mapping()
+		for i := range listeners {
+			listeners[i].mapped = mapped
+		}
+	}
 	return listenerAdvertisement(g.generation, listeners, addresses...)
 }

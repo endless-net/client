@@ -21,6 +21,10 @@ func (b *faultyPortBind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
 		return fns, actual, err
 	}
 	switch b.mode {
+	case "ephemeral":
+		if port == 0 {
+			actual = 51991
+		}
 	case "different":
 		actual++
 	case "empty":
@@ -85,9 +89,22 @@ func TestEngineRejectsUnacknowledgedBindWithoutPortFallback(t *testing.T) {
 			}
 		})
 	}
-	tunnel := newInertTUN()
-	defer func() { _ = tunnel.Close() }()
-	if _, err := NewEngine(tunnel, &inertBind{}, 4, 0, engineLease(t)); err != ErrConfiguration {
-		t.Fatal("random local port accepted", err)
+}
+
+func TestEngineReportsEphemeralPortThroughMapRefresh(t *testing.T) {
+	bind := &faultyPortBind{inertBind: &inertBind{}, mode: "ephemeral"}
+	engine, err := NewEngine(newInertTUN(), bind, 4, 0, engineLease(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	snapshot, key := engineMap(t)
+	for range 2 {
+		if err := engine.apply(t.Context(), snapshot, key); err != nil {
+			t.Fatal(err)
+		}
+		if port, err := engine.BoundPort(); port != 51991 || err != nil || bind.opens != 1 {
+			t.Fatalf("port %d, opens %d: %v", port, bind.opens, err)
+		}
 	}
 }

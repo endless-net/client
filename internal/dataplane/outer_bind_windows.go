@@ -3,6 +3,7 @@ package dataplane
 import (
 	"net/netip"
 	"sync"
+	"time"
 
 	"github.com/tailscale/wireguard-go/conn"
 )
@@ -16,9 +17,11 @@ type windowsInterfaceBind interface {
 // interfaces. Keep interface selection and the corresponding send together.
 type windowsOuterBind struct {
 	conn.Bind
-	mu     sync.Mutex
-	pinned windowsInterfaceBind
-	index  func(netip.Addr) (uint32, error)
+	mu         sync.Mutex
+	interfaces map[netip.Addr]uint32
+	checked    time.Time
+	pinned     windowsInterfaceBind
+	index      func(netip.Addr) (uint32, error)
 }
 
 func (b *windowsOuterBind) pin() error {
@@ -55,4 +58,26 @@ func (b *windowsOuterBind) Send(bufs [][]byte, peer conn.Endpoint, offset int) e
 		return ErrIPConflict
 	}
 	return b.Bind.Send(bufs, peer, offset)
+}
+
+func (b *windowsOuterBind) writeFrom(buf []byte, peer netip.AddrPort, source netip.Addr, _ uint32, deadline time.Time) error {
+	w, ok := b.Bind.(sourceWriter)
+	if !ok {
+		return ErrConfiguration
+	}
+	b.mu.Lock()
+	if time.Since(b.checked) >= 3*time.Second || b.interfaces == nil {
+		interfaces, err := LANIPv4Interfaces()
+		if err != nil {
+			b.mu.Unlock()
+			return err
+		}
+		b.interfaces, b.checked = interfaces, time.Now()
+	}
+	index := b.interfaces[source]
+	b.mu.Unlock()
+	if index == 0 {
+		return ErrNoAuthority
+	}
+	return w.writeFrom(buf, peer, source, index, deadline)
 }

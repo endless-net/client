@@ -154,8 +154,9 @@ func (b *candidateBind) Open(port uint16) ([]awgconn.ReceiveFunc, uint16, error)
 		_ = socket.Close()
 		return nil, 0, ErrPacketIO
 	}
-	if ns, ok := socket.(*natSocket); ok {
-		ns.bind.Store(b)
+
+	if channel, ok := socket.(*sessionChannel); ok {
+		channel.bind.Store(b)
 	}
 	b.socket = socket
 	b.port = uint16(address.Port)
@@ -329,9 +330,10 @@ func (b *candidateBind) endpointsReady() bool {
 	if err != nil || b.socket == nil || b.assignment.peerEndpoint == "" {
 		return false
 	}
-	if socket, ok := b.socket.(*natSocket); ok {
-		return local == socket.mapping() || local == socket.local || multiInterfaceNAT && local.Port() == socket.local.Port()
+	if ch, ok := b.socket.(*sessionChannel); ok {
+		return ch.source(local).Is4()
 	}
+
 	return b.port != 0 && local.Port() == b.port
 }
 

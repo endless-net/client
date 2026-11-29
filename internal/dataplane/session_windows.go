@@ -39,7 +39,7 @@ func (c WindowsSessionConfig) Validate() error {
 	if (RelayConfig{DialTimeout: c.RelayDialTimeout, IOTimeout: c.RelayIOTimeout, HeartbeatInterval: c.RelayHeartbeatInterval, Now: time.Now}).Validate() != nil || c.ProbeInterval < time.Millisecond || c.ProbeInterval > 30*time.Second || c.RelayRetryInterval < time.Millisecond || c.RelayRetryInterval > 30*time.Second {
 		return ErrConfiguration
 	}
-	if c.MaxPeers <= 0 || c.MaxGrants <= 0 || c.MaxProtected <= 0 || c.MaxInventoryRows <= 0 || c.MaxInterfaces <= 0 || c.MTU < 576 || c.MTU > relayMTUMax || c.ListenPort == 0 || c.DADPollInterval <= 0 || c.ApplyTimeout <= 0 || c.ApplyTimeout > 30*time.Second || c.TransactionWait <= 0 || c.TransactionWait%time.Millisecond != 0 || c.TransactionWait/time.Millisecond > time.Duration(1<<32-1) {
+	if c.MaxPeers <= 0 || c.MaxGrants <= 0 || c.MaxProtected <= 0 || c.MaxInventoryRows <= 0 || c.MaxInterfaces <= 0 || c.MTU < 576 || c.MTU > relayMTUMax || c.DADPollInterval <= 0 || c.ApplyTimeout <= 0 || c.ApplyTimeout > 30*time.Second || c.TransactionWait <= 0 || c.TransactionWait%time.Millisecond != 0 || c.TransactionWait/time.Millisecond > time.Duration(1<<32-1) {
 		return ErrConfiguration
 	}
 	return nil
@@ -137,7 +137,7 @@ func NewWindowsSession(parent context.Context, store *state.Store, clock connect
 		cancel()
 		return nil, err
 	}
-	return &WindowsSession{readSearch: readWindowsSearch, writeSearch: writeWindowsSearch, effectiveDNS: verifyWindowsDNSPolicy, store: store, profileID: profileID, id: id.String(), generation: generation, config: config, lease: lease, resources: resources, lifetime: lifetime, created: created, clock: clock, cancel: cancel, ip: ip, cleanup: cleanup, adsChanged: make(chan struct{}, 1), createTUN: factory.Create, makeFilters: NewWindowsFilters, planFilters: PrepareFilterPlan, identity: nativeTUNAPI{}.identity, setMTU: setOwnedMTU, makeBind: func() conn.Bind { return conn.NewStdNetBind() }, networkContext: func(ctx context.Context, key []byte) (string, error) {
+	return &WindowsSession{readSearch: readWindowsSearch, writeSearch: writeWindowsSearch, effectiveDNS: verifyWindowsDNSPolicy, store: store, profileID: profileID, id: id.String(), generation: generation, config: config, lease: lease, resources: resources, lifetime: lifetime, created: created, clock: clock, cancel: cancel, ip: ip, cleanup: cleanup, adsChanged: make(chan struct{}, 1), createTUN: factory.Create, makeFilters: NewWindowsFilters, planFilters: PrepareFilterPlan, identity: nativeTUNAPI{}.identity, setMTU: setOwnedMTU, makeBind: func() conn.Bind { return &networkBind{} }, networkContext: func(ctx context.Context, key []byte) (string, error) {
 		return windowsTransportContext(ctx, key, config.MaxInventoryRows, config.MaxInterfaces)
 	}}, nil
 }
@@ -509,7 +509,8 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 		return err
 	}
 	s.packets.flows.Store(&s.flows)
-	s.engine, err = NewEngine(wireGuardPort{s.packets.primary}, s.outer, s.config.MaxPeers, s.config.ListenPort, s.lease)
+	socket := &sessionUDP{Bind: s.outer}
+	s.engine, err = NewEngine(wireGuardPort{s.packets.primary}, socket, s.config.MaxPeers, s.config.ListenPort, s.lease)
 	if err != nil {
 		return err
 	}
@@ -536,7 +537,7 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 		go s.observeWFP()
 	}
 	stage = "apply_transport"
-	s.supervisor, err = newTransportSupervisor(s.lifetime, m, s.lease, s.clock, s.profileID, s.generation, current.Keys.WireGuardPrivate, s.resources.budget, s.packets, s.engine, supervisorConfig{reserveListener: reserveUDPListener, relay: RelayConfig{DialTimeout: s.config.RelayDialTimeout, IOTimeout: s.config.RelayIOTimeout, HeartbeatInterval: s.config.RelayHeartbeatInterval, Now: func() time.Time {
+	s.supervisor, err = newTransportSupervisor(s.lifetime, m, s.lease, s.clock, s.profileID, s.generation, current.Keys.WireGuardPrivate, s.resources.budget, s.packets, s.engine, supervisorConfig{sessionUDP: socket, relay: RelayConfig{DialTimeout: s.config.RelayDialTimeout, IOTimeout: s.config.RelayIOTimeout, HeartbeatInterval: s.config.RelayHeartbeatInterval, Now: func() time.Time {
 		sample, err := s.clock.Sample()
 		if err != nil {
 			return time.Time{}

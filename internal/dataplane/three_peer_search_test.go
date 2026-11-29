@@ -16,6 +16,7 @@ import (
 	"github.com/endless-net/client/internal/connectivity"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	relaywire "github.com/endless-net/relay/api/wire"
+	"github.com/tailscale/wireguard-go/conn"
 )
 
 func threeSearchFixtures(t *testing.T, routed bool) []*candidateFixture {
@@ -70,6 +71,10 @@ func TestThreeSupervisorsIsolateDirectLossAndRevocation(t *testing.T) {
 func testThreeSearchPeers(t *testing.T, hubWG searchTestBackend, hubAWG directPeerEngine, thirdBackend searchTestBackend, links threePeerLinks) {
 	t.Helper()
 	fixtures := threeSearchFixtures(t, links.setupHub != nil)
+	var sessions map[string]*sessionUDP
+	if links.openSessions != nil {
+		sessions = links.openSessions(t, fixtures)
+	}
 	// The signed clock must keep pace with socket deadlines during native DAD,
 	// filter transactions and route retirement, including between actor ticks.
 	if links.setupHub != nil {
@@ -120,7 +125,12 @@ func testThreeSearchPeers(t *testing.T, hubWG searchTestBackend, hubAWG directPe
 		if err != nil {
 			t.Fatal(err)
 		}
-		primary, err := NewEngine(wireGuardPort{packets.primary}, &inertBind{}, 3, 51820, f.lease)
+		var bind conn.Bind = &inertBind{}
+		var port uint16 = 51820
+		if links.primary != nil {
+			bind, port = links.primary(id)
+		}
+		primary, err := NewEngine(wireGuardPort{packets.primary}, bind, 3, port, f.lease)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -139,7 +149,10 @@ func testThreeSearchPeers(t *testing.T, hubWG searchTestBackend, hubAWG directPe
 			}
 			return nil, ErrConfiguration
 		}
-		config.listenCandidate = listen
+		config.sessionUDP = sessions[id]
+		if config.sessionUDP == nil {
+			config.listenCandidate = listen
+		}
 		g, err := newTransportSupervisor(t.Context(), f.verified, f.lease, f.clock, f.profile.ID, f.profile.Connection.Generation, f.profile.Keys.WireGuardPrivate, budget, packets, primary, config, func(context.Context, connectivity.Map, string) (*RelayTransport, error) { return relay, nil })
 		if err != nil {
 			t.Fatal(err)
@@ -368,6 +381,8 @@ func testThreeSearchPeers(t *testing.T, hubWG searchTestBackend, hubAWG directPe
 }
 
 type threePeerLinks struct {
+	primary         func(string) (conn.Bind, uint16)
+	openSessions    func(*testing.T, []*candidateFixture) map[string]*sessionUDP
 	setupHub        func(*testing.T, *candidateFixture, *supervisorConfig) searchRouteFixture
 	listen          func(netip.AddrPort, string) (candidateSocket, error)
 	handshakes      func() uint64

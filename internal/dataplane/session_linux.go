@@ -53,6 +53,7 @@ type LinuxSession struct {
 	identity          linuxFilterIdentity
 	receipt           state.LinuxNetworkReceipt
 	advertisements    chan struct{}
+	lanAddresses      []netip.Addr
 	link              *linuxLink
 	packets           *packetSwitch
 	engine            *Engine
@@ -70,7 +71,7 @@ type LinuxSession struct {
 func NewLinuxSession(parent context.Context, store *state.Store, ledger state.LinuxNetworkLedger, clock connectivity.Clock, profile string, generation uint64, config LinuxSessionConfig, resources *TransportResources) (*LinuxSession, error) {
 	if parent == nil || store == nil || resources == nil || resources.budget == nil ||
 		config.MTU < 576 || config.MTU > 1500 || config.MaxPeers <= 0 || config.MaxGrants <= 0 ||
-		config.MaxProtected <= 0 || config.ListenPort == 0 || config.ProbeInterval <= 0 ||
+		config.MaxProtected <= 0 || config.ProbeInterval <= 0 ||
 		config.RetryInterval <= 0 || config.Relay.Validate() != nil {
 		return nil, ErrConfiguration
 	}
@@ -301,7 +302,8 @@ func (s *LinuxSession) startTransport(ctx context.Context, value connectivity.Ma
 		reservation.release()
 		return err
 	}
-	s.engine, err = NewEngine(wireGuardPort{s.packets.primary}, linuxUnderlayBind{conn.NewDefaultBind()}, s.config.MaxPeers, s.config.ListenPort, s.lease)
+	socket := &sessionUDP{Bind: &networkBind{}}
+	s.engine, err = NewEngine(wireGuardPort{s.packets.primary}, socket, s.config.MaxPeers, s.config.ListenPort, s.lease)
 	if err != nil {
 		reservation.release()
 		return err
@@ -318,7 +320,7 @@ func (s *LinuxSession) startTransport(ctx context.Context, value connectivity.Ma
 		return err
 	}
 	s.supervisor, err = newTransportSupervisor(s.ctx, value, s.lease, s.clock, s.profile, s.generation, key,
-		s.resources.budget, s.packets, s.engine, supervisorConfig{reserveListener: reserveUDPListener,
+		s.resources.budget, s.packets, s.engine, supervisorConfig{sessionUDP: socket,
 			hostKernel: s.prepareHostCandidate, selectDirect: s.selectHostDirect, hintStore: s.store, networkContext: linuxTransportContext,
 			relay: s.config.Relay, probeInterval: s.config.ProbeInterval, retry: s.config.RetryInterval,
 			mtu: s.config.MTU, maxPeers: s.config.MaxPeers, advertise: func() {
@@ -668,6 +670,20 @@ func (s *LinuxSession) ProbePaths(ctx context.Context) error {
 	if err := s.engine.ProbeDirect(ctx); err != nil {
 		return err
 	}
+	if s.supervisor != nil {
+		addresses, err := s.underlayAddresses()
+		if err == nil && !slices.Equal(addresses, s.lanAddresses) {
+			s.lanAddresses = addresses
+			if socket := s.supervisor.config.sessionUDP; socket != nil {
+				socket.networkChanged()
+				s.supervisor.notify()
+			}
+			select {
+			case s.advertisements <- struct{}{}:
+			default:
+			}
+		}
+	}
 	return s.reconcileResourcePaths(ctx)
 }
 
@@ -686,7 +702,22 @@ func (s *LinuxSession) TransportAdvertisement(addr netip.Addr) (coordinator.Tran
 	if s.supervisor == nil {
 		return coordinator.TransportAdvertisement{}, ErrClosed
 	}
-	return s.supervisor.advertisement(addr), nil
+	addresses, err := s.underlayAddresses()
+	if err != nil {
+		return coordinator.TransportAdvertisement{}, err
+	}
+	if s.lanAddresses != nil && !slices.Equal(addresses, s.lanAddresses) {
+		if socket := s.supervisor.config.sessionUDP; socket != nil {
+			socket.networkChanged()
+			s.supervisor.notify()
+		}
+	}
+	s.lanAddresses = addresses
+	ad := s.supervisor.advertisement(addresses...)
+	if !announcementFits(ad) {
+		return coordinator.TransportAdvertisement{}, ErrTransportCapacity
+	}
+	return ad, nil
 }
 
 func (s *LinuxSession) AdvertisementSignal() <-chan struct{} { return s.advertisements }
@@ -746,4 +777,29 @@ func (s *LinuxSession) reconcileResourcePaths(ctx context.Context) error {
 		defer clear(profile.Keys.WireGuardPrivate)
 		return s.engine.applyPaths(ctx, m, profile.Keys.WireGuardPrivate, paths)
 	})
+}
+
+func (s *LinuxSession) underlayAddresses() ([]netip.Addr, error) {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return nil, err
+	}
+	var addresses []netip.Addr
+	for _, iface := range interfaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 || iface.Name == s.identity.tunnel || linuxObjectName.MatchString(iface.Name) || linuxPeerLinkName.MatchString(iface.Name) {
+			continue
+		}
+		rows, err := iface.Addrs()
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			prefix, err := netip.ParsePrefix(row.String())
+			if err == nil && prefix.Addr().Is4() && prefix.Addr().IsGlobalUnicast() {
+				addresses = append(addresses, prefix.Addr())
+			}
+		}
+	}
+	slices.SortFunc(addresses, netip.Addr.Compare)
+	return slices.Compact(addresses), nil
 }

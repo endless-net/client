@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"net"
+	"net/netip"
 	"sort"
 	"sync"
 	"time"
@@ -16,7 +16,7 @@ import (
 )
 
 type supervisorConfig struct {
-	reserveListener      func(uint16) (*net.UDPConn, error)
+	sessionUDP           *sessionUDP
 	hostKernel           kernelPreparer
 	relay                RelayConfig
 	probeInterval, retry time.Duration
@@ -29,7 +29,6 @@ type supervisorConfig struct {
 }
 
 type supervisedRelay struct {
-	listeners                   map[string]*reservedListener
 	channel                     *relayCipher
 	route                       *peerRoute
 	fallback                    bool
@@ -175,9 +174,7 @@ func (g *transportSupervisor) dropPeer(id string) {
 		return
 	}
 	g.retire(id)
-	for _, l := range p.listeners {
-		l.close()
-	}
+
 	delete(g.peers, id)
 	if p.directCycle != nil {
 		p.directCycle.cancel()
@@ -507,6 +504,15 @@ func (g *transportSupervisor) startHealth(now connectivity.ClockSample) {
 
 func (g *transportSupervisor) step() {
 	g.applyDesired()
+	if socket := g.config.sessionUDP; socket != nil {
+		var server netip.AddrPort
+		if g.applied && g.mapAvailable(g.current) && len(g.snapshot.STUNEndpoints) > 0 {
+			server, _ = netip.ParseAddrPort(g.snapshot.STUNEndpoints[0].Addr)
+		}
+		if !g.applied || g.mapAvailable(g.current) || !g.lease.MatchesMap(g.current) {
+			socket.discover(server)
+		}
+	}
 	now, err := g.clock.Sample()
 	if err != nil {
 		g.publishListeners()

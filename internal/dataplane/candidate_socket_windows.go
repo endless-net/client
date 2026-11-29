@@ -116,8 +116,6 @@ func (s *windowsLANCandidate) ReadFromUDPAddrPort(buf []byte) (int, netip.AddrPo
 	}
 }
 
-const multiInterfaceNAT = true
-
 func openNATUDP(_ netip.Addr, port uint16) (*net.UDPConn, error) {
 	c, err := net.ListenUDP("udp4", &net.UDPAddr{Port: int(port)})
 	if err != nil {
@@ -129,17 +127,11 @@ func openNATUDP(_ netip.Addr, port uint16) (*net.UDPConn, error) {
 	}
 	return c, nil
 }
-func (s *natSocket) readNAT(buf []byte) (int, netip.AddrPort, netip.Addr, error) {
+func readNetworkUDP(c *net.UDPConn, buf []byte) (int, netip.AddrPort, netip.Addr, error) {
 	var info candidatePacketInfo
-	n, ctrl, flags, peer, err := s.ReadMsgUDPAddrPort(buf, info.bytes())
+	n, ctrl, flags, peer, err := c.ReadMsgUDPAddrPort(buf, info.bytes())
 	if err != nil || flags != 0 || ctrl != len(info.bytes()) || info.header.Len != unsafe.Sizeof(info) || info.header.Level != windows.IPPROTO_IP || info.header.Type != windows.IP_PKTINFO {
 		return 0, peer, netip.Addr{}, err
 	}
 	return n, peer, netip.AddrFrom4(info.packet.Addr), nil
-}
-func (s *natSocket) writeNAT(buf []byte, peer netip.AddrPort, local netip.Addr) (int, error) {
-	if !local.Is4() {
-		return 0, ErrNoAuthority
-	}
-	return writeCandidatePacket(s.UDPConn, buf, peer, windows.IN_PKTINFO{Addr: local.As4()})
 }

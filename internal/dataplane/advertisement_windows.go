@@ -37,10 +37,22 @@ func (s *WindowsSession) TransportAdvertisement(underlay netip.Addr) (coordinato
 			addresses = append(addresses, address)
 		}
 		sort.Slice(addresses, func(i, j int) bool { return addresses[i].Less(addresses[j]) })
+		if s.lanInterfaces != nil && !maps.Equal(interfaces, s.lanInterfaces) {
+			if socket := s.supervisor.config.sessionUDP; socket != nil {
+				socket.networkChanged()
+				s.supervisor.notify()
+			}
+		}
 		s.lanInterfaces = interfaces
 		s.supervisor.mu.Lock()
 		listeners := append([]preparedListener(nil), s.supervisor.listeners...)
 		s.supervisor.mu.Unlock()
+		if socket := s.supervisor.config.sessionUDP; socket != nil {
+			mapped := socket.mapping()
+			for i := range listeners {
+				listeners[i].mapped = mapped
+			}
+		}
 		return lanAdvertisement(s.generation, listeners, addresses)
 	}
 	return transportAdvertisement(s.generation), nil
@@ -83,6 +95,10 @@ func (s *WindowsSession) checkLANChanges() {
 	interfaces, err := LANIPv4Interfaces()
 	if err == nil && !maps.Equal(interfaces, s.lanInterfaces) {
 		s.lanInterfaces = interfaces
+		if socket := s.supervisor.config.sessionUDP; socket != nil {
+			socket.networkChanged()
+			s.supervisor.notify()
+		}
 		select {
 		case s.adsChanged <- struct{}{}:
 		default:
