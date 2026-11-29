@@ -396,12 +396,10 @@ func (g *transportSupervisor) collectHealth(now connectivity.ClockSample, legacy
 			default:
 			}
 			if completed {
-				if p.route.ConfirmRelay(p.health) != nil {
-					if !g.mapAvailable(g.current) {
-						return
-					}
-					p.route.FailRelay(p.channel)
-				} else {
+				// A completed probe can expire before the actor consumes it.
+				// Only a fresh receipt updates health. Session loss and lease
+				// withdrawal still fence the previously confirmed route.
+				if p.route.ConfirmRelay(p.health) == nil {
 					p.checkedRelay = now
 				}
 				p.last = now

@@ -344,6 +344,14 @@ func (g *transportSupervisor) prepareCandidate(p *supervisedRelay, offer coordin
 	var c *assignedCipher
 	for _, existing := range []*assignedCipher{p.spare, p.direct} {
 		if existing != nil && existing.profileID == offer.Profile.ID {
+			// Probing another endpoint can reconfigure the bind. Keep the
+			// selected output intact until a separate candidate qualifies.
+			p.route.mu.Lock()
+			selected := p.route.kind == peerRouteDirect && p.route.direct == existing
+			p.route.mu.Unlock()
+			if selected {
+				continue
+			}
 			c = existing
 			break
 		}

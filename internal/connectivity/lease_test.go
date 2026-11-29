@@ -131,6 +131,8 @@ func TestEndpointRenewalKeepsEstablishedPathUntilOriginalDeadline(t *testing.T) 
 	f.value.Network.Revision++
 	f.value.Revision.Network++
 	f.value.Peers[0].EndpointGeneration++
+	f.value.Node.Endpoint = "192.0.2.2:51820"
+	f.value.Node.EndpointCandidates = []string{f.value.Node.Endpoint}
 	end := f.now.Add(time.Minute)
 	f.value.Peers[0].EndpointExpiresAt = &end
 	v, err := NewVerifier(f.profile, f.config)

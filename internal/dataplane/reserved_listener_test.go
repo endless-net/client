@@ -2,9 +2,31 @@ package dataplane
 
 import (
 	"net"
+	"net/netip"
 	"testing"
 	"time"
 )
+
+func TestAdvertisementKeepsBothListenersForOneProfile(t *testing.T) {
+	f := newCandidateFixture(t)
+	offer := f.assignment(t).offer
+	g := &transportSupervisor{generation: 1, peers: make(map[string]*supervisedRelay)}
+	for _, peer := range []string{"first", "second"} {
+		conn, err := reserveUDPListener(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l := &reservedListener{socket: conn, preparedListener: preparedListener{id: offer.Profile.ID, digest: offer.Digest, port: uint16(conn.LocalAddr().(*net.UDPAddr).Port)}}
+		t.Cleanup(l.close)
+		g.peers[peer] = &supervisedRelay{listeners: map[string]*reservedListener{l.id: l}}
+	}
+	address := netip.MustParseAddr("192.0.2.1")
+	listeners := g.preparedListeners()
+	ad := listenerAdvertisement(g.generation, listeners, address, address)
+	if len(listeners) != 2 || listeners[0].port >= listeners[1].port || len(ad.Endpoints) != 2 || ad.Endpoints[0] == ad.Endpoints[1] {
+		t.Fatal("same-profile listeners lost an endpoint or produced duplicate announcements")
+	}
+}
 
 func TestReservedListenerHandoffAndWithdrawal(t *testing.T) {
 	f := newCandidateFixture(t)

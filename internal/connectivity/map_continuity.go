@@ -52,6 +52,9 @@ func transportConfiguration(s coordinator.NetworkMapSnapshot) coordinator.Networ
 	s.Revision = coordinator.MapRevision{}
 	s.Network.Revision = 0
 	s.Node.EndpointGeneration, s.Node.EndpointExpiresAt = 0, nil
+	// The node's own advertised addresses are discovery input for other
+	// clients. Local outputs use the peer's endpoint or signed pair plan.
+	s.Node.Endpoint, s.Node.EndpointCandidates = "", nil
 	// Listener addresses are allocated per offered profile. The signed peer
 	// plan carries the endpoints available to each individual pair.
 	if s.Node.Transport != nil {

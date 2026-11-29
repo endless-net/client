@@ -17,6 +17,45 @@ import (
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 )
 
+func TestSupervisorLateHealthCollectionPreservesConfirmedRelay(t *testing.T) {
+	channel, f, probe := relayHealthFixture(t)
+	route, err := newPeerRoute(channel, f.clock, f.profile.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	packets, _ := switchFixture(t, f)
+	p := &supervisedRelay{channel: channel, route: route}
+	g := &transportSupervisor{current: f.verified, lease: f.lease, packets: packets, peers: map[string]*supervisedRelay{"peer": p}}
+	for i := 0; i < 2; i++ {
+		if i == 1 {
+			cycle, err := newProbeCycle(t.Context(), f.clock, f.profile.ID, 1, "112233445566778899aabbccddeeff01")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(cycle.cancel)
+			probe, err = channel.BeginHealth(cycle)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		p.cycle, p.health = probe.attempt.cycle, probe
+		if err := probe.Send(); err != nil {
+			t.Fatal(err)
+		}
+		if err := probe.receive(replyControl(probe.request, transport.Echo)); err != nil {
+			t.Fatal(err)
+		}
+		if i == 1 {
+			f.clock.advance(4*time.Second, 4*time.Second)
+		}
+		now, _ := f.clock.Sample()
+		g.collectHealth(now, nil)
+		if packets.outputChoices()["peer"] != peerRouteRelay || p.checkedRelay.Wall.IsZero() || (i == 1 && p.checkedRelay == now) {
+			t.Fatal("late collection cleared the route or renewed its proof")
+		}
+	}
+}
+
 func TestSupervisorRetainsCompletedRelayDialDuringMapHandoff(t *testing.T) {
 	connection, f, _, _ := relayPipeFixture(t)
 	completed := make(chan supervisorDialResult, 1)

@@ -1,9 +1,10 @@
 package dataplane
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/netip"
-	"sort"
+	"slices"
 
 	"github.com/endless-net/client/api/transport"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
@@ -18,7 +19,7 @@ type preparedListener struct {
 
 func (g *transportSupervisor) preparedListeners() []preparedListener {
 	seen := make(map[*assignedCipher]bool)
-	byID := make(map[string]preparedListener)
+	unique := make(map[preparedListener]bool)
 	for _, p := range g.peers {
 		for _, l := range p.listeners {
 			if l.socket != nil {
@@ -27,7 +28,7 @@ func (g *transportSupervisor) preparedListeners() []preparedListener {
 					listener.local = l.nat.local.Addr()
 					listener.mapped = l.nat.mapping()
 				}
-				byID[l.id] = listener
+				unique[listener] = true
 			}
 		}
 		channels := []*assignedCipher{p.direct, p.spare}
@@ -51,31 +52,42 @@ func (g *transportSupervisor) preparedListeners() []preparedListener {
 				listener.mapped = ns.mapping()
 			}
 			c.bind.mu.Unlock()
-			byID[listener.id] = listener
+			unique[listener] = true
 		}
 	}
-	result := make([]preparedListener, 0, len(byID))
-	for _, ep := range byID {
+	result := make([]preparedListener, 0, len(unique))
+	for ep := range unique {
 		result = append(result, ep)
 	}
-	sort.Slice(result, func(i, j int) bool { return result[i].id < result[j].id })
+	slices.SortFunc(result, func(a, b preparedListener) int {
+		return cmp.Or(cmp.Compare(a.id, b.id), cmp.Compare(a.digest, b.digest),
+			cmp.Compare(a.port, b.port), a.local.Compare(b.local), a.mapped.Compare(b.mapped))
+	})
 	return result
 }
 
 func listenerAdvertisement(generation uint64, listeners []preparedListener, addresses ...netip.Addr) coordinator.TransportAdvertisement {
 	ad := transportAdvertisement(generation)
+	seen := make(map[coordinator.TransportEndpoint]bool)
+	add := func(ep preparedListener, addr netip.AddrPort) {
+		value := coordinator.TransportEndpoint{ProfileID: ep.id, ProfileDigest: ep.digest, Endpoint: addr.String()}
+		if !seen[value] {
+			seen[value] = true
+			ad.Endpoints = append(ad.Endpoints, value)
+		}
+	}
 	for _, ep := range listeners {
 		if ep.local.IsValid() {
 			if ep.mapped.IsValid() && ep.mapped != netip.AddrPortFrom(ep.local, ep.port) {
-				ad.Endpoints = append(ad.Endpoints, coordinator.TransportEndpoint{ProfileID: ep.id, ProfileDigest: ep.digest, Endpoint: ep.mapped.String()})
+				add(ep, ep.mapped)
 			}
 			if !multiInterfaceNAT {
-				ad.Endpoints = append(ad.Endpoints, coordinator.TransportEndpoint{ProfileID: ep.id, ProfileDigest: ep.digest, Endpoint: netip.AddrPortFrom(ep.local, ep.port).String()})
+				add(ep, netip.AddrPortFrom(ep.local, ep.port))
 				continue
 			}
 		}
 		for _, address := range addresses {
-			ad.Endpoints = append(ad.Endpoints, coordinator.TransportEndpoint{ProfileID: ep.id, ProfileDigest: ep.digest, Endpoint: netip.AddrPortFrom(address, ep.port).String()})
+			add(ep, netip.AddrPortFrom(address, ep.port))
 		}
 	}
 	return ad

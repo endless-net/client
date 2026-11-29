@@ -926,6 +926,40 @@ func TestHintPriorityWaitCannotConsumeWholeDirectSearchCycle(t *testing.T) {
 	}
 }
 
+func TestFailedSameProfileCandidateKeepsSelectedDirect(t *testing.T) {
+	n, f, _ := activatedNegotiation(t)
+	route, err := newPeerRoute(n.relay, f.clock, f.profile.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	route.kind, route.direct = peerRouteDirect, n.direct
+	packets, _ := switchFixture(t, f)
+	budget, err := newTransportBudget(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &supervisedRelay{route: route, channel: n.relay, direct: n.direct, scope: packets.pairs["peer"]}
+	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, profile: f.profile.ID, generation: 1, budget: budget, packets: packets, private: f.profile.Keys.WireGuardPrivate, peers: map[string]*supervisedRelay{"peer": p}, config: supervisorConfig{mtu: 1280, listenCandidate: func(string, string, uint16) (candidateSocket, error) { return newCandidateSocketFixture(), nil }}}
+	if err := g.startSearch(p); err != nil {
+		t.Fatal(err)
+	}
+	defer g.finishSearch(p, false)
+	if err := g.prepareCandidate(p, n.assignment.offer, "012233445566778899aabbccddeeff00"); err != nil {
+		t.Fatal(err)
+	}
+	if p.search.candidate == n.direct {
+		t.Fatal("search reconfigured the selected channel")
+	}
+	g.releaseCandidate(p, true)
+	local, peer, err := n.assignment.addresses()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := route.Send(cipherIPv4(local.String(), peer.String(), 1)); err != nil {
+		t.Fatal("failed candidate interrupted the selected path", err)
+	}
+}
+
 func TestMapPauseDoesNotDestroyRetainedDirectCandidate(t *testing.T) {
 	f := newCandidateFixture(t)
 	c, err := buildAssignedCipher(t.Context(), f.verified, f.lease, "peer", "fixture-profile", f.profile.Keys.WireGuardPrivate, 576, f.clock, func([]byte) error { return nil }, func(uint16) (candidateSocket, error) { return newCandidateSocketFixture(), nil })
