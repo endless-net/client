@@ -334,6 +334,26 @@ final $typed_data.Uint8List transportSearchStateDescriptor = $convert.base64Deco
     'YQAxImCiJUUkFOU1BPUlRfU0VBUkNIX1NUQVRFX1VOU1VQUE9SVEVEEAQSJAogVFJBTlNQT1JU'
     'X1NFQVJDSF9TVEFURV9FWEhBVVNURUQQBQ==');
 
+@$core.Deprecated('Use linkStateDescriptor instead')
+const LinkState$json = {
+  '1': 'LinkState',
+  '2': [
+    {'1': 'LINK_STATE_UNSPECIFIED', '2': 0},
+    {'1': 'LINK_STATE_DISCONNECTED', '2': 1},
+    {'1': 'LINK_STATE_CONNECTING', '2': 2},
+    {'1': 'LINK_STATE_CHECKING', '2': 3},
+    {'1': 'LINK_STATE_CONNECTED', '2': 4},
+    {'1': 'LINK_STATE_RECONNECTING', '2': 5},
+  ],
+};
+
+/// Descriptor for `LinkState`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List linkStateDescriptor = $convert.base64Decode(
+    'CglMaW5rU3RhdGUSGgoWTElOS19TVEFURV9VTlNQRUNJRklFRBAAEhsKF0xJTktfU1RBVEVfRE'
+    'lTQ09OTkVDVEVEEAESGQoVTElOS19TVEFURV9DT05ORUNUSU5HEAISFwoTTElOS19TVEFURV9D'
+    'SEVDS0lORxADEhgKFExJTktfU1RBVEVfQ09OTkVDVEVEEAQSGwoXTElOS19TVEFURV9SRUNPTk'
+    '5FQ1RJTkcQBQ==');
+
 @$core.Deprecated('Use dnsApplyStateDescriptor instead')
 const DnsApplyState$json = {
   '1': 'DnsApplyState',
@@ -1551,6 +1571,22 @@ const Status$json = {
       '6': '.client.v0.EndpointExchange',
       '10': 'endpointExchange'
     },
+    {
+      '1': 'api_link',
+      '3': 32,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.LinkObservation',
+      '10': 'apiLink'
+    },
+    {
+      '1': 'relay_link',
+      '3': 33,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.LinkObservation',
+      '10': 'relayLink'
+    },
   ],
 };
 
@@ -1581,7 +1617,39 @@ final $typed_data.Uint8List statusDescriptor = $convert.base64Decode(
     'Mh4uY2xpZW50LnYwLlBlZXJUcmFuc3BvcnRTdGF0dXNSDnBlZXJUcmFuc3BvcnRzElIKFXdpbm'
     'Rvd3NfdXBkYXRlX3BvbGljeRgeIAEoCzIeLmNsaWVudC52MC5XaW5kb3dzVXBkYXRlUG9saWN5'
     'UhN3aW5kb3dzVXBkYXRlUG9saWN5EkgKEWVuZHBvaW50X2V4Y2hhbmdlGB8gASgLMhsuY2xpZW'
-    '50LnYwLkVuZHBvaW50RXhjaGFuZ2VSEGVuZHBvaW50RXhjaGFuZ2U=');
+    '50LnYwLkVuZHBvaW50RXhjaGFuZ2VSEGVuZHBvaW50RXhjaGFuZ2USNQoIYXBpX2xpbmsYICAB'
+    'KAsyGi5jbGllbnQudjAuTGlua09ic2VydmF0aW9uUgdhcGlMaW5rEjkKCnJlbGF5X2xpbmsYIS'
+    'ABKAsyGi5jbGllbnQudjAuTGlua09ic2VydmF0aW9uUglyZWxheUxpbms=');
+
+@$core.Deprecated('Use linkObservationDescriptor instead')
+const LinkObservation$json = {
+  '1': 'LinkObservation',
+  '2': [
+    {
+      '1': 'state',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.client.v0.LinkState',
+      '10': 'state'
+    },
+    {
+      '1': 'last_confirmed_at',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.google.protobuf.Timestamp',
+      '10': 'lastConfirmedAt'
+    },
+    {'1': 'reason_key', '3': 3, '4': 1, '5': 9, '10': 'reasonKey'},
+  ],
+};
+
+/// Descriptor for `LinkObservation`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List linkObservationDescriptor = $convert.base64Decode(
+    'Cg9MaW5rT2JzZXJ2YXRpb24SKgoFc3RhdGUYASABKA4yFC5jbGllbnQudjAuTGlua1N0YXRlUg'
+    'VzdGF0ZRJGChFsYXN0X2NvbmZpcm1lZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1l'
+    'c3RhbXBSD2xhc3RDb25maXJtZWRBdBIdCgpyZWFzb25fa2V5GAMgASgJUglyZWFzb25LZXk=');
 
 @$core.Deprecated('Use endpointExchangeDescriptor instead')
 const EndpointExchange$json = {

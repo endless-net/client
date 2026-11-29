@@ -549,6 +549,37 @@ class TransportSearchState extends $pb.ProtobufEnum {
   const TransportSearchState._(super.value, super.name);
 }
 
+class LinkState extends $pb.ProtobufEnum {
+  static const LinkState LINK_STATE_UNSPECIFIED =
+      LinkState._(0, _omitEnumNames ? '' : 'LINK_STATE_UNSPECIFIED');
+  static const LinkState LINK_STATE_DISCONNECTED =
+      LinkState._(1, _omitEnumNames ? '' : 'LINK_STATE_DISCONNECTED');
+  static const LinkState LINK_STATE_CONNECTING =
+      LinkState._(2, _omitEnumNames ? '' : 'LINK_STATE_CONNECTING');
+  static const LinkState LINK_STATE_CHECKING =
+      LinkState._(3, _omitEnumNames ? '' : 'LINK_STATE_CHECKING');
+  static const LinkState LINK_STATE_CONNECTED =
+      LinkState._(4, _omitEnumNames ? '' : 'LINK_STATE_CONNECTED');
+  static const LinkState LINK_STATE_RECONNECTING =
+      LinkState._(5, _omitEnumNames ? '' : 'LINK_STATE_RECONNECTING');
+
+  static const $core.List<LinkState> values = <LinkState>[
+    LINK_STATE_UNSPECIFIED,
+    LINK_STATE_DISCONNECTED,
+    LINK_STATE_CONNECTING,
+    LINK_STATE_CHECKING,
+    LINK_STATE_CONNECTED,
+    LINK_STATE_RECONNECTING,
+  ];
+
+  static final $core.List<LinkState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
+  static LinkState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const LinkState._(super.value, super.name);
+}
+
 class DnsApplyState extends $pb.ProtobufEnum {
   static const DnsApplyState DNS_APPLY_STATE_UNSPECIFIED =
       DnsApplyState._(0, _omitEnumNames ? '' : 'DNS_APPLY_STATE_UNSPECIFIED');

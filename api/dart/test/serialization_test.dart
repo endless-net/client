@@ -4,6 +4,26 @@ import 'package:protobuf/protobuf.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('007 link observations survive independently of peer path counts', () {
+    final status = Status(
+      apiLink: LinkObservation(
+        state: LinkState.LINK_STATE_RECONNECTING,
+        reasonKey: 'api.heartbeat_timeout',
+      ),
+      relayLink: LinkObservation(state: LinkState.LINK_STATE_CONNECTED),
+      agent: AgentStatus(relayPathCount: 0),
+    );
+    final decoded = Status.fromBuffer(status.writeToBuffer());
+    expect(decoded.apiLink.state, LinkState.LINK_STATE_RECONNECTING);
+    expect(decoded.apiLink.reasonKey, 'api.heartbeat_timeout');
+    expect(decoded.relayLink.state, LinkState.LINK_STATE_CONNECTED);
+    expect(decoded.relayLink.hasLastConfirmedAt(), isFalse);
+    expect(decoded.agent.relayPathCount, 0);
+    final empty = Status.fromBuffer(Status().writeToBuffer());
+    expect(empty.hasApiLink(), isFalse);
+    expect(empty.hasRelayLink(), isFalse);
+  });
+
   test('dashboard keeps explicit revision and isolates Account scope', () {
     final request = ReplaceDashboardBoardRequest(
       accountId: 'acc_fixture',

@@ -2676,6 +2676,8 @@ class Status extends $pb.GeneratedMessage {
     $core.Iterable<PeerTransportStatus>? peerTransports,
     WindowsUpdatePolicy? windowsUpdatePolicy,
     EndpointExchange? endpointExchange,
+    LinkObservation? apiLink,
+    LinkObservation? relayLink,
   }) {
     final result = create();
     if (metadata != null) result.metadata = metadata;
@@ -2708,6 +2710,8 @@ class Status extends $pb.GeneratedMessage {
     if (windowsUpdatePolicy != null)
       result.windowsUpdatePolicy = windowsUpdatePolicy;
     if (endpointExchange != null) result.endpointExchange = endpointExchange;
+    if (apiLink != null) result.apiLink = apiLink;
+    if (relayLink != null) result.relayLink = relayLink;
     return result;
   }
 
@@ -2772,6 +2776,10 @@ class Status extends $pb.GeneratedMessage {
         subBuilder: WindowsUpdatePolicy.create)
     ..aOM<EndpointExchange>(31, _omitFieldNames ? '' : 'endpointExchange',
         subBuilder: EndpointExchange.create)
+    ..aOM<LinkObservation>(32, _omitFieldNames ? '' : 'apiLink',
+        subBuilder: LinkObservation.create)
+    ..aOM<LinkObservation>(33, _omitFieldNames ? '' : 'relayLink',
+        subBuilder: LinkObservation.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3037,6 +3045,113 @@ class Status extends $pb.GeneratedMessage {
   void clearEndpointExchange() => $_clearField(31);
   @$pb.TagNumber(31)
   EndpointExchange ensureEndpointExchange() => $_ensure(27);
+
+  @$pb.TagNumber(32)
+  LinkObservation get apiLink => $_getN(28);
+  @$pb.TagNumber(32)
+  set apiLink(LinkObservation value) => $_setField(32, value);
+  @$pb.TagNumber(32)
+  $core.bool hasApiLink() => $_has(28);
+  @$pb.TagNumber(32)
+  void clearApiLink() => $_clearField(32);
+  @$pb.TagNumber(32)
+  LinkObservation ensureApiLink() => $_ensure(28);
+
+  @$pb.TagNumber(33)
+  LinkObservation get relayLink => $_getN(29);
+  @$pb.TagNumber(33)
+  set relayLink(LinkObservation value) => $_setField(33, value);
+  @$pb.TagNumber(33)
+  $core.bool hasRelayLink() => $_has(29);
+  @$pb.TagNumber(33)
+  void clearRelayLink() => $_clearField(33);
+  @$pb.TagNumber(33)
+  LinkObservation ensureRelayLink() => $_ensure(29);
+}
+
+/// Observed independently for the control API and the active Relay connection.
+class LinkObservation extends $pb.GeneratedMessage {
+  factory LinkObservation({
+    LinkState? state,
+    $0.Timestamp? lastConfirmedAt,
+    $core.String? reasonKey,
+  }) {
+    final result = create();
+    if (state != null) result.state = state;
+    if (lastConfirmedAt != null) result.lastConfirmedAt = lastConfirmedAt;
+    if (reasonKey != null) result.reasonKey = reasonKey;
+    return result;
+  }
+
+  LinkObservation._();
+
+  factory LinkObservation.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory LinkObservation.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LinkObservation',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
+      createEmptyInstance: create)
+    ..aE<LinkState>(1, _omitFieldNames ? '' : 'state',
+        enumValues: LinkState.values)
+    ..aOM<$0.Timestamp>(2, _omitFieldNames ? '' : 'lastConfirmedAt',
+        subBuilder: $0.Timestamp.create)
+    ..aOS(3, _omitFieldNames ? '' : 'reasonKey')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LinkObservation clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LinkObservation copyWith(void Function(LinkObservation) updates) =>
+      super.copyWith((message) => updates(message as LinkObservation))
+          as LinkObservation;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static LinkObservation create() => LinkObservation._();
+  @$core.override
+  LinkObservation createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static LinkObservation getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<LinkObservation>(create);
+  static LinkObservation? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  LinkState get state => $_getN(0);
+  @$pb.TagNumber(1)
+  set state(LinkState value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasState() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearState() => $_clearField(1);
+
+  /// Most recent successful heartbeat, retained while checking after sleep.
+  @$pb.TagNumber(2)
+  $0.Timestamp get lastConfirmedAt => $_getN(1);
+  @$pb.TagNumber(2)
+  set lastConfirmedAt($0.Timestamp value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasLastConfirmedAt() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearLastConfirmedAt() => $_clearField(2);
+  @$pb.TagNumber(2)
+  $0.Timestamp ensureLastConfirmedAt() => $_ensure(1);
+
+  /// Stable localization key for the transition, when a cause is available.
+  @$pb.TagNumber(3)
+  $core.String get reasonKey => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set reasonKey($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasReasonKey() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearReasonKey() => $_clearField(3);
 }
 
 /// Local dispatch describes an attempt. Only the receipt confirms server state.

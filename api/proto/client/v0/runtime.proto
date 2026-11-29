@@ -416,6 +416,26 @@ message Status {
   repeated PeerTransportStatus peer_transports = 29;
   WindowsUpdatePolicy windows_update_policy = 30;
   EndpointExchange endpoint_exchange = 31;
+  LinkObservation api_link = 32;
+  LinkObservation relay_link = 33;
+}
+
+// Observed independently for the control API and the active Relay connection.
+message LinkObservation {
+  LinkState state = 1;
+  // Most recent successful heartbeat, retained while checking after sleep.
+  google.protobuf.Timestamp last_confirmed_at = 2;
+  // Stable localization key for the transition, when a cause is available.
+  string reason_key = 3;
+}
+
+enum LinkState {
+  LINK_STATE_UNSPECIFIED = 0;
+  LINK_STATE_DISCONNECTED = 1;
+  LINK_STATE_CONNECTING = 2;
+  LINK_STATE_CHECKING = 3;
+  LINK_STATE_CONNECTED = 4;
+  LINK_STATE_RECONNECTING = 5;
 }
 
 // Local dispatch describes an attempt. Only the receipt confirms server state.
