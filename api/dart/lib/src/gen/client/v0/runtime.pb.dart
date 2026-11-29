@@ -3048,6 +3048,8 @@ class EndpointExchange extends $pb.GeneratedMessage {
     $core.bool? acknowledged,
     $core.bool? announcedOnline,
     $0.Timestamp? expiresAt,
+    $core.Iterable<$core.String>? interfaceEndpoints,
+    $core.Iterable<$core.String>? stunMappedEndpoints,
   }) {
     final result = create();
     if (endpoints != null) result.endpoints.addAll(endpoints);
@@ -3056,6 +3058,10 @@ class EndpointExchange extends $pb.GeneratedMessage {
     if (acknowledged != null) result.acknowledged = acknowledged;
     if (announcedOnline != null) result.announcedOnline = announcedOnline;
     if (expiresAt != null) result.expiresAt = expiresAt;
+    if (interfaceEndpoints != null)
+      result.interfaceEndpoints.addAll(interfaceEndpoints);
+    if (stunMappedEndpoints != null)
+      result.stunMappedEndpoints.addAll(stunMappedEndpoints);
     return result;
   }
 
@@ -3081,6 +3087,8 @@ class EndpointExchange extends $pb.GeneratedMessage {
     ..aOB(5, _omitFieldNames ? '' : 'announcedOnline')
     ..aOM<$0.Timestamp>(6, _omitFieldNames ? '' : 'expiresAt',
         subBuilder: $0.Timestamp.create)
+    ..pPS(7, _omitFieldNames ? '' : 'interfaceEndpoints')
+    ..pPS(8, _omitFieldNames ? '' : 'stunMappedEndpoints')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3155,6 +3163,14 @@ class EndpointExchange extends $pb.GeneratedMessage {
   void clearExpiresAt() => $_clearField(6);
   @$pb.TagNumber(6)
   $0.Timestamp ensureExpiresAt() => $_ensure(5);
+
+  /// Subsets of the dispatched endpoints, classified at advertisement creation.
+  /// An endpoint can be both a local listener and observed through STUN.
+  @$pb.TagNumber(7)
+  $pb.PbList<$core.String> get interfaceEndpoints => $_getList(6);
+
+  @$pb.TagNumber(8)
+  $pb.PbList<$core.String> get stunMappedEndpoints => $_getList(7);
 }
 
 /// Selected by the signed map of this profile. An empty target selects the latest stable release.

@@ -3138,8 +3138,12 @@ type EndpointExchange struct {
 	Acknowledged    bool                   `protobuf:"varint,4,opt,name=acknowledged,proto3" json:"acknowledged,omitempty"`
 	AnnouncedOnline bool                   `protobuf:"varint,5,opt,name=announced_online,json=announcedOnline,proto3" json:"announced_online,omitempty"`
 	ExpiresAt       *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Subsets of the dispatched endpoints, classified at advertisement creation.
+	// An endpoint can be both a local listener and observed through STUN.
+	InterfaceEndpoints  []string `protobuf:"bytes,7,rep,name=interface_endpoints,json=interfaceEndpoints,proto3" json:"interface_endpoints,omitempty"`
+	StunMappedEndpoints []string `protobuf:"bytes,8,rep,name=stun_mapped_endpoints,json=stunMappedEndpoints,proto3" json:"stun_mapped_endpoints,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *EndpointExchange) Reset() {
@@ -3210,6 +3214,20 @@ func (x *EndpointExchange) GetAnnouncedOnline() bool {
 func (x *EndpointExchange) GetExpiresAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *EndpointExchange) GetInterfaceEndpoints() []string {
+	if x != nil {
+		return x.InterfaceEndpoints
+	}
+	return nil
+}
+
+func (x *EndpointExchange) GetStunMappedEndpoints() []string {
+	if x != nil {
+		return x.StunMappedEndpoints
 	}
 	return nil
 }
@@ -4392,7 +4410,7 @@ const file_client_v0_runtime_proto_rawDesc = "" +
 	"credential\x12G\n" +
 	"\x0fpeer_transports\x18\x1d \x03(\v2\x1e.client.v0.PeerTransportStatusR\x0epeerTransports\x12R\n" +
 	"\x15windows_update_policy\x18\x1e \x01(\v2\x1e.client.v0.WindowsUpdatePolicyR\x13windowsUpdatePolicy\x12H\n" +
-	"\x11endpoint_exchange\x18\x1f \x01(\v2\x1b.client.v0.EndpointExchangeR\x10endpointExchange\"\xc3\x02\n" +
+	"\x11endpoint_exchange\x18\x1f \x01(\v2\x1b.client.v0.EndpointExchangeR\x10endpointExchange\"\xa8\x03\n" +
 	"\x10EndpointExchange\x12\x1c\n" +
 	"\tendpoints\x18\x01 \x03(\tR\tendpoints\x12?\n" +
 	"\rdispatched_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\fdispatchedAt\x12F\n" +
@@ -4400,7 +4418,9 @@ const file_client_v0_runtime_proto_rawDesc = "" +
 	"\facknowledged\x18\x04 \x01(\bR\facknowledged\x12)\n" +
 	"\x10announced_online\x18\x05 \x01(\bR\x0fannouncedOnline\x129\n" +
 	"\n" +
-	"expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"]\n" +
+	"expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12/\n" +
+	"\x13interface_endpoints\x18\a \x03(\tR\x12interfaceEndpoints\x122\n" +
+	"\x15stun_mapped_endpoints\x18\b \x03(\tR\x13stunMappedEndpoints\"]\n" +
 	"\x13WindowsUpdatePolicy\x12'\n" +
 	"\x0fsource_revision\x18\x01 \x01(\x04R\x0esourceRevision\x12\x1d\n" +
 	"\n" +

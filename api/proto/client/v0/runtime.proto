@@ -426,6 +426,10 @@ message EndpointExchange {
   bool acknowledged = 4;
   bool announced_online = 5;
   google.protobuf.Timestamp expires_at = 6;
+  // Subsets of the dispatched endpoints, classified at advertisement creation.
+  // An endpoint can be both a local listener and observed through STUN.
+  repeated string interface_endpoints = 7;
+  repeated string stun_mapped_endpoints = 8;
 }
 
 // Selected by the signed map of this profile. An empty target selects the latest stable release.

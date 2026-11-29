@@ -1614,6 +1614,20 @@ const EndpointExchange$json = {
       '6': '.google.protobuf.Timestamp',
       '10': 'expiresAt'
     },
+    {
+      '1': 'interface_endpoints',
+      '3': 7,
+      '4': 3,
+      '5': 9,
+      '10': 'interfaceEndpoints'
+    },
+    {
+      '1': 'stun_mapped_endpoints',
+      '3': 8,
+      '4': 3,
+      '5': 9,
+      '10': 'stunMappedEndpoints'
+    },
   ],
 };
 
@@ -1624,7 +1638,9 @@ final $typed_data.Uint8List endpointExchangeDescriptor = $convert.base64Decode(
     'QXQSRgoRbGFzdF9jb25maXJtZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW'
     '1wUg9sYXN0Q29uZmlybWVkQXQSIgoMYWNrbm93bGVkZ2VkGAQgASgIUgxhY2tub3dsZWRnZWQS'
     'KQoQYW5ub3VuY2VkX29ubGluZRgFIAEoCFIPYW5ub3VuY2VkT25saW5lEjkKCmV4cGlyZXNfYX'
-    'QYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wUglleHBpcmVzQXQ=');
+    'QYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wUglleHBpcmVzQXQSLwoTaW50ZXJm'
+    'YWNlX2VuZHBvaW50cxgHIAMoCVISaW50ZXJmYWNlRW5kcG9pbnRzEjIKFXN0dW5fbWFwcGVkX2'
+    'VuZHBvaW50cxgIIAMoCVITc3R1bk1hcHBlZEVuZHBvaW50cw==');
 
 @$core.Deprecated('Use windowsUpdatePolicyDescriptor instead')
 const WindowsUpdatePolicy$json = {
