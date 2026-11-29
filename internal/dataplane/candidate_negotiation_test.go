@@ -3,6 +3,7 @@ package dataplane
 import (
 	"bytes"
 	"fmt"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -82,6 +83,42 @@ func followerPrepare(t *testing.T, n *candidateNegotiation, nonce byte) transpor
 		t.Fatal(err)
 	}
 	return replyControl(local, transport.Prepare)
+}
+
+type natNegotiationFixture struct{ *candidateSocketFixture }
+
+func (natNegotiationFixture) mapping() netip.AddrPort {
+	return netip.MustParseAddrPort("192.0.2.10:51821")
+}
+
+func TestPublicCandidateResponderSendsBeforeFirstPeerDatagram(t *testing.T) {
+	n, _ := negotiationFixture(t, true)
+	n.direct.bind.mu.Lock()
+	socket := n.direct.bind.socket.(*candidateSocketFixture)
+	n.direct.bind.socket = natNegotiationFixture{socket}
+	n.direct.bind.mu.Unlock()
+	if err := n.Handle(followerPrepare(t, n, 42)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-socket.wrote:
+		socket.mu.Lock()
+		packet := socket.writes[0]
+		if len(packet.raw) != 20 || packet.raw[0] != 0 || packet.raw[1] != 0x11 {
+			socket.mu.Unlock()
+			t.Fatal("expected a Binding indication")
+		}
+		target := packet.address.String()
+		socket.mu.Unlock()
+		if target != n.assignment.peerEndpoint {
+			t.Fatalf("first datagram sent to %s, want %s", target, n.assignment.peerEndpoint)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("responder waited for inbound UDP on an unopened NAT path")
+	}
+	if _, err := n.TakeActivation(); err == nil {
+		t.Fatal("outbound NAT probe qualified the path without a peer reply")
+	}
 }
 
 func TestFollowerRetriesPrepareAfterTemporaryProbeCapacity(t *testing.T) {

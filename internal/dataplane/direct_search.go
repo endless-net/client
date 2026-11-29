@@ -695,7 +695,9 @@ func (g *transportSupervisor) tickDirect(now connectivity.ClockSample) {
 		g.healthDirect(p, now)
 		// A confirmed Relay can carry negotiation while the primary path still carries
 		// application traffic. Install the peer route only after Direct qualification.
-		if p.search == nil && p.channel != nil && p.route.Current() == peerRouteRelay {
+		// The responder starts its bounded cycle on the first authenticated PREPARE.
+		// Starting it on a local tick would spend its window waiting for the initiator.
+		if p.scope.localID < p.scope.peerID && p.search == nil && p.channel != nil && p.route.Current() == peerRouteRelay {
 			_ = g.startSearch(p)
 		}
 		g.tickSearch(p)

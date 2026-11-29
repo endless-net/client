@@ -364,6 +364,10 @@ func (n *candidateNegotiation) Handle(value transport.Control) error {
 		if err != nil {
 			return err
 		}
+		if err := n.direct.bind.openNATPath(probe.attempt); err != nil {
+			probe.attempt.cancel()
+			return err
+		}
 		// Publish the accepted prepare only after probe admission. A temporary
 		// map fence or occupied slot must not turn its bounded retry into an
 		// ACK replay for a probe that was never created.
@@ -386,7 +390,7 @@ func (n *candidateNegotiation) Handle(value transport.Control) error {
 			return connectivity.ErrClock
 		}
 		n.lastProbeSend = now
-		return nil // The lower-ID peer starts crypto; our own nonce follows its data.
+		return nil
 	case transport.Prepared:
 		if !n.initiator || n.prepare == nil || n.prepareBudget == nil || n.prepareBudget.check() != nil || !transport.MatchesReply(*n.prepare, value) {
 			return ErrNoAuthority

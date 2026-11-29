@@ -945,6 +945,29 @@ func TestMapPauseDoesNotDestroyRetainedDirectCandidate(t *testing.T) {
 	}
 }
 
+func TestFollowerWaitsForPrepareBeforeStartingSearchDeadline(t *testing.T) {
+	n, f := negotiationFixture(t, true)
+	route, err := newPeerRoute(n.relay, f.clock, f.profile.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	route.relayConfirmed = true
+	budget, err := newTransportBudget(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &supervisedRelay{channel: n.relay, route: route, scope: packetBinding{localID: "node", peerID: "aaa-peer"}}
+	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, profile: f.profile.ID, generation: 1, budget: budget, peers: map[string]*supervisedRelay{"aaa-peer": p}}
+	sample, err := f.clock.Sample()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.tickDirect(sample)
+	if p.search != nil || p.cooldown != nil {
+		t.Fatal("local tick started responder search without PREPARE")
+	}
+}
+
 func TestFollowerAcceptsNextInitiatorCycleWithoutRenewingProfileAllowance(t *testing.T) {
 	n, f := negotiationFixture(t, true)
 	route, err := newPeerRoute(n.relay, f.clock, f.profile.ID, 1)

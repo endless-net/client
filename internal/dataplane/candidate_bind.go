@@ -433,6 +433,36 @@ func (b *candidateBind) send(packets [][]byte, endpoint awgconn.Endpoint, guard 
 	return b.write(p, address, packets[0])
 }
 
+// Open the responder's NAT filter before PREPARED lets the initiator send its
+// handshake. A STUN Binding indication needs no reply and proves no reachability.
+func (b *candidateBind) openNATPath(p *probeAttempt) error {
+	b.mu.Lock()
+	_, mappedSocket := b.socket.(interface{ mapping() netip.AddrPort })
+	target := b.assignment.peerEndpoint
+	b.mu.Unlock()
+	if !mappedSocket {
+		return nil
+	}
+	endpoint, err := netip.ParseAddrPort(target)
+	if err != nil {
+		return ErrNoAuthority
+	}
+	_, indication, err := newSTUNTransaction(endpoint)
+	if err != nil {
+		return err
+	}
+	indication[1] = 0x11 // Binding Indication (0x0011).
+	select {
+	case <-p.ctx.Done():
+		return p.ctx.Err()
+	case <-b.ctx.Done():
+		return ErrClosed
+	case <-b.sendGate:
+	}
+	defer func() { b.sendGate <- struct{}{} }()
+	return b.write(p, endpoint, indication[:])
+}
+
 func (b *candidateBind) resendHandshake(p *probeAttempt) error {
 	if err := p.check(); err != nil {
 		return err
