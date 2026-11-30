@@ -400,8 +400,8 @@ type fixtureRelayGrant struct {
 	key   ed25519.PrivateKey
 }
 
-func (g *fixtureRelayGrant) WatchRelayCredential() (relay.Credential, <-chan struct{}, bool) {
-	return g.token, nil, true
+func (g *fixtureRelayGrant) CurrentRelayCredential() (relay.Credential, bool) {
+	return g.token, true
 }
 func (g *fixtureRelayGrant) RelayProof(token relay.Credential, endpoint string, exporter []byte, seq uint32) (relay.DeviceProof, error) {
 	payload, err := relay.DeviceProofPayload(token, endpoint, exporter, seq)

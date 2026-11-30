@@ -486,20 +486,33 @@ func (s *packetSwitch) SetRoute(peer string, route *peerRoute) error {
 	}
 	if route != nil {
 		route.mu.Lock()
-		r := route.relay
-		closed := route.closed
+		r, d, kind, closed := route.relay, route.direct, route.kind, route.closed
 		route.mu.Unlock()
-		if closed || r == nil || r.bind.lease != s.lease {
+		if closed {
 			return ErrNoAuthority
 		}
-		r.bind.mu.Lock()
-		local, remote, account, value := r.bind.local, r.bind.peer, r.bind.account, r.bind.mapValue
-		r.bind.mu.Unlock()
+		var local coordinator.Node
+		var remote coordinator.Peer
+		var account, network string
+		var value connectivity.Map
+		switch {
+		case kind == peerRouteDirect && d != nil && d.lease == s.lease:
+			d.bind.mu.Lock()
+			a := d.bind.assignment
+			local, remote, value, account, network = a.local, a.peer, a.mapValue, a.plan.AccountID, a.plan.NetworkID
+			d.bind.mu.Unlock()
+		case r != nil && r.bind.lease == s.lease:
+			r.bind.mu.Lock()
+			local, remote, value, account, network = r.bind.local, r.bind.peer, r.bind.mapValue, r.bind.account, r.bind.mux.transport.network
+			r.bind.mu.Unlock()
+		default:
+			return ErrNoAuthority
+		}
 		var peerGeneration uint64
 		if remote.Transport != nil {
 			peerGeneration = remote.Transport.PeerAdvertisement.IntentGeneration
 		}
-		if !s.lease.MatchesMap(value) || local.ID != b.localID || local.PublicKey != b.localKey || local.AssignedIP != b.local.String() || remote.ID != b.peerID || remote.PublicKey != b.peerKey || len(remote.AllowedIPs) != 1 || remote.AllowedIPs[0] != b.peer.String()+"/32" || account != b.account || r.bind.mux.transport.network != b.network || value.IntentGeneration() != b.localGeneration || peerGeneration != b.peerGeneration {
+		if !s.lease.MatchesMap(value) || local.ID != b.localID || local.PublicKey != b.localKey || local.AssignedIP != b.local.String() || remote.ID != b.peerID || remote.PublicKey != b.peerKey || len(remote.AllowedIPs) != 1 || remote.AllowedIPs[0] != b.peer.String()+"/32" || account != b.account || network != b.network || value.IntentGeneration() != b.localGeneration || peerGeneration != b.peerGeneration {
 			return ErrNoAuthority
 		}
 		if s.routes[peer] == route {

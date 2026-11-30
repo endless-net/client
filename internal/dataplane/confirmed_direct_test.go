@@ -14,14 +14,14 @@ import (
 	"github.com/endless-net/client/api/transport"
 )
 
-func qualifiedNegotiation(t *testing.T) (*candidateNegotiation, *candidateFixture) {
+func qualifiedNegotiation(t *testing.T) (*testNegotiation, *candidateFixture) {
 	t.Helper()
 	n, f := negotiationFixture(t, false)
 	qualifyProbeTrials(t, n, f)
 	return n, f
 }
 
-func qualifyProbeTrials(t *testing.T, n *candidateNegotiation, f *candidateFixture) {
+func qualifyProbeTrials(t *testing.T, n *testNegotiation, f *candidateFixture) {
 	t.Helper()
 	if err := n.Tick(); err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func qualifyProbeTrials(t *testing.T, n *candidateNegotiation, f *candidateFixtu
 	}
 }
 
-func activatedNegotiation(t *testing.T) (*candidateNegotiation, *candidateFixture, *directActivation) {
+func activatedNegotiation(t *testing.T) (*testNegotiation, *candidateFixture, *directActivation) {
 	t.Helper()
 	n, f := qualifiedNegotiation(t)
 	if err := n.Handle(replyControl(*n.commit, transport.Committed)); err != nil {

@@ -71,6 +71,10 @@ func TestThreeSupervisorsIsolateDirectLossAndRevocation(t *testing.T) {
 func testThreeSearchPeers(t *testing.T, hubWG searchTestBackend, hubAWG directPeerEngine, thirdBackend searchTestBackend, links threePeerLinks) {
 	t.Helper()
 	fixtures := threeSearchFixtures(t, links.setupHub != nil)
+	signals := make(map[string]chan transport.Control)
+	for _, f := range fixtures {
+		signals[f.snapshot.Node.ID] = make(chan transport.Control, 64)
+	}
 	var sessions map[string]*sessionUDP
 	if links.openSessions != nil {
 		sessions = links.openSessions(t, fixtures)
@@ -102,7 +106,7 @@ func testThreeSearchPeers(t *testing.T, hubWG searchTestBackend, hubAWG directPe
 			f.snapshot.Peers[j].EndpointExpiresAt = &expires
 		}
 		f.withRelayLifetime(t, "relay.example:443", f.mapTTL)
-		config := supervisorConfig{probeInterval: 500 * time.Millisecond, retry: time.Second, mtu: 576, maxPeers: 3}
+		config := supervisorConfig{signals: testNetworkSignals{node: f.snapshot.Node.ID, peers: signals}, probeInterval: 500 * time.Millisecond, retry: time.Second, mtu: 576, maxPeers: 3}
 		if i == 0 && links.setupHub != nil {
 			hostRoute = links.setupHub(t, f, &config)
 		}
@@ -415,5 +419,20 @@ func memoryThreePeerLinks() threePeerLinks {
 			sockets.Store(addr, socket)
 			return socket, nil
 		},
+	}
+}
+
+type testNetworkSignals struct {
+	node  string
+	peers map[string]chan transport.Control
+}
+
+func (s testNetworkSignals) Receive() <-chan transport.Control { return s.peers[s.node] }
+func (s testNetworkSignals) Send(c transport.Control) error {
+	select {
+	case s.peers[c.DestinationNodeID] <- c:
+		return nil
+	default:
+		return ErrTransportCapacity
 	}
 }

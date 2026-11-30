@@ -54,7 +54,7 @@ func (c *assignedCipher) BeginProbe(cycle *probeCycle, candidateID string) (*pat
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, ErrEngine
 	}
-	value := transport.Control{Version: transport.Version, Kind: transport.Challenge, AccountID: a.plan.AccountID, NetworkID: a.plan.NetworkID, SourceNodeID: a.plan.LocalNodeID, DestinationNodeID: a.plan.PeerNodeID, SourcePublicKey: a.plan.LocalPublicKey, DestinationPublicKey: a.plan.PeerPublicKey, SourceGeneration: a.plan.LocalIntentGeneration, DestinationGeneration: a.plan.PeerAdvertisement.IntentGeneration, NetworkRevision: revision, ProfileDigest: a.offer.Digest, CandidateID: candidateID, Nonce: nonce}
+	value := a.control(transport.Challenge, revision, candidateID, nonce)
 	if _, err := transport.MarshalControl(value); err != nil {
 		return nil, err
 	}
@@ -286,4 +286,8 @@ func replyControl(value transport.Control, kind string) transport.Control {
 	value.SourceGeneration, value.DestinationGeneration = value.DestinationGeneration, value.SourceGeneration
 	value.Nonce = bytes.Clone(value.Nonce)
 	return value
+}
+
+func (a candidateAssignment) control(kind string, revision uint64, candidateID string, nonce []byte) transport.Control {
+	return transport.Control{Version: transport.Version, Kind: kind, AccountID: a.plan.AccountID, NetworkID: a.plan.NetworkID, SourceNodeID: a.plan.LocalNodeID, DestinationNodeID: a.plan.PeerNodeID, SourcePublicKey: a.plan.LocalPublicKey, DestinationPublicKey: a.plan.PeerPublicKey, SourceGeneration: a.plan.LocalIntentGeneration, DestinationGeneration: a.plan.PeerAdvertisement.IntentGeneration, NetworkRevision: revision, ProfileDigest: a.offer.Digest, CandidateID: candidateID, Nonce: nonce}
 }

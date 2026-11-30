@@ -10,7 +10,10 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/endless-net/client/api/transport"
 
 	"github.com/endless-net/client/internal/performance"
 
@@ -60,6 +63,9 @@ type HTTPConfig struct {
 }
 
 type Transport struct {
+	signalsMu                  sync.Mutex
+	signalBinding              deviceBinding
+	signals                    *DirectSignals
 	deviceLogin                chan struct{}
 	session                    *deviceSession
 	calls, streams             *http.Client
@@ -179,7 +185,8 @@ func EndpointCallGeneration(ctx context.Context) (uint64, bool) {
 	return generation, ok
 }
 
-// UpdateEndpoint sends once. The caller must first persist the exact generation
+// UpdateEndpoint replays only an explicit denial crossing the session expiry.
+// The caller must first persist the exact generation
 // and request. Lost/malformed replies remain uncertain; the ACK grants no traffic
 // authority. A disconnected intent can publish only an offline announcement.
 func (t *Transport) UpdateEndpoint(parent context.Context, p state.Profile, c VerifierConfig) (coordinator.UpdateNodeEndpointResponse, error) {
@@ -211,23 +218,33 @@ func (t *Transport) updateEndpoint(parent context.Context, p state.Profile, c Ve
 	}
 	ctx, cancel := context.WithTimeout(parent, t.config.CallTimeout)
 	defer cancel()
-	session, err := t.deviceSession(ctx, binding)
-	if err != nil {
-		return empty, err
-	}
-	if ctx.Err() != nil {
-		return empty, ctx.Err()
-	}
-	request := connect.NewRequest(control.EndpointRequest(binding.node, input))
-	request.Header().Set("Authorization", "Bearer "+session.bearer)
-	if dispatch != nil {
-		if err := dispatch(ctx); err != nil {
+	ctx = context.WithValue(ctx, endpointGenerationKey{}, input.Generation)
+	var session *deviceSession
+	var response *connect.Response[wire.UpdateNodeEndpointResponse]
+	for attempt := 0; ; attempt++ {
+		session, err = t.deviceSession(ctx, binding)
+		if err != nil {
 			return empty, err
 		}
-	}
-	ctx = context.WithValue(ctx, endpointGenerationKey{}, input.Generation)
-	response, err := t.client(t.calls, binding.origin).UpdateNodeEndpoint(ctx, request)
-	if err != nil {
+		if err := ctx.Err(); err != nil {
+			return empty, err
+		}
+		request := connect.NewRequest(control.EndpointRequest(binding.node, input))
+		request.Header().Set("Authorization", "Bearer "+session.bearer)
+		if dispatch != nil {
+			if err := dispatch(ctx); err != nil {
+				return empty, err
+			}
+		}
+		sentAt := c.Now()
+		response, err = t.client(t.calls, binding.origin).UpdateNodeEndpoint(ctx, request)
+		if err == nil {
+			break
+		}
+		if attempt == 0 && connect.IsWireError(err) && connect.CodeOf(err) == connect.CodePermissionDenied &&
+			sentAt.Before(session.expires) && !c.Now().Before(session.expires) && ctx.Err() == nil {
+			continue
+		}
 		return empty, &EndpointFailure{cause: connectivityCallError(err, true), Step: "call", RPCCode: connect.CodeOf(err).String(), Generation: input.Generation}
 	}
 	uncertain := func(step string) error {
@@ -305,13 +322,16 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 	if err != nil {
 		return err
 	}
+	relayStream := session.beginRelayStream()
 	bound := *v
 	bound.sessionEnds = session.expires
 	v = &bound
 	detail.Step = "credential_window"
 	duration := t.config.StreamDuration
 	deadlineCause := ErrStreamRotation
-	if remaining := session.expires.Sub(v.config.Now()); remaining <= duration {
+	now := v.config.Now()
+	duration = min(duration, max(time.Millisecond, session.refreshAt.Sub(now)))
+	if remaining := session.expires.Sub(now); remaining <= duration {
 		duration = remaining
 		deadlineCause = context.DeadlineExceeded
 	}
@@ -354,6 +374,17 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		return connectivityCallError(err, false)
 	}
 	defer func() { _ = stream.Close() }()
+	signals := t.signalPath(session.binding)
+	signalCtx, stopSignals := context.WithCancel(ctx)
+	signalStream := &signalStream{ctx: signalCtx, cancel: stopSignals, incoming: make(chan transport.Control, 64), outgoing: make(chan transport.Control, 64)}
+	signalsDone := make(chan struct{})
+	signalsStarted := false
+	defer func() {
+		stopSignals()
+		if signalsStarted {
+			<-signalsDone
+		}
+	}()
 	receivedMap := false
 	var candidateBase Map
 	for count := 0; count < t.config.MaxRecords; count++ {
@@ -399,8 +430,22 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 			if !receivedMap && msg.GetAccessBlocked() == nil {
 				return ErrProtocol
 			}
-			if err := session.streamAccess(ctx, v, msg); err != nil {
+			if err := session.streamAccess(ctx, v, relayStream, msg); err != nil {
 				return err
+			}
+			continue
+		}
+		if signal := msg.GetDirectSignal(); signal != nil {
+			if !receivedMap || msg.TimeProof != nil || msg.From == nil || control.MapRevision(msg.From) != candidateBase.Cursor().Revision {
+				return ErrMapEvent
+			}
+			c, err := coordinator.DecodeDirectSignal(signal.Control)
+			if err != nil || c.DestinationNodeID != v.node || c.NetworkID != v.network {
+				return ErrMapEvent
+			}
+			select {
+			case signalStream.incoming <- c:
+			default:
 			}
 			continue
 		}
@@ -442,6 +487,17 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		if v.config.OnStreamResponse != nil && (err == nil || (count == 0 && errors.Is(err, ErrReplay)) || (receivedMap && errors.Is(err, ErrNoMap) && event.Type == "heartbeat")) {
 			v.config.OnStreamResponse(v.config.Now(), t.config.ReadIdleTimeout)
 		}
+		if count == 0 && (err == nil || errors.Is(err, ErrReplay)) && !m.Denied() {
+			signals.mu.Lock()
+			if old := signals.stream; old != nil {
+				old.cancel()
+			}
+			signals.stream = signalStream
+			signals.mu.Unlock()
+			signalsStarted = true
+			go func() { defer close(signalsDone); t.handleSignals(signalCtx, signals, session, signalStream) }()
+		}
+		m.signals = signals
 		m.access = session
 		if errors.Is(err, ErrReplay) {
 			// A nonce-bound opening snapshot may match the durable cursor.

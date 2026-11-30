@@ -9,8 +9,6 @@ import (
 
 	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
-	relaywire "github.com/endless-net/relay/api/wire"
-	wgdevice "github.com/tailscale/wireguard-go/device"
 )
 
 const (
@@ -19,11 +17,12 @@ const (
 )
 
 // candidateNegotiation is serialized by the peer supervisor. Incoming controls
-// must be consumed from this relayCipher's authenticated Events, then rechecked
+// arrive on the authenticated Coordinator stream and are checked
 // here against current scope. It owns no native resources or application queue.
 type candidateNegotiation struct {
-	direct                                  *assignedCipher
-	relay                                   *relayCipher
+	sendSignal func(transport.Control) error
+	direct     *assignedCipher
+
 	cycle                                   *probeCycle
 	assignment                              candidateAssignment
 	history                                 *directStability
@@ -47,17 +46,17 @@ type candidateNegotiation struct {
 }
 
 type directActivation struct {
-	used                              atomic.Bool
-	direct                            *assignedCipher
-	relay                             *relayCipher
+	used   atomic.Bool
+	direct *assignedCipher
+
 	qualified                         *directQualification
 	commit, acknowledgement, received transport.Control
 }
 
 type directReceiveGrant struct {
-	used      atomic.Bool
-	direct    *assignedCipher
-	relay     *relayCipher
+	used   atomic.Bool
+	direct *assignedCipher
+
 	qualified *directQualification
 	commit    transport.Control
 }
@@ -68,11 +67,11 @@ func (*directReceiveGrant) GoString() string { return "[qualified Direct receive
 func (*directActivation) String() string   { return "[bilaterally confirmed Direct activation]" }
 func (*directActivation) GoString() string { return "[bilaterally confirmed Direct activation]" }
 
-func newCandidateNegotiation(direct *assignedCipher, relay *relayCipher, cycle *probeCycle) (*candidateNegotiation, error) {
-	if direct == nil || relay == nil || cycle == nil || direct.lease != relay.bind.lease {
+func newSignaledNegotiation(direct *assignedCipher, cycle *probeCycle, send func(transport.Control) error) (*candidateNegotiation, error) {
+	if direct == nil || cycle == nil || send == nil {
 		return nil, ErrConfiguration
 	}
-	n := &candidateNegotiation{direct: direct, relay: relay, cycle: cycle, seenPrepares: make(map[[32]byte]bool)}
+	n := &candidateNegotiation{direct: direct, cycle: cycle, sendSignal: send, seenPrepares: make(map[[32]byte]bool)}
 	if err := n.refresh(); err != nil {
 		return nil, err
 	}
@@ -86,18 +85,11 @@ func (n *candidateNegotiation) refresh() error {
 	n.direct.bind.mu.Lock()
 	a := n.direct.bind.assignment
 	n.direct.bind.mu.Unlock()
-	n.relay.bind.mu.Lock()
-	rm := n.relay.bind.mapValue
-	rlocal, rpeer := n.relay.bind.local, n.relay.bind.peer
-	n.relay.bind.mu.Unlock()
 	sample, err := n.cycle.clock.Sample()
 	if err != nil {
 		return connectivity.ErrClock
 	}
-	if a.mapValue.Cursor() != rm.Cursor() || a.plan.LocalIntentGeneration != n.cycle.generation {
-		return ErrNoAuthority
-	}
-	if rlocal.ID != a.plan.LocalNodeID || rlocal.PublicKey != a.plan.LocalPublicKey || rpeer.ID != a.plan.PeerNodeID || rpeer.PublicKey != a.plan.PeerPublicKey {
+	if a.plan.LocalIntentGeneration != n.cycle.generation {
 		return ErrNoAuthority
 	}
 	if err := a.permission(sample.Wall, true); err != nil {
@@ -160,35 +152,26 @@ func (n *candidateNegotiation) newControl(kind string) (transport.Control, error
 	if _, err := rand.Read(nonce); err != nil {
 		return transport.Control{}, ErrEngine
 	}
-	return n.relay.bind.newControl(kind, n.assignment.offer.Digest, n.cycle.id, nonce)
+	n.direct.bind.mu.Lock()
+	revision := n.direct.bind.controlRevision
+	n.direct.bind.mu.Unlock()
+	value := n.assignment.control(kind, revision, n.cycle.id, nonce)
+	return value, transport.ValidateControl(value)
 }
 
-// The reserved Relay channel is already established. Account for its encoded
-// negotiation frame with conservative WG transport/padding size; application
-// frames on that same working Relay are never charged to the search budget.
-func (n *candidateNegotiation) chargeControl(value transport.Control, incoming bool) error {
+func (n *candidateNegotiation) chargeControl(value transport.Control) error {
 	raw, err := transport.MarshalControl(value)
 	if err != nil {
 		return err
 	}
-	encryptedSize := (len(raw) + 28 + 15) &^ 15
-	encryptedSize += wgdevice.MessageTransportSize
-	var message relaywire.Message = &relaywire.ClientFrame{Type: relaywire.MessageClientFrame, ProtocolVersion: relaywire.Version, PeerID: value.DestinationNodeID, PeerNetworkID: value.NetworkID, Payload: make([]byte, encryptedSize)}
-	if incoming {
-		message = &relaywire.ServerFrame{Type: relaywire.MessageServerFrame, ProtocolVersion: relaywire.Version, FromNodeID: value.SourceNodeID, FromNetworkID: value.NetworkID, Payload: make([]byte, encryptedSize)}
-	}
-	frame, err := relaywire.MarshalMessage(message)
-	if err != nil {
-		return err
-	}
-	return n.cycle.charge(len(frame))
+	return n.cycle.charge(len(raw))
 }
 
 func (n *candidateNegotiation) send(value transport.Control) error {
-	if err := n.chargeControl(value, false); err != nil {
+	if err := n.chargeControl(value); err != nil {
 		return err
 	}
-	return n.relay.QueueControl(value)
+	return n.sendSignal(value)
 }
 
 // The cursor covers every signed pair before repeating them in the other
@@ -320,7 +303,7 @@ func (n *candidateNegotiation) Tick() error {
 				return err
 			}
 			if n.receiveGrant == nil {
-				n.receiveGrant = &directReceiveGrant{direct: n.direct, relay: n.relay, qualified: n.qualified, commit: *n.commit}
+				n.receiveGrant = &directReceiveGrant{direct: n.direct, qualified: n.qualified, commit: *n.commit}
 			}
 			return nil
 		}
@@ -370,8 +353,8 @@ func (n *candidateNegotiation) Handle(value transport.Control) error {
 	if err := n.refresh(); err != nil {
 		return err
 	}
-	if err := n.relay.bind.controlAllowed(value, true); err != nil {
-		return err
+	if !signalMatchesPlan(n.assignment.plan, value, true) {
+		return ErrNoAuthority
 	}
 	if value.CandidateID != n.cycle.id || value.ProfileDigest != n.assignment.offer.Digest {
 		return ErrNoAuthority
@@ -380,7 +363,7 @@ func (n *candidateNegotiation) Handle(value transport.Control) error {
 		return ErrNoAuthority
 	}
 	value.Nonce = bytes.Clone(value.Nonce)
-	if err := n.chargeControl(value, true); err != nil {
+	if err := n.chargeControl(value); err != nil {
 		return err
 	}
 	if err := n.collect(); err != nil {
@@ -484,7 +467,7 @@ func (n *candidateNegotiation) Handle(value transport.Control) error {
 		if err := n.qualified.check(n.direct); err != nil {
 			return err
 		}
-		n.activation = &directActivation{direct: n.direct, relay: n.relay, qualified: n.qualified, commit: *n.commit, acknowledgement: value, received: value}
+		n.activation = &directActivation{direct: n.direct, qualified: n.qualified, commit: *n.commit, acknowledgement: value, received: value}
 		n.acknowledgedCommit = n.commit
 		n.acknowledgement = &value
 		return nil
@@ -506,19 +489,19 @@ func (n *candidateNegotiation) acknowledge() error {
 	}
 	n.acknowledgedCommit = n.pendingCommit
 	n.acknowledgement = &ack
-	n.activation = &directActivation{direct: n.direct, relay: n.relay, qualified: n.qualified, commit: *n.pendingCommit, acknowledgement: ack, received: *n.pendingCommit}
+	n.activation = &directActivation{direct: n.direct, qualified: n.qualified, commit: *n.pendingCommit, acknowledgement: ack, received: *n.pendingCommit}
 	return nil
 }
 
 func (a *directActivation) check() error {
-	if a == nil || a.direct == nil || a.relay == nil || !transport.MatchesReply(a.commit, a.acknowledgement) {
+	if a == nil || a.direct == nil || !transport.MatchesReply(a.commit, a.acknowledgement) {
 		return ErrNoAuthority
 	}
 	if err := a.qualified.check(a.direct); err != nil {
 		return err
 	}
-	if err := a.relay.bind.controlAllowed(a.received, true); err != nil {
-		return err
+	if !signalMatchesPlan(a.qualified.stability.assignment.plan, a.received, true) {
+		return ErrNoAuthority
 	}
 	scope := a.qualified.stability.assignment
 	if a.commit.CandidateID != a.qualified.stability.cycle.id || a.commit.ProfileDigest != scope.offer.Digest || !a.direct.bind.revisionAllowed(a.commit.NetworkRevision) {
@@ -550,14 +533,14 @@ func (n *candidateNegotiation) TakeActivation() (*directActivation, error) {
 }
 
 func (g *directReceiveGrant) check() error {
-	if g == nil || g.direct == nil || g.relay == nil || g.qualified == nil || g.commit.Kind != transport.Commit {
+	if g == nil || g.direct == nil || g.qualified == nil || g.commit.Kind != transport.Commit {
 		return ErrNoAuthority
 	}
 	if err := g.qualified.check(g.direct); err != nil {
 		return err
 	}
-	if err := g.relay.bind.controlAllowed(g.commit, false); err != nil {
-		return err
+	if !signalMatchesPlan(g.qualified.stability.assignment.plan, g.commit, false) {
+		return ErrNoAuthority
 	}
 	a := g.qualified.stability.assignment
 	if g.commit.SourceNodeID != a.plan.LocalNodeID || g.commit.DestinationNodeID != a.plan.PeerNodeID || g.commit.SourcePublicKey != a.plan.LocalPublicKey || g.commit.DestinationPublicKey != a.plan.PeerPublicKey || g.commit.SourceGeneration != a.plan.LocalIntentGeneration || g.commit.DestinationGeneration != a.plan.PeerAdvertisement.IntentGeneration || !g.direct.bind.revisionAllowed(g.commit.NetworkRevision) || g.commit.ProfileDigest != a.offer.Digest || g.commit.CandidateID != g.qualified.stability.cycle.id {

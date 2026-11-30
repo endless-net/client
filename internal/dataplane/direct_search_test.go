@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"time"
@@ -160,7 +161,28 @@ func testTwoSupervisorsThroughSelection(t *testing.T, filterWG, preferAWG bool, 
 	testDirectSelectionNetwork(t, filterWG, preferAWG, revisionInterval, firstBackend, secondBackend, rejectRoute, setupRoute, multipleLAN, nil)
 }
 
+type testSignalPath struct{ incoming, remote chan transport.Control }
+
+func (s testSignalPath) Receive() <-chan transport.Control { return s.incoming }
+func (s testSignalPath) Send(c transport.Control) error {
+	select {
+	case s.remote <- c:
+		return nil
+	default:
+		return ErrTransportCapacity
+	}
+}
+
+func TestDirectConnectsWithRelayUnavailable(t *testing.T) {
+	backend := searchTestBackend{newTransportBudget, (*peerCipher)(nil)}
+	exerciseDirectSelection(t, false, false, 0, backend, backend, false, nil, false, nil, true)
+}
+
 func testDirectSelectionNetwork(t *testing.T, filterWG, preferAWG bool, revisionInterval time.Duration, firstBackend, secondBackend searchTestBackend, rejectRoute bool, setupRoute func(*testing.T, *candidateFixture, *supervisorConfig) searchRouteFixture, multipleLAN bool, nat *fi2TestNAT) {
+	exerciseDirectSelection(t, filterWG, preferAWG, revisionInterval, firstBackend, secondBackend, rejectRoute, setupRoute, multipleLAN, nat, false)
+}
+
+func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInterval time.Duration, firstBackend, secondBackend searchTestBackend, rejectRoute bool, setupRoute func(*testing.T, *candidateFixture, *supervisorConfig) searchRouteFixture, multipleLAN bool, nat *fi2TestNAT, relayOffline bool) {
 	t.Helper()
 	qualified := make(chan string, 2)
 	a := newCandidateFixture(t)
@@ -215,27 +237,33 @@ func testDirectSelectionNetwork(t *testing.T, filterWG, preferAWG bool, revision
 	if setupRoute != nil {
 		hostRoute = setupRoute(t, a, &routeConfig)
 	}
-	first, _, firstFrames, injectFirst := relayPipeFixtureFor(t, a)
-	second, _, secondFrames, injectSecond := relayPipeFixtureFor(t, b)
-	bridge := func(source *RelayTransport, frames <-chan *relaywire.ClientFrame, inject func(string, []byte), node string) {
-		go func() {
-			for {
-				select {
-				case <-source.done:
-					return
-				case <-t.Context().Done():
-					return
-				case frame := <-frames:
-					if revisionInterval > 0 && revisionInterval < time.Second {
-						time.Sleep(3 * revisionInterval / 2)
+	offlineConfig := RelayConfig{DialTimeout: time.Second, IOTimeout: 2 * time.Second, HeartbeatInterval: time.Second, Now: time.Now}
+	first, second := &RelayTransport{config: offlineConfig}, &RelayTransport{config: offlineConfig}
+	if !relayOffline {
+		var firstFrames, secondFrames <-chan *relaywire.ClientFrame
+		var injectFirst, injectSecond func(string, []byte)
+		first, _, firstFrames, injectFirst = relayPipeFixtureFor(t, a)
+		second, _, secondFrames, injectSecond = relayPipeFixtureFor(t, b)
+		bridge := func(source *RelayTransport, frames <-chan *relaywire.ClientFrame, inject func(string, []byte), node string) {
+			go func() {
+				for {
+					select {
+					case <-source.done:
+						return
+					case <-t.Context().Done():
+						return
+					case frame := <-frames:
+						if revisionInterval > 0 && revisionInterval < time.Second {
+							time.Sleep(3 * revisionInterval / 2)
+						}
+						inject(node, frame.Payload)
 					}
-					inject(node, frame.Payload)
 				}
-			}
-		}()
+			}()
+		}
+		bridge(first, firstFrames, injectSecond, "node")
+		bridge(second, secondFrames, injectFirst, "peer")
 	}
-	bridge(first, firstFrames, injectSecond, "node")
-	bridge(second, secondFrames, injectFirst, "peer")
 	var networkMu sync.Mutex
 	sockets := make(map[string]*searchSocket)
 	var plainWrites, obfuscatedWrites, failedLANWrites int
@@ -313,6 +341,8 @@ func testDirectSelectionNetwork(t *testing.T, filterWG, preferAWG bool, revision
 	windowsAddr := netip.MustParseAddrPort("192.0.2.10:20001")
 	serverAddr := netip.MustParseAddrPort("192.0.2.20:21001")
 	inboxes := map[netip.AddrPort]chan peerDatagram{windowsAddr: make(chan peerDatagram, 64), serverAddr: make(chan peerDatagram, 64)}
+	signalA, signalB := make(chan transport.Control, 64), make(chan transport.Control, 64)
+	var failedA, failedB atomic.Bool
 	start := func(f *candidateFixture, connection *RelayTransport, backend searchTestBackend) (*transportSupervisor, *packetSwitch, *switchTUN) {
 		store, _ := hintStoreFixture(t, f)
 		stores[f.snapshot.Node.ID] = store
@@ -343,6 +373,9 @@ func testDirectSelectionNetwork(t *testing.T, filterWG, preferAWG bool, revision
 		budget, err := backend.makeBudget(1)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if relayOffline {
+			budget.logger = slog.New(slog.NewTextHandler(t.Output(), nil))
 		}
 		slot, err := budget.reserve(f.lease, "", enginePrimary)
 		if err != nil {
@@ -406,6 +439,10 @@ func testDirectSelectionNetwork(t *testing.T, filterWG, preferAWG bool, revision
 			}
 		}
 		config := supervisorConfig{relay: connection.config, probeInterval: time.Millisecond, retry: time.Second, mtu: 576, maxPeers: 1, sessionUDP: shared, listenCandidate: listen(f.snapshot.Node.ID), hintStore: store, networkContext: func(context.Context, []byte) (string, error) { return contextDigest, nil }}
+		config.signals = testSignalPath{signalA, signalB}
+		if f == b {
+			config.signals = testSignalPath{signalB, signalA}
+		}
 		if nat != nil {
 			config.listenCandidate = nil
 		}
@@ -426,7 +463,17 @@ func testDirectSelectionNetwork(t *testing.T, filterWG, preferAWG bool, revision
 				return nil, ErrIPConflict
 			}
 		}
-		g, err := newTransportSupervisor(t.Context(), f.verified, f.lease, f.clock, f.profile.ID, f.profile.Connection.Generation, f.profile.Keys.WireGuardPrivate, budget, packets, primary, config, func(context.Context, connectivity.Map, string) (*RelayTransport, error) { return connection, nil })
+		g, err := newTransportSupervisor(t.Context(), f.verified, f.lease, f.clock, f.profile.ID, f.profile.Connection.Generation, f.profile.Keys.WireGuardPrivate, budget, packets, primary, config, func(context.Context, connectivity.Map, string) (*RelayTransport, error) {
+			if relayOffline {
+				if f == a {
+					failedA.Store(true)
+				} else {
+					failedB.Store(true)
+				}
+				return nil, connectivity.ErrUnavailable
+			}
+			return connection, nil
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -523,8 +570,8 @@ func testDirectSelectionNetwork(t *testing.T, filterWG, preferAWG bool, revision
 		defer g.budget.mu.Unlock()
 		return len(g.budget.engines), len(g.budget.probes)
 	}
-	if !multipleLAN {
-		for ga.outputChoices()["peer"] != peerRouteRelay || gb.outputChoices()["node"] != peerRouteRelay {
+	if !multipleLAN && !relayOffline {
+		for ga.outputChoices()["peer"] == peerRouteNone || gb.outputChoices()["node"] == peerRouteNone {
 			now := time.Now()
 			elapsed := now.Sub(lastAdvance)
 			lastAdvance = now
@@ -536,27 +583,27 @@ func testDirectSelectionNetwork(t *testing.T, filterWG, preferAWG bool, revision
 				ea, pra := resources(ga)
 				eb, prb := resources(gb)
 				t.Logf("engines/probes=%d/%d %d/%d", ea, pra, eb, prb)
-				t.Logf("waiting for initial Relay: connected=%v/%v status=%v/%v", first.connected(), second.connected(), ga.transportStatuses(a.verified), gb.transportStatuses(b.verified))
+				t.Logf("waiting for first usable path: connected=%v/%v status=%v/%v", first.connected(), second.connected(), ga.transportStatuses(a.verified), gb.transportStatuses(b.verified))
 				lastProgress = time.Now()
 			}
 			ga.notify()
 			gb.notify()
 			select {
 			case <-readyDeadline.C:
-				t.Fatalf("initial authenticated Relay paths did not become ready: A=%v B=%v connected=%v/%v permissions=%v/%v", ga.transportStatuses(a.verified), gb.transportStatuses(b.verified), first.connected(), second.connected(), a.lease.Permissions(), b.lease.Permissions())
+				t.Fatalf("initial authenticated paths did not become ready: A=%v B=%v connected=%v/%v permissions=%v/%v", ga.transportStatuses(a.verified), gb.transportStatuses(b.verified), first.connected(), second.connected(), a.lease.Permissions(), b.lease.Permissions())
 			case <-readyTick.C:
 			}
 		}
-		t.Logf("own Relay proofs ready after %s", time.Since(stageStart))
-		relayPayload := cipherIPv4("100.70.0.1", "100.70.0.2", 6)
-		na.input <- relayPayload
+		t.Logf("initial paths ready after %s", time.Since(stageStart))
+		initialPayload := cipherIPv4("100.70.0.1", "100.70.0.2", 6)
+		na.input <- initialPayload
 		select {
 		case got := <-nb.output:
-			if !bytes.Equal(got, relayPayload) {
-				t.Fatal("Relay payload changed during candidate preparation")
+			if !bytes.Equal(got, initialPayload) {
+				t.Fatal("initial path changed payload during candidate preparation")
 			}
 		case <-time.After(time.Second):
-			t.Fatal("background candidates interrupted the selected Relay")
+			t.Fatal("background candidates interrupted the selected path")
 		}
 	}
 	lastAdvance = time.Now()
@@ -713,6 +760,12 @@ func testDirectSelectionNetwork(t *testing.T, filterWG, preferAWG bool, revision
 	}
 	selected := checkSelectedPeerEngine(t, pa, a.snapshot.Node.ID, b.snapshot.Node.ID, offer, firstBackend.expected)
 	remoteSelected := checkSelectedPeerEngine(t, pb, b.snapshot.Node.ID, a.snapshot.Node.ID, offer, secondBackend.expected)
+	if relayOffline {
+		if !failedA.Load() || !failedB.Load() {
+			t.Fatal("expected parallel Relay dial attempts on both peers")
+		}
+		return
+	}
 	if nat != nil && nat.reflexive {
 		remoteSelected.bind.mu.Lock()
 		wire := remoteSelected.bind.reflexive.wire
@@ -886,7 +939,7 @@ func TestMapPauseDuringCandidateOpenDoesNotExhaustProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer parent.cancel()
-	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, private: f.profile.Keys.WireGuardPrivate, packets: packets, budget: budget, config: supervisorConfig{mtu: 576}}
+	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, private: f.profile.Keys.WireGuardPrivate, packets: packets, budget: budget, config: supervisorConfig{signals: testSignalPath{}, mtu: 576}}
 	g.config.listenCandidate = func(_, _ string, _ uint16) (candidateSocket, error) {
 		f.lease.PausePackets(true)
 		return newCandidateSocketFixture(), nil
@@ -912,7 +965,7 @@ func TestCompletedSourcePauseDoesNotConsumeUntestedProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer parent.cancel()
-	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, private: f.profile.Keys.WireGuardPrivate, packets: packets, budget: budget, config: supervisorConfig{mtu: 576}}
+	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, private: f.profile.Keys.WireGuardPrivate, packets: packets, budget: budget, config: supervisorConfig{signals: testSignalPath{}, mtu: 576}}
 	g.config.listenCandidate = func(_, _ string, _ uint16) (candidateSocket, error) {
 		f.lease.PausePackets(true)
 		f.lease.PausePackets(false)
@@ -942,7 +995,7 @@ func TestHintPriorityWaitCannotConsumeWholeDirectSearchCycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, private: f.profile.Keys.WireGuardPrivate, packets: packets, budget: budget, hints: &transportHintRuntime{}, config: supervisorConfig{mtu: 576}}
+	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, private: f.profile.Keys.WireGuardPrivate, packets: packets, budget: budget, hints: &transportHintRuntime{}, config: supervisorConfig{signals: testSignalPath{}, mtu: 576}}
 	opened := false
 	g.config.listenCandidate = func(_, _ string, _ uint16) (candidateSocket, error) {
 		opened = true
@@ -979,7 +1032,7 @@ func TestFailedSameProfileCandidateKeepsSelectedDirect(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := &supervisedRelay{route: route, channel: n.relay, direct: n.direct, scope: packets.pairs["peer"]}
-	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, profile: f.profile.ID, generation: 1, budget: budget, packets: packets, private: f.profile.Keys.WireGuardPrivate, peers: map[string]*supervisedRelay{"peer": p}, config: supervisorConfig{mtu: 1280, listenCandidate: func(string, string, uint16) (candidateSocket, error) { return newCandidateSocketFixture(), nil }}}
+	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, profile: f.profile.ID, generation: 1, budget: budget, packets: packets, private: f.profile.Keys.WireGuardPrivate, peers: map[string]*supervisedRelay{"peer": p}, config: supervisorConfig{signals: testSignalPath{}, mtu: 1280, listenCandidate: func(string, string, uint16) (candidateSocket, error) { return newCandidateSocketFixture(), nil }}}
 	if err := g.startSearch(p); err != nil {
 		t.Fatal(err)
 	}
@@ -1068,9 +1121,9 @@ func TestFollowerAcceptsNextInitiatorCycleWithoutRenewingProfileAllowance(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &directSearch{parent: parent, child: n.cycle, candidate: n.direct, negotiation: n, tried: map[string]bool{n.direct.profileID: true}, seen: map[string]bool{n.cycle.id: true}, traffic: map[string]*probeWireBudget{n.direct.profileID: wire}}
+	s := &directSearch{parent: parent, child: n.cycle, candidate: n.direct, negotiation: n.candidateNegotiation, tried: map[string]bool{n.direct.profileID: true}, seen: map[string]bool{n.cycle.id: true}, traffic: map[string]*probeWireBudget{n.direct.profileID: wire}}
 	p := &supervisedRelay{channel: n.relay, route: route, scope: packetBinding{localID: "node", peerID: "aaa-peer"}, search: s}
-	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, profile: f.profile.ID, generation: 1, private: f.profile.Keys.WireGuardPrivate, packets: packets, budget: budget, config: supervisorConfig{mtu: 576, listenCandidate: func(string, string, uint16) (candidateSocket, error) { return newCandidateSocketFixture(), nil }}}
+	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, profile: f.profile.ID, generation: 1, private: f.profile.Keys.WireGuardPrivate, packets: packets, budget: budget, config: supervisorConfig{signals: testSignalPath{}, mtu: 576, listenCandidate: func(string, string, uint16) (candidateSocket, error) { return newCandidateSocketFixture(), nil }}}
 	defer g.releaseCandidate(p, false, "fixture cleanup")
 	f.clock.advance(15*time.Second, 15*time.Second)
 	value := followerPrepare(t, n, 89)
@@ -1130,9 +1183,9 @@ func TestSearchResumesUnfinishedLastProfileBeforeRepeatingFailedProfiles(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &directSearch{parent: n.cycle, child: n.cycle, candidate: n.direct, negotiation: n, order: []string{plain.ID, n.direct.profileID}, tried: map[string]bool{plain.ID: true, n.direct.profileID: true}}
+	s := &directSearch{parent: n.cycle, child: n.cycle, candidate: n.direct, negotiation: n.candidateNegotiation, order: []string{plain.ID, n.direct.profileID}, tried: map[string]bool{plain.ID: true, n.direct.profileID: true}}
 	p := &supervisedRelay{channel: n.relay, route: route, scope: packetBinding{localID: "node", peerID: "peer"}, search: s}
-	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, profile: f.profile.ID, generation: 1, budget: budget}
+	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, profile: f.profile.ID, generation: 1, budget: budget, config: supervisorConfig{signals: testSignalPath{}}}
 	// Earlier LAN combinations consumed the first cycle's probe budget.
 	p.profileSet = map[string]string{}
 	for _, offer := range g.offers(p) {
@@ -1216,7 +1269,7 @@ func TestNextCycleRetriesBudgetLimitedEndpointPair(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, profile: f.profile.ID, generation: 1, private: f.profile.Keys.WireGuardPrivate, packets: packets, budget: budget, config: supervisorConfig{mtu: 1280, listenCandidate: func(string, string, uint16) (candidateSocket, error) { return newCandidateSocketFixture(), nil }}}
+			g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, profile: f.profile.ID, generation: 1, private: f.profile.Keys.WireGuardPrivate, packets: packets, budget: budget, config: supervisorConfig{signals: testSignalPath{}, mtu: 1280, listenCandidate: func(string, string, uint16) (candidateSocket, error) { return newCandidateSocketFixture(), nil }}}
 			p := &supervisedRelay{channel: n.relay, route: route, scope: packets.pairs["peer"]}
 			if err := g.startSearch(p); err != nil {
 				t.Fatal(err)
@@ -1264,7 +1317,7 @@ func TestDirectAttemptJournal(t *testing.T) {
 				t.Fatal(err)
 			}
 			g := &transportSupervisor{budget: budget, clock: f.clock}
-			p := &supervisedRelay{scope: packetBinding{peerID: "peer"}, route: route, fallback: true, search: &directSearch{candidate: n.direct, parent: n.cycle, negotiation: n, attemptID: n.cycle.id}}
+			p := &supervisedRelay{scope: packetBinding{peerID: "peer"}, route: route, fallback: true, search: &directSearch{candidate: n.direct, parent: n.cycle, negotiation: n.candidateNegotiation, attemptID: n.cycle.id}}
 			if confirmed {
 				if err := n.Handle(replyControl(*n.commit, transport.Committed)); err != nil {
 					t.Fatal(err)

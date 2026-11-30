@@ -12,13 +12,18 @@ import (
 // Protocol-state fixtures inject authenticated-event/own-echo inputs. Actual
 // engine/source/Relay frame authentication is covered by the crypto fixtures;
 // these tests do not assert external network reachability or native app ACL.
-func negotiationFixture(t *testing.T, follower bool) (*candidateNegotiation, *candidateFixture) {
+type testNegotiation struct {
+	*candidateNegotiation
+	relay *relayCipher
+}
+
+func negotiationFixture(t *testing.T, follower bool) (*testNegotiation, *candidateFixture) {
 	t.Helper()
 	mux, f, _, _ := relayMuxFixture(t)
 	return negotiationForFixture(t, mux, f, follower), f
 }
 
-func negotiationForFixture(t *testing.T, mux *relayMux, f *candidateFixture, follower bool) *candidateNegotiation {
+func negotiationForFixture(t *testing.T, mux *relayMux, f *candidateFixture, follower bool) *testNegotiation {
 	t.Helper()
 	peerID := "peer"
 	if follower {
@@ -48,14 +53,14 @@ func negotiationForFixture(t *testing.T, mux *relayMux, f *candidateFixture, fol
 		t.Fatal(err)
 	}
 	t.Cleanup(cycle.cancel)
-	negotiation, err := newCandidateNegotiation(direct, relay, cycle)
+	negotiation, err := newSignaledNegotiation(direct, cycle, relay.QueueControl)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return negotiation
+	return &testNegotiation{negotiation, relay}
 }
 
-func completeNegotiatedProbe(t *testing.T, n *candidateNegotiation) {
+func completeNegotiatedProbe(t *testing.T, n *testNegotiation) {
 	t.Helper()
 	if n.probe == nil {
 		t.Fatal("probe not prepared")
@@ -75,7 +80,7 @@ func completeNegotiatedProbe(t *testing.T, n *candidateNegotiation) {
 	}
 }
 
-func followerPrepare(t *testing.T, n *candidateNegotiation, nonce byte) transport.Control {
+func followerPrepare(t *testing.T, n *testNegotiation, nonce byte) transport.Control {
 	t.Helper()
 	local, err := n.relay.bind.newControl(transport.Prepared, n.assignment.offer.Digest, n.cycle.id, bytes.Repeat([]byte{nonce}, 32))
 	if err != nil {

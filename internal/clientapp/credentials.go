@@ -23,7 +23,7 @@ type credentialDeadline struct {
 func (d *credentialDeadline) observe(key string, expires, now time.Time) time.Time {
 	if d.key != key || !d.expires.Equal(expires) || d.at.IsZero() {
 		d.key, d.expires = key, expires
-		d.at = expires.Add(-min(5*time.Minute, max(0, expires.Sub(now)/3)))
+		d.at = control.CredentialRefreshAt(expires, now)
 	}
 	return d.at
 }

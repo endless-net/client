@@ -69,7 +69,7 @@ func TestConfirmedSendDropsCiphertextAcrossSourcePause(t *testing.T) {
 	}
 }
 
-func routeRelayProof(t *testing.T, n *candidateNegotiation, f *candidateFixture) *relayHealthProbe {
+func routeRelayProof(t *testing.T, n *testNegotiation, f *candidateFixture) *relayHealthProbe {
 	t.Helper()
 	cycle, err := newProbeCycle(t.Context(), f.clock, f.profile.ID, 1, "2233445566778899aabbccddeeff0011")
 	if err != nil {
@@ -89,7 +89,7 @@ func routeRelayProof(t *testing.T, n *candidateNegotiation, f *candidateFixture)
 	return probe
 }
 
-func routedDirectFixture(t *testing.T) (*peerRoute, *candidateNegotiation, *candidateFixture, *directActivation) {
+func routedDirectFixture(t *testing.T) (*peerRoute, *testNegotiation, *candidateFixture, *directActivation) {
 	t.Helper()
 	n, f := qualifiedNegotiation(t)
 	route, err := newPeerRoute(n.relay, f.clock, f.profile.ID, 1)
@@ -373,5 +373,23 @@ func TestNativeRouteCommitRechecksProofAfterOSUpdate(t *testing.T) {
 				t.Fatal("published Direct after its proof became stale during OS update")
 			}
 		})
+	}
+}
+
+func TestDirectWithoutRelayResumesAfterMapPause(t *testing.T) {
+	r, _, f, _ := routedDirectFixture(t)
+	r.relay = nil
+	epoch := r.epoch
+	f.lease.PausePackets(true)
+	if r.Current() != peerRouteNone || r.kind != peerRouteDirect || r.epoch != epoch {
+		t.Fatal("temporary map pause discarded Direct")
+	}
+	f.lease.PausePackets(false)
+	if r.Current() != peerRouteDirect || r.epoch != epoch {
+		t.Fatal("Direct did not resume after map pause")
+	}
+	f.lease.Revoke()
+	if r.Current() != peerRouteNone {
+		t.Fatal("revocation retained Direct")
 	}
 }

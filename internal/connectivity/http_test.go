@@ -370,6 +370,93 @@ func TestTransportRejectsBadStreamsAndBoundsIdleRecordsAndCapacity(t *testing.T)
 	}
 }
 
+func TestDeviceSessionRefreshDeadline(t *testing.T) {
+	f := newMapFixture(t)
+	v, err := NewVerifier(f.profile, f.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := transportFixture(t, f, nil)
+	first, err := tr.deviceSession(t.Context(), v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := f.now.Add(55 * time.Minute)
+	f.now = deadline.Add(-time.Nanosecond)
+	cached, err := tr.deviceSession(t.Context(), v)
+	if err != nil || cached != first {
+		t.Fatal("session replaced before deadline", err)
+	}
+	f.now = deadline
+	renewed, err := tr.deviceSession(t.Context(), v)
+	if err != nil || renewed == first || !renewed.expires.After(first.expires) {
+		t.Fatal("session not renewed at fixed deadline", err)
+	}
+}
+
+func TestEndpointSessionExpiryReplay(t *testing.T) {
+	for _, tc := range []struct {
+		name                         string
+		expireDuringCall, denyReplay bool
+		wantCalls                    int
+	}{
+		{"policy denial", false, false, 1},
+		{"expires during call", true, false, 2},
+		{"second denial is final", true, true, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newMapFixture(t)
+			input := coordinator.UpdateNodeEndpointRequest{Endpoint: "192.0.2.1:51820", Generation: 7, Status: "online", TTL: "30s"}
+			raw, err := json.Marshal(input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.profile.Connection.EndpointGeneration = input.Generation
+			f.profile.Connection.EndpointRequest = &state.EndpointRequest{IntentGeneration: f.profile.Connection.Generation, Request: raw, Sent: true}
+			var calls, logins, dispatches int
+			var firstBody []byte
+			tr := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
+				calls++
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if calls == 1 {
+					firstBody = body
+				} else if !bytes.Equal(firstBody, body) {
+					t.Fatal("replay changed endpoint request")
+				}
+				if calls == 1 || tc.denyReplay {
+					if tc.expireDuringCall {
+						f.now = f.now.Add(time.Hour)
+					}
+					return &http.Response{StatusCode: 403, Request: r, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"code":"permission_denied"}`))}, nil
+				}
+				receipt := coordinator.UpdateNodeEndpointResponse{SchemaVersion: 2, NodeID: "node", NetworkID: "network", Endpoint: input.Endpoint, Generation: input.Generation, Online: true, UpdatedAt: f.now, ExpiresAt: f.now.Add(30 * time.Second), Revision: coordinator.MapRevision{Network: 1}}
+				return testwire.UnaryResponse(r, testwire.EndpointReceipt(receipt))
+			})
+			rt := tr.calls.Transport
+			tr.calls.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path == publicqueryv1connect.ConnectivityServiceCompleteDeviceLoginProcedure {
+					logins++
+				}
+				return rt.RoundTrip(r)
+			})
+			result, err := tr.updateEndpoint(t.Context(), f.profile, f.config, func(context.Context) error { dispatches++; return nil })
+			if tc.expireDuringCall && !tc.denyReplay {
+				if err != nil || result.Generation != input.Generation {
+					t.Fatal("failed to recover", err)
+				}
+			} else if !errors.Is(err, ErrDenied) {
+				t.Fatal("lost access denial", err)
+			}
+			if calls != tc.wantCalls || logins != tc.wantCalls || dispatches != tc.wantCalls {
+				t.Fatalf("calls=%d logins=%d dispatches=%d, want %d", calls, logins, dispatches, tc.wantCalls)
+			}
+		})
+	}
+}
+
 func TestEndpointTransportUsesNodeClassExactACKAndNeverRetriesUncertainMutation(t *testing.T) {
 	for _, name := range []string{"valid", "offline", "outage", "malformed", "foreign", "oversize", "denied", "stale", "wrong-intent", "wrong-generation", "redirect"} {
 		t.Run(name, func(t *testing.T) {
@@ -738,7 +825,7 @@ func TestDeviceStreamRotatesAndBlocksWithoutMovingMapCursor(t *testing.T) {
 		req := watchRequest(t, r)
 		frames := fixtureFrames(t, f.openingRecord(t, raw, req.Nonce))
 		token := access.relay
-		token.ExpiresAt = token.ExpiresAt.Add(time.Minute)
+		token.ExpiresAt = token.ExpiresAt.Add(-10 * time.Second)
 		payload, err := relay.CredentialSigningPayload(token.DeviceClaims)
 		if err != nil {
 			t.Fatal(err)
@@ -766,8 +853,8 @@ func TestDeviceStreamRotatesAndBlocksWithoutMovingMapCursor(t *testing.T) {
 	}
 	old := access.relay
 	err = tr.Stream(t.Context(), v, nil, func(ctx context.Context, m Map) error { calls++; mapped = m; before = m.Cursor(); return nil })
-	after, _, allowed := mapped.WatchRelayCredential()
-	if !errors.Is(err, ErrRevoked) || allowed || calls != 1 || before != mapped.Cursor() || !after.ExpiresAt.After(old.ExpiresAt) {
+	after, allowed := mapped.CurrentRelayCredential()
+	if !errors.Is(err, ErrRevoked) || allowed || calls != 1 || before != mapped.Cursor() || !after.ExpiresAt.Equal(old.ExpiresAt.Add(-10*time.Second)) {
 		t.Fatal("stream lost rotation, revocation or cursor isolation", err, calls)
 	}
 	if _, err = tr.deviceSession(t.Context(), v); !errors.Is(err, ErrRevoked) {

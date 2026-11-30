@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/endless-net/client/api/transport"
+
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/state"
@@ -17,6 +19,7 @@ import (
 )
 
 type supervisorConfig struct {
+	signals              negotiationSignals
 	sessionUDP           *sessionUDP
 	hostKernel           kernelPreparer
 	relay                RelayConfig
@@ -175,7 +178,7 @@ func (g *transportSupervisor) retire(id string) {
 		p.channel.Close()
 	}
 	p.channel, p.health, p.cycle = nil, nil, nil
-	g.finishSearch(p, false, "relay retired")
+
 }
 
 func (g *transportSupervisor) dropPeer(id string) {
@@ -184,6 +187,7 @@ func (g *transportSupervisor) dropPeer(id string) {
 		return
 	}
 	g.retire(id)
+	g.finishSearch(p, false, "peer removed")
 
 	delete(g.peers, id)
 	if p.directCycle != nil {
@@ -356,7 +360,7 @@ func (g *transportSupervisor) ensureMux(now connectivity.ClockSample) {
 }
 
 func (g *transportSupervisor) ensurePeers() {
-	if g.mux == nil && len(g.peers) == 0 {
+	if g.mux == nil && g.signalPath() == nil {
 		return
 	}
 	if !g.lease.Permissions().NewFlows || !g.lease.MatchesMap(g.current) || g.snapshot.Node.Transport == nil || g.snapshot.Node.Transport.IntentGeneration != g.generation {
@@ -373,7 +377,7 @@ func (g *transportSupervisor) ensurePeers() {
 		}
 	}
 	created := 0
-	if g.mux == nil || len(g.snapshot.Peers) == 0 {
+	if len(g.snapshot.Peers) == 0 {
 		return
 	}
 	start := g.peerCursor % len(g.snapshot.Peers)
@@ -383,13 +387,20 @@ func (g *transportSupervisor) ensurePeers() {
 		if lazy && !g.packets.peerActive(peer.ID, now) {
 			continue
 		}
-		// Construct only the next two probe candidates before scheduling own
-		// health. A large peer set must not postpone the first usable Relay
-		// behind construction of every other peer's cryptographic device.
-		if created >= 2 {
-			break
-		}
 		if g.peers[peer.ID] != nil && g.peers[peer.ID].channel != nil || peer.Transport == nil || peer.Transport.LocalIntentGeneration != g.generation {
+			continue
+		}
+		if g.peers[peer.ID] == nil && g.signalPath() != nil {
+			g.packets.mu.Lock()
+			scope, ok := g.packets.pairs[peer.ID]
+			g.packets.mu.Unlock()
+			if !ok {
+				continue
+			}
+			g.peers[peer.ID] = &supervisedRelay{route: &peerRoute{lease: g.lease, peerID: scope.peerID, peerKey: scope.peerKey, clock: g.clock, profile: g.profile, generation: g.generation, logger: g.budget.logger}, scope: scope}
+		}
+		// Limit expensive Relay engine creation independently of Direct admission.
+		if g.mux == nil || created >= 2 {
 			continue
 		}
 		sink, err := g.packets.Sink(g.current, peer.ID)
@@ -491,19 +502,7 @@ func (g *transportSupervisor) collectHealth(now connectivity.ClockSample, legacy
 				p.fallback = true
 			}
 		}
-		channel := p.channel
-	drain:
-		for range portQueueFrames {
-			select {
-			case event, ok := <-channel.Events():
-				if !ok {
-					g.retire(id)
-					break drain
-				}
-				g.handlePeerControl(p, event)
-			default:
-			}
-		}
+
 	}
 }
 
@@ -594,7 +593,28 @@ func (g *transportSupervisor) step() {
 		return
 	}
 	g.ensureMux(now)
+	var pending []transport.Control
+	if path := g.signalPath(); path != nil {
+		inbox := path.Receive()
+	drainSignals:
+		for range portQueueFrames {
+			select {
+			case c := <-inbox:
+				if c.Kind == transport.Prepare {
+					g.packets.remoteDemand(c.SourceNodeID)
+				}
+				pending = append(pending, c)
+			default:
+				break drainSignals
+			}
+		}
+	}
 	g.ensurePeers()
+	for _, c := range pending {
+		if p := g.peers[c.SourceNodeID]; p != nil {
+			g.handlePeerControl(p, c)
+		}
+	}
 	legacy := make(map[string]bool)
 	paths, _, _ := g.primary.direct.snapshot()
 	for _, p := range paths {

@@ -85,7 +85,7 @@ func (g *transportSupervisor) startSearch(p *supervisedRelay) error {
 	if p.retryBlocked {
 		return connectivity.ErrClock
 	}
-	if !g.lease.Permissions().NewFlows || p.channel == nil || !g.lease.MatchesMap(g.current) || len(g.offers(p)) == 0 {
+	if !g.lease.Permissions().NewFlows || g.signalPath() == nil || !g.lease.MatchesMap(g.current) || len(g.offers(p)) == 0 {
 		return ErrNoAuthority
 	}
 	g.refreshProfileSet(p)
@@ -354,6 +354,10 @@ func (g *transportSupervisor) prepareCandidate(p *supervisedRelay, offer coordin
 			g.logDirectAttempt(p, id, "prepare: "+directAttemptReason(result))
 		}
 	}()
+	path := g.signalPath()
+	if path == nil {
+		return ErrNoAuthority
+	}
 	sourceSignal := g.lease.PeerSignal(p.scope.peerID)
 	defer func() {
 		if result != nil {
@@ -443,7 +447,7 @@ func (g *transportSupervisor) prepareCandidate(p *supervisedRelay, offer coordin
 		return err
 	}
 	child.onEvidence = g.notify
-	n, err := newCandidateNegotiation(c, p.channel, child)
+	n, err := newSignaledNegotiation(c, child, path.Send)
 	if err != nil {
 		child.cancel()
 		if c != p.direct && c != p.spare {
@@ -517,17 +521,15 @@ func (g *transportSupervisor) updateDirect(p *supervisedRelay, value connectivit
 }
 
 func (g *transportSupervisor) handlePeerControl(p *supervisedRelay, value transport.Control) {
-	if p.channel == nil || p.channel.bind.controlAllowed(value, true) != nil {
+	plan := g.peerPlan(p)
+	if plan == nil || !g.lease.AllowsPeerPath(g.current, p.scope.peerID) || !signalMatchesPlan(*plan, value, true) || value.NetworkRevision > plan.Revision.Network {
 		return
 	}
 	if value.Kind == transport.Prepare {
 		if p.scope.localID < p.scope.peerID {
 			return
 		}
-		p.route.mu.Lock()
-		known := p.route.relayConfirmed
-		p.route.mu.Unlock()
-		if !known || g.startSearch(p) != nil {
+		if g.startSearch(p) != nil {
 			return
 		}
 		s := p.search
@@ -786,11 +788,10 @@ func (g *transportSupervisor) tickDirect(now connectivity.ClockSample) {
 			continue
 		}
 		g.healthDirect(p, now)
-		// A confirmed Relay can carry negotiation while the primary path still carries
-		// application traffic. Install the peer route only after Direct qualification.
+		// Negotiation uses the Coordinator stream while Relay opens independently.
 		// The responder starts its bounded cycle on the first authenticated PREPARE.
 		// Starting it on a local tick would spend its window waiting for the initiator.
-		if p.scope.localID < p.scope.peerID && p.search == nil && p.channel != nil && p.route.Current() == peerRouteRelay {
+		if p.scope.localID < p.scope.peerID && p.search == nil && g.signalPath() != nil && p.route.Current() != peerRouteDirect {
 			_ = g.startSearch(p)
 		}
 		g.tickSearch(p)

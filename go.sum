@@ -40,8 +40,8 @@ github.com/endless-net/billing/api v0.30.0 h1:0aR2iZEBKp7NMk57EPHQbYRfBZ2XFXjLAy
 github.com/endless-net/billing/api v0.30.0/go.mod h1:8Psst8xjygfPo0Fyl7XJxnZKXrEjezo3vbjz6+Xc3tU=
 github.com/endless-net/client/api v0.15.0 h1:8H4FTm32A/VDUBuQN9TkY8W2nbvoCArMcr90YdYOrUg=
 github.com/endless-net/client/api v0.15.0/go.mod h1:JDw85LolcFACnzBQPoGOYgeeDGWmb992xKeuf97qO1g=
-github.com/endless-net/coordinator/api v0.65.1 h1:MDcxN3yICuH6lyCzkHXJAhxi5VwDBG0UIEV5cc1A4RU=
-github.com/endless-net/coordinator/api v0.65.1/go.mod h1:w7Y0M/x3DIB5SlxgDjMbIpRwm+iPIf6Xn3yGHZK8y/M=
+github.com/endless-net/coordinator/api v0.65.2 h1:LWiKOT7gWW4yyiKaGW/HRlaYtf2vN2SORkiWN9oI2p0=
+github.com/endless-net/coordinator/api v0.65.2/go.mod h1:w7Y0M/x3DIB5SlxgDjMbIpRwm+iPIf6Xn3yGHZK8y/M=
 github.com/endless-net/identity/api v0.17.0 h1:NhRe5Q29KUJSuyRKAss3cAr47CP0hl+wlaWLx806Tn8=
 github.com/endless-net/identity/api v0.17.0/go.mod h1:osVpWSUHcrIHWwdmW1Nlx2unny8gkIbDfFmyhp2SgGw=
 github.com/endless-net/management/api v0.36.1 h1:Mh/rJRm6CFv7YMdvwvz326kjiAXE4O97w41EflZzQ2s=

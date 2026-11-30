@@ -20,6 +20,11 @@ var ErrCredentialsLogin = errors.New("current user login required")
 var ErrCredentialsProtocol = errors.New("credential renewal response invalid")
 var ErrCredentialsUnavailable = errors.New("credential renewal outcome unavailable")
 
+// CredentialRefreshAt fixes the renewal deadline when a credential is accepted.
+func CredentialRefreshAt(expires, now time.Time) time.Time {
+	return expires.Add(-min(5*time.Minute, max(0, expires.Sub(now)/3)))
+}
+
 type Credentials struct {
 	mu     sync.Mutex
 	store  *state.Store

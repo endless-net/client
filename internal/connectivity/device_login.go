@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/endless-net/client/internal/control"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	wire "github.com/endless-net/coordinator/api/publicquery/v1"
 	relay "github.com/endless-net/relay/api/wire"
@@ -38,14 +39,14 @@ type deviceBinding struct {
 }
 
 type deviceSession struct {
-	mu         sync.RWMutex
-	blocked    bool
-	changed    chan struct{}
-	key        ed25519.PrivateKey
-	binding    deviceBinding
-	bearer, id string
-	expires    time.Time
-	relay      relay.Credential
+	nextStream, relayStream uint64
+	mu                      sync.RWMutex
+	blocked                 bool
+	key                     ed25519.PrivateKey
+	binding                 deviceBinding
+	bearer, id              string
+	expires, refreshAt      time.Time
+	relay                   relay.Credential
 }
 
 func (t *Transport) deviceSession(ctx context.Context, v *Verifier) (*deviceSession, error) {
@@ -72,7 +73,9 @@ func (t *Transport) deviceSession(ctx context.Context, v *Verifier) (*deviceSess
 		if blocked {
 			return nil, ErrRevoked
 		}
-		return s, nil
+		if v.config.Now().Before(s.refreshAt) {
+			return s, nil
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, t.config.CallTimeout)
 	defer cancel()
@@ -100,7 +103,8 @@ func (t *Transport) deviceSession(ctx context.Context, v *Verifier) (*deviceSess
 		return nil, ErrProtocol
 	}
 	digest := sha256.Sum256([]byte(msg.ControlSession))
-	s := &deviceSession{changed: make(chan struct{}), key: v.identityPrivate, binding: b, bearer: msg.ControlSession, id: hex.EncodeToString(digest[:]), expires: msg.ControlExpiresAt.AsTime()}
+	s := &deviceSession{key: v.identityPrivate, binding: b, bearer: msg.ControlSession, id: hex.EncodeToString(digest[:]), expires: msg.ControlExpiresAt.AsTime()}
+	s.refreshAt = control.CredentialRefreshAt(s.expires, v.config.Now())
 	s.relay, err = s.verifyRelay(msg.RelayAccess, trust.ServerKeyResponse, v.config.Now())
 	if err != nil {
 		return nil, &DeviceLoginFailure{RPC: "CompleteDeviceLogin", Step: "verify_relay_grant", cause: err}
@@ -155,7 +159,16 @@ func (m Map) RelayProof(token relay.Credential, endpoint string, exporter []byte
 	return relay.DeviceProof{Sequence: sequence, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(s.key, payload))}, nil
 }
 
-func (s *deviceSession) streamAccess(ctx context.Context, v *Verifier, msg *wire.WatchMapsResponse) error {
+// Streams may briefly overlap during a handoff. Only a newer stream may
+// supersede its predecessor, even when authority shortens the new token.
+func (s *deviceSession) beginRelayStream() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nextStream++
+	return s.nextStream
+}
+
+func (s *deviceSession) streamAccess(ctx context.Context, v *Verifier, stream uint64, msg *wire.WatchMapsResponse) error {
 	if msg.TimeProof != nil || !pathID(msg.EventId) {
 		return ErrProtocol
 	}
@@ -166,7 +179,6 @@ func (s *deviceSession) streamAccess(ctx context.Context, v *Verifier, msg *wire
 			return ErrProtocol
 		}
 		s.blocked = true
-		s.notify()
 		return ErrRevoked
 	}
 	trust, err := v.currentTrust(ctx)
@@ -182,30 +194,20 @@ func (s *deviceSession) streamAccess(ctx context.Context, v *Verifier, msg *wire
 	if s.blocked {
 		return ErrRevoked
 	}
-	if token.AccessRevision < s.relay.AccessRevision || token.AccessRevision == s.relay.AccessRevision && token.ExpiresAt.Before(s.relay.ExpiresAt) {
+	if stream < s.relayStream || token.AccessRevision < s.relay.AccessRevision {
 		return nil
 	}
-	if s.relay == token {
-		return nil
-	}
+	s.relayStream = stream
 	s.relay = token
-	s.notify()
 	return nil
 }
 
-func (s *deviceSession) notify() {
-	if s.changed != nil {
-		close(s.changed)
-	}
-	s.changed = make(chan struct{})
-}
-
-func (m Map) WatchRelayCredential() (relay.Credential, <-chan struct{}, bool) {
+func (m Map) CurrentRelayCredential() (relay.Credential, bool) {
 	if m.access == nil {
-		return relay.Credential{}, nil, false
+		return relay.Credential{}, false
 	}
 	s := m.access
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.relay, s.changed, !s.blocked
+	return s.relay, !s.blocked
 }

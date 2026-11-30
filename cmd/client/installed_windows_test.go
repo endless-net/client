@@ -3,11 +3,12 @@
 package main
 
 import (
-	"github.com/endless-net/client/internal/clientapp"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/endless-net/client/internal/clientapp"
 
 	"golang.org/x/sys/windows"
 )

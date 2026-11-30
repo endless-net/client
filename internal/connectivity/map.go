@@ -174,6 +174,7 @@ func (v *Verifier) currentTrust(parent context.Context) (mapTrust, error) {
 // Map is immutable verified input. Its cursor may be durably recorded before
 // application, but it is never restored as authority after a daemon restart.
 type Map struct {
+	signals         *DirectSignals
 	access          *deviceSession
 	candidateNonce  string
 	candidates      map[string]candidatePlan

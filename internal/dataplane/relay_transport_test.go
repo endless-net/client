@@ -307,8 +307,8 @@ func TestRelayTransportUsesProducerFramesWithoutClaimingPeerReachability(t *test
 	if value, ok := frame.(*relay.ClientFrame); !ok || value.PeerID != "peer" || value.PeerNetworkID != "network" {
 		t.Fatal("missing pair binding")
 	}
-	if writeDeadline.After(transport.credential.ExpiresAt) {
-		t.Fatal("I/O exceeded original credential expiry")
+	if writeDeadline.After(transport.permission().ExpiresAt) {
+		t.Fatal("I/O exceeded map permission expiry")
 	}
 }
 
@@ -371,7 +371,7 @@ func TestRelayTransportRejectsUnverifiedTLSAndLateAuthority(t *testing.T) {
 			case "offline-before-open":
 				permission.set(connectivity.Permission{ExistingFlows: true})
 			case "expired":
-				transport.credential.ExpiresAt = time.Now().Add(-time.Second)
+				transport.grant.(*fixtureRelayGrant).token.ExpiresAt = time.Now().Add(-time.Second)
 			case "revoked-after-dial":
 				base := transport.dial
 				transport.dial = func(c context.Context, a string, v *tls.Config) (relaySocket, error) {
@@ -518,53 +518,4 @@ type relayWaitingContext struct {
 func (c *relayWaitingContext) Done() <-chan struct{} {
 	c.once.Do(func() { close(c.waiting) })
 	return c.Context.Done()
-}
-func TestRelayRotatesGrantOnExistingConnectionAfterMatchingACK(t *testing.T) {
-	tr, socket, _ := relayTransportFixture(t)
-	if err := tr.Open(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	original := tr.credential
-	grant := tr.grant.(*fixtureRelayGrant)
-	next := newFixtureRelayGrant(original.NetworkID, original.NodeID, original.WireGuardPublicKey, grant.key, original.ExpiresAt.Add(time.Minute))
-	if err := tr.refreshCredential(next.token); err != nil {
-		t.Fatal(err)
-	}
-	if err := tr.refreshCredential(next.token); err != nil {
-		t.Fatal(err)
-	}
-	socket.mu.Lock()
-	raw := bytes.Clone(socket.output.Bytes())
-	socket.mu.Unlock()
-	decoder := relay.NewDecoder(bytes.NewReader(raw))
-	hello, err := decoder.Read()
-	if err != nil {
-		t.Fatal(err)
-	}
-	first := hello.(*relay.ClientHello)
-	state := socket.ConnectionState()
-	exporter, err := state.ExportKeyingMaterial(relay.DeviceProofExporterLabel, nil, 32)
-	if err != nil || !relay.VerifyDeviceProof(original, tr.edge.Addr, exporter, 1, first.Proof) {
-		t.Fatal("opening proof rejected", err)
-	}
-	for range 2 {
-		msg, err := decoder.Read()
-		if err != nil {
-			t.Fatal(err)
-		}
-		update := msg.(*relay.UpdateCredential)
-		if update.Credential != next.token || !relay.VerifyDeviceProof(update.Credential, tr.edge.Addr, exporter, 2, update.Proof) {
-			t.Fatal("rotation changed sequence or channel proof")
-		}
-	}
-	if tr.acceptCredential(&relay.CredentialUpdated{Sequence: 2, ExpiresAt: original.ExpiresAt}) || !tr.acceptedExpiry().Equal(original.ExpiresAt) {
-		t.Fatal("expiry moved without a matching acknowledgement")
-	}
-	ack := &relay.CredentialUpdated{Sequence: 2, ExpiresAt: next.token.ExpiresAt}
-	if !tr.acceptCredential(ack) {
-		t.Fatal("valid rotation acknowledgement rejected")
-	}
-	if !tr.acceptCredential(ack) || !tr.acceptedExpiry().Equal(next.token.ExpiresAt) || !tr.Ready() {
-		t.Fatal("rotation lost the active socket")
-	}
 }

@@ -24,6 +24,9 @@ const (
 // that same packet to be replayed on another engine. Native stateful ACL remains
 // the owner of application grants; this layer enforces pair/path/epoch admission.
 type peerRoute struct {
+	lease          *connectivity.Lease
+	peerID         string
+	peerKey        string
 	logger         *slog.Logger
 	mu             sync.Mutex
 	relay          *relayCipher
@@ -44,11 +47,12 @@ func newPeerRoute(relay *relayCipher, clock connectivity.Clock, profile string, 
 	}
 	relay.bind.mu.Lock()
 	actual := relay.bind.mapValue.IntentGeneration()
+	peerID, peerKey := relay.bind.peer.ID, relay.bind.peer.PublicKey
 	relay.bind.mu.Unlock()
 	if generation != actual {
 		return nil, ErrNoAuthority
 	}
-	return &peerRoute{relay: relay, clock: clock, profile: profile, generation: generation}, nil
+	return &peerRoute{lease: relay.bind.lease, peerID: peerID, peerKey: peerKey, relay: relay, clock: clock, profile: profile, generation: generation}, nil
 }
 
 func (r *peerRoute) relayReadyLocked() bool {
@@ -56,25 +60,23 @@ func (r *peerRoute) relayReadyLocked() bool {
 }
 
 func (r *peerRoute) temporarilyFencedLocked() bool {
+	if r.kind == peerRouteDirect && r.direct != nil {
+		permission := r.lease.Permissions()
+		if permission.Revoked || permission.ClockUnsafe || permission.Inactive {
+			return false
+		}
+		r.direct.bind.mu.Lock()
+		m := r.direct.bind.assignment.mapValue
+		r.direct.bind.mu.Unlock()
+		return !permission.ExistingFlows || !r.lease.AllowsPeerPath(m, r.peerID)
+	}
 	if r.relay == nil || r.relay.bind.mux.transport.authorityGone() {
 		return false
 	}
 	r.relay.bind.mu.Lock()
-	value, peer := r.relay.bind.mapValue, r.relay.bind.peer.ID
+	m := r.relay.bind.mapValue
 	r.relay.bind.mu.Unlock()
-	lease := r.relay.bind.lease
-	if !lease.Permissions().ExistingFlows || !lease.AllowsPeerPath(value, peer) {
-		return true
-	}
-	if r.kind == peerRouteDirect && r.direct != nil {
-		r.direct.bind.mu.Lock()
-		directMap := r.direct.bind.assignment.mapValue
-		r.direct.bind.mu.Unlock()
-		// Relay and Direct adopt a map in separate steps. A reader in the
-		// middle must fence output, not permanently replace selected Direct.
-		return !lease.AllowsPeerPath(directMap, peer)
-	}
-	return false
+	return !r.lease.Permissions().ExistingFlows || !r.lease.AllowsPeerPath(m, r.peerID)
 }
 
 func (r *peerRoute) refreshLocked() {
@@ -162,14 +164,10 @@ func (r *peerRoute) SelectDirect(token *directActivation) (*assignedCipher, erro
 }
 
 func (r *peerRoute) selectDirect(token *directActivation, enable func() error) (*assignedCipher, error) {
-	if token == nil || token.direct == nil {
+	if token == nil || token.direct == nil || token.qualified == nil || token.qualified.stability == nil || token.direct.lease != r.lease || token.direct.peerID != r.peerID || token.qualified.stability.assignment.peer.PublicKey != r.peerKey {
 		return nil, ErrNoAuthority
 	}
 	r.mu.Lock()
-	if token.relay != r.relay {
-		r.mu.Unlock()
-		return nil, ErrNoAuthority
-	}
 	if err := r.canImproveLocked(); err != nil {
 		r.mu.Unlock()
 		return nil, err
@@ -185,7 +183,7 @@ func (r *peerRoute) selectDirect(token *directActivation, enable func() error) (
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed || r.epoch != epoch || token.relay != r.relay {
+	if r.closed || r.epoch != epoch {
 		return nil, connectivity.ErrSourceChanged
 	}
 	sample, err := r.clock.Sample()
@@ -262,6 +260,13 @@ func (r *peerRoute) ReplaceRelay(channel *relayCipher) error {
 	defer r.mu.Unlock()
 	if r.closed {
 		return ErrClosed
+	}
+	if r.relay == nil {
+		if channel.bind.lease != r.lease || channel.bind.peer.ID != r.peerID || channel.bind.peer.PublicKey != r.peerKey || channel.bind.mapValue.IntentGeneration() != r.generation {
+			return ErrNoAuthority
+		}
+		r.relay = channel
+		return nil
 	}
 	if channel.bind.lease != r.relay.bind.lease {
 		return ErrNoAuthority
