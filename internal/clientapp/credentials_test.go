@@ -13,11 +13,11 @@ func TestCredentialScheduleAnchorsEarlyDeadlinesAcrossLifetimes(t *testing.T) {
 			now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
 			p := state.Profile{Secrets: state.RemoteSecrets{SessionID: "first", SessionExpiresAt: now.Add(ttl), RenewalExpiresAt: now.Add(24 * time.Hour)}}
 			var schedule credentialDeadline
+			want := now.Add(ttl - min(5*time.Minute, ttl/3))
 			at, due, err := schedule.observeSession(p, now)
-			if err != nil || due {
+			if err != nil || !at.Equal(want) || due {
 				t.Fatal("premature renewal", err)
 			}
-			want := now.Add(ttl - min(5*time.Minute, ttl/3))
 			for _, observed := range []time.Time{now, want.Add(-time.Nanosecond)} {
 				at, due, err = schedule.observeSession(p, observed)
 				if err != nil || !at.Equal(want) || due {
