@@ -54,6 +54,13 @@ func PrepareEndpoint(ctx context.Context, store *state.Store, profileID string, 
 			if previous.Receipt != nil {
 				nextRequest.PreviousConfirmedAt = previous.Receipt.UpdatedAt
 			}
+			if request.Status == "online" {
+				if previous.Receipt == nil {
+					nextRequest.PreviousOnlineUntil = previous.PreviousOnlineUntil
+				} else if previous.Receipt.Online {
+					nextRequest.PreviousOnlineUntil = previous.Receipt.ExpiresAt
+				}
+			}
 		}
 		p.Connection.EndpointRequest = nextRequest
 		value.Profiles[profileID] = p

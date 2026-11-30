@@ -115,6 +115,18 @@ func TestEndpointExecutorRecoversOriginalRequestAndNeverRenewsKnownACK(t *testin
 	if err != nil || replay != ack || calls != 2 {
 		t.Fatal("known historical ACK renewed lease or caused I/O", err)
 	}
+	request.Generation++
+	if err := PrepareEndpoint(t.Context(), store, f.profile.ID, 1, request, state.EndpointSources{}); err != nil {
+		t.Fatal(err)
+	}
+	value, err := store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	renewal := value.Profiles[f.profile.ID].Connection.EndpointRequest
+	if renewal.Receipt != nil || !renewal.PreviousOnlineUntil.Equal(ack.ExpiresAt) {
+		t.Fatal("renewal must retain the original expiry until acknowledged")
+	}
 }
 
 func TestEndpointExecutorFencesIntentChangedWhileHTTPWasInFlight(t *testing.T) {

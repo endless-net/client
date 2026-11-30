@@ -44,15 +44,19 @@ func TestEndpointExchangeTracksDispatchAndValidatedReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := &state.EndpointRequest{IntentGeneration: 3, Sent: true, PreviousConfirmedAt: confirmed, Request: raw}
+	previousExpiry := confirmed.Add(30 * time.Second)
+	request := &state.EndpointRequest{IntentGeneration: 3, Sent: true, PreviousConfirmedAt: confirmed, PreviousOnlineUntil: previousExpiry, Request: raw}
 	connection := &state.ConnectionState{Generation: 3, EndpointRequest: request}
 	before := endpointExchange(connection)
-	if before.Acknowledged || !before.LastConfirmedAt.AsTime().Equal(confirmed) || len(before.Endpoints) != 0 {
+	if before.Acknowledged || !before.LastConfirmedAt.AsTime().Equal(confirmed) || !before.ExpiresAt.AsTime().Equal(previousExpiry) || len(before.Endpoints) != 0 {
 		t.Fatal(before)
 	}
 	request.Sources = state.EndpointSources{Interface: []string{announcement.Endpoint}, STUN: []string{"192.0.2.2:1234"}}
 	request.DispatchedAt = confirmed.Add(time.Second)
 	pending := endpointExchange(connection)
+	if pending == nil || !pending.ExpiresAt.AsTime().Equal(previousExpiry) {
+		t.Fatalf("pending renewal lost the previous expiry: %v", pending)
+	}
 	if pending == nil || !slices.Equal(pending.InterfaceEndpoints, request.Sources.Interface) || !slices.Equal(pending.StunMappedEndpoints, request.Sources.STUN) || pending.Acknowledged || !pending.AnnouncedOnline || !slices.Equal(pending.Endpoints, []string{"192.0.2.1:1234", "192.0.2.2:1234"}) {
 		t.Fatal(pending)
 	}

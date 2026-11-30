@@ -127,6 +127,9 @@ func endpointExchange(connection *state.ConnectionState) *clientv0.EndpointExcha
 	exchange := &clientv0.EndpointExchange{}
 	if !pending.PreviousConfirmedAt.IsZero() {
 		exchange.LastConfirmedAt = timestamppb.New(pending.PreviousConfirmedAt)
+		if !pending.PreviousOnlineUntil.IsZero() {
+			exchange.ExpiresAt = timestamppb.New(pending.PreviousOnlineUntil)
+		}
 	}
 	if pending.DispatchedAt.IsZero() && pending.Receipt == nil {
 		if exchange.LastConfirmedAt == nil {

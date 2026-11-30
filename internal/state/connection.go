@@ -125,6 +125,7 @@ type EndpointRequest struct {
 	Sources             EndpointSources `json:",omitzero"`
 	DispatchedAt        time.Time       `json:",omitzero"`
 	PreviousConfirmedAt time.Time       `json:",omitzero"`
+	PreviousOnlineUntil time.Time       `json:",omitzero"`
 	IntentGeneration    uint64
 	Request             []byte
 	Sent                bool
