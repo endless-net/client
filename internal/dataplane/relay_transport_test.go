@@ -411,6 +411,51 @@ func TestRelayReceiveNeverAcceptsForeignMetadataOrDataAfterLeaseFailure(t *testi
 	}
 }
 
+func TestRecipientDropsRemovedPeerOnDirectAndOpenRelaySocket(t *testing.T) {
+	f := threeSearchFixtures(t, false)[0]
+	f.withRelay(t)
+	tr, _, _, inject := relayPipeFixtureFor(t, f)
+	packets, native := switchFixture(t, f)
+	direct := switchPacket(t, packets, true, 1)
+	if err := packets.primaryIngress(direct); err != nil || len(native.output) != 1 {
+		t.Fatal("Direct traffic from original peer was not delivered", err)
+	}
+	<-native.output
+	previous := f.verified.Cursor()
+	f.snapshot.Peers = f.snapshot.Peers[1:]
+	f.snapshot.Revision.Network += 2 // The recipient missed the intermediate map.
+	f.snapshot.Network.Revision = f.snapshot.Revision.Network
+	f.clock.advance(time.Millisecond, time.Millisecond)
+	f.refresh(t, &previous)
+	if err := packets.Update(f.verified); err != nil {
+		t.Fatal(err)
+	}
+	if err := tr.Update(f.verified); err != nil {
+		t.Fatal(err)
+	}
+	if err := packets.primaryIngress(direct); err != nil || len(native.output) != 0 {
+		t.Fatal("removed peer reached the native interface", err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	type received struct {
+		peer    string
+		payload []byte
+		err     error
+	}
+	result := make(chan received, 1)
+	go func() {
+		peer, payload, err := tr.Receive(ctx)
+		result <- received{peer, payload, err}
+	}()
+	inject("peer", []byte{1})
+	inject("third", []byte{2})
+	got := <-result
+	if got.err != nil || got.peer != "third" || !bytes.Equal(got.payload, []byte{2}) || !tr.Ready() {
+		t.Fatalf("received %q %x after map replacement: %v", got.peer, got.payload, got.err)
+	}
+}
+
 func TestRetiringPeerDuringFrameWritePreservesOtherPeer(t *testing.T) {
 	tr, socket, _ := relayTransportFixture(t)
 	if err := tr.Open(t.Context()); err != nil {
