@@ -121,7 +121,7 @@ func TestDirectStopDeliveryRecoversAfterRestart(t *testing.T) {
 		t.Fatal("unexpected RPC", r.URL.Path)
 		return nil, nil
 	})
-	tr, err := connectivity.NewTransport(&http.Client{Transport: roundTrip(testwire.DeviceLoginTransport(f.login, trip))}, connectivity.HTTPConfig{CallTimeout: time.Second, StreamDuration: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
+	tr, err := connectivity.NewTransport(&http.Client{Transport: testwire.DeviceLoginTransport(f.login, trip)}, connectivity.HTTPConfig{CallTimeout: time.Second, StreamDuration: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

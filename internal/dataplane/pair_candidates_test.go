@@ -19,10 +19,6 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-type pairRoundTrip func(*http.Request) (*http.Response, error)
-
-func (f pairRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-
 func streamCandidateChanges(t *testing.T, f *candidateFixture, changed string, receive func(context.Context, connectivity.Map) error) error {
 	t.Helper()
 	s := f.snapshot
@@ -32,7 +28,7 @@ func streamCandidateChanges(t *testing.T, f *candidateFixture, changed string, r
 		t.Fatal(err)
 	}
 	login := f.loginFixture(now)
-	client := &http.Client{Transport: pairRoundTrip(testwire.DeviceLoginTransport(login, func(req *http.Request) (*http.Response, error) {
+	client := &http.Client{Transport: testwire.DeviceLoginTransport(login, func(req *http.Request) (*http.Response, error) {
 		watch, err := testwire.ReadWatch(req)
 		if err != nil {
 			return nil, err
@@ -80,7 +76,7 @@ func streamCandidateChanges(t *testing.T, f *candidateFixture, changed string, r
 			body = append(body, data...)
 		}
 		return testwire.StreamResponse(req, io.NopCloser(bytes.NewReader(body))), nil
-	}))}
+	})}
 	tr, err := connectivity.NewTransport(client, connectivity.HTTPConfig{CallTimeout: time.Second, StreamDuration: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +157,7 @@ func (f *candidateFixture) openDeviceMap(t *testing.T, v *connectivity.Verifier)
 	snap := f.snapshot
 	at := snap.MapSignature.IssuedAt
 	login := f.loginFixture(at)
-	client := &http.Client{Transport: pairRoundTrip(testwire.DeviceLoginTransport(login, func(req *http.Request) (*http.Response, error) {
+	client := &http.Client{Transport: testwire.DeviceLoginTransport(login, func(req *http.Request) (*http.Response, error) {
 		w, err := testwire.ReadWatch(req)
 		if err != nil {
 			return nil, err
@@ -177,7 +173,7 @@ func (f *candidateFixture) openDeviceMap(t *testing.T, v *connectivity.Verifier)
 			return nil, err
 		}
 		return testwire.StreamResponse(req, io.NopCloser(bytes.NewReader(frame))), nil
-	}))}
+	})}
 	tr, err := connectivity.NewTransport(client, connectivity.HTTPConfig{CallTimeout: time.Second, StreamDuration: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
 	if err != nil {
 		return err

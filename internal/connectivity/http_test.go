@@ -44,7 +44,7 @@ func transportFixture(t *testing.T, f *mapFixture, roundTrip roundTripFunc) *Tra
 		t.Fatal(err)
 	}
 	login := testwire.DeviceLogin{RelayKey: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{63}, 32)), Origin: f.trust.Origin, Network: f.value.Network.ID, Node: f.value.Node.ID, WireGuard: f.value.Node.PublicKey, Identity: f.profile.Keys.IdentityPrivate[32:], RelayKeyID: trust.RelayTrustBundle.ActiveKeyID, Now: f.config.Now}
-	transport, err := NewTransport(&http.Client{Transport: roundTripFunc(testwire.DeviceLoginTransport(login, roundTrip))}, HTTPConfig{CallTimeout: time.Second, StreamDuration: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
+	transport, err := NewTransport(&http.Client{Transport: testwire.DeviceLoginTransport(login, roundTrip)}, HTTPConfig{CallTimeout: time.Second, StreamDuration: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

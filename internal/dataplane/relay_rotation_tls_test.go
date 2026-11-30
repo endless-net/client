@@ -61,7 +61,7 @@ func TestRelayTLSCredentialHandoff(t *testing.T) {
 			return err
 		}
 		tlsConn := conn.(*tls.Conn)
-		if err := tlsConn.Handshake(); err != nil {
+		if err := tlsConn.HandshakeContext(t.Context()); err != nil {
 			return err
 		}
 		st := tlsConn.ConnectionState()

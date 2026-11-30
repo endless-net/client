@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sync"
 	"time"
 
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
@@ -36,9 +37,14 @@ type DeviceLogin struct {
 	Now                                          func() time.Time
 }
 
-func DeviceLoginTransport(f DeviceLogin, next func(*http.Request) (*http.Response, error)) func(*http.Request) (*http.Response, error) {
+type loginTransport func(*http.Request) (*http.Response, error)
+
+func (f loginTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func DeviceLoginTransport(f DeviceLogin, next func(*http.Request) (*http.Response, error)) http.RoundTripper {
+	var mu sync.Mutex
 	var pending bool
-	return func(r *http.Request) (*http.Response, error) {
+	return loginTransport(func(r *http.Request) (*http.Response, error) {
 		begin := r.URL.Path == publicqueryv1connect.ConnectivityServiceBeginDeviceLoginProcedure
 		complete := r.URL.Path == publicqueryv1connect.ConnectivityServiceCompleteDeviceLoginProcedure
 		if !begin && !complete {
@@ -47,6 +53,8 @@ func DeviceLoginTransport(f DeviceLogin, next func(*http.Request) (*http.Respons
 		if r.URL.Scheme+"://"+r.URL.Host != f.Origin || r.Header.Get("Authorization") != "" || r.Header.Get("X-EndlessNet-Node-Credential") != "" {
 			return nil, errors.New("unexpected origin or credential on device login")
 		}
+		mu.Lock()
+		defer mu.Unlock()
 		raw, err := io.ReadAll(r.Body)
 		if err != nil {
 			return nil, err
@@ -82,7 +90,7 @@ func DeviceLoginTransport(f DeviceLogin, next func(*http.Request) (*http.Respons
 			return nil, err
 		}
 		return UnaryResponse(r, &wire.CompleteDeviceLoginResponse{ControlSession: DeviceControlSession(), ControlExpiresAt: timestamppb.New(f.Now().Add(time.Hour)), RelayAccess: &wire.DeviceRelayAccess{Revision: 1, SignedCredentialJson: raw}})
-	}
+	})
 }
 func (f DeviceLogin) Mount(mux *http.ServeMux) {
 	serve := DeviceLoginTransport(f, nil)
@@ -92,7 +100,7 @@ func (f DeviceLogin) Mount(mux *http.ServeMux) {
 			request.URL.Scheme = "https"
 		}
 		request.URL.Host = request.Host
-		resp, err := serve(request)
+		resp, err := serve.RoundTrip(request)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusForbidden)
 			return

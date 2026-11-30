@@ -473,7 +473,7 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 		fixture.mu.Unlock()
 		return testwire.StreamResponse(request, stream), nil
 	})
-	transport, err := connectivity.NewTransport(&http.Client{Transport: roundTrip(testwire.DeviceLoginTransport(fixture.login, trip))}, connectivity.HTTPConfig{CallTimeout: time.Second, StreamDuration: 2 * idle, ReadIdleTimeout: idle, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
+	transport, err := connectivity.NewTransport(&http.Client{Transport: testwire.DeviceLoginTransport(fixture.login, trip)}, connectivity.HTTPConfig{CallTimeout: time.Second, StreamDuration: 2 * idle, ReadIdleTimeout: idle, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
