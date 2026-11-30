@@ -111,30 +111,37 @@ func (c *sessionChannel) WriteToUDPAddrPort(buf []byte, peer netip.AddrPort) (in
 	b.mu.Lock()
 	local, err := netip.ParseAddrPort(b.assignment.localEndpoint)
 	current := b.socket == c && b.assignment.peerEndpoint == peer.String() && !b.closed
+	if b.reflexive.wire.IsValid() {
+		peer = b.reflexive.wire
+	}
 	b.mu.Unlock()
 	if err != nil || !current {
 		return 0, ErrNoAuthority
 	}
-	src := c.source(local)
-	if !src.Is4() {
-		return 0, ErrNoAuthority
-	}
-	w, ok := c.session.Bind.(sourceWriter)
-	if !ok {
-		return 0, ErrConfiguration
-	}
 	c.mu.Lock()
 	deadline := c.deadline
 	c.mu.Unlock()
-	select {
-	case <-c.done:
-		return 0, net.ErrClosed
-	default:
-	}
-	if err := w.writeFrom(buf, peer, src, 0, deadline); err != nil {
+	if err := c.writeFrom(local, peer, buf, deadline); err != nil {
 		return 0, err
 	}
 	return len(buf), nil
+}
+
+func (c *sessionChannel) writeFrom(local, peer netip.AddrPort, buf []byte, deadline time.Time) error {
+	src := c.source(local)
+	if !src.Is4() {
+		return ErrNoAuthority
+	}
+	w, ok := c.session.Bind.(sourceWriter)
+	if !ok {
+		return ErrConfiguration
+	}
+	select {
+	case <-c.done:
+		return net.ErrClosed
+	default:
+	}
+	return w.writeFrom(buf, peer, src, 0, deadline)
 }
 
 // Route by the negotiated local and remote endpoints. A match only selects
@@ -147,7 +154,21 @@ func (s *sessionUDP) deliverPeer(ep conn.Endpoint, raw []byte) bool {
 		return false
 	}
 	remote := ep.DstToString()
+	from, err := netip.ParseAddrPort(remote)
+	if err != nil {
+		return false
+	}
+	if msg := parsePeerBinding(raw); msg != nil {
+		for _, c := range channels {
+			if c.handleBinding(msg, from, ep.SrcIP()) {
+				return true
+			}
+		}
+		return true
+	}
 	var target *sessionChannel
+	var logical netip.AddrPort
+	var selected *candidateBind
 	confirmed, matches := false, 0
 	for _, c := range channels {
 		b := c.bind.Load()
@@ -156,7 +177,12 @@ func (s *sessionUDP) deliverPeer(ep conn.Endpoint, raw []byte) bool {
 		}
 		b.mu.Lock()
 		isConfirmed := b.receiveConfirmed
-		match := b.socket == c && !b.closed && b.assignment.peerEndpoint == remote && (b.probe != nil || b.receiveConfirmed)
+		signed, _ := netip.ParseAddrPort(b.assignment.peerEndpoint)
+		wire := b.reflexive.wire
+		if !wire.IsValid() {
+			wire = signed
+		}
+		match := b.socket == c && !b.closed && wire == from && (b.probe != nil || b.receiveConfirmed)
 		local, _ := netip.ParseAddrPort(b.assignment.localEndpoint)
 		b.mu.Unlock()
 		if !match || c.source(local) != ep.SrcIP() {
@@ -170,6 +196,8 @@ func (s *sessionUDP) deliverPeer(ep conn.Endpoint, raw []byte) bool {
 			confirmed = true
 		}
 		target = c
+		selected = b
+		logical = signed
 		matches++
 	}
 	if target == nil {
@@ -178,12 +206,28 @@ func (s *sessionUDP) deliverPeer(ep conn.Endpoint, raw []byte) bool {
 	if matches != 1 {
 		return true
 	} // Drop ambiguous packets without disturbing an established channel.
-	from, err := netip.ParseAddrPort(remote)
-	if err == nil {
-		select {
-		case target.queue <- peerDatagram{bytes.Clone(raw), from}:
-		default:
-		}
+	// Freeze the wire tuple before handing the first ciphertext to an engine.
+	// Delayed decrypted evidence from two physical paths must never combine.
+	// Empty STUN indications open the NAT filter and carry no cipher data.
+	if len(raw) == 20 && raw[0] == 0 && raw[1] == 0x11 && raw[4] == 0x21 && raw[5] == 0x12 && raw[6] == 0xa4 && raw[7] == 0x42 {
+		return true
+	}
+	selected.mu.Lock()
+	defer selected.mu.Unlock()
+	if selected.socket != target || selected.closed || selected.assignment.peerEndpoint != logical.String() {
+		return true
+	}
+	wire := selected.reflexive.wire
+	if !wire.IsValid() {
+		wire = logical
+	}
+	if wire != from {
+		return true
+	}
+	select {
+	case target.queue <- peerDatagram{bytes.Clone(raw), logical}:
+		selected.reflexive.frozen = true
+	default:
 	}
 	return true
 }

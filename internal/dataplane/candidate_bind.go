@@ -21,10 +21,11 @@ type candidateSocket interface {
 	Close() error
 }
 
-// candidateBind owns an IPv4-only socket for one signed pair/profile. It cannot
-// roam to a peer-supplied endpoint or use DNS. Unconfirmed I/O requires an
-// admitted probe; application output requires a bilateral activation token.
+// candidateBind gates one signed IPv4 pair/profile. The session channel can
+// resolve its wire tuple with an authenticated return-path check. Application
+// output still requires a bilateral activation token.
 type candidateBind struct {
+	reflexive                           reflexivePath
 	preferredPort                       uint16
 	shutdownOnce                        sync.Once
 	shutdownErr                         error
@@ -86,6 +87,7 @@ func (b *candidateBind) Close() error {
 	b.mu.Lock()
 	socket := b.socket
 	b.socket = nil
+	b.reflexive = reflexivePath{}
 	b.port = 0
 	b.receiveConfirmed = false
 	b.transmitConfirmed = false
@@ -235,6 +237,10 @@ func (b *candidateBind) update(a candidateAssignment) error {
 	if !a.lease.PeerAccessCurrent(b.assignment.mapValue.Cursor(), a.peer.ID) || !b.assignment.sameProbe(a) {
 		clear(b.lastHandshake)
 		b.lastHandshake, b.handshakeAttempt = nil, nil
+		if b.reflexive.wire.IsValid() {
+			b.receiveConfirmed, b.transmitConfirmed = false, false
+		}
+		b.reflexive = reflexivePath{}
 		b.revisionFloor = a.plan.Revision.Network
 		b.controlRevision = b.revisionFloor
 		b.confirmationEpoch++

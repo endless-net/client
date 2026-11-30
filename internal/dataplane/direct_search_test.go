@@ -21,6 +21,7 @@ import (
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	relaywire "github.com/endless-net/relay/api/wire"
+	"github.com/tailscale/wireguard-go/conn"
 	"github.com/tailscale/wireguard-go/device"
 )
 
@@ -156,6 +157,11 @@ type searchRouteFixture struct {
 
 func testTwoSupervisorsThroughSelection(t *testing.T, filterWG, preferAWG bool, revisionInterval time.Duration, firstBackend, secondBackend searchTestBackend, rejectRoute bool, setupRoute func(*testing.T, *candidateFixture, *supervisorConfig) searchRouteFixture, multipleLAN bool) {
 	t.Helper()
+	testDirectSelectionNetwork(t, filterWG, preferAWG, revisionInterval, firstBackend, secondBackend, rejectRoute, setupRoute, multipleLAN, nil)
+}
+
+func testDirectSelectionNetwork(t *testing.T, filterWG, preferAWG bool, revisionInterval time.Duration, firstBackend, secondBackend searchTestBackend, rejectRoute bool, setupRoute func(*testing.T, *candidateFixture, *supervisorConfig) searchRouteFixture, multipleLAN bool, nat *fi2TestNAT) {
+	t.Helper()
 	qualified := make(chan string, 2)
 	a := newCandidateFixture(t)
 	var hostRoute searchRouteFixture
@@ -171,7 +177,7 @@ func testTwoSupervisorsThroughSelection(t *testing.T, filterWG, preferAWG bool, 
 	a.snapshot.Peers[0].Transport.PeerAdvertisement.Endpoints = []coordinator.TransportEndpoint{}
 	profiles := []transport.Profile{cipherProfile(transport.WireGuard), cipherProfile(transport.AmneziaWG)}
 	profiles[0].ID, profiles[1].ID = "plain", "obfuscated"
-	if multipleLAN {
+	if multipleLAN || nat != nil {
 		profiles = profiles[:1]
 	}
 	var offers []coordinator.TransportProfileOffer
@@ -304,6 +310,9 @@ func testTwoSupervisorsThroughSelection(t *testing.T, filterWG, preferAWG bool, 
 			return socket, nil
 		}
 	}
+	windowsAddr := netip.MustParseAddrPort("192.0.2.10:20001")
+	serverAddr := netip.MustParseAddrPort("192.0.2.20:21001")
+	inboxes := map[netip.AddrPort]chan peerDatagram{windowsAddr: make(chan peerDatagram, 64), serverAddr: make(chan peerDatagram, 64)}
 	start := func(f *candidateFixture, connection *RelayTransport, backend searchTestBackend) (*transportSupervisor, *packetSwitch, *switchTUN) {
 		store, _ := hintStoreFixture(t, f)
 		stores[f.snapshot.Node.ID] = store
@@ -344,6 +353,37 @@ func testTwoSupervisorsThroughSelection(t *testing.T, filterWG, preferAWG bool, 
 			port = 21001
 		}
 		shared := &sessionUDP{Bind: &inertBind{}}
+		if nat != nil {
+			local, remote := windowsAddr, serverAddr
+			if f == b {
+				local, remote = remote, local
+			}
+			shared.Bind = &translatedBind{send: func(raw []byte, to netip.AddrPort, src netip.Addr) {
+				networkMu.Lock()
+				defer networkMu.Unlock()
+				if blockDirect || src != local.Addr() {
+					return
+				}
+				from, deliver := nat.route(local, to, windowsAddr, serverAddr)
+				if deliver {
+					select {
+					case inboxes[remote] <- peerDatagram{bytes.Clone(raw), from}:
+					default:
+					}
+				}
+			}}
+			go func() {
+				for {
+					select {
+					case <-t.Context().Done():
+						return
+					case packet := <-inboxes[local]:
+						ep := &networkEndpoint{StdNetEndpoint: conn.StdNetEndpoint{AddrPort: packet.from}, source: local.Addr()}
+						shared.deliverPeer(ep, packet.raw)
+					}
+				}
+			}()
+		}
 		primary, err := NewEngine(wireGuardPort{packets.primary}, shared, 1, port, f.lease)
 		if err != nil {
 			t.Fatal(err)
@@ -366,6 +406,9 @@ func testTwoSupervisorsThroughSelection(t *testing.T, filterWG, preferAWG bool, 
 			}
 		}
 		config := supervisorConfig{relay: connection.config, probeInterval: time.Millisecond, retry: time.Second, mtu: 576, maxPeers: 1, sessionUDP: shared, listenCandidate: listen(f.snapshot.Node.ID), hintStore: store, networkContext: func(context.Context, []byte) (string, error) { return contextDigest, nil }}
+		if nat != nil {
+			config.listenCandidate = nil
+		}
 		if setupRoute != nil && f == a {
 			config.selectDirect = routeConfig.selectDirect
 			config.hostKernel = routeConfig.hostKernel
@@ -518,7 +561,7 @@ func testTwoSupervisorsThroughSelection(t *testing.T, filterWG, preferAWG bool, 
 	}
 	lastAdvance = time.Now()
 	selectionWait := time.Duration(25) * time.Second
-	if multipleLAN {
+	if multipleLAN || nat != nil {
 		selectionWait = 90 * time.Second
 	} // Includes bounded cooldown between discovery cycles.
 	selectionDeadline := time.Now().Add(selectionWait)
@@ -580,6 +623,14 @@ func testTwoSupervisorsThroughSelection(t *testing.T, filterWG, preferAWG bool, 
 		t.Fatal("scenario did not exercise frequent unrelated map updates")
 	}
 	networkMu.Lock()
+	if nat != nil && !nat.reflexive && !nat.responderBehindNAT && (!nat.remapped || !nat.recovered) {
+		networkMu.Unlock()
+		t.Fatal("Direct selected without recovering the peer-first NAT mapping")
+	}
+	if nat != nil && nat.responderBehindNAT && (nat.remapped || nat.mapped != serverAddr.Port()) {
+		networkMu.Unlock()
+		t.Fatal("responder-first order did not preserve the mapping")
+	}
 	filtered, missedLAN := plainWrites, failedLANWrites
 	networkMu.Unlock()
 	if multipleLAN && missedLAN == 0 {
@@ -661,7 +712,15 @@ func testTwoSupervisorsThroughSelection(t *testing.T, filterWG, preferAWG bool, 
 		offer = offers[1]
 	}
 	selected := checkSelectedPeerEngine(t, pa, a.snapshot.Node.ID, b.snapshot.Node.ID, offer, firstBackend.expected)
-	checkSelectedPeerEngine(t, pb, b.snapshot.Node.ID, a.snapshot.Node.ID, offer, secondBackend.expected)
+	remoteSelected := checkSelectedPeerEngine(t, pb, b.snapshot.Node.ID, a.snapshot.Node.ID, offer, secondBackend.expected)
+	if nat != nil && nat.reflexive {
+		remoteSelected.bind.mu.Lock()
+		wire := remoteSelected.bind.reflexive.wire
+		remoteSelected.bind.mu.Unlock()
+		if wire != netip.MustParseAddrPort("198.51.100.71:4534") {
+			t.Fatalf("selected wire address %v", wire)
+		}
+	}
 	// Drop both directions at the simulated network boundary, including
 	// delayed datagrams and every candidate socket opened during recovery.
 	networkMu.Lock()

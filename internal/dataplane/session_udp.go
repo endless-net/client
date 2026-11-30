@@ -95,6 +95,11 @@ func (s *sessionUDP) acceptSTUN(endpoint conn.Endpoint, packet []byte) bool {
 	if err != nil || o == nil {
 		return false
 	}
+	// A peer may share an endpoint with a discovery server. Authenticated
+	// peer checks are dispatched to the per-candidate transaction instead.
+	if parsePeerBinding(packet) != nil {
+		return false
+	}
 	if s.port != 0 && o.transaction.server.IsValid() && time.Since(o.requested) < 3*time.Second {
 		if mapped, ok := o.transaction.mapped(from, packet); ok {
 			o.mappedSource = endpoint.SrcIP()

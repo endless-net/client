@@ -29,6 +29,7 @@ type candidateNegotiation struct {
 	history                                 *directStability
 	initiator                               bool
 	prepare                                 *transport.Control
+	opening                                 *probeAttempt
 	prepareBudget                           *probeAttempt
 	discoveryBudget                         *probeAttempt
 	remotePrepare                           *transport.Control
@@ -108,6 +109,10 @@ func (n *candidateNegotiation) refresh() error {
 	if n.history != nil && !n.assignment.sameChannel(a) {
 		return ErrNoAuthority
 	}
+	if n.opening != nil {
+		n.opening.cancel()
+		n.opening = nil
+	}
 	if n.probe != nil {
 		n.probe.attempt.cancel()
 	}
@@ -186,7 +191,40 @@ func (n *candidateNegotiation) send(value transport.Control) error {
 	return n.relay.QueueControl(value)
 }
 
+// The cursor covers every signed pair before repeating them in the other
+// opening order. Both orders share the session socket and the profile budget.
+func (n *candidateNegotiation) initiatorOpensFirst() bool {
+	a := n.assignment
+	pairs := uint64(len(a.offer.LocalEndpoints)) * uint64(len(a.offer.PeerEndpoints))
+	return pairs != 0 && (uint64(a.index)/pairs)%2 == 1
+}
+
 func (n *candidateNegotiation) startTrial(now connectivity.ClockSample) error {
+	// PREPARE lets the responder transmit. Give the first datagrams a head
+	// start on the underlay without blocking the supervisor or synchronizing
+	// peer clocks; every write remains gated by the same attempt and budget.
+	if n.prepare == nil && n.initiatorOpensFirst() {
+		if n.opening == nil {
+			opening, err := n.direct.BeginProbe(n.cycle, n.cycle.id)
+			if err != nil {
+				return err
+			}
+			n.opening = opening.attempt
+			n.lastAction = now
+			return n.direct.bind.openNATPath(n.opening)
+		}
+		if !negotiationDue(now, n.lastAction, 250*time.Millisecond) {
+			return nil
+		}
+		opening := n.opening
+		n.opening = nil
+		defer opening.cancel()
+		for range 2 {
+			if err := n.direct.bind.openNATPath(opening); err != nil {
+				return err
+			}
+		}
+	}
 	value, err := n.newControl(transport.Prepare)
 	if err != nil {
 		return err
@@ -308,6 +346,9 @@ func (n *candidateNegotiation) Tick() error {
 	}
 	if n.probe != nil && !n.recorded && n.probe.attempt.check() == nil && negotiationDue(now, n.lastProbeSend, negotiationRetry) {
 		n.lastProbeSend = now
+		if err := n.direct.bind.retryPeerBinding(n.probe.attempt); err != nil {
+			return err
+		}
 		if !n.probe.hasSent() {
 			return n.direct.bind.resendHandshake(n.probe.attempt)
 		}
@@ -364,6 +405,10 @@ func (n *candidateNegotiation) Handle(value transport.Control) error {
 		if err != nil {
 			return err
 		}
+		if err := n.direct.bind.startPeerBinding(probe.attempt, value.CandidateID, value.Nonce, false); err != nil {
+			probe.attempt.cancel()
+			return err
+		}
 		if err := n.direct.bind.openNATPath(probe.attempt); err != nil {
 			probe.attempt.cancel()
 			return err
@@ -408,6 +453,11 @@ func (n *candidateNegotiation) Handle(value transport.Control) error {
 			return connectivity.ErrClock
 		}
 		n.lastProbeSend = now
+		if err := n.direct.bind.startPeerBinding(probe.attempt, value.CandidateID, n.prepare.Nonce, true); err != nil {
+			probe.attempt.cancel()
+			n.probe = nil
+			return err
+		}
 		return probe.Send()
 	case transport.Commit:
 		if n.initiator || n.remotePrepare == nil {
