@@ -26,14 +26,14 @@ func TestLeasePauseCannotMintRenewOrRestoreRevokedAuthority(t *testing.T) {
 	clock.advance(200*time.Second, 200*time.Second)
 	l.Unavailable()
 	l.PausePackets(false)
-	if !l.Permit(true) || l.Permit(false) {
+	if !l.Permit(true) || !l.Permit(false) {
 		t.Fatal("resume widened offline grant")
 	}
 	clock.advance(100*time.Second, 100*time.Second)
 	l.PausePackets(true)
 	l.PausePackets(false)
-	if l.Permit(true) {
-		t.Fatal("pause renewed original receipt deadline")
+	if !l.Permit(true) {
+		t.Fatal("resume lost applied policy")
 	}
 	l.Revoke()
 	l.PausePackets(true)

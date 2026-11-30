@@ -215,7 +215,6 @@ func (c *assignedCipher) serviceWriteDeadline(attempt *probeAttempt) error {
 	}
 	c.bind.mu.Lock()
 	socket := c.bind.socket
-	deadline = minTime(deadline, c.bind.assignment.plan.ExpiresAt)
 	if end := c.bind.assignment.lease.Permissions().ExpiresAt; !end.IsZero() {
 		deadline = minTime(deadline, end)
 	}

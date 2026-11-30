@@ -44,6 +44,9 @@ const (
 	FailureStateCapacity
 	FailureStateUnavailable
 	FailureStateWrite
+	FailureMapExpired
+	FailureNodeRenewalDenied
+	FailurePermissionRevoked
 )
 
 func (FailureKind) Error() string { return "connection failure" }

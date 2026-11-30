@@ -59,7 +59,7 @@ func activatedNegotiation(t *testing.T) (*candidateNegotiation, *candidateFixtur
 	return n, f, token
 }
 
-func TestConfirmedDirectOutlivesSearchButNeverMapProfileOrLease(t *testing.T) {
+func TestConfirmedDirectRetainsAppliedPolicyOfflineUntilRevocation(t *testing.T) {
 	n, f, token := activatedNegotiation(t)
 	if err := n.direct.Activate(token); err == nil {
 		t.Fatal("activation token reused")
@@ -99,12 +99,17 @@ func TestConfirmedDirectOutlivesSearchButNeverMapProfileOrLease(t *testing.T) {
 	if err := n.direct.QueueApplication(raw); err == nil {
 		t.Fatal("app entrypoint forged internal control")
 	}
-	f.clock.advance(10*time.Second, 10*time.Second)
-	if err := n.direct.bind.Send([][]byte{{4}}, endpoint); err == nil {
-		t.Fatal("expired profile/map emitted ciphertext")
+	f.lease.Unavailable()
+	f.clock.advance(24*time.Hour, 24*time.Hour)
+	if err := n.direct.bind.Send([][]byte{{4}}, endpoint); err != nil {
+		t.Fatal("applied Direct path stopped during outage", err)
 	}
-	if err := n.direct.QueueApplication(cipherIPv4(local.String(), peer.String(), 2)); err == nil {
-		t.Fatal("expired profile/map queued application")
+	if err := n.direct.QueueApplication(cipherIPv4(local.String(), peer.String(), 2)); err != nil {
+		t.Fatal("offline authorized application packet rejected", err)
+	}
+	f.lease.Revoke()
+	if err := n.direct.bind.Send([][]byte{{5}}, endpoint); err == nil {
+		t.Fatal("received revocation left Direct path open")
 	}
 }
 

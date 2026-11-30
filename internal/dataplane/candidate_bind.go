@@ -313,8 +313,8 @@ func (b *candidateBind) admit(p *probeAttempt, endpoint netip.AddrPort) (candida
 	if err != nil {
 		return nil, time.Time{}, err
 	}
-	deadline := minTime(sample.Wall.Add(remaining), b.assignment.plan.ExpiresAt)
-	if leaseEnd := b.assignment.lease.Permissions().ExpiresAt; leaseEnd.Before(deadline) {
+	deadline := sample.Wall.Add(remaining)
+	if leaseEnd := b.assignment.lease.Permissions().ExpiresAt; !leaseEnd.IsZero() && leaseEnd.Before(deadline) {
 		deadline = leaseEnd
 	}
 	if end, ok := p.ctx.Deadline(); ok && end.Before(deadline) {

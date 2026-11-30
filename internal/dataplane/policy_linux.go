@@ -84,8 +84,13 @@ func prepareLinuxFilter(snapshot coordinator.NetworkMapSnapshot, maxGrants, maxP
 				var until time.Time
 				if grant.ValidUntil != nil {
 					until = *grant.ValidUntil
-					if until.Unix() <= 0 || uint64(until.Unix()) > ^uint64(0)/1_000_000_000 {
+					if until.Unix() <= 0 {
 						return linuxFilterPlan{}, ErrConfiguration
+					}
+					// nft represents realtime as unsigned nanoseconds. Round a later
+					// policy end down to the latest expressible whole second.
+					if maxSeconds := int64(^uint64(0) / 1_000_000_000); until.Unix() > maxSeconds {
+						until = time.Unix(maxSeconds, 0)
 					}
 				}
 				for _, port := range grant.AllowedPorts {

@@ -32,8 +32,8 @@ func (b *candidateBind) confirmedAdmission(endpoint netip.AddrPort, epoch uint64
 	if err := b.assignment.permission(sample.Wall, false); err != nil {
 		return nil, time.Time{}, err
 	}
-	deadline := minTime(sample.Wall.Add(3*time.Second), b.assignment.plan.ExpiresAt)
-	if expires := b.assignment.lease.Permissions().ExpiresAt; expires.Before(deadline) {
+	deadline := sample.Wall.Add(3 * time.Second)
+	if expires := b.assignment.lease.Permissions().ExpiresAt; !expires.IsZero() && expires.Before(deadline) {
 		deadline = expires
 	}
 	return b.socket, deadline, nil

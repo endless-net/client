@@ -30,7 +30,6 @@ const urlNamespace = "6ba7b811-9dad-11d1-80b4-00c04fd430c8"
 const publicACL = "O:SYG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)"
 const containerACL = "O:SYG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;FRFX;;;BU)"
 const privateACL = "O:SYG:SYD:P(A;OICI;FA;;;SY)"
-const serviceKey = "SYSTEM\\CurrentControlSet\\Services\\endlessnet-client"
 const productKey = "SOFTWARE\\EndlessNet\\Client"
 const prefix = "ENDLESSNET_CLIENT_"
 
@@ -71,7 +70,7 @@ func validSettings(values map[string]string) bool {
 	return true
 }
 
-func configuration(defaults map[string]string, server, endpoint, sid, state string) (map[string]string, error) {
+func configuration(server, endpoint, sid, state string) (map[string]string, error) {
 	uri, err := url.Parse(server)
 	if err != nil {
 		return nil, err
@@ -82,18 +81,10 @@ func configuration(defaults map[string]string, server, endpoint, sid, state stri
 		strings.Contains(server, "#") || (uri.Port() != "" && uri.Port() != "443") {
 		return nil, errors.New("server must be an HTTPS origin")
 	}
-	if !validSettings(defaults) {
-		return nil, errors.New("invalid producer defaults")
-	}
-	for _, key := range []string{"INSTALLATION_ID", "ALLOWED_SIDS", "SERVICE_SID", "STATE_DIRECTORY", "CONNECTION_ENDPOINT", "CONTROL_ORIGIN"} {
-		if _, found := defaults[prefix+key]; found {
-			return nil, errors.New("machine and server facts must not be producer defaults")
-		}
-	}
 	address, port, found := strings.Cut(endpoint, ":")
 	ip, err := netip.ParseAddr(address)
 	if !found || err != nil || !ip.Is4() || ip.IsUnspecified() || ip.IsLoopback() ||
-		ip.IsLinkLocalUnicast() || ip.IsMulticast() || !validPort(port) || port != defaults[prefix+"CONNECTION_LISTEN_PORT"] {
+		ip.IsLinkLocalUnicast() || ip.IsMulticast() || !validPort(port) {
 		return nil, errors.New("expected IPv4 endpoint using the producer port")
 	}
 	if !sidPattern.MatchString(sid) {
@@ -113,7 +104,7 @@ func configuration(defaults map[string]string, server, endpoint, sid, state stri
 	}
 	random[6] = (random[6] & 0x0f) | 0x40
 	random[8] = (random[8] & 0x3f) | 0x80
-	settings := maps.Clone(defaults)
+	settings := make(map[string]string)
 	for key, value := range map[string]string{
 		"CONTROL_ORIGIN": origin, "APPROVAL_BASE": approval,
 		"INSTALLATION_ID": uuidText(random[:]), "SERVICE_SID": "S-1-5-18", "ALLOWED_SIDS": sid,
@@ -262,8 +253,7 @@ func (o renderOptions) render() error {
 	if err != nil {
 		return err
 	}
-	port := o.service[prefix+"CONNECTION_LISTEN_PORT"]
-	if !validSettings(o.service) || !validPort(port) {
+	if !validSettings(o.service) {
 		return errors.New("invalid service configuration")
 	}
 	if err := os.MkdirAll(o.output, 0o755); err != nil {
@@ -305,10 +295,9 @@ func (o renderOptions) render() error {
 		pkg.add("Upgrade", "Id", combined).add("UpgradeVersion", "Minimum", "0.0.0", "IncludeMinimum", "yes", "OnlyDetect", "yes", "Property", "ENDLESSNET_COMBINED_PRODUCT")
 		pkg.add("Launch", "Condition", "Installed OR NOT ENDLESSNET_COMBINED_PRODUCT", "Message", "Сначала удалите общую установку EndlessNet через Windows. Данные клиента сохраняются; параллельная установка одной службы запрещена.")
 	}
-	for _, name := range []string{"ENDLESSNET_INSTALLATION_ID", "ENDLESSNET_EXISTING_INSTALLATION", "ENDLESSNET_LOCAL_ENDPOINT"} {
+	for _, name := range []string{"ENDLESSNET_INSTALLATION_ID", "ENDLESSNET_EXISTING_INSTALLATION"} {
 		pkg.add("Property", "Id", name, "Secure", "yes")
 	}
-	pkg.add("Property", "Id", "EndlessNetListenPort", "Value", port)
 	app := pkg.add("StandardDirectory", "Id", "ProgramFiles64Folder").add("Directory", "Id", "AppRoot", "Name", "EndlessNet")
 	vendor := pkg.add("StandardDirectory", "Id", "CommonAppDataFolder").add("Directory", "Id", "DataVendor", "Name", "EndlessNet")
 	data := vendor.add("Directory", "Id", "ClientData", "Name", "Client")
@@ -386,23 +375,18 @@ func (o renderOptions) render() error {
 			node.add("Environment", "Id", "CliPath", "Name", "PATH", "Value", "[AppRoot]", "Action", "set", "Part", "last", "System", "yes")
 		}
 	}
-	settings := make(map[string]string)
-	escape := strings.NewReplacer("$", "$$", "[", "[\\[]", "]", "[\\]]")
-	for key, value := range o.service {
-		settings[key] = escape.Replace(value)
-	}
-	for key, value := range map[string]string{
-		"INSTALLATION_ID": "[ENDLESSNET_INSTALLATION_ID]", "ALLOWED_SIDS": "[UserSID]", "CONNECTION_ENDPOINT": "[ENDLESSNET_LOCAL_ENDPOINT]",
-		"SERVICE_SID": "S-1-5-18", "STATE_DIRECTORY": "[CommonAppDataFolder]EndlessNet\\Client\\state",
-		"RUNTIME_INSTANCE_FILE": "[CommonAppDataFolder]EndlessNet\\Client\\runtime-instance",
-	} {
-		settings[prefix+key] = value
-	}
-	registry := component(data, "service-configuration", false).add("RegistryValue", "Root", "HKLM", "Key", serviceKey, "Name", "Environment", "Type", "multiString", "KeyPath", "yes")
-	for _, key := range slices.Sorted(maps.Keys(settings)) {
-		prop := "ENSET_" + key
-		pkg.add("Property", "Id", prop, "Value", settings[key], "Secure", "yes", "Hidden", "yes")
-		registry.add("MultiStringValue", "Value", key+"=["+prop+"]")
+	owner := component(data, "installation-owner", true)
+	owner.attr("NeverOverwrite", "yes")
+	owner.add("RegistryValue", "Root", "HKLM", "Key", productKey, "Name", "OwnerSid", "Type", "string", "Value", "[ENDLESSNET_OWNER_SID]", "KeyPath", "yes")
+	pkg.add("Property", "Id", "ENDLESSNET_OWNER_SID", "Secure", "yes")
+	if origin := o.service[prefix+"CONTROL_ORIGIN"]; !isUI && origin != "https://api.endlessnet.ru" {
+		path := filepath.Join(o.output, "config.json")
+		if err := writeJSON(path, map[string]string{prefix + "CONTROL_ORIGIN": origin}); err != nil {
+			return err
+		}
+		custom := component(data, "custom-server", true)
+		custom.attr("NeverOverwrite", "yes")
+		custom.add("File", "Id", "CustomServer", "Source", path, "KeyPath", "yes").add("PermissionEx", "Sddl", publicACL)
 	}
 	idComponent := "installation-id"
 	if isUI {
@@ -412,7 +396,9 @@ func (o renderOptions) render() error {
 	identity.attr("NeverOverwrite", "yes")
 	identity.add("RegistryValue", "Root", "HKLM", "Key", productKey, "Name", "InstallationId", "Type", "string", "Value", "[ENDLESSNET_INSTALLATION_ID]", "KeyPath", "yes")
 	if isUI {
-		component(data, "launch-policy", true).add("File", "Id", "LaunchPolicy", "Source", filepath.Join(o.output, "launch-policy.json"), "KeyPath", "yes").add("PermissionEx", "Sddl", publicACL)
+		policy := component(data, "launch-policy", true)
+		policy.attr("NeverOverwrite", "yes")
+		policy.add("File", "Id", "LaunchPolicy", "Source", filepath.Join(o.output, "launch-policy.json"), "KeyPath", "yes").add("PermissionEx", "Sddl", publicACL)
 		for _, shortcut := range []struct {
 			folder           *element
 			name, id, marker string
@@ -430,13 +416,7 @@ func (o renderOptions) render() error {
 	sequence := pkg.add("InstallExecuteSequence")
 	sequence.add("Custom", "Action", "PrepareMachine", "After", "CostFinalize", "Condition", "NOT REMOVE")
 	sequence.add("WriteRegistryValues", "Sequence", "5810")
-	after := "WriteRegistryValues"
-	if isUI {
-		pkg.add("CustomAction", "Id", "WriteUiPolicy", "BinaryRef", "InstallerActions", "DllEntry", "WriteUiPolicy", "Execute", "deferred", "Impersonate", "no", "Return", "check")
-		sequence.add("Custom", "Action", "WriteUiPolicy", "After", after, "Condition", "NOT REMOVE")
-		after = "WriteUiPolicy"
-	}
-	sequence.add("Custom", "Action", "InitializeState", "After", after, "Condition", "NOT Installed AND NOT ENDLESSNET_EXISTING_INSTALLATION AND NOT REMOVE")
+	sequence.add("Custom", "Action", "InitializeState", "After", "WriteRegistryValues", "Condition", "NOT Installed AND NOT ENDLESSNET_EXISTING_INSTALLATION AND NOT REMOVE")
 	return writeWiX(filepath.Join(o.output, filename), root)
 }
 
@@ -479,7 +459,6 @@ func execute(args []string) error {
 	output := flags.String("output", "", "output path")
 	switch args[0] {
 	case "configure":
-		defaults := flags.String("defaults", "", "producer defaults")
 		server := flags.String("server", "", "HTTPS origin")
 		endpoint := flags.String("endpoint", "", "IPv4 endpoint")
 		sid := flags.String("sid", "", "caller SID")
@@ -488,11 +467,7 @@ func execute(args []string) error {
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
 		}
-		defaultValues, err := readSettings(*defaults)
-		if err != nil {
-			return err
-		}
-		values, err := configuration(defaultValues, *server, *endpoint, *sid, *state)
+		values, err := configuration(*server, *endpoint, *sid, *state)
 		if err != nil {
 			return err
 		}

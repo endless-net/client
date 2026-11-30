@@ -112,7 +112,7 @@ func (s *socketListeners) sync(ctx context.Context, lease *api.GetPublicationRou
 func (s *socketListeners) acceptTCP(ctx context.Context, l net.Listener, r *api.PublicationRoute) {
 	stop := context.AfterFunc(ctx, func() { _ = l.Close() })
 	defer stop()
-	defer func() { _ = l.Close() }()
+	defer l.Close()
 	var workers sync.WaitGroup
 	run, cancel := context.WithCancel(ctx)
 	defer workers.Wait()
@@ -179,9 +179,23 @@ func (s *socketListeners) event(ctx context.Context, req *api.IngestPublicationE
 	}
 }
 
-func (s *socketListeners) forwardTCP(ctx context.Context, r *api.PublicationRoute, front net.Conn) {
-	defer func() { _ = front.Close() }()
-	source := s.identity(front)
+type socketBackend struct {
+	conn    net.Conn
+	ctx     context.Context
+	cancel  context.CancelFunc
+	stop    func() bool
+	target  connectivity.PublicationTarget
+	event   *api.IngestPublicationEventRequest
+	current func() bool
+}
+
+func (b *socketBackend) close() {
+	_ = b.conn.Close()
+	b.stop()
+	b.cancel()
+}
+
+func (s *socketListeners) openBackend(ctx context.Context, network string, r *api.PublicationRoute, source *api.PublicationPeer) *socketBackend {
 	event := s.routes.SocketEventScope(r.Hostname, r.Socket)
 	target, err := s.routes.ResolveSocket(r.Hostname, r.Socket, source)
 	if err != nil {
@@ -190,18 +204,17 @@ func (s *socketListeners) forwardTCP(ctx context.Context, r *api.PublicationRout
 			outcome = api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_TARGET_UNAVAILABLE
 		}
 		s.event(ctx, event, outcome, "")
-		return
+		return nil
 	}
 	run, cancel := context.WithDeadline(ctx, target.Until)
-	defer cancel()
 	stop := context.AfterFunc(target.Generation, cancel)
-	defer stop()
-	back, err := s.dial(run, "tcp", target.Address)
+	back, err := s.dial(run, network, target.Address)
 	if err != nil {
 		s.event(run, event, api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_TARGET_UNAVAILABLE, target.Peer.NodeID)
-		return
+		stop()
+		cancel()
+		return nil
 	}
-	defer func() { _ = back.Close() }()
 	current := func() bool {
 		if run.Err() != nil || target.Generation.Err() != nil {
 			return false
@@ -209,28 +222,39 @@ func (s *socketListeners) forwardTCP(ctx context.Context, r *api.PublicationRout
 		next, err := s.routes.ResolveSocket(r.Hostname, r.Socket, source)
 		return err == nil && next == target
 	}
-	if !current() {
+	return &socketBackend{conn: back, ctx: run, cancel: cancel, stop: stop, target: target, event: event, current: current}
+}
+
+func (s *socketListeners) forwardTCP(ctx context.Context, r *api.PublicationRoute, front net.Conn) {
+	defer front.Close()
+	source := s.identity(front)
+	backend := s.openBackend(ctx, "tcp", r, source)
+	if backend == nil {
 		return
 	}
-	interrupt := context.AfterFunc(run, func() { _ = back.Close(); _ = front.Close() })
+	defer backend.close()
+	if !backend.current() {
+		return
+	}
+	interrupt := context.AfterFunc(backend.ctx, func() { _ = backend.conn.Close(); _ = front.Close() })
 	defer interrupt()
-	s.event(run, event, api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_FORWARDED, target.Peer.NodeID)
-	guarded := &publicationConn{Conn: back, current: current}
+	s.event(backend.ctx, backend.event, api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_FORWARDED, backend.target.Peer.NodeID)
+	guarded := &publicationConn{Conn: backend.conn, current: backend.current}
 	upload := make(chan struct{})
 	go func() {
 		defer close(upload)
 		_, err := io.Copy(guarded, front)
-		if half, ok := back.(interface{ CloseWrite() error }); ok && err == nil {
+		if half, ok := backend.conn.(interface{ CloseWrite() error }); ok && err == nil {
 			_ = half.CloseWrite()
 		} else {
-			cancel()
+			backend.cancel()
 		}
 	}()
-	_, err = io.Copy(front, guarded)
+	_, err := io.Copy(front, guarded)
 	if half, ok := front.(interface{ CloseWrite() error }); ok && err == nil {
 		_ = half.CloseWrite()
 	} else {
-		cancel()
+		backend.cancel()
 		_ = front.Close()
 	}
 	<-upload

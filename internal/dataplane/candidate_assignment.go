@@ -107,7 +107,7 @@ func pairGranted(peer coordinator.Peer) bool {
 }
 
 func (a candidateAssignment) permission(now time.Time, probe bool) error {
-	if a.lease == nil || !a.lease.AllowsPeerPath(a.mapValue, a.peer.ID) || !a.lease.WindowCurrent(a.mapValue, a.plan.IssuedAt, a.plan.ExpiresAt, now) {
+	if a.lease == nil || !a.lease.AllowsPeerPath(a.mapValue, a.peer.ID) {
 		return ErrNoAuthority
 	}
 	p := a.lease.Permissions()

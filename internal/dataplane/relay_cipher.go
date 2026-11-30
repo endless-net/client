@@ -79,7 +79,7 @@ func newRelayCipher(parent context.Context, mux *relayMux, value connectivity.Ma
 	// because the other Client temporarily cannot start new flows. The pinned
 	// WG lifecycle remains the cryptographic session-loss boundary.
 	p := bind.lease.Permissions()
-	if p.Revoked || p.ClockUnsafe || p.ExpiresAt.IsZero() || !mux.transport.config.Now().Before(p.ExpiresAt) {
+	if p.Revoked || p.ClockUnsafe || p.Inactive || !p.ExpiresAt.IsZero() && !mux.transport.config.Now().Before(p.ExpiresAt) {
 		c.Close()
 		return nil, ErrNoAuthority
 	}

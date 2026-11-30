@@ -14,9 +14,9 @@ var ErrExpired = errors.New("connectivity authority expired")
 var ErrSourceChanged = errors.New("newer connectivity source state pending")
 
 type Permission struct {
-	NewFlows, ExistingFlows bool
-	Revoked, ClockUnsafe    bool
-	ExpiresAt               time.Time
+	NewFlows, ExistingFlows        bool
+	Inactive, Revoked, ClockUnsafe bool
+	ExpiresAt                      time.Time
 }
 
 // Lease must be consulted at the packet boundary, not only by a background
@@ -138,11 +138,8 @@ func (l *Lease) Confirm(m Map) error {
 		return ErrExpired
 	}
 	deadline := m.verified.Uptime + remaining
-	if now.UpperUptime >= deadline || !now.Wall.Before(m.ExpiresAt()) {
-		l.active = false
-		l.online = false
-		return ErrExpired
-	}
+	// The verifier admitted this delivery during its signed window. Queuing or
+	// native apply latency does not shorten the applied peer policy.
 	l.observePeers(m)
 	if l.continuingApply != nil && *l.continuingApply == cursor && l.canContinue(m) {
 		if l.prior == nil {
@@ -168,8 +165,7 @@ func (l *Lease) Confirm(m Map) error {
 	return nil
 }
 
-// Unavailable prevents new flows immediately. It never creates a new grace
-// window: existing flows retain only the original signed/receipt deadline.
+// Unavailable records loss of the control stream. Applied peer ACLs remain in force.
 func (l *Lease) Unavailable() { l.mu.Lock(); l.online = false; l.mu.Unlock() }
 
 func (l *Lease) Revoke() {
@@ -200,7 +196,7 @@ func (l *Lease) BlockSource() uint64 {
 }
 
 func (l *Lease) canContinue(m Map) bool {
-	return l.active && l.online && !l.paused && !l.sourceBlocked && l.current.continuesWith(m)
+	return l.active && !l.paused && !l.sourceBlocked && l.current.continuesWith(m)
 }
 
 func (l *Lease) MapEpoch(m Map) uint64 {
@@ -297,13 +293,20 @@ func (l *Lease) Permissions() Permission {
 			}
 		}
 	}
+	var end time.Time
 	if !l.fault {
-		if now, err := l.sample(); err == nil && l.active && (now.UpperUptime >= l.deadline || !now.Wall.Before(l.expires)) {
-			l.active = false
-			l.online = false
+		now, err := l.sample()
+		node := l.current.snapshot.Node
+		if err == nil && l.active && node.KeyExpiryEnabled && node.KeyExpiresAt != nil {
+			end = *node.KeyExpiresAt
+			advance, proofErr := l.current.WallDeadlineAdvance(now)
+			if proofErr != nil || !now.Wall.Add(advance).Before(end) {
+				l.active = false
+			}
 		}
 	}
-	return Permission{NewFlows: l.active && l.online && !l.revoked && !l.fault && !l.paused && !l.sourceBlocked, ExistingFlows: l.active && !l.revoked && !l.fault && !l.paused && !l.sourceBlocked, Revoked: l.revoked, ClockUnsafe: l.fault, ExpiresAt: l.expires}
+	allowed := l.active && !l.revoked && !l.fault && !l.paused && !l.sourceBlocked
+	return Permission{Inactive: !l.active, NewFlows: allowed, ExistingFlows: allowed, Revoked: l.revoked, ClockUnsafe: l.fault, ExpiresAt: end}
 }
 
 func (l *Lease) Permit(existing bool) bool {

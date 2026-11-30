@@ -257,8 +257,8 @@ func runWindowsSessionDNSMaps(t *testing.T, refuse bool) {
 	if err := s.Offline(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if oldProxy.active() {
-		t.Fatal("offline lease authorized a DNS answer")
+	if !oldProxy.active() {
+		t.Fatal("offline lost applied DNS policy")
 	}
 	next := nextSessionMap(t, s, m, clock, func(snapshot *coordinator.NetworkMapSnapshot) {
 		zone := &snapshot.Network.DNSConfig.Zones[0]

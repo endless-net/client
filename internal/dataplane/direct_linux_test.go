@@ -261,12 +261,11 @@ func runLinuxDirectPeer(t *testing.T, role, directory string, withRelay, allProt
 	if !linuxTestExchange(connection) {
 		t.Fatal("could not establish UDP flow before loss of authority source")
 	}
-	epoch := session.BlockSource()
-	if err := session.Offline(WithSourceEpoch(ctx, epoch)); err != nil {
+	if err := session.Offline(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if !linuxTestExchange(connection) || linuxTestRoundTrip(ctx, "udp4", "100.70.0.2:4100") {
-		t.Fatal("offline policy must preserve the existing flow and reject a new one")
+	if !linuxTestExchange(connection) || !linuxTestRoundTrip(ctx, "udp4", "100.70.0.2:4100") {
+		t.Fatal("offline policy must allow existing and new authorized flows")
 	}
 	session.RevokeSource()
 	if linuxTestExchange(connection) || linuxTestRoundTrip(ctx, "tcp4", "100.70.0.2:4100") {

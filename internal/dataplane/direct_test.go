@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"net"
 	"net/netip"
 	"sync/atomic"
@@ -272,5 +274,41 @@ func TestActualWireGuardDirectNeedsTransportBeyondHandshakeKeys(t *testing.T) {
 	first.Close()
 	if _, err := first.DirectPaths(); !errors.Is(err, ErrClosed) {
 		t.Fatal("closed device kept connected path", err)
+	}
+}
+
+func TestPrimaryDirectAttemptJournal(t *testing.T) {
+	m, _ := engineMap(t)
+	tk := newDirectTracker()
+	var logs bytes.Buffer
+	tk.logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	if err := tk.configure(m.Peers, primaryPeerBindings(m.Peers, nil)); err != nil {
+		t.Fatal(err)
+	}
+	key := peerKey(t, m.Peers[0].PublicKey)
+	tk.requestProbe(key)
+	tk.session(key, device.PeerSessionHandshake)
+	tk.session(key, device.PeerSessionNone)
+	tk.session(key, device.PeerSessionHandshake)
+	tk.session(key, device.PeerSessionEstablished)
+	config := tk.config.Load()
+	for range 2 {
+		tk.authenticated(key, config.peers[key].endpoint, config, time.Now())
+	}
+	tk.close()
+	decoder := json.NewDecoder(&logs)
+	var previous string
+	for _, outcome := range []string{"failure", "success"} {
+		var event map[string]string
+		if err := decoder.Decode(&event); err != nil {
+			t.Fatal(err)
+		}
+		if event["outcome"] != outcome || event["peer_node_id"] != m.Peers[0].ID || event["attempt_id"] == "" || event["attempt_id"] == previous || (event["reason"] != "") != (outcome == "failure") {
+			t.Fatal(event)
+		}
+		previous = event["attempt_id"]
+	}
+	if decoder.More() {
+		t.Fatal("duplicate direct attempt")
 	}
 }

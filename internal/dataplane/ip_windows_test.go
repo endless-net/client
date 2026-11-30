@@ -510,10 +510,10 @@ func TestWindowsSessionFailedDirectRouteRestoresPolicyAndPrimary(t *testing.T) {
 	if err := s.Offline(t.Context()); err != nil || s.ip.direct[peer] != offline {
 		t.Fatal("offline map lost an established route", err)
 	}
-	checkProbePolicy(wf.ActionBlock)
+	checkProbePolicy(wf.ActionPermit)
 	fields := map[wf.FieldID]any{wf.FieldIPLocalInterface: candidate.LUID, wf.FieldIPLocalAddress: netip.MustParseAddr("100.70.0.1"), wf.FieldIPRemoteAddress: peer, wf.FieldIPProtocol: wf.IPProto(6), wf.FieldIPLocalPort: uint16(50000), wf.FieldIPRemotePort: uint16(443), wf.FieldFlags: wf.ConditionFlag(0)}
-	if policyVerdict(s.policy, wf.LayerALEAuthConnectV4, fields) != wf.ActionBlock {
-		t.Fatal("offline Direct permitted a new flow")
+	if policyVerdict(s.policy, wf.LayerALEAuthConnectV4, fields) != wf.ActionPermit {
+		t.Fatal("offline Direct blocked an authorized flow")
 	}
 	fields[wf.FieldFlags] = wf.ConditionFlagIsReauthorize
 	if policyVerdict(s.policy, wf.LayerALEAuthConnectV4, fields) != wf.ActionPermit {

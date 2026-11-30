@@ -45,23 +45,22 @@ func TestLinuxSignedMapStartsAndRevokesNativeSession(t *testing.T) {
 	}
 	for _, outage := range []time.Duration{time.Second, time.Minute} {
 		original := session.ConnectionLocal().Permission
-		epoch := session.BlockSource()
-		if err := session.Offline(WithSourceEpoch(ctx, epoch)); err != nil {
+		if err := session.Offline(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if offline := session.ConnectionLocal().Permission; offline.NewFlows || !offline.ExistingFlows || !offline.ExpiresAt.Equal(original.ExpiresAt) {
+		if offline := session.ConnectionLocal().Permission; !offline.NewFlows || !offline.ExistingFlows || !offline.ExpiresAt.Equal(original.ExpiresAt) {
 			t.Fatalf("offline changed the original lease: %#v", offline)
 		}
 		fixture.clock.advance(outage, outage)
 		offline := session.ConnectionLocal().Permission
-		if offline.NewFlows || offline.ExistingFlows != (outage < time.Minute) || !offline.ExpiresAt.Equal(original.ExpiresAt) {
+		if !offline.NewFlows || !offline.ExistingFlows || !offline.ExpiresAt.Equal(original.ExpiresAt) {
 			t.Fatalf("offline applied the wrong lease after %v: %#v", outage, offline)
 		}
 		previous := fixture.verified.Cursor()
 		fixture.snapshot.Revision.Network++
 		fixture.snapshot.Network.Revision = fixture.snapshot.Revision.Network
 		fixture.verify(t, &previous)
-		epoch = session.BlockSource()
+		epoch := session.BlockSource()
 		if err := session.Refresh(WithSourceEpoch(ctx, epoch), fixture.verified); err != nil {
 			t.Fatal(err)
 		}

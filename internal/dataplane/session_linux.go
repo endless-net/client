@@ -317,6 +317,7 @@ func (s *LinuxSession) startTransport(ctx context.Context, value connectivity.Ma
 		return err
 	}
 	s.engine.reservation = reservation
+	s.engine.direct.logger = s.resources.budget.logger
 	snapshot, err := value.Snapshot()
 	if err != nil {
 		return err
@@ -521,23 +522,11 @@ func (l *linuxLink) applyPeerBindings(policy *linuxFilterPlan, retained []netip.
 }
 
 func (s *LinuxSession) Offline(ctx context.Context) error {
+	if ctx == nil {
+		return ErrConfiguration
+	}
 	s.lease.Unavailable()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.stopped || s.engine == nil {
-		return ErrClosed
-	}
-	if err := s.filters(ctx, s.current, &s.policy, false, linuxExisting); err != nil {
-		s.lease.Revoke()
-		return err
-	}
-	expected, ok := ctx.Value(sourceEpochKey{}).(uint64)
-	if ok {
-		if err := s.lease.EndSourceTransition(expected); err != nil && !errors.Is(err, connectivity.ErrSourceChanged) {
-			return err
-		}
-	}
-	return nil
+	return ctx.Err()
 }
 
 func (s *LinuxSession) Stop(ctx context.Context) error {

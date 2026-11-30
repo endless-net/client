@@ -60,7 +60,11 @@ func nativeConnectionFailure(err error, fallback connectivity.FailureKind) error
 		return connectivity.FailureCredential
 	case errors.Is(err, connectivity.ErrRevoked):
 		return connectivity.FailureRevoked
-	case errors.Is(err, control.ErrAccountNodeDenied), errors.Is(err, connectivity.ErrDenied), errors.Is(err, connectivity.ErrExpired):
+	case errors.Is(err, connectivity.ErrExpired):
+		return connectivity.FailureMapExpired
+	case errors.Is(err, control.ErrAccountNodeDenied):
+		return connectivity.FailureNodeRenewalDenied
+	case errors.Is(err, connectivity.ErrDenied):
 		return connectivity.FailureAccess
 	case errors.Is(err, state.ErrStale):
 		return state.ErrStale

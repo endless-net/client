@@ -49,6 +49,12 @@ func connectionDetails(err error) *clientv0.Failure {
 		f.Code, f.ReasonKey = clientv0.ErrorCode_ERROR_CODE_UNAVAILABLE, "client.connection.state_unavailable"
 	case connectivity.FailureStateWrite:
 		f.Code, f.ReasonKey = clientv0.ErrorCode_ERROR_CODE_UNAVAILABLE, "client.connection.state_write_unconfirmed"
+	case connectivity.FailureMapExpired:
+		f.Code, f.ReasonKey, f.ActionOwner, f.Retryable = clientv0.ErrorCode_ERROR_CODE_POLICY_BLOCKED, "client.connection.signed_map_expired", clientv0.ActionOwner_ACTION_OWNER_USER, false
+	case connectivity.FailureNodeRenewalDenied:
+		f.Code, f.ReasonKey, f.ActionOwner, f.Retryable = clientv0.ErrorCode_ERROR_CODE_POLICY_BLOCKED, "client.connection.node_renewal_denied", clientv0.ActionOwner_ACTION_OWNER_ACCESS_ADMINISTRATOR, false
+	case connectivity.FailurePermissionRevoked:
+		f.Code, f.ReasonKey, f.ActionOwner, f.Retryable = clientv0.ErrorCode_ERROR_CODE_POLICY_BLOCKED, "client.connection.permission_revoked", clientv0.ActionOwner_ACTION_OWNER_ACCESS_ADMINISTRATOR, false
 	case connectivity.FailureAccess:
 		f.Code, f.ReasonKey, f.ActionOwner, f.Retryable = clientv0.ErrorCode_ERROR_CODE_POLICY_BLOCKED, "client.connection.access_denied", clientv0.ActionOwner_ACTION_OWNER_ACCESS_ADMINISTRATOR, false
 	case connectivity.FailurePermission:
@@ -194,7 +200,7 @@ func projectConnection(r *clientv0.Status, p state.Profile, v connectivity.Obser
 	if v.Phase == connectivity.PhaseConnected && v.Local.Permission.Revoked {
 		r.ServiceState = clientv0.ServiceState_SERVICE_STATE_POLICY_BLOCKED
 		r.ControlState = clientv0.ControlState_CONTROL_STATE_POLICY_BLOCKED
-		r.Failures = append(r.Failures, connectionDetails(connectivity.FailureAccess))
+		r.Failures = append(r.Failures, connectionDetails(connectivity.FailurePermissionRevoked))
 		return
 	}
 	matchesTarget := observedMapMatchesTarget(v.Local, connection.MapCursor)

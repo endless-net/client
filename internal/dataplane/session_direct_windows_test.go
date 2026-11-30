@@ -22,7 +22,7 @@ func TestWindowsSoleNodeRequiresVerifiedMapAppliedResourcesAndCurrentLease(t *te
 	empty := nextSessionMap(t, s, original, clock, func(snapshot *coordinator.NetworkMapSnapshot) { snapshot.Peers = []coordinator.Peer{} })
 	parent, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	operation, _ := sessionFixtureOperation(t, s, parent, false)
+	operation, budget := sessionFixtureOperation(t, s, parent, false)
 	if err := s.Start(operation, empty); err != nil {
 		t.Fatal(err)
 	}
@@ -56,9 +56,12 @@ func TestWindowsSoleNodeRequiresVerifiedMapAppliedResourcesAndCurrentLease(t *te
 	if !busy.Known || !busy.Applied || busy.MapRevision != local.MapRevision || busy.DirectPaths != 0 || busy.RelayPaths != 0 {
 		t.Fatalf("busy native transaction lost applied observation: %+v", busy)
 	}
+	if err := budget.Complete(); err != nil {
+		t.Fatal(err)
+	}
 	clock.advance(2 * time.Minute)
-	if s.ConnectionLocal().SoleNodeReady {
-		t.Fatal("expired map retained local readiness")
+	if !s.ConnectionLocal().SoleNodeReady {
+		t.Fatal("admitted map lost local readiness")
 	}
 	s.mu.Lock()
 	s.current = connectivity.Map{}

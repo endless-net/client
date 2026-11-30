@@ -91,8 +91,8 @@ func TestOperationBudgetCompletionDoesNotCreateOrExtendAuthority(t *testing.T) {
 			t.Fatal("operation guard replaced")
 		}
 		clock.advance(269*time.Second, 269*time.Second)
-		if lease.Permit(true) || lease.Permit(false) {
-			t.Fatal("completion extended original signed authority")
+		if lease.Permit(true) != complete || lease.Permit(false) != complete {
+			t.Fatal("delivery window changed completed operation state")
 		}
 		cancel()
 	}

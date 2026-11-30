@@ -97,7 +97,7 @@ func TestWindowsOfflineGrantExpiryUpdatesInstalledFilters(t *testing.T) {
 	if err := s.Refresh(t.Context(), next); err != nil {
 		t.Fatal(err)
 	}
-	onlineEpoch := s.grantTimerEpoch
+	timerEpoch := s.grantTimerEpoch
 	if err := s.Offline(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -122,9 +122,8 @@ func TestWindowsOfflineGrantExpiryUpdatesInstalledFilters(t *testing.T) {
 	if !s.lease.Permissions().ExistingFlows {
 		t.Fatal("independent map lease expired with TCP/443")
 	}
-	s.onGrantTimer(onlineEpoch)
-	if dynamic.live[timed] == 0 {
-		t.Fatal("superseded online callback changed the offline plan")
+	if s.grantTimerEpoch != timerEpoch {
+		t.Fatal("outage replaced the grant expiry timer")
 	}
 	s.onGrantTimer(s.grantTimerEpoch)
 	if dynamic.live[timed] != 0 || dynamic.live[independent] != stableID || s.grantTimer != nil {
@@ -335,22 +334,22 @@ func TestSessionOfflineReauthorizationKeepsOriginalDeadlineAndPeer(t *testing.T)
 		t.Fatal(err)
 	}
 	permission := s.lease.Permissions()
-	if permission.NewFlows || !permission.ExistingFlows || permission.ExpiresAt != expires || d.LookupPeer(key) != peer {
+	if !permission.NewFlows || !permission.ExistingFlows || permission.ExpiresAt != expires || d.LookupPeer(key) != peer {
 		t.Fatal("offline reset/widened authority or discarded live session")
 	}
 	fields := map[wf.FieldID]any{wf.FieldIPLocalInterface: uint64(12345), wf.FieldIPLocalAddress: netip.MustParseAddr("100.70.0.1"), wf.FieldIPRemoteAddress: netip.MustParseAddr("100.70.0.2"), wf.FieldIPProtocol: wf.IPProto(6), wf.FieldIPLocalPort: uint16(50000), wf.FieldIPRemotePort: uint16(443), wf.FieldFlags: wf.ConditionFlag(0)}
-	if policyVerdict(s.policy, wf.LayerALEAuthConnectV4, fields) != wf.ActionBlock {
-		t.Fatal("offline compiled policy permits a new flow")
+	if policyVerdict(s.policy, wf.LayerALEAuthConnectV4, fields) != wf.ActionPermit {
+		t.Fatal("offline policy blocked new flow to authorized peer")
 	}
 	fields[wf.FieldFlags] = wf.ConditionFlagIsReauthorize
 	if policyVerdict(s.policy, wf.LayerALEAuthConnectV4, fields) != wf.ActionPermit {
 		t.Fatal("offline policy lost existing-flow reauthorization")
 	}
-	if err := s.Refresh(context.Background(), m); !errors.Is(err, connectivity.ErrReplay) || s.lease.Permissions().NewFlows {
+	if err := s.Refresh(context.Background(), m); !errors.Is(err, connectivity.ErrReplay) || !s.lease.Permissions().NewFlows {
 		t.Fatal("replay restored online permission", err)
 	}
 	clock.advance(40 * time.Second)
-	if err := s.Offline(context.Background()); !errors.Is(err, connectivity.ErrExpired) || s.lease.Permissions().ExistingFlows {
+	if err := s.Offline(context.Background()); err != nil || !s.lease.Permissions().ExistingFlows {
 		t.Fatal("repeated offline extended original deadline", err)
 	}
 }
@@ -693,6 +692,16 @@ func TestSessionRefreshAndOfflineNativeUncertaintyRemainFailClosed(t *testing.T)
 		} else {
 			err = s.Refresh(context.Background(), next)
 		}
+		if failure == "offline-commit" {
+			if err != nil || !s.lease.Permit(false) || len(dynamic.live) == 0 {
+				t.Fatal("offline transition attempted a native commit", err)
+			}
+			dynamic.fail = ""
+			if err := s.Stop(cleanupContext(t)); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
 		if err == nil || s.lease.Permissions().ExistingFlows || len(dynamic.live) != 0 {
 			t.Fatal("native update uncertainty left traffic authority", failure, err)
 		}
@@ -724,7 +733,13 @@ func TestSessionVerifiedRevocationStopsBothFlowClassesAndCannotRefreshBack(t *te
 	if err := startSessionFixture(t, s, m); err != nil {
 		t.Fatal(err)
 	}
-	clock.advance(time.Second)
+	if err := s.Offline(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	clock.advance(6 * time.Minute)
+	if !s.lease.Permit(true) || !s.lease.Permit(false) {
+		t.Fatal("lost applied peer policy before revocation")
+	}
 	revoked := nextSessionMap(t, s, m, clock, func(snapshot *coordinator.NetworkMapSnapshot) { snapshot.Node.Status = "revoked"; snapshot.Peers = nil })
 	if !revoked.Denied() {
 		t.Fatal("fixture did not verify revocation")
@@ -737,31 +752,14 @@ func TestSessionVerifiedRevocationStopsBothFlowClassesAndCannotRefreshBack(t *te
 	}
 }
 
-func TestSessionOfflineLostACKNeverLeavesEitherFlowClassEnabled(t *testing.T) {
-	for failedAt := 1; ; failedAt++ {
-		s, _, slot, m, _, dynamic, _, _, _ := wiredSessionFixture(t)
-		if err := startSessionFixture(t, s, m); err != nil {
-			t.Fatal(err)
-		}
-		slot.loseACKAt = slot.writes + failedAt
-		err := s.Offline(context.Background())
-		if err == nil && slot.writes < slot.loseACKAt {
-			if failedAt == 1 {
-				t.Fatal("operation performed no durable writes")
-			}
-			slot.loseACKAt = 0
-			if err := s.Stop(cleanupContext(t)); err != nil {
-				t.Fatal(err)
-			}
-			break
-		}
-		if !errors.Is(err, state.ErrUncertain) || s.lease.Permissions().ExistingFlows || len(dynamic.live) != 0 {
-			t.Fatal("offline metadata uncertainty retained traffic", failedAt, err)
-		}
-		slot.loseACKAt = 0
-		if err := s.Stop(cleanupContext(t)); err != nil {
-			t.Fatal(err)
-		}
+func TestOutagePreservesInstalledFiltersWithoutJournalWrite(t *testing.T) {
+	s, _, slot, m, _, dynamic, _, _, _ := wiredSessionFixture(t)
+	if err := startSessionFixture(t, s, m); err != nil {
+		t.Fatal(err)
+	}
+	writes, rules := slot.writes, len(dynamic.live)
+	if err := s.Offline(t.Context()); err != nil || slot.writes != writes || len(dynamic.live) != rules || !s.lease.Permit(false) {
+		t.Fatal("outage changed native state", err)
 	}
 }
 

@@ -2,8 +2,10 @@ package dataplane
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"log/slog"
 	"net/netip"
 	"sort"
 	"sync"
@@ -37,6 +39,7 @@ type directConfig struct {
 	endpoints map[netip.AddrPort]bool
 }
 type directState struct {
+	attemptID string
 	peer      directPeer
 	session   device.PeerSessionState
 	confirmed time.Time
@@ -45,6 +48,7 @@ type directState struct {
 }
 
 type directTracker struct {
+	logger   *slog.Logger
 	mu       sync.Mutex
 	config   atomic.Pointer[directConfig]
 	peers    map[[32]byte]directState
@@ -102,10 +106,28 @@ func (t *directTracker) configure(peers []coordinator.Peer, bindings map[string]
 		}
 		next.peers[key], next.endpoints[endpoint], states[key] = binding, true, state
 	}
+	for key, previous := range t.peers {
+		if next, ok := states[key]; !ok || previous.peer.token != next.peer.token {
+			t.endAttempt(&previous, "peer assignment changed")
+		}
+	}
 	t.peers = states
 	t.config.Store(next)
 	t.notify()
 	return nil
+}
+
+func (t *directTracker) beginAttempt(p *directState) {
+	if t.logger != nil && p.attemptID == "" {
+		p.attemptID = rand.Text()
+	}
+}
+
+func (t *directTracker) endAttempt(p *directState, reason string) {
+	if p.attemptID != "" {
+		logDirectResult(t.logger, p.peer.id, p.attemptID, "primary", reason)
+		p.attemptID = ""
+	}
 }
 
 func (t *directTracker) session(key device.NoisePublicKey, state device.PeerSessionState) {
@@ -114,6 +136,16 @@ func (t *directTracker) session(key device.NoisePublicKey, state device.PeerSess
 	p, exists := t.peers[[32]byte(key)]
 	if !exists || t.closed {
 		return
+	}
+	switch state {
+	case device.PeerSessionHandshake, device.PeerSessionEstablished:
+		if p.confirmed.IsZero() {
+			t.beginAttempt(&p)
+		}
+	case device.PeerSessionExpired:
+		t.endAttempt(&p, "session expired before direct confirmation")
+	case device.PeerSessionNone:
+		t.endAttempt(&p, "handshake ended without direct confirmation")
 	}
 	p.session = state
 	if state != device.PeerSessionEstablished {
@@ -151,6 +183,9 @@ func (t *directTracker) requestProbe(key [32]byte) (first, send bool) {
 		return false, false
 	}
 	if !p.probed {
+		if p.confirmed.IsZero() {
+			t.beginAttempt(&p)
+		}
 		p.probed = true
 		t.peers[key] = p
 		return true, true
@@ -167,6 +202,12 @@ func (t *directTracker) authenticated(key [32]byte, endpoint netip.AddrPort, cap
 		return
 	}
 	firstConfirmation := p.confirmed.IsZero()
+	if firstConfirmation {
+		// An existing session can authenticate a newly assigned endpoint before
+		// the next proactive probe or handshake callback.
+		t.beginAttempt(&p)
+		t.endAttempt(&p, "")
+	}
 	if received.After(p.confirmed) {
 		p.confirmed = received
 	}
@@ -191,6 +232,9 @@ func (t *directTracker) close() {
 	defer t.mu.Unlock()
 	if !t.closed {
 		t.closed = true
+		for _, p := range t.peers {
+			t.endAttempt(&p, "engine closed")
+		}
 		t.peers = nil
 		t.config.Store(&directConfig{})
 		t.notify()

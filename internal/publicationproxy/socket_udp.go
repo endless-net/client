@@ -2,7 +2,6 @@ package publicationproxy
 
 import (
 	"context"
-	"errors"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -26,7 +25,7 @@ func (s *socketListeners) serveUDP(parent context.Context, r *api.PublicationRou
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	defer cancel()
-	defer func() { _ = l.Close() }()
+	defer l.Close()
 	var mu sync.Mutex
 	sessions := make(map[string]chan []byte)
 	buffer := make([]byte, 65535)
@@ -63,43 +62,22 @@ func (s *socketListeners) serveUDP(parent context.Context, r *api.PublicationRou
 }
 
 func (s *socketListeners) forwardUDP(ctx context.Context, r *api.PublicationRoute, front net.PacketConn, remote net.Addr, source *api.PublicationPeer, queue <-chan []byte, reply *atomic.Pointer[connectivity.PublicationTarget]) {
-	event := s.routes.SocketEventScope(r.Hostname, r.Socket)
-	target, err := s.routes.ResolveSocket(r.Hostname, r.Socket, source)
-	if err != nil {
-		outcome := api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_ACCESS_DENIED
-		if errors.Is(err, connectivity.ErrPublicationTarget) {
-			outcome = api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_TARGET_UNAVAILABLE
-		}
-		s.event(ctx, event, outcome, "")
+	backend := s.openBackend(ctx, "udp", r, source)
+	if backend == nil {
 		return
 	}
-	run, cancel := context.WithDeadline(ctx, target.Until)
-	defer cancel()
-	stop := context.AfterFunc(target.Generation, cancel)
-	defer stop()
-	backend, err := s.dial(run, "udp", target.Address)
-	if err != nil {
-		s.event(run, event, api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_TARGET_UNAVAILABLE, target.Peer.NodeID)
-		return
-	}
-	defer func() { _ = backend.Close() }()
-	current := func() bool {
-		if run.Err() != nil || target.Generation.Err() != nil {
-			return false
-		}
-		next, err := s.routes.ResolveSocket(r.Hostname, r.Socket, source)
-		return err == nil && next == target
-	}
-	interrupt := context.AfterFunc(run, func() { _ = backend.Close() })
+	defer backend.close()
+	interrupt := context.AfterFunc(backend.ctx, func() { _ = backend.conn.Close() })
 	defer interrupt()
+	target := backend.target
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		defer cancel()
+		defer backend.cancel()
 		buffer := make([]byte, 65535)
-		for current() {
-			n, err := backend.Read(buffer)
-			if err != nil || !current() {
+		for backend.current() {
+			n, err := backend.conn.Read(buffer)
+			if err != nil || !backend.current() {
 				return
 			}
 			reply.Store(&target)
@@ -108,24 +86,24 @@ func (s *socketListeners) forwardUDP(ctx context.Context, r *api.PublicationRout
 			}
 		}
 	}()
-	defer func() { cancel(); _ = backend.Close(); <-done }()
+	defer func() { backend.cancel(); _ = backend.conn.Close(); <-done }()
 	for {
 		select {
-		case <-run.Done():
+		case <-backend.ctx.Done():
 			return
 		case packet := <-queue:
-			if !current() {
+			if !backend.current() {
 				return
 			}
-			if _, err := backend.Write(packet); err != nil {
-				s.event(run, event, api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_TARGET_UNAVAILABLE, target.Peer.NodeID)
+			if _, err := backend.conn.Write(packet); err != nil {
+				s.event(backend.ctx, backend.event, api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_TARGET_UNAVAILABLE, backend.target.Peer.NodeID)
 				return
 			}
-			if event != nil {
-				s.event(run, event, api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_FORWARDED, target.Peer.NodeID)
-				event = nil
+			if backend.event != nil {
+				s.event(backend.ctx, backend.event, api.PublicationRequestOutcome_PUBLICATION_REQUEST_OUTCOME_FORWARDED, backend.target.Peer.NodeID)
+				backend.event = nil
 			}
-			_ = backend.SetReadDeadline(time.Now().Add(30 * time.Second))
+			_ = backend.conn.SetReadDeadline(time.Now().Add(30 * time.Second))
 		}
 	}
 }

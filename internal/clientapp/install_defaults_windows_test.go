@@ -2,24 +2,23 @@
 
 package clientapp
 
-import (
-	"encoding/json"
-	"os"
-	"testing"
-)
+import "testing"
 
-func TestInstallationDefaultsNeedOnlyMachineFactsAndServer(t *testing.T) {
-	data, err := os.ReadFile("../../packaging/windows/install-defaults.json")
-	if err != nil {
-		t.Fatal(err)
+func TestWindowsDefaultsAndPartialOverrides(t *testing.T) {
+	settings := configEnvironment()
+	for name := range windowsDefaults() {
+		delete(settings, name)
 	}
-	var values map[string]string
-	if err := json.Unmarshal(data, &values); err != nil {
-		t.Fatal(err)
+	c, err := ParseWindows(settings)
+	if err != nil || c.StopTimeout.String() != "10s" || c.MaxPending != 4 {
+		t.Fatal(c.StopTimeout, c.MaxPending, err)
 	}
-	if _, present := values["ENDLESSNET_CLIENT_CONNECTION_CLEANUP_TIMEOUT"]; present {
-		t.Fatal("MSI would install a registry override for the Windows cleanup timeout")
+	settings["ENDLESSNET_CLIENT_MAX_PENDING"] = "5"
+	c, err = ParseWindows(settings)
+	if err != nil || c.MaxPending != 5 {
+		t.Fatal(c.MaxPending, err)
 	}
+	values := windowsDefaults()
 	for _, key := range []string{"ENDLESSNET_CLIENT_MAX_STATE_PLAIN_BYTES", "ENDLESSNET_CLIENT_MAX_STATE_CIPHER_BYTES"} {
 		if _, present := values[key]; present {
 			t.Fatalf("unexpected state limit in installation defaults: %s", key)

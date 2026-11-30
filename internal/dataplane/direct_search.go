@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"maps"
 	"math/big"
 	"runtime"
@@ -20,22 +21,24 @@ import (
 )
 
 type directSearch struct {
-	parent       *probeCycle
-	child        *probeCycle
-	candidate    *assignedCipher
-	negotiation  *candidateNegotiation
-	order        []string
-	tried        map[string]bool
-	seen         map[string]bool
-	pairFailures map[string]uint64
-	traffic      map[string]*probeWireBudget
-	rx, finished bool
-	hintEpoch    uint64
-	hintBudget   *probeAttempt
-	hintReady    bool
-	resumeFirst  bool
-	hintContext  string
-	hintSaved    bool
+	attemptID         string
+	activationFailure string
+	parent            *probeCycle
+	child             *probeCycle
+	candidate         *assignedCipher
+	negotiation       *candidateNegotiation
+	order             []string
+	tried             map[string]bool
+	seen              map[string]bool
+	pairFailures      map[string]uint64
+	traffic           map[string]*probeWireBudget
+	rx, finished      bool
+	hintEpoch         uint64
+	hintBudget        *probeAttempt
+	hintReady         bool
+	resumeFirst       bool
+	hintContext       string
+	hintSaved         bool
 }
 
 func randomCandidateID() (string, error) {
@@ -182,11 +185,55 @@ func (g *transportSupervisor) refreshProfileSet(p *supervisedRelay) {
 	}
 }
 
-func (g *transportSupervisor) finishSearch(p *supervisedRelay, failed bool) {
+// A candidate ID covers one endpoint-pair attempt, including its control
+// retransmissions and stability probes. Only its terminal outcome is logged.
+func (g *transportSupervisor) logDirectAttempt(p *supervisedRelay, id, reason string) {
+	if g.budget == nil {
+		return
+	}
+	logDirectResult(g.budget.logger, p.scope.peerID, id, "candidate", reason)
+}
+
+func logDirectResult(logger *slog.Logger, peer, id, path, reason string) {
+	if logger == nil {
+		return
+	}
+	logger = logger.With("peer_node_id", peer, "attempt_id", id, "path", path)
+	if reason == "" {
+		logger.Info("client.transport.direct_attempt", "outcome", "success")
+	} else {
+		logger.Warn("client.transport.direct_attempt", "outcome", "failure", "reason", reason)
+	}
+}
+
+func directAttemptReason(err error) string {
+	// Only emit owner-defined errors. Native errors may contain endpoint data.
+	for _, known := range []error{context.DeadlineExceeded, context.Canceled, ErrProbeBudget, ErrTransportCapacity, ErrNoAuthority, ErrEngine, ErrConfiguration, ErrPacketIO, ErrClosed, connectivity.ErrClock, ErrDirectPath, ErrHysteresis, ErrRelay, ErrRelayPeer, ErrIPConflict, connectivity.ErrSourceChanged} {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
+	}
+	return "transport operation failed"
+}
+
+func (g *transportSupervisor) endDirectAttempt(p *supervisedRelay, reason string) {
+	s := p.search
+	if s.attemptID == "" {
+		return
+	}
+	if reason != "" && s.activationFailure != "" {
+		reason = s.activationFailure
+	}
+	g.logDirectAttempt(p, s.attemptID, reason)
+	s.attemptID, s.activationFailure = "", ""
+}
+
+func (g *transportSupervisor) finishSearch(p *supervisedRelay, failed bool, reason string) {
 	s := p.search
 	if s == nil {
 		return
 	}
+	g.endDirectAttempt(p, reason)
 	if failed && s.candidate != nil {
 		p.resumeProfile = s.candidate.profileID
 		g.forgetCandidateHint(s, s.candidate)
@@ -228,11 +275,12 @@ func (g *transportSupervisor) finishSearch(p *supervisedRelay, failed bool) {
 	}
 }
 
-func (g *transportSupervisor) releaseCandidate(p *supervisedRelay, failed bool) {
+func (g *transportSupervisor) releaseCandidate(p *supervisedRelay, failed bool, reason string) {
 	s := p.search
 	if s == nil {
 		return
 	}
+	g.endDirectAttempt(p, reason)
 	if s.child != nil {
 		s.child.cancel()
 	}
@@ -301,6 +349,11 @@ func (relay *RelayTransport) bindKernelPreparer(prepare kernelPreparer) kernelPr
 }
 
 func (g *transportSupervisor) prepareCandidate(p *supervisedRelay, offer coordinator.TransportProfileOffer, id string) (result error) {
+	defer func() {
+		if result != nil {
+			g.logDirectAttempt(p, id, "prepare: "+directAttemptReason(result))
+		}
+	}()
 	sourceSignal := g.lease.PeerSignal(p.scope.peerID)
 	defer func() {
 		if result != nil {
@@ -403,9 +456,10 @@ func (g *transportSupervisor) prepareCandidate(p *supervisedRelay, offer coordin
 	s.rx = c.bind.receiveConfirmed
 	c.bind.mu.Unlock()
 	if !g.listenersFit() {
-		g.releaseCandidate(p, false)
+		g.releaseCandidate(p, false, "listener capacity exhausted")
 		return ErrTransportCapacity
 	}
+	s.attemptID = id
 	s.seen[id], s.tried[offer.Profile.ID] = true, true
 	g.publishListeners()
 	return nil
@@ -425,13 +479,13 @@ func (g *transportSupervisor) updateDirect(p *supervisedRelay, value connectivit
 		c.bind.mu.Lock()
 		previous := c.bind.assignment
 		c.bind.mu.Unlock()
-		if c.Update(g.ctx, value) != nil {
+		if err := c.Update(g.ctx, value); err != nil {
 			if !g.mapAvailable(value) {
 				return false
 			}
 			p.route.FailDirect(c)
 			if p.search != nil && p.search.candidate == c {
-				g.releaseCandidate(p, false)
+				g.releaseCandidate(p, false, "map update: "+directAttemptReason(err))
 			}
 			if c == p.direct {
 				p.direct = nil
@@ -455,7 +509,7 @@ func (g *transportSupervisor) updateDirect(p *supervisedRelay, value connectivit
 				p.lastDirect = connectivity.ClockSample{}
 			}
 			if p.search != nil && p.search.candidate == c && p.search.finished {
-				g.finishSearch(p, false)
+				g.finishSearch(p, false, "assignment changed")
 			}
 		}
 	}
@@ -506,7 +560,7 @@ func (g *transportSupervisor) handlePeerControl(p *supervisedRelay, value transp
 			if s.candidate != nil && !s.rx {
 				g.forgetCandidateHint(s, s.candidate)
 			}
-			g.releaseCandidate(p, false)
+			g.releaseCandidate(p, false, "superseded by peer")
 			if g.prepareCandidate(p, *offer, value.CandidateID) != nil {
 				return
 			}
@@ -553,6 +607,7 @@ func (g *transportSupervisor) collectNegotiation(p *supervisedRelay) {
 		selectDirect = (*peerRoute).SelectDirect
 	}
 	if _, err := selectDirect(p.route, activation); err != nil {
+		s.activationFailure = "route selection: " + directAttemptReason(err)
 		if !activation.used.Load() {
 			n.activationTaken = false
 		}
@@ -560,12 +615,16 @@ func (g *transportSupervisor) collectNegotiation(p *supervisedRelay) {
 	}
 	c := s.candidate
 	if _, err := g.budget.promote(c.reservation); err != nil {
+		s.activationFailure = "promotion: " + directAttemptReason(err)
 		p.route.FailDirect(c)
 		return
 	}
-	if !p.fallback && g.packets.SetRoute(p.scope.peerID, p.route) != nil {
-		p.route.FailDirect(c)
-		return
+	if !p.fallback {
+		if err := g.packets.SetRoute(p.scope.peerID, p.route); err != nil {
+			s.activationFailure = "route installation: " + directAttemptReason(err)
+			p.route.FailDirect(c)
+			return
+		}
 	}
 	if p.direct != nil && p.direct != c {
 		p.direct.Close()
@@ -579,6 +638,7 @@ func (g *transportSupervisor) collectNegotiation(p *supervisedRelay) {
 	p.directHint = g.recordCandidateHint(s, c)
 	p.failures, p.cooldown = 0, nil
 	s.finished, s.rx = true, true
+	g.endDirectAttempt(p, "")
 }
 
 // A local quota is inconclusive. The initiator already advanced its cursor
@@ -588,7 +648,7 @@ func (g *transportSupervisor) finishBudgetLimitedTrial(p *supervisedRelay) {
 	if n.initiator {
 		p.nextPair[n.direct.profileID] = n.assignment.index
 	}
-	g.finishSearch(p, true)
+	g.finishSearch(p, true, "probe budget exhausted")
 }
 
 func negotiationHasProof(n *candidateNegotiation) bool {
@@ -602,8 +662,8 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 	if s == nil {
 		return
 	}
-	if s.parent.check() != nil {
-		g.finishSearch(p, !s.finished)
+	if err := s.parent.check(); err != nil {
+		g.finishSearch(p, !s.finished, "search: "+directAttemptReason(err))
 		return
 	}
 	if g.hints != nil && s.hintEpoch != 0 && !s.hintReady {
@@ -659,7 +719,7 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 						return
 					}
 					if errors.Is(err, ErrProbeBudget) {
-						g.finishSearch(p, true)
+						g.finishSearch(p, true, "probe budget exhausted")
 						p.resumeProfile = id
 						return
 					}
@@ -679,7 +739,7 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 			s.tried[id] = true
 		}
 		if s.candidate == nil {
-			g.finishSearch(p, true)
+			g.finishSearch(p, true, "profiles exhausted")
 			return
 		}
 	}
@@ -701,14 +761,14 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 		return
 	}
 	if attemptErr != nil && !negotiationHasProof(n) {
-		g.releaseCandidate(p, true)
+		g.releaseCandidate(p, true, "probe: "+directAttemptReason(attemptErr))
 		return
 	}
 	if err := n.Tick(); errors.Is(err, ErrProbeBudget) {
 		g.finishBudgetLimitedTrial(p)
 		return
 	} else if err != nil && !errors.Is(err, ErrTransportCapacity) && !errors.Is(err, ErrNoAuthority) {
-		g.releaseCandidate(p, true)
+		g.releaseCandidate(p, true, "negotiation: "+directAttemptReason(err))
 		return
 	}
 	g.collectNegotiation(p)

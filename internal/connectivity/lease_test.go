@@ -111,7 +111,7 @@ func TestLeaseCurrentMapExposesOnlyAcceptedImmutableResultAndDoesNotGrantTraffic
 		t.Fatal("rejected input replaced confirmed map")
 	}
 	l.Unavailable()
-	if l.CurrentMap().Cursor() != m.Cursor() || l.Permissions().NewFlows {
+	if l.CurrentMap().Cursor() != m.Cursor() || !l.Permissions().NewFlows {
 		t.Fatal("map availability implied online authority")
 	}
 	l.Revoke()
@@ -189,7 +189,7 @@ func TestEndpointRenewalKeepsEstablishedPathUntilOriginalDeadline(t *testing.T) 
 	}
 }
 
-func TestLeaseOfflinePreservesOnlyExistingFlowsUntilOriginalExpiry(t *testing.T) {
+func TestLeaseOfflineRetainsPeerPolicyUntilWithdrawal(t *testing.T) {
 	_, m, clock, l, cancel := leaseFixture(t, 300*time.Second)
 	defer cancel()
 	if l.Permit(false) || l.Permit(true) {
@@ -203,19 +203,23 @@ func TestLeaseOfflinePreservesOnlyExistingFlowsUntilOriginalExpiry(t *testing.T)
 	}
 	clock.advance(100*time.Second, 100*time.Second)
 	l.Unavailable()
-	if l.Permit(false) || !l.Permit(true) {
+	if !l.Permit(false) || !l.Permit(true) {
 		t.Fatal("offline widened new flows or lost selected existing-flow window")
 	}
 	clock.advance(199*time.Second, 199*time.Second)
 	if !l.Permit(true) {
 		t.Fatal("existing flow ended before approved original interval")
 	}
-	if err := l.Confirm(m); !errors.Is(err, ErrReplay) || l.Permit(false) {
+	if err := l.Confirm(m); !errors.Is(err, ErrReplay) || !l.Permit(false) {
 		t.Fatal("replay re-enabled new flows", err)
 	}
-	clock.advance(time.Second, time.Second)
+	clock.advance(24*time.Hour, 24*time.Hour)
+	if !l.Permit(true) || !l.Permit(false) {
+		t.Fatal("applied peer access expired while offline")
+	}
+	l.Revoke()
 	if l.Permit(true) || l.Permit(false) {
-		t.Fatal("existing flow continued beyond 300s from confirmation")
+		t.Fatal("withdrawal left peer access active")
 	}
 }
 
@@ -232,8 +236,8 @@ func TestLeaseClipsShorterSignatureExpiryAndDelayedApplication(t *testing.T) {
 		t.Fatal("valid remaining interval lost")
 	}
 	clock.advance(time.Second, time.Second)
-	if l.Permit(true) {
-		t.Fatal("Confirm call time extended original verified receipt/expiry")
+	if !l.Permit(true) {
+		t.Fatal("delivery expiry discarded an admitted map")
 	}
 }
 
@@ -268,8 +272,9 @@ func TestLeaseSuspendRollbackRebootAndClockFailureNeverExtendAuthority(t *testin
 				clock.sample.UpperUptime = clock.sample.Uptime - time.Nanosecond
 				clock.mu.Unlock()
 			}
-			if l.Permit(true) || l.Permit(false) {
-				t.Fatal("unsafe/expired clock permitted traffic")
+			safe := name == "suspend-wall-stalled" || name == "wall-forward"
+			if l.Permit(true) != safe || l.Permit(false) != safe {
+				t.Fatal("unexpected permission after clock change")
 			}
 			p := l.Permissions()
 			if name != "suspend-wall-stalled" && name != "wall-forward" && !p.ClockUnsafe {
@@ -344,8 +349,8 @@ func TestLeaseRequiresExactIntentAndReceiptClockAndNeverRestoresFromCursor(t *te
 		t.Fatal(err)
 	}
 	clock.advance(40*time.Second, 40*time.Second)
-	if l.Permit(true) {
-		t.Fatal("delayed application moved signed expiry")
+	if !l.Permit(true) {
+		t.Fatal("admission deadline ended the applied policy")
 	}
 }
 
@@ -376,8 +381,8 @@ func TestLeaseOnlyFreshConfirmationReenablesNewFlows(t *testing.T) {
 	clock.advance(10*time.Second, 10*time.Second)
 	f.now = f.now.Add(10 * time.Second)
 	l.Unavailable()
-	if l.Permit(false) {
-		t.Fatal("unavailable control permitted a new flow")
+	if !l.Permit(false) {
+		t.Fatal("unavailable control blocked the applied peer policy")
 	}
 	end := f.now.Add(time.Minute)
 	f.value.Peers[0].EndpointExpiresAt = &end
@@ -398,6 +403,8 @@ func TestLeaseOnlyFreshConfirmationReenablesNewFlows(t *testing.T) {
 func TestLeaseSamplingUncertaintyCanOnlyShortenDeadline(t *testing.T) {
 	f, m, clock, _, cancel := leaseFixture(t, 30*time.Second)
 	defer cancel()
+	end := m.ExpiresAt()
+	m.snapshot.Node.KeyExpiryEnabled, m.snapshot.Node.KeyExpiresAt = true, &end
 	clock.mu.Lock()
 	clock.sample.Uptime += time.Millisecond
 	clock.sample.UpperUptime = clock.sample.Uptime

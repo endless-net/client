@@ -440,81 +440,12 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 	return connectivity.RecordAppliedMap(ctx, s.store, s.generation, m)
 }
 
-func (s *WindowsSession) Offline(parent context.Context) (err error) {
-	var sourceEpoch uint64
-	if parent != nil {
-		if epoch, ok := parent.Value(sourceEpochKey{}).(uint64); ok {
-			sourceEpoch = epoch
-		} else {
-			sourceEpoch = s.BlockSource()
-		}
-	} else {
-		sourceEpoch = s.BlockSource()
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if parent == nil {
+func (s *WindowsSession) Offline(ctx context.Context) error {
+	if ctx == nil {
 		return ErrConfiguration
 	}
-	if s.stopped || s.engine == nil {
-		return ErrClosed
-	}
-	s.lease.PausePackets(true)
 	s.lease.Unavailable()
-	defer func() {
-		if err != nil {
-			err = s.failUpdate(err)
-		}
-	}()
-	ctx, finish, err := s.updateContext(parent)
-	if err != nil {
-		return err
-	}
-	defer finish()
-	j, err := s.change(ctx, s.current, func(*state.ResourceJournal) error { return nil })
-	if err != nil {
-		return err
-	}
-	if len(s.policy.direct) != 0 {
-		ipPlan, err := PrepareIPPlan(s.current, s.id, j.Adapter.LUID, s.config.RouteMetric, s.config.MaxPeers)
-		if err != nil {
-			return err
-		}
-		if err := s.ip.Preflight(ctx, ipPlan, *j); err != nil {
-			return err
-		}
-	}
-	plan, err := s.retainedPlan(ctx, s.current, *j, true)
-	if err != nil {
-		return err
-	}
-	if err := s.installCurrentFilters(ctx, s.current, &plan); err != nil {
-		return err
-	}
-	if err := s.retireUnconfirmedDirectRoutes(ctx, plan, *j); err != nil {
-		return err
-	}
-	if err := s.activationFence(ctx, s.current); err != nil {
-		return err
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	s.policy = plan
-	if err := s.scheduleGrantExpiry(ctx); err != nil {
-		return err
-	}
-	resumed, err := s.resumeSource(sourceEpoch)
-	if err != nil {
-		return err
-	}
-	if !resumed {
-		return nil
-	}
-	if !s.lease.Permissions().ExistingFlows {
-		return connectivity.ErrExpired
-	}
-	return nil
+	return ctx.Err()
 }
 
 func (s *WindowsSession) applyObservedPaths(ctx context.Context, m connectivity.Map, key []byte) error {

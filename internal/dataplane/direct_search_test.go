@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/netip"
 	"reflect"
@@ -941,14 +942,14 @@ func TestFailedSameProfileCandidateKeepsSelectedDirect(t *testing.T) {
 	if err := g.startSearch(p); err != nil {
 		t.Fatal(err)
 	}
-	defer g.finishSearch(p, false)
+	defer g.finishSearch(p, false, "fixture cleanup")
 	if err := g.prepareCandidate(p, n.assignment.offer, "012233445566778899aabbccddeeff00"); err != nil {
 		t.Fatal(err)
 	}
 	if p.search.candidate == n.direct {
 		t.Fatal("search reconfigured the selected channel")
 	}
-	g.releaseCandidate(p, true)
+	g.releaseCandidate(p, true, "fixture cleanup")
 	local, peer, err := n.assignment.addresses()
 	if err != nil {
 		t.Fatal(err)
@@ -1029,7 +1030,7 @@ func TestFollowerAcceptsNextInitiatorCycleWithoutRenewingProfileAllowance(t *tes
 	s := &directSearch{parent: parent, child: n.cycle, candidate: n.direct, negotiation: n, tried: map[string]bool{n.direct.profileID: true}, seen: map[string]bool{n.cycle.id: true}, traffic: map[string]*probeWireBudget{n.direct.profileID: wire}}
 	p := &supervisedRelay{channel: n.relay, route: route, scope: packetBinding{localID: "node", peerID: "aaa-peer"}, search: s}
 	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, profile: f.profile.ID, generation: 1, private: f.profile.Keys.WireGuardPrivate, packets: packets, budget: budget, config: supervisorConfig{mtu: 576, listenCandidate: func(string, string, uint16) (candidateSocket, error) { return newCandidateSocketFixture(), nil }}}
-	defer g.releaseCandidate(p, false)
+	defer g.releaseCandidate(p, false, "fixture cleanup")
 	f.clock.advance(15*time.Second, 15*time.Second)
 	value := followerPrepare(t, n, 89)
 	value.CandidateID = strings.Repeat("b", 32)
@@ -1097,12 +1098,12 @@ func TestSearchResumesUnfinishedLastProfileBeforeRepeatingFailedProfiles(t *test
 		p.profileSet[offer.Profile.ID] = offer.Digest
 	}
 	p.nextPair = map[string]uint32{n.direct.profileID: 3}
-	g.finishSearch(p, true)
+	g.finishSearch(p, true, "fixture cleanup")
 	f.clock.advance(15*time.Second, 15*time.Second)
 	if err := g.startSearch(p); err != nil {
 		t.Fatal(err)
 	}
-	defer g.finishSearch(p, false)
+	defer g.finishSearch(p, false, "fixture cleanup")
 	if p.nextPair[n.direct.profileID] != 3 {
 		t.Fatal("next cycle restarted the LAN pair search")
 	}
@@ -1190,7 +1191,7 @@ func TestNextCycleRetriesBudgetLimitedEndpointPair(t *testing.T) {
 			if err := g.startSearch(p); err != nil {
 				t.Fatal(err)
 			}
-			defer g.finishSearch(p, false)
+			defer g.finishSearch(p, false, "fixture cleanup")
 			g.tickSearch(p)
 			if p.search == nil || p.search.negotiation == nil {
 				t.Fatal("next cycle did not prepare a candidate")
@@ -1198,6 +1199,51 @@ func TestNextCycleRetriesBudgetLimitedEndpointPair(t *testing.T) {
 			resumed := p.search.negotiation
 			if resumed.assignment.index != 1 || resumed.assignment.peerEndpoint != extra.Endpoint || resumed.prepare == nil || p.search.traffic[profile].consumed() == 0 {
 				t.Fatal("next cycle did not start a fresh prepare for the unfinished pair")
+			}
+		})
+	}
+}
+
+func TestDirectAttemptJournal(t *testing.T) {
+	for _, confirmed := range []bool{false, true} {
+		t.Run(fmt.Sprint(confirmed), func(t *testing.T) {
+			n, f := qualifiedNegotiation(t)
+			budget, err := newTransportBudget(1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var logs bytes.Buffer
+			budget.logger = slog.New(slog.NewJSONHandler(&logs, nil))
+			n.direct.reservation, err = budget.reserve(f.lease, "peer", engineTransient)
+			if err != nil {
+				t.Fatal(err)
+			}
+			route, err := newPeerRoute(n.relay, f.clock, f.profile.ID, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			g := &transportSupervisor{budget: budget, clock: f.clock}
+			p := &supervisedRelay{scope: packetBinding{peerID: "peer"}, route: route, fallback: true, search: &directSearch{candidate: n.direct, parent: n.cycle, negotiation: n, attemptID: n.cycle.id}}
+			if confirmed {
+				if err := n.Handle(replyControl(*n.commit, transport.Committed)); err != nil {
+					t.Fatal(err)
+				}
+				g.collectNegotiation(p)
+				g.collectNegotiation(p)
+			}
+			g.finishSearch(p, false, "relay retired")
+			var event map[string]string
+			if err := json.Unmarshal(logs.Bytes(), &event); err != nil {
+				t.Fatalf("expected one record: %v, %s", err, &logs)
+			}
+			if _, err := time.Parse(time.RFC3339Nano, event["time"]); err != nil {
+				t.Fatal(err)
+			}
+			if event["msg"] != "client.transport.direct_attempt" || event["attempt_id"] != n.cycle.id || event["peer_node_id"] != "peer" {
+				t.Fatal(event)
+			}
+			if confirmed && (event["outcome"] != "success" || event["reason"] != "") || !confirmed && (event["outcome"] != "failure" || event["reason"] != "relay retired") {
+				t.Fatal(event)
 			}
 		})
 	}

@@ -495,13 +495,15 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 		d.reportNativeFailure("map_stream_ended", err)
 		d.mu.Lock()
 		native = d.native
-		epoch := native.BlockSource()
+		if !retryStream {
+			native.BlockSource()
+		}
 		d.mu.Unlock()
 		if !retryStream {
 			d.failSource(native, err)
 			return
 		}
-		if err := d.enqueue(native, connectionFrame{epoch: epoch, err: connectivity.ErrUnavailable}); err != nil {
+		if err := d.enqueue(native, connectionFrame{err: connectivity.ErrUnavailable}); err != nil {
 			return
 		}
 		var delay time.Duration

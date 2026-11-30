@@ -891,7 +891,7 @@ func TestWindowsConnectionDriverRotatesMapStreamWithoutEnteringOffline(t *testin
 				wantOffline, wantRefresh = 1, 0
 			}
 			if f.native.offlines.Load() != wantOffline || f.native.refreshes.Load() != wantRefresh ||
-				f.native.epochs.Load() != 2 || f.native.starts.Load() != 1 || f.native.revoked.Load() {
+				f.native.epochs.Load() != 1+wantRefresh || f.native.starts.Load() != 1 || f.native.revoked.Load() {
 				t.Fatal("replacement failed to preserve the owner or select its expected source policy")
 			}
 		})

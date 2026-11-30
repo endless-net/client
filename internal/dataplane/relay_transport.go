@@ -204,7 +204,7 @@ func (t *RelayTransport) permitted(newFlow bool) bool {
 func (t *RelayTransport) authorityGone() bool {
 	p := t.permission()
 	now := t.config.Now()
-	return p.Revoked || p.ClockUnsafe || p.ExpiresAt.IsZero() || !now.Before(p.ExpiresAt) || !t.credentialCurrent(now)
+	return p.Revoked || p.ClockUnsafe || p.Inactive || !p.ExpiresAt.IsZero() && !now.Before(p.ExpiresAt) || !t.credentialCurrent(now)
 }
 
 func (t *RelayTransport) credentialCurrent(now time.Time) bool {

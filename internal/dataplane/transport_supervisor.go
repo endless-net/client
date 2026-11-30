@@ -173,7 +173,7 @@ func (g *transportSupervisor) retire(id string) {
 		p.channel.Close()
 	}
 	p.channel, p.health, p.cycle = nil, nil, nil
-	g.finishSearch(p, false)
+	g.finishSearch(p, false, "relay retired")
 }
 
 func (g *transportSupervisor) dropPeer(id string) {

@@ -56,6 +56,9 @@ func TestWindowsConfigUsesOnlyExplicitEnvironmentWithoutIO(t *testing.T) {
 	// The path intentionally does not need to exist; parsing must neither open
 	// state nor initialize it or query the installed service.
 	for key := range configEnvironment() {
+		if _, hasDefault := windowsDefaults()[key]; hasDefault {
+			continue
+		}
 		t.Run("missing_"+key, func(t *testing.T) {
 			environment := configEnvironment()
 			delete(environment, key)
@@ -77,7 +80,7 @@ func TestWindowsConfigIgnoresRetiredCleanupTimeout(t *testing.T) {
 	environment["ENDLESSNET_CLIENT_CONNECTION_CLEANUP_TIMEOUT"] = "invalid"
 	got, err := ParseWindows(environment)
 	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Fatal("legacy service environment changed cleanup configuration", err)
+		t.Fatal("legacy service environment changed configuration", err)
 	}
 }
 

@@ -28,12 +28,12 @@ func TestSourceGateCannotBeReopenedByOlderNativeCompletion(t *testing.T) {
 	if err := l.EndSourceTransition(second); err != nil {
 		t.Fatal(err)
 	}
-	if l.Permit(false) || !l.Permit(true) {
+	if !l.Permit(false) || !l.Permit(true) {
 		t.Fatal("source completion created fresh authority or lost finite existing flows")
 	}
 	clock.advance(300*time.Second, 300*time.Second)
-	if l.Permit(true) {
-		t.Fatal("source barrier reset original authority deadline")
+	if !l.Permit(true) {
+		t.Fatal("delivery deadline ended retained policy")
 	}
 	last := l.BlockSource()
 	l.Revoke()

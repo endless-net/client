@@ -43,15 +43,11 @@ try {
         $cliDigest[0] -cnotmatch '^[0-9a-f]{64}$' -or $cliDigest[0] -cne $serviceDigest[0]) {
         throw 'Client and CLI must use the same exact Client API contract'
     }
-    $defaultsPath = Join-Path $ClientBundle 'install-defaults.json'
-    $defaults = Get-Content -LiteralPath $defaultsPath -Raw | ConvertFrom-Json
-    $addresses = @(Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | ForEach-Object { $_.IPv4Address.IPAddress } | Select-Object -Unique)
-    if ($addresses.Count -ne 1) { throw 'Cannot select one active IPv4 interface for configuration validation' }
-    $endpoint = $addresses[0] + ':' + $defaults.ENDLESSNET_CLIENT_CONNECTION_LISTEN_PORT
+    $endpoint = '192.0.2.1:51820' # validation fixture only
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $data = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'EndlessNet\Client'
     $profile = Join-Path $work 'service.json'
-    & go -C $repo run ./scripts/installer configure --defaults $defaultsPath --server $Server --endpoint $endpoint --sid $sid --state-directory (Join-Path $data 'state') --output $profile
+    & go -C $repo run ./scripts/installer configure --server $Server --endpoint $endpoint --sid $sid --state-directory (Join-Path $data 'state') --output $profile
     if ($LASTEXITCODE) { throw 'Cannot prepare Client installation settings' }
     $settings = Get-Content -LiteralPath $profile -Raw | ConvertFrom-Json
     $process = [Diagnostics.ProcessStartInfo]::new((Join-Path $ClientBundle 'client.exe'), 'validate-config')

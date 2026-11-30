@@ -318,10 +318,6 @@ func (r runner) buildEntries(ctx context.Context, a artifact, sha, version strin
 		return nil, err
 	}
 	entries = append(entries, driver...)
-	defaults, err := os.ReadFile(filepath.Join(r.root, "packaging/windows/install-defaults.json"))
-	if err != nil {
-		return nil, err
-	}
 	console := filepath.Join(tmp, "endlessnet.exe")
 	if _, err := r.run(ctx, r.root, env, "go", "build", "-trimpath", "-buildvcs=false", "-o", console, "./cmd/endlessnet"); err != nil {
 		return nil, err
@@ -330,8 +326,7 @@ func (r runner) buildEntries(ctx context.Context, a artifact, sha, version strin
 	if err != nil {
 		return nil, err
 	}
-	return append(entries, archiveEntry{name: "install-defaults.json", content: defaults, mode: 0o644},
-		archiveEntry{name: "endlessnet.exe", content: content, mode: 0o755}), nil
+	return append(entries, archiveEntry{name: "endlessnet.exe", content: content, mode: 0o755}), nil
 }
 
 func cleanup(path string) {

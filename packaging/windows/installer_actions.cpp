@@ -1,14 +1,9 @@
-#include <winsock2.h>
-#include <ws2tcpip.h>
 #include <windows.h>
-#include <iphlpapi.h>
-#include <netioapi.h>
 #include <msiquery.h>
 #include <shlobj.h>
 #include <algorithm>
 #include <cwctype>
 #include <string>
-#include <set>
 #include <vector>
 
 namespace {
@@ -23,52 +18,6 @@ UINT Fail(MSIHANDLE session, const wchar_t* stage, DWORD error = 0) {
   MsiCloseHandle(record);
   return ERROR_INSTALL_FAILURE;
 }
-bool LocalEndpoint(MSIHANDLE session) {
-  wchar_t port[6]{}; DWORD length = 6;
-  if (MsiGetPropertyW(session, L"EndlessNetListenPort", port, &length) != ERROR_SUCCESS || !length) return false;
-  unsigned number = 0;
-  for (DWORD i = 0; i < length; ++i) {
-    if (port[i] < L'0' || port[i] > L'9') return false;
-    number = number * 10 + port[i] - L'0';
-  }
-  if (!number || number > 65535) return false;
-  MIB_IPFORWARD_TABLE2* routes = nullptr;
-  if (GetIpForwardTable2(AF_INET, &routes) != NO_ERROR) return false;
-  std::set<NET_IFINDEX> interfaces;
-  if (routes->NumEntries > 1024) { FreeMibTable(routes); return false; }
-  for (ULONG i = 0; i < routes->NumEntries; ++i) {
-    const auto& row = routes->Table[i];
-    if (row.DestinationPrefix.PrefixLength == 0 && !row.Loopback) interfaces.insert(row.InterfaceIndex);
-  }
-  FreeMibTable(routes);
-  // Prefer a default-route interface for registration. Direct listeners publish every eligible LAN.
-  MIB_UNICASTIPADDRESS_TABLE* addresses = nullptr;
-  if (GetUnicastIpAddressTable(AF_INET, &addresses) != NO_ERROR) return false;
-  std::set<std::pair<bool, ULONG>> candidates;
-  if (addresses->NumEntries <= 1024) {
-    for (ULONG i = 0; i < addresses->NumEntries; ++i) {
-      const auto& row = addresses->Table[i];
-      if (row.SkipAsSource || row.DadState != IpDadStatePreferred) continue;
-      MIB_IF_ROW2 nic{};
-      nic.InterfaceLuid = row.InterfaceLuid;
-      if (GetIfEntry2(&nic) != NO_ERROR || nic.OperStatus != IfOperStatusUp ||
-          nic.Type == IF_TYPE_SOFTWARE_LOOPBACK || _wcsnicmp(nic.Alias, L"EndlessNet-", 10) == 0) continue;
-      const auto& addr = row.Address.Ipv4.sin_addr;
-      const auto* bytes = reinterpret_cast<const unsigned char*>(&addr);
-      if (!bytes[0] || bytes[0] == 127 || bytes[0] >= 224 || (bytes[0] == 169 && bytes[1] == 254)) continue;
-      candidates.emplace(interfaces.count(row.InterfaceIndex) == 0, ntohl(addr.s_addr));
-    }
-  }
-  FreeMibTable(addresses);
-  if (candidates.empty()) return false;
-  IN_ADDR selected{};
-  selected.s_addr = htonl(candidates.begin()->second);
-  wchar_t text[INET_ADDRSTRLEN]{};
-  if (!InetNtopW(AF_INET, &selected, text, INET_ADDRSTRLEN)) return false;
-  const auto endpoint = std::wstring(text) + L":" + port;
-  return MsiSetPropertyW(session, L"ENDLESSNET_LOCAL_ENDPOINT", endpoint.c_str()) == ERROR_SUCCESS;
-}
-
 std::wstring CanonicalGuid(const GUID& guid) {
   wchar_t text[39]{};
   if (!StringFromGUID2(guid, text, 39)) return {};
@@ -103,11 +52,6 @@ bool SafeExistingPath(MSIHANDLE session, const wchar_t* directory) {
   }
   return true;
 }
-bool PropertyPresent(MSIHANDLE session, const wchar_t* name) {
-  wchar_t buffer[2]{}; DWORD length = 2;
-  const auto result = MsiGetPropertyW(session, name, buffer, &length);
-  return (result == ERROR_SUCCESS || result == ERROR_MORE_DATA) && length > 0;
-}
 bool ServiceAvailable(MSIHANDLE session) {
   wchar_t product[39]{};
   const auto combined = MsiEnumRelatedProductsW(L"{FA0F488C-9869-47EC-A2B0-F41313F40657}", 0, 0, product);
@@ -141,68 +85,32 @@ bool ServiceAvailable(MSIHANDLE session) {
   CloseServiceHandle(service);
   return valid;
 }
-bool PreserveServiceSettings(MSIHANDLE session) {
+// Carry the authorized caller from the previous MSI across the one-time migration.
+bool PrepareOwner(MSIHANDLE session) {
   constexpr auto serviceKey = L"SYSTEM\\CurrentControlSet\\Services\\endlessnet-client";
   DWORD size = 0;
-  auto status = RegGetValueW(HKEY_LOCAL_MACHINE, serviceKey, L"Environment",
-      RRF_RT_REG_MULTI_SZ | RRF_SUBKEY_WOW6464KEY, nullptr, nullptr, &size);
-  if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) return true;
-  if (status != ERROR_SUCCESS || size < 2 * sizeof(wchar_t) || size > 65536 || size % sizeof(wchar_t)) return false;
-  std::vector<wchar_t> data(size / sizeof(wchar_t));
-  status = RegGetValueW(HKEY_LOCAL_MACHINE, serviceKey, L"Environment",
-      RRF_RT_REG_MULTI_SZ | RRF_SUBKEY_WOW6464KEY, nullptr, data.data(), &size);
-  if (status != ERROR_SUCCESS || data.back() || data[data.size() - 2]) return false;
-  std::set<std::wstring> seen;
-  for (const auto* p = data.data(); *p; p += wcslen(p) + 1) {
-    const std::wstring entry(p);
-    const auto equals = entry.find(L'=');
-    if (equals == std::wstring::npos) return false;
-    const auto name = entry.substr(0, equals);
-    if (name.rfind(L"ENDLESSNET_CLIENT_", 0) != 0 || !seen.insert(name).second ||
-        name.find_first_not_of(L"ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789") != std::wstring::npos ||
-        entry.find_first_of(L"\r\n") != std::wstring::npos) return false;
-    const auto property = L"ENSET_" + name;
-    // Endpoint is always observed from this machine's current interface.
-    if (name == L"ENDLESSNET_CLIENT_CONNECTION_ENDPOINT") continue;
-    // The producer owns this lifecycle bound; retain the validated package
-    // value so upgrades receive stop-budget fixes rather than an old default.
-    if (name == L"ENDLESSNET_CLIENT_STOP_TIMEOUT") continue;
-    // Preserve only fields in this package, never introduce arbitrary registry
-    // properties. New producer settings retain their validated package value.
-    if (PropertyPresent(session, property.c_str()) &&
-        MsiSetPropertyW(session, property.c_str(), entry.substr(equals + 1).c_str()) != ERROR_SUCCESS) return false;
-  }
-  return true;
-}
-bool ResolvePackagedSettings(MSIHANDLE session) {
-  const auto database = MsiGetActiveDatabase(session);
-  MSIHANDLE view = 0;
-  if (!database || MsiDatabaseOpenViewW(database, L"SELECT `Property`, `Value` FROM `Property`", &view) != ERROR_SUCCESS) {
-    if (database) MsiCloseHandle(database);
-    return false;
-  }
-  bool ok = MsiViewExecute(view, 0) == ERROR_SUCCESS;
-  MSIHANDLE row = 0;
-  UINT status = ERROR_SUCCESS;
-  unsigned count = 0;
-  while (ok && (status = MsiViewFetch(view, &row)) == ERROR_SUCCESS) {
-    wchar_t name[256]{}; DWORD length = 256;
-    ok = ++count <= 1024 && MsiRecordGetStringW(row, 1, name, &length) == ERROR_SUCCESS;
-    if (ok && wcsncmp(name, L"ENSET_ENDLESSNET_CLIENT_", wcslen(L"ENSET_ENDLESSNET_CLIENT_")) == 0) {
-      std::vector<wchar_t> value(32768); length = static_cast<DWORD>(value.size());
-      ok = MsiRecordGetStringW(row, 2, value.data(), &length) == ERROR_SUCCESS;
-      const auto format = MsiCreateRecord(0);
-      std::vector<wchar_t> resolved(32768); DWORD resolvedLength = static_cast<DWORD>(resolved.size());
-      ok = ok && format && MsiRecordSetStringW(format, 0, value.data()) == ERROR_SUCCESS &&
-          MsiFormatRecordW(session, format, resolved.data(), &resolvedLength) == ERROR_SUCCESS &&
-          MsiSetPropertyW(session, name, resolved.data()) == ERROR_SUCCESS;
-      if (format) MsiCloseHandle(format);
+  auto status = RegGetValueW(HKEY_LOCAL_MACHINE, serviceKey, L"Environment", RRF_RT_REG_MULTI_SZ, nullptr, nullptr, &size);
+  std::wstring owner;
+  if (status == ERROR_SUCCESS) {
+    if (size < 4 || size > 65536 || size % sizeof(wchar_t)) return false;
+    std::vector<wchar_t> data(size / sizeof(wchar_t));
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, serviceKey, L"Environment", RRF_RT_REG_MULTI_SZ,
+                     nullptr, data.data(), &size) != ERROR_SUCCESS || data.back() || data[data.size()-2]) return false;
+    const std::wstring prefix = L"ENDLESSNET_CLIENT_ALLOWED_SIDS=";
+    for (const auto* entry = data.data(); *entry; entry += wcslen(entry) + 1) {
+      if (wcsncmp(entry, prefix.c_str(), prefix.size()) == 0) {
+        if (!owner.empty()) return false;
+        owner = entry + prefix.size();
+      }
     }
-    MsiCloseHandle(row); row = 0;
+    if (owner.empty()) return false;
+  } else {
+    if (status != ERROR_FILE_NOT_FOUND && status != ERROR_PATH_NOT_FOUND) return false;
+    wchar_t sid[256]{}; DWORD length = 256;
+    if (MsiGetPropertyW(session, L"UserSID", sid, &length) != ERROR_SUCCESS || !length) return false;
+    owner = sid;
   }
-  if (row) MsiCloseHandle(row);
-  MsiCloseHandle(view); MsiCloseHandle(database);
-  return ok && status == ERROR_NO_MORE_ITEMS;
+  return MsiSetPropertyW(session, L"ENDLESSNET_OWNER_SID", owner.c_str()) == ERROR_SUCCESS;
 }
 }
 
@@ -237,7 +145,7 @@ extern "C" __declspec(dllexport) UINT __stdcall PrepareMachine(MSIHANDLE session
   if (!SafeExistingPath(session, L"AppRoot") || !SafeExistingPath(session, L"ClientState"))
     return Fail(session, L"installation path reparse or access");
   if (!ServiceAvailable(session)) return Fail(session, L"existing service belongs to another installation");
-  if (!LocalEndpoint(session)) return Fail(session, L"local IPv4 endpoint", GetLastError());
+  if (!PrepareOwner(session)) return Fail(session, L"installation owner");
 
   wchar_t previous[37]{}; DWORD length = sizeof(previous);
   const auto status = RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\EndlessNet\\Client",
@@ -255,9 +163,5 @@ extern "C" __declspec(dllexport) UINT __stdcall PrepareMachine(MSIHANDLE session
   if (MsiSetPropertyW(session, L"ENDLESSNET_INSTALLATION_ID", CanonicalGuid(id).c_str()) != ERROR_SUCCESS ||
       MsiSetPropertyW(session, L"ENDLESSNET_EXISTING_INSTALLATION", existing ? L"1" : L"") != ERROR_SUCCESS)
     return Fail(session, L"identity properties");
-  // Read defaults from the MSI database, not caller-overridable properties;
-  // expand machine facts once, then prefer actual pre-upgrade service values.
-  if (!ResolvePackagedSettings(session) || !PreserveServiceSettings(session))
-    return Fail(session, L"service configuration properties");
   return ERROR_SUCCESS;
 }

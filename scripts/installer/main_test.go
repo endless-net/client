@@ -16,9 +16,8 @@ func putFile(t *testing.T, path string, data []byte) {
 }
 
 func TestConfiguration(t *testing.T) {
-	defaults := map[string]string{prefix + "CONNECTION_LISTEN_PORT": "51820"}
 	makeConfig := func(server, endpoint string) (map[string]string, error) {
-		return configuration(defaults, server, endpoint, "S-1-5-21-1001", "state")
+		return configuration(server, endpoint, "S-1-5-21-1001", "state")
 	}
 	first, err := makeConfig("https://endlessnet.ru", "192.0.2.1:51820")
 	if err != nil {
@@ -39,15 +38,12 @@ func TestConfiguration(t *testing.T) {
 			t.Fatalf("accepted invalid origin %q", server)
 		}
 	}
-	for _, ip := range []string{"127.0.0.1:51820", "0.0.0.0:51820", "169.254.1.1:51820", "192.0.2.1:0", "192.0.2.1:51821"} {
+	for _, ip := range []string{"127.0.0.1:51820", "0.0.0.0:51820", "169.254.1.1:51820", "192.0.2.1:0"} {
 		if _, err := makeConfig("https://endlessnet.ru", ip); err == nil {
 			t.Fatalf("accepted invalid endpoint %q", ip)
 		}
 	}
-	defaults[prefix+"INSTALLATION_ID"] = "fixed"
-	if _, err := makeConfig("https://endlessnet.ru", "192.0.2.1:51820"); err == nil {
-		t.Fatal("accepted machine identity from defaults")
-	}
+
 }
 
 type node struct {
@@ -139,14 +135,16 @@ func TestWiXTransactions(t *testing.T) {
 			expect("Custom", "Action", "PrepareMachine", "After", "CostFinalize")
 			expect("CustomAction", "Id", "InitializeState", "Impersonate", "no")
 			expect("Custom", "Action", "InitializeState", "Condition", "NOT Installed AND NOT ENDLESSNET_EXISTING_INSTALLATION AND NOT REMOVE")
-			expect("Property", "Id", "ENSET_"+prefix+"CONNECTION_ENDPOINT", "Value", "[ENDLESSNET_LOCAL_ENDPOINT]")
-			expect("Property", "Id", "ENSET_"+prefix+"LOG_LEVEL", "Value", "literal[\\[]$$X[\\]]")
+			if tree.find("RegistryValue", "Name", "Environment") != nil {
+				t.Fatal("installer emitted service configuration")
+			}
+			expect("RegistryValue", "Name", "OwnerSid", "Value", "[ENDLESSNET_OWNER_SID]")
 			expect("Environment", "Id", "CliPath", "System", "yes")
 			if ui {
 				expect("ServiceInstall", "Id", "UpdateService", "Start", "demand")
 				expect("PermissionEx", "Sddl", "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;LCRP;;;IU)", "Sddl", "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;LCRP;;;IU)")
 				expect("Shortcut", "Id", "StartupShortcut", "Icon", "EndlessNetIcon")
-				expect("Custom", "Action", "InitializeState", "After", "WriteUiPolicy")
+				expect("Custom", "Action", "InitializeState", "After", "WriteRegistryValues")
 				expect("Component", "Guid", uuid5(code, "machine-id"), "NeverOverwrite", "yes")
 				putFile(t, filepath.Join(o.bundle, "INSTALL-UPDATE.PS1"), []byte("conflict"))
 				if err := o.render(); err == nil {

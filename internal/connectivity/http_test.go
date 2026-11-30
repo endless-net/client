@@ -621,8 +621,8 @@ func TestOpeningMapLeaseCountsRoundTripSleepAndRestart(t *testing.T) {
 	}
 	lease.Unavailable()
 	clock.advance(0, 25*time.Second)
-	if lease.Permit(true) {
-		t.Fatal("sleep or elapsed exchange extended offline permission")
+	if !lease.Permit(true) || lease.WindowCurrent(accepted, issued, nestedEnd, f.now) {
+		t.Fatal("offline peer policy or explicit credential deadline lost")
 	}
 	// A later map can restore the lease while the original Relay credential
 	// remains expired on its original time bound.

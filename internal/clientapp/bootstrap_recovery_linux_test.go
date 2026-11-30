@@ -558,14 +558,14 @@ func runLinuxObserverFixture(t *testing.T, kernelFlow bool, checkFlow func(*test
 		fixture.mode.Store(http.StatusServiceUnavailable)
 		close(recoveryFixtureStream(t, fixture.streams))
 		offline := waitRecoveryObservation(t, driver, func(local connectivity.LocalObservation) bool {
-			return fixture.unavailable.Load() > 0 && local.Known && local.ControlUnavailable && !local.Permission.NewFlows && local.Permission.ExistingFlows
+			return fixture.unavailable.Load() > 0 && local.Known && local.ControlUnavailable && local.Permission.NewFlows && local.Permission.ExistingFlows
 		})
 		if !offline.Permission.ExistingFlows || !offline.Permission.ExpiresAt.Equal(initial.Permission.ExpiresAt) {
 			t.Fatalf("outage changed the original lease: %#v", offline)
 		}
 		if long {
 			waitRecoveryObservation(t, driver, func(local connectivity.LocalObservation) bool {
-				return !time.Now().Before(initial.Permission.ExpiresAt) && local.Known && local.ControlUnavailable && !local.Permission.NewFlows && !local.Permission.ExistingFlows
+				return time.Now().After(initial.GeneratedAt.Add(3*time.Second)) && local.Known && local.ControlUnavailable && local.Permission.NewFlows && local.Permission.ExistingFlows
 			})
 		}
 		fixture.mode.Store(http.StatusOK)
