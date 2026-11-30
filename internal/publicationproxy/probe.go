@@ -52,7 +52,7 @@ func probeBackend(ctx context.Context, host string, resolve func(string) (connec
 		return false
 	}
 	if target.HTTPS {
-		client := tls.Client(conn, &tls.Config{MinVersion: tls.VersionTLS12, ServerName: target.TLSName})
+		client := tls.Client(conn, &tls.Config{MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, ServerName: target.TLSName})
 		if client.HandshakeContext(ctx) != nil {
 			return false
 		}

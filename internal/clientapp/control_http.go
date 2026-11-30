@@ -15,7 +15,7 @@ func (s *Signals) newControlHTTPClient(timeout time.Duration, maxConnections int
 	dialer := underlay.Dialer(timeout)
 	transport := &http.Transport{
 		Proxy: http.ProxyFromEnvironment, DialContext: dialer.DialContext,
-		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}, ForceAttemptHTTP2: true,
+		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13}, ForceAttemptHTTP2: true,
 		TLSHandshakeTimeout: timeout, ResponseHeaderTimeout: timeout,
 		ExpectContinueTimeout: timeout, IdleConnTimeout: timeout,
 		MaxIdleConns: maxConnections, MaxIdleConnsPerHost: maxConnections, MaxConnsPerHost: maxConnections,

@@ -198,7 +198,7 @@ func (t *Telemetry) bindClientMetrics(lc fx.Lifecycle, c TelemetryConfig, store 
 	if !c.validMetricsExport() || store == nil {
 		return ErrSignals
 	}
-	transport := &http.Transport{DialContext: underlay.Dialer(c.MetricsTimeout).DialContext, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}, ResponseHeaderTimeout: c.MetricsTimeout, MaxConnsPerHost: 1}
+	transport := &http.Transport{DialContext: underlay.Dialer(c.MetricsTimeout).DialContext, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13}, ResponseHeaderTimeout: c.MetricsTimeout, MaxConnsPerHost: 1}
 	httpClient := &http.Client{Transport: metricsTransport{&observedHTTP{base: transport, signals: t.signals, metricsExport: true}}, Timeout: c.MetricsTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	var exporter sdkmetric.Exporter
 	p := &clientMetricsPush{logger: t.signals.logger, interval: c.MetricsInterval, timeout: c.MetricsTimeout, windows: make(map[performance.Stage]metricWindow), refreshRequest: make(chan struct{}, 1)}

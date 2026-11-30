@@ -98,15 +98,22 @@ func OpenLinuxRuntime(ctx context.Context) (*LinuxRuntime, func(), error) {
 		return nil, nil, err
 	}
 	config := tlsconfig.MTLSClientConfig(source, source, tlsconfig.AuthorizeID(spiffeid.RequireFromString("spiffe://endlessnet.ru/service/management")))
-	config.MinVersion = tls.VersionTLS13
+	config.MinVersion, config.MaxVersion = tls.VersionTLS13, tls.VersionTLS13
 	transport := &http.Transport{TLSClientConfig: config, ForceAttemptHTTP2: true, IdleConnTimeout: 30 * time.Second}
 	client := &http.Client{Transport: transport, Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	acmeTransport := http.DefaultTransport.(*http.Transport).Clone()
+	acmeTransport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13}
+	acmeHTTP := &http.Client{Transport: acmeTransport, CheckRedirect: client.CheckRedirect}
 	return &LinuxRuntime{
-		PublicAddress: c.PublicAddress, Executor: &api.PublicationExecutor{AccountId: c.AccountID, NetworkId: c.NetworkID, NodeId: c.NodeID, ProxyId: c.ProxyID},
-		Management: rpc.NewPublicationExecutorServiceClient(client, c.ManagementOrigin, connect.WithReadMaxBytes(1<<20), connect.WithSendMaxBytes(1<<20)),
-		Account:    ACMEAccount{Client: &acme.Client{Key: signer, DirectoryURL: c.DirectoryURL}, AcceptTerms: func(terms string) bool { return terms == c.TermsURL }},
-		Cache:      autocert.DirCache(cache),
-	}, func() { transport.CloseIdleConnections(); _ = source.Close() }, nil
+			PublicAddress: c.PublicAddress, Executor: &api.PublicationExecutor{AccountId: c.AccountID, NetworkId: c.NetworkID, NodeId: c.NodeID, ProxyId: c.ProxyID},
+			Management: rpc.NewPublicationExecutorServiceClient(client, c.ManagementOrigin, connect.WithReadMaxBytes(1<<20), connect.WithSendMaxBytes(1<<20)),
+			Account:    ACMEAccount{Client: &acme.Client{Key: signer, DirectoryURL: c.DirectoryURL, HTTPClient: acmeHTTP}, AcceptTerms: func(terms string) bool { return terms == c.TermsURL }},
+			Cache:      autocert.DirCache(cache),
+		}, func() {
+			acmeTransport.CloseIdleConnections()
+			transport.CloseIdleConnections()
+			_ = source.Close()
+		}, nil
 }
 
 func readProxyFile(path string, disallowed os.FileMode) ([]byte, error) {

@@ -137,7 +137,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return err == nil && next.Generation == target.Generation && next.Peer == target.Peer && next.Address == target.Address && next.TLSName == target.TLSName && next.HTTPS == target.HTTPS
 	}
 	transport := &http.Transport{DisableKeepAlives: true, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 30 * time.Second,
-		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, ServerName: target.TLSName},
+		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, ServerName: target.TLSName},
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			if !current() {
 				return nil, connectivity.ErrPublication

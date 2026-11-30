@@ -107,6 +107,10 @@ func RestrictedHTTPClient(client *http.Client, maximum time.Duration) (*http.Cli
 		if cfg := transport.TLSClientConfig; cfg != nil && (cfg.InsecureSkipVerify || len(cfg.Certificates) != 0 || cfg.GetClientCertificate != nil) {
 			return nil, ErrBootstrap
 		}
+		if transport.TLSClientConfig == nil {
+			transport.TLSClientConfig = &tls.Config{}
+		}
+		transport.TLSClientConfig.MinVersion, transport.TLSClientConfig.MaxVersion = tls.VersionTLS13, tls.VersionTLS13
 		copy.Transport = transport
 	}
 	copy.CheckRedirect = func(*http.Request, []*http.Request) error { return ErrBootstrap }

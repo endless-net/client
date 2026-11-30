@@ -46,7 +46,7 @@ func NewServer(routes serverRoutes, issuer func(*tls.ClientHelloInfo) (*tls.Cert
 		defer state.mu.Unlock()
 		return ConnectionIdentity{CertificateUntil: state.until, Peer: state.peer}
 	}}
-	config := &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"h2", "http/1.1", acme.ALPNProto}, SessionTicketsDisabled: true}
+	config := &tls.Config{MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, NextProtos: []string{"h2", "http/1.1", acme.ALPNProto}, SessionTicketsDisabled: true}
 	config.GetCertificate = func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		return selectCertificate(hello.Context(), hello, routes, issuer, now)
 	}

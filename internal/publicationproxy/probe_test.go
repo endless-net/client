@@ -50,7 +50,10 @@ func TestPublicationProbeBindsOverlayPortAndRechecksGrant(t *testing.T) {
 		b := backend
 		go func() {
 			defer func() { _ = b.Close() }()
-			server := tls.Server(b, &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			server := tls.Server(b, &tls.Config{MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, GetCertificate: func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
+				if len(h.SupportedVersions) != 1 || h.SupportedVersions[0] != tls.VersionTLS13 {
+					t.Errorf("unexpected backend TLS versions: %v", h.SupportedVersions)
+				}
 				hello <- h.ServerName
 				return nil, errors.New("no certificate")
 			}})
