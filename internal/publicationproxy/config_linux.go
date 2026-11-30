@@ -105,15 +105,15 @@ func OpenLinuxRuntime(ctx context.Context) (*LinuxRuntime, func(), error) {
 	acmeTransport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13}
 	acmeHTTP := &http.Client{Transport: acmeTransport, CheckRedirect: client.CheckRedirect}
 	return &LinuxRuntime{
-			PublicAddress: c.PublicAddress, Executor: &api.PublicationExecutor{AccountId: c.AccountID, NetworkId: c.NetworkID, NodeId: c.NodeID, ProxyId: c.ProxyID},
-			Management: rpc.NewPublicationExecutorServiceClient(client, c.ManagementOrigin, connect.WithReadMaxBytes(1<<20), connect.WithSendMaxBytes(1<<20)),
-			Account:    ACMEAccount{Client: &acme.Client{Key: signer, DirectoryURL: c.DirectoryURL, HTTPClient: acmeHTTP}, AcceptTerms: func(terms string) bool { return terms == c.TermsURL }},
-			Cache:      autocert.DirCache(cache),
-		}, func() {
-			acmeTransport.CloseIdleConnections()
-			transport.CloseIdleConnections()
-			_ = source.Close()
-		}, nil
+		PublicAddress: c.PublicAddress, Executor: &api.PublicationExecutor{AccountId: c.AccountID, NetworkId: c.NetworkID, NodeId: c.NodeID, ProxyId: c.ProxyID},
+		Management: rpc.NewPublicationExecutorServiceClient(client, c.ManagementOrigin, connect.WithReadMaxBytes(1<<20), connect.WithSendMaxBytes(1<<20)),
+		Account:    ACMEAccount{Client: &acme.Client{Key: signer, DirectoryURL: c.DirectoryURL, HTTPClient: acmeHTTP}, AcceptTerms: func(terms string) bool { return terms == c.TermsURL }},
+		Cache:      autocert.DirCache(cache),
+	}, func() {
+		acmeTransport.CloseIdleConnections()
+		transport.CloseIdleConnections()
+		_ = source.Close()
+	}, nil
 }
 
 func readProxyFile(path string, disallowed os.FileMode) ([]byte, error) {
