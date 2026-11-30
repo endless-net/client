@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/diagnostics"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	wire "github.com/endless-net/coordinator/api/public/v1"
@@ -151,7 +152,7 @@ func (t *Transport) discoverDomain(ctx context.Context, v *Verifier, m Map, app 
 	}
 	req := connect.NewRequest(&wire.ReportApplicationDiscoveryRequest{NodeId: v.node, ApplicationId: app.ID, PolicyHash: app.PolicyHash, Addresses: addresses, TtlSeconds: uint32(ttl)})
 	req.Header().Set("Authorization", "Bearer "+session.bearer)
-	client := publicv1connect.NewConnectorServiceClient(t.calls, v.origin, connect.WithReadMaxBytes(t.config.MaxResponseBytes), connect.WithSendMaxBytes(t.config.MaxRequestBytes))
+	client := publicv1connect.NewConnectorServiceClient(t.calls, v.origin, control.RPCDiagnostics(t.calls), connect.WithReadMaxBytes(t.config.MaxResponseBytes), connect.WithSendMaxBytes(t.config.MaxRequestBytes))
 	operation = "discovery.report"
 	reply, err := client.ReportApplicationDiscovery(ctx, req)
 	if err != nil {

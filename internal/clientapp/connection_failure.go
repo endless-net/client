@@ -149,6 +149,14 @@ func connectionFailureCode(err error) string {
 var errEndpointReceiptNotCurrent = fmt.Errorf("%w: receipt does not match current announcement after recovery", connectivity.ErrEndpointUncertain)
 
 func mapFailureFields(fields []any, err error) []any {
+	var login *connectivity.DeviceLoginFailure
+	if errors.As(err, &login) {
+		fields = append(fields, "rpc", login.RPC, "device_login_step", login.Step)
+		if login.RPCCode != "" {
+			fields = append(fields, "rpc_code", login.RPCCode)
+		}
+		return fields
+	}
 	if errors.Is(err, errEndpointReceiptNotCurrent) {
 		return append(fields, "rpc", "UpdateNodeEndpoint", "endpoint_step", "reconcile_receipt")
 	}

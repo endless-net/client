@@ -1,6 +1,8 @@
 package control
 
 import (
+	"net/http"
+
 	"connectrpc.com/connect"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	wire "github.com/endless-net/coordinator/api/publicquery/v1"
@@ -10,7 +12,7 @@ import (
 
 func (r *Registration) rpc(origin string) publicqueryv1connect.EnrollmentServiceClient {
 	return publicqueryv1connect.NewEnrollmentServiceClient(r.http, origin,
-		connect.WithSendMaxBytes(r.config.MaxRequestBytes), connect.WithReadMaxBytes(r.config.MaxResponseBytes))
+		RPCDiagnostics(r.http), connect.WithSendMaxBytes(r.config.MaxRequestBytes), connect.WithReadMaxBytes(r.config.MaxResponseBytes))
 }
 
 func bearer[T any](message *T, token string) *connect.Request[T] {
@@ -62,4 +64,13 @@ func knownRPC(m protoreflect.Message) bool {
 		return valid
 	})
 	return valid
+}
+
+// RPCDiagnostics attaches the service transport's decoder-level diagnostics to
+// generated clients. An ordinary HTTP client retains its original behavior.
+func RPCDiagnostics(client *http.Client) connect.ClientOption {
+	if transport, ok := client.Transport.(interface{ RPCInterceptor() connect.Interceptor }); ok {
+		return connect.WithInterceptors(transport.RPCInterceptor())
+	}
+	return connect.WithClientOptions()
 }

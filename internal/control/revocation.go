@@ -53,7 +53,7 @@ func (r *Revocations) call(ctx context.Context, p state.Profile, send func(conte
 		return ErrBootstrap
 	}
 	client := publicqueryv1connect.NewNodeManagementServiceClient(r.http, p.ControlOrigin,
-		connect.WithSendMaxBytes(r.config.MaxBytes), connect.WithReadMaxBytes(r.config.MaxBytes))
+		RPCDiagnostics(r.http), connect.WithSendMaxBytes(r.config.MaxBytes), connect.WithReadMaxBytes(r.config.MaxBytes))
 	if err := send(ctx, client, session.Access); err != nil {
 		switch connect.CodeOf(err) {
 		case connect.CodeUnauthenticated:

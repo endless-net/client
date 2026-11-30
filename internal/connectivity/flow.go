@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/endless-net/client/internal/control"
 
 	wire "github.com/endless-net/coordinator/api/public/v1"
 	"github.com/endless-net/coordinator/api/public/v1/publicv1connect"
@@ -44,7 +45,7 @@ func (t *Transport) flowRPC(parent context.Context, v *Verifier, call func(conte
 	if err != nil {
 		return err
 	}
-	sdk := publicv1connect.NewFlowLogServiceClient(t.calls, v.origin, connect.WithReadMaxBytes(t.config.MaxResponseBytes), connect.WithSendMaxBytes(t.config.MaxRequestBytes))
+	sdk := publicv1connect.NewFlowLogServiceClient(t.calls, v.origin, control.RPCDiagnostics(t.calls), connect.WithReadMaxBytes(t.config.MaxResponseBytes), connect.WithSendMaxBytes(t.config.MaxRequestBytes))
 	return call(ctx, sdk, session)
 }
 

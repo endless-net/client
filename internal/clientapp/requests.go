@@ -101,25 +101,34 @@ func (s *Signals) Stream(server any, stream grpc.ServerStream, info *grpc.Stream
 
 // Call sites supply fixed transport/catalog values; raw method, URL, status
 // messages, request/response bodies, metadata and credentials never enter here.
-func (s *Signals) request(ctx context.Context, transport, operation string, kind trace.SpanKind) (context.Context, func(string, string)) {
+func (s *Signals) request(ctx context.Context, transport, operation string, kind trace.SpanKind, extra ...any) (context.Context, func(string, string, ...any)) {
 	attributes := []attribute.KeyValue{attribute.String("transport", transport), attribute.String("operation", operation)}
 	ctx, span := s.tracer.Start(ctx, "client.request", trace.WithSpanKind(kind), trace.WithAttributes(attributes...))
 	started := time.Now()
 	fields := []any{"transport", transport, "operation", operation}
+	fields = append(fields, extra...)
 	if sc := span.SpanContext(); sc.IsValid() {
 		fields = append(fields, "trace_id", sc.TraceID().String(), "span_id", sc.SpanID().String())
 	}
+	logger := s.logger
 	endpoint := transport == "http" && operation == "update_node_endpoint"
 	if endpoint {
 		if generation, ok := connectivity.EndpointCallGeneration(ctx); ok {
 			fields = append(fields, "endpoint_generation", generation)
 		}
+	}
+	if transport == "http" {
+		logger = s.httpLogger
 		if deadline, ok := ctx.Deadline(); ok {
 			fields = append(fields, "remaining_timeout_ms", max(int64(0), deadline.Sub(started).Milliseconds()))
 		}
-		s.logger.InfoContext(ctx, "client.endpoint.request_started", fields...)
+		event := "client.http.request_started"
+		if endpoint {
+			event = "client.endpoint.request_started"
+		}
+		logger.InfoContext(ctx, event, fields...)
 	}
-	return ctx, func(code, outcome string) {
+	return ctx, func(code, outcome string, details ...any) {
 		defer span.End()
 		labels := append(attributes, attribute.String("outcome", outcome), attribute.String("code", code))
 		span.SetAttributes(attribute.String("outcome", outcome), attribute.String("code", code))
@@ -131,12 +140,13 @@ func (s *Signals) request(ctx context.Context, transport, operation string, kind
 		s.requests.Add(ctx, 1, metric.WithAttributes(labels...))
 		s.requestDuration.Record(ctx, time.Since(started).Seconds(), metric.WithAttributes(labels...))
 		fields = append(fields, "outcome", outcome, "code", code)
-		if endpoint {
+		fields = append(fields, details...)
+		if transport == "http" {
 			fields = append(fields, "elapsed_ms", time.Since(started).Milliseconds())
-			if outcome == "deadline" {
+			if endpoint && outcome == "deadline" {
 				fields = append(fields, "detail", "UpdateNodeEndpoint: время ожидания ответа истекло")
 			}
 		}
-		s.logger.Log(ctx, level, "client.request", fields...)
+		logger.Log(ctx, level, "client.request", fields...)
 	}
 }

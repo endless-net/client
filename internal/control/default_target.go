@@ -89,7 +89,7 @@ func (d *DefaultTarget) Resolve(ctx context.Context, p state.Profile, original [
 		CreatedAt: timestamppb.New(r.CreatedAt), ExpiresAt: timestamppb.New(r.ExpiresAt),
 	}, p.Secrets.Access)
 	client := publicqueryv1connect.NewEnrollmentServiceClient(d.registration.http, p.ControlOrigin,
-		connect.WithSendMaxBytes(min(coordinator.DefaultTargetMaxBytes, d.registration.config.MaxRequestBytes)),
+		RPCDiagnostics(d.registration.http), connect.WithSendMaxBytes(min(coordinator.DefaultTargetMaxBytes, d.registration.config.MaxRequestBytes)),
 		connect.WithReadMaxBytes(min(coordinator.DefaultTargetMaxBytes, d.registration.config.MaxResponseBytes)))
 	response, err := client.EnsureDefaultEnrollmentTarget(ctx, req)
 	if err != nil {

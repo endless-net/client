@@ -81,6 +81,7 @@ func NewTelemetry(lifecycle fx.Lifecycle, c TelemetryConfig, output io.Writer) (
 		_ = mp.Shutdown(context.Background())
 		return nil, ErrSignals
 	}
+	signals.httpLogger = slog.New(slog.NewJSONHandler(q, nil)).With("service", "client")
 	t := &Telemetry{signals: signals, traces: tp, metrics: mp, reader: reader, logs: q, closed: make(chan struct{})}
 	// Register first: other components stop before their signal sink/providers.
 	lifecycle.Append(fx.Hook{OnStart: t.start, OnStop: t.stop})

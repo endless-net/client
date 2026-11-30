@@ -254,7 +254,7 @@ func (c *Credentials) ensureSession(ctx context.Context, id string, generation u
 		}
 		r.SentAt = sent
 	}
-	client := sessionv1connect.NewSessionServiceClient(c.remote.http, p.ControlOrigin, connect.WithReadMaxBytes(c.remote.config.MaxResponseBytes))
+	client := sessionv1connect.NewSessionServiceClient(c.remote.http, p.ControlOrigin, RPCDiagnostics(c.remote.http), connect.WithReadMaxBytes(c.remote.config.MaxResponseBytes))
 	var operation *sessionv1.SessionRenewal
 	poll := r.PollAuthorization
 	request := &sessionv1.RenewSessionRequest{RequestId: r.RequestID, ExpectedSessionId: r.ExpectedSessionID}

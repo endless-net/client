@@ -150,7 +150,7 @@ func connectivityCallError(err error, mutation bool) error {
 
 func (t *Transport) client(httpClient connect.HTTPClient, origin string) publicqueryv1connect.ConnectivityServiceClient {
 	return publicqueryv1connect.NewConnectivityServiceClient(httpClient, origin,
-		connect.WithReadMaxBytes(t.config.MaxResponseBytes), connect.WithSendMaxBytes(t.config.MaxRequestBytes))
+		control.RPCDiagnostics(t.calls), connect.WithReadMaxBytes(t.config.MaxResponseBytes), connect.WithSendMaxBytes(t.config.MaxRequestBytes))
 }
 func validAnnouncement(p state.Profile, r coordinator.UpdateNodeEndpointRequest) bool {
 	if coordinator.ValidateNodePostureMetadata(r.Posture) != nil || (r.Posture != nil && r.Status != "online") || p.Connection == nil || r.Generation == 0 || r.Generation != p.Connection.EndpointGeneration || len(r.Candidates) != 0 {

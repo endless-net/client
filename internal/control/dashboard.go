@@ -90,7 +90,7 @@ func dashboardError(err error) error {
 
 func (d *Dashboard) List(ctx context.Context, profile state.Profile) (*ipc.ListDashboardSpacesResponse, error) {
 	client := billingpublicapiconnect.NewBillingUserServiceClient(d.http, profile.ControlOrigin,
-		connect.WithReadMaxBytes(d.config.MaxResponseBytes), connect.WithSendMaxBytes(4096))
+		RPCDiagnostics(d.http), connect.WithReadMaxBytes(d.config.MaxResponseBytes), connect.WithSendMaxBytes(4096))
 	result := &ipc.ListDashboardSpacesResponse{}
 	err := d.call(ctx, profile, func(ctx context.Context, access string) error {
 		seen := map[string]bool{}
@@ -146,7 +146,7 @@ func (d *Dashboard) List(ctx context.Context, profile state.Profile) (*ipc.ListD
 
 func (d *Dashboard) remote(profile state.Profile) managementapiconnect.ManagementDashboardServiceClient {
 	return managementapiconnect.NewManagementDashboardServiceClient(d.http, profile.ControlOrigin,
-		connect.WithReadMaxBytes(d.config.MaxResponseBytes), connect.WithSendMaxBytes(4096))
+		RPCDiagnostics(d.http), connect.WithReadMaxBytes(d.config.MaxResponseBytes), connect.WithSendMaxBytes(4096))
 }
 
 func (d *Dashboard) Get(ctx context.Context, profile state.Profile, account string) (*ipc.DashboardBoard, error) {

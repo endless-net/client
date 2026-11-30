@@ -23,6 +23,15 @@ import (
 
 var ErrRelayGrantChanged = errors.New("device relay grant superseded")
 
+// DeviceLoginFailure distinguishes a rejected RPC from a locally rejected reply.
+type DeviceLoginFailure struct {
+	RPC, Step, RPCCode string
+	cause              error
+}
+
+func (e *DeviceLoginFailure) Error() string { return e.RPC + ": " + e.Step + ": " + e.cause.Error() }
+func (e *DeviceLoginFailure) Unwrap() error { return e.cause }
+
 type deviceBinding struct {
 	origin, network, node, wireGuard, identity, profile string
 	generation                                          uint64
@@ -70,19 +79,19 @@ func (t *Transport) deviceSession(ctx context.Context, v *Verifier) (*deviceSess
 	api := t.client(t.calls, b.origin)
 	challenge, err := api.BeginDeviceLogin(ctx, connect.NewRequest(&wire.BeginDeviceLoginRequest{NetworkId: b.network, NodeId: b.node}))
 	if err != nil {
-		return nil, connectivityCallError(err, false)
+		return nil, &DeviceLoginFailure{RPC: "BeginDeviceLogin", Step: "call", RPCCode: connect.CodeOf(err).String(), cause: connectivityCallError(err, false)}
 	}
 	ch := challenge.Msg
 	if ch.ExpiresAt.CheckValid() != nil || !v.config.Now().Before(ch.ExpiresAt.AsTime()) {
-		return nil, ErrProtocol
+		return nil, &DeviceLoginFailure{RPC: "BeginDeviceLogin", Step: "validate_challenge", cause: ErrProtocol}
 	}
 	payload, err := coordinator.DeviceLoginPayload(b.origin, b.network, b.node, b.wireGuard, b.identity, ch.Challenge)
 	if err != nil {
-		return nil, ErrProtocol
+		return nil, &DeviceLoginFailure{RPC: "CompleteDeviceLogin", Step: "validate_session", cause: ErrProtocol}
 	}
 	reply, err := api.CompleteDeviceLogin(ctx, connect.NewRequest(&wire.CompleteDeviceLoginRequest{NetworkId: b.network, NodeId: b.node, Challenge: ch.Challenge, Signature: ed25519.Sign(v.identityPrivate, payload)}))
 	if err != nil {
-		return nil, connectivityCallError(err, false)
+		return nil, &DeviceLoginFailure{RPC: "CompleteDeviceLogin", Step: "call", RPCCode: connect.CodeOf(err).String(), cause: connectivityCallError(err, false)}
 	}
 	msg := reply.Msg
 	raw, ok := strings.CutPrefix(msg.ControlSession, "encs_")
@@ -94,7 +103,7 @@ func (t *Transport) deviceSession(ctx context.Context, v *Verifier) (*deviceSess
 	s := &deviceSession{changed: make(chan struct{}), key: v.identityPrivate, binding: b, bearer: msg.ControlSession, id: hex.EncodeToString(digest[:]), expires: msg.ControlExpiresAt.AsTime()}
 	s.relay, err = s.verifyRelay(msg.RelayAccess, trust.ServerKeyResponse, v.config.Now())
 	if err != nil {
-		return nil, err
+		return nil, &DeviceLoginFailure{RPC: "CompleteDeviceLogin", Step: "verify_relay_grant", cause: err}
 	}
 	t.session = s
 	return s, nil

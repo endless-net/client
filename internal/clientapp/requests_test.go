@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/binary"
 	"errors"
 	"io"
 	"log/slog"
@@ -11,6 +12,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	wire "github.com/endless-net/coordinator/api/publicquery/v1"
+
+	"connectrpc.com/connect"
+	"github.com/endless-net/client/internal/control"
+	identityapi "github.com/endless-net/identity/api/v1"
+	"github.com/endless-net/identity/api/v1/identityapiconnect"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/endless-net/coordinator/api/publicquery/v1/publicqueryv1connect"
 
@@ -107,6 +116,11 @@ func TestHTTPPropagationWaitsForBodyAndPreservesOriginalRequest(t *testing.T) {
 			t.Fatal("HTTP signal disclosed", secret)
 		}
 	}
+	for _, field := range []string{"client.http.request_started", `"http_method":"POST"`, `"http_status":200`, `"response_bytes_read":16`, `"body_end":"eof"`, "elapsed_ms"} {
+		if !strings.Contains(logs.String(), field) {
+			t.Errorf("missing HTTP diagnostic %q", field)
+		}
+	}
 	var data metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &data); err != nil {
 		t.Fatal(err)
@@ -117,6 +131,142 @@ func TestHTTPPropagationWaitsForBodyAndPreservesOriginalRequest(t *testing.T) {
 				t.Fatal("response counted more than once or unsafe labels")
 			}
 		}
+	}
+}
+
+func TestDeviceLoginHTTPDenialLogsExactRPCAndStatus(t *testing.T) {
+	s, _, logs, _ := requestSignals(t)
+	transport, err := s.HTTPTransport(roundTrip(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusForbidden, Body: http.NoBody}, nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://control.invalid"+publicqueryv1connect.ConnectivityServiceCompleteDeviceLoginProcedure, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := transport.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resp.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{`"http_status":403`, `"operation":"complete_device_login"`, publicqueryv1connect.ConnectivityServiceCompleteDeviceLoginProcedure, `"outcome":"denied"`} {
+		if !strings.Contains(logs.String(), field) {
+			t.Errorf("missing %s in %s", field, logs.String())
+		}
+	}
+}
+
+func TestHTTPLogsDistinguishDeniedLoginStateFromRPCDenial(t *testing.T) {
+	s, _, logs, _ := requestSignals(t)
+	msg := &identityapi.GetNativeLoginResponse{Transaction: &identityapi.NativeLoginTransaction{State: identityapi.NativeLoginState_NATIVE_LOGIN_STATE_DENIED, TransactionId: "secret-transaction"}}
+	raw, err := proto.Marshal(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statusCode := 200
+	transport, err := s.HTTPTransport(roundTrip(func(r *http.Request) (*http.Response, error) {
+		body, media := raw, "application/proto"
+		if statusCode == 403 {
+			body = []byte(`{"code":"permission_denied","message":"secret-message"}`)
+			media = "application/json"
+		}
+		return &http.Response{StatusCode: statusCode, Header: http.Header{"Content-Type": {media}}, Body: io.NopCloser(bytes.NewReader(body))}, nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpClient := &http.Client{Transport: transport}
+	client := identityapiconnect.NewNativeLoginServiceClient(httpClient, "https://control.invalid", control.RPCDiagnostics(httpClient))
+	for _, code := range []int{200, 403} {
+		statusCode = code
+		_, err = client.GetNativeLogin(t.Context(), connect.NewRequest(&identityapi.GetNativeLoginRequest{}))
+		if code == 200 && err != nil || code == 403 && connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Fatal(err)
+		}
+	}
+	for _, field := range []string{"client.http.response_received", `"http_status":200`, `"response_state":"NATIVE_LOGIN_STATE_DENIED"`, `"http_status":403`, `"rpc_code":"permission_denied"`, `"wire_error":true`, `"server_message_redacted":true`} {
+		if !strings.Contains(logs.String(), field) {
+			t.Errorf("missing %s", field)
+		}
+	}
+	if strings.Contains(logs.String(), "secret-") {
+		t.Fatal("RPC diagnostic disclosed payload")
+	}
+}
+
+func TestMapStreamReportsRPCDenialAfterHTTP200(t *testing.T) {
+	signals, _, logs, _ := requestSignals(t)
+	transport, err := signals.HTTPTransport(roundTrip(func(*http.Request) (*http.Response, error) {
+		// A Connect EndStreamResponse carrying a server error after headers were sent.
+		body := []byte(`{"error":{"code":"permission_denied","message":"coordinator connectivity request failed"}}`)
+		frame := binary.BigEndian.AppendUint32([]byte{2}, uint32(len(body)))
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/connect+proto"}}, Body: io.NopCloser(bytes.NewReader(append(frame, body...)))}, nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Transport: transport}
+	rpc := publicqueryv1connect.NewConnectivityServiceClient(client, "https://control.invalid", control.RPCDiagnostics(client))
+	stream, err := rpc.WatchMaps(t.Context(), connect.NewRequest(&wire.WatchMapsRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := stream.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if stream.Receive() || connect.CodeOf(stream.Err()) != connect.CodePermissionDenied {
+		t.Fatal(stream.Err())
+	}
+	for _, field := range []string{`"http_status":200`, `"rpc_code":"permission_denied"`, `"server_message":"coordinator connectivity request failed"`, publicqueryv1connect.ConnectivityServiceWatchMapsProcedure} {
+		if !strings.Contains(logs.String(), field) {
+			t.Errorf("missing %s", field)
+		}
+	}
+}
+
+func TestRequestAndResponseReachJournalAtErrorLogLevel(t *testing.T) {
+	config := telemetryConfig()
+	config.LogLevel = "error"
+	config.SampleRatio = 0
+	h := &hooks{}
+	tel, err := NewTelemetry(h, config, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = h.hook.OnStart(budget(t)); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := h.hook.OnStop(budget(t)); err != nil {
+			t.Error(err)
+		}
+	}()
+	transport, err := tel.Signals().HTTPTransport(roundTrip(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 201, Body: http.NoBody}, nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://control.invalid"+publicqueryv1connect.ConnectivityServiceBeginDeviceLoginProcedure, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := transport.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeClose := tel.RecentLogs()
+	if err := resp.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if len(beforeClose) != 2 || !strings.Contains(beforeClose[0].Message, "request_started") || !strings.Contains(beforeClose[1].Message, `"http_status":201`) || len(tel.RecentLogs()) != 3 {
+		t.Fatal("HTTP lifecycle missing from journal")
 	}
 }
 

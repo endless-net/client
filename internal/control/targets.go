@@ -83,8 +83,8 @@ func (q *Targets) Fetch(ctx context.Context, p state.Profile) ([]*clientv0.Enrol
 	}
 	ctx, cancel := context.WithTimeout(ctx, remaining)
 	defer cancel()
-	billing := billingpublicapiconnect.NewBillingUserServiceClient(q.http, p.ControlOrigin, connect.WithReadMaxBytes(q.config.MaxResponseBytes))
-	coordinator := publicqueryv1connect.NewCoordinatorUserServiceClient(q.http, p.ControlOrigin, connect.WithReadMaxBytes(q.config.MaxResponseBytes))
+	billing := billingpublicapiconnect.NewBillingUserServiceClient(q.http, p.ControlOrigin, RPCDiagnostics(q.http), connect.WithReadMaxBytes(q.config.MaxResponseBytes))
+	coordinator := publicqueryv1connect.NewCoordinatorUserServiceClient(q.http, p.ControlOrigin, RPCDiagnostics(q.http), connect.WithReadMaxBytes(q.config.MaxResponseBytes))
 	calls := 0
 	admit := func() error {
 		if calls >= q.config.MaxCalls {

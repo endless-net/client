@@ -20,6 +20,7 @@ var ErrSignals = errors.New("client telemetry unavailable")
 type Signals struct {
 	performanceDuration metric.Float64Histogram
 	push                *clientMetricsPush
+	httpLogger          *slog.Logger
 	logger              *slog.Logger
 	tracer              trace.Tracer
 	count               metric.Int64Counter
@@ -62,7 +63,8 @@ func NewSignals(logger *slog.Logger, tracer trace.Tracer, meter metric.Meter) (*
 	if err != nil {
 		return nil, ErrSignals
 	}
-	return &Signals{performanceDuration: perf, logger: logger.With("service", "client"), tracer: tracer, count: count, duration: duration, requests: requests, requestDuration: requestDuration}, nil
+	logger = logger.With("service", "client")
+	return &Signals{httpLogger: logger, performanceDuration: perf, logger: logger, tracer: tracer, count: count, duration: duration, requests: requests, requestDuration: requestDuration}, nil
 }
 
 func (s *Signals) hook(component string, start, stop func(context.Context) error) fx.Hook {

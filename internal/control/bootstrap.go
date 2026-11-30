@@ -142,7 +142,7 @@ func (b *Bootstrap) Fetch(ctx context.Context, origin string) (Announcement, err
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	client := signingapiconnect.NewBootstrapServiceClient(b.client, origin,
-		connect.WithReadMaxBytes(int(b.maxBytes)), connect.WithSendMaxBytes(1024))
+		RPCDiagnostics(b.client), connect.WithReadMaxBytes(int(b.maxBytes)), connect.WithSendMaxBytes(1024))
 	response, err := client.GetBootstrap(ctx, connect.NewRequest(&signingapi.GetBootstrapRequest{}))
 	if ctx.Err() != nil {
 		return Announcement{}, ctx.Err()

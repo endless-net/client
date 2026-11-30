@@ -83,7 +83,7 @@ func (n *Native) Call(ctx context.Context, p state.Profile, cancelLogin bool) (*
 	if err != nil {
 		return nil, "", err
 	}
-	client := identityapiconnect.NewNativeLoginServiceClient(n.http, p.ControlOrigin, connect.WithReadMaxBytes(n.maxBytes))
+	client := identityapiconnect.NewNativeLoginServiceClient(n.http, p.ControlOrigin, RPCDiagnostics(n.http), connect.WithReadMaxBytes(n.maxBytes))
 	var transaction *identityapi.NativeLoginTransaction
 	poll := p.Secrets.PollProof
 	if p.Secrets.TransactionID == "" {
