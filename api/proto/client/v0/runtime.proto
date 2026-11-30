@@ -176,7 +176,7 @@ message StoredStatePresence {
   bool cached_map_valid = 2;
   bool map_signing_trust_present = 3;
   bool token_present = 4;
-  bool node_credential_present = 5;
+  reserved 5;
   bool device_fingerprint_present = 6;
   bool identity_private_key_present = 7;
   bool tunnel_private_key_present = 8;
@@ -202,26 +202,6 @@ message Profile {
   bool active = 7;
   string selected_network_id = 8;
   Restriction selection = 9;
-}
-
-enum CredentialState {
-  CREDENTIAL_STATE_UNSPECIFIED = 0;
-  CREDENTIAL_STATE_ABSENT = 1;
-  CREDENTIAL_STATE_VALID = 2;
-  CREDENTIAL_STATE_EXPIRING = 3;
-  CREDENTIAL_STATE_EXPIRED = 4;
-  CREDENTIAL_STATE_RENEWING = 5;
-  CREDENTIAL_STATE_BLOCKED = 6;
-}
-
-// Independent of the user session; no credential bytes are exposed.
-message CredentialStatus {
-  CredentialState state = 1;
-  // Absence means no authoritative deadline is known, not unlimited validity.
-  google.protobuf.Timestamp expires_at = 2;
-  google.protobuf.Timestamp warning_at = 3;
-  bool automatic_renewal_supported = 4;
-  Restriction recovery = 5;
 }
 
 enum ConnectionPhase {
@@ -412,7 +392,7 @@ message Status {
   string route_table = 25;
   // Observable on the initial snapshot, including for a newly attached UI.
   ConnectionPhase connection_phase = 26;
-  CredentialStatus credential = 28;
+  reserved 28;
   repeated PeerTransportStatus peer_transports = 29;
   WindowsUpdatePolicy windows_update_policy = 30;
   EndpointExchange endpoint_exchange = 31;

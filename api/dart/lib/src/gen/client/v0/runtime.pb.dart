@@ -598,7 +598,6 @@ class StoredStatePresence extends $pb.GeneratedMessage {
     $core.bool? cachedMapValid,
     $core.bool? mapSigningTrustPresent,
     $core.bool? tokenPresent,
-    $core.bool? nodeCredentialPresent,
     $core.bool? deviceFingerprintPresent,
     $core.bool? identityPrivateKeyPresent,
     $core.bool? tunnelPrivateKeyPresent,
@@ -609,8 +608,6 @@ class StoredStatePresence extends $pb.GeneratedMessage {
     if (mapSigningTrustPresent != null)
       result.mapSigningTrustPresent = mapSigningTrustPresent;
     if (tokenPresent != null) result.tokenPresent = tokenPresent;
-    if (nodeCredentialPresent != null)
-      result.nodeCredentialPresent = nodeCredentialPresent;
     if (deviceFingerprintPresent != null)
       result.deviceFingerprintPresent = deviceFingerprintPresent;
     if (identityPrivateKeyPresent != null)
@@ -637,7 +634,6 @@ class StoredStatePresence extends $pb.GeneratedMessage {
     ..aOB(2, _omitFieldNames ? '' : 'cachedMapValid')
     ..aOB(3, _omitFieldNames ? '' : 'mapSigningTrustPresent')
     ..aOB(4, _omitFieldNames ? '' : 'tokenPresent')
-    ..aOB(5, _omitFieldNames ? '' : 'nodeCredentialPresent')
     ..aOB(6, _omitFieldNames ? '' : 'deviceFingerprintPresent')
     ..aOB(7, _omitFieldNames ? '' : 'identityPrivateKeyPresent')
     ..aOB(8, _omitFieldNames ? '' : 'tunnelPrivateKeyPresent')
@@ -698,39 +694,30 @@ class StoredStatePresence extends $pb.GeneratedMessage {
   @$pb.TagNumber(4)
   void clearTokenPresent() => $_clearField(4);
 
-  @$pb.TagNumber(5)
-  $core.bool get nodeCredentialPresent => $_getBF(4);
-  @$pb.TagNumber(5)
-  set nodeCredentialPresent($core.bool value) => $_setBool(4, value);
-  @$pb.TagNumber(5)
-  $core.bool hasNodeCredentialPresent() => $_has(4);
-  @$pb.TagNumber(5)
-  void clearNodeCredentialPresent() => $_clearField(5);
-
   @$pb.TagNumber(6)
-  $core.bool get deviceFingerprintPresent => $_getBF(5);
+  $core.bool get deviceFingerprintPresent => $_getBF(4);
   @$pb.TagNumber(6)
-  set deviceFingerprintPresent($core.bool value) => $_setBool(5, value);
+  set deviceFingerprintPresent($core.bool value) => $_setBool(4, value);
   @$pb.TagNumber(6)
-  $core.bool hasDeviceFingerprintPresent() => $_has(5);
+  $core.bool hasDeviceFingerprintPresent() => $_has(4);
   @$pb.TagNumber(6)
   void clearDeviceFingerprintPresent() => $_clearField(6);
 
   @$pb.TagNumber(7)
-  $core.bool get identityPrivateKeyPresent => $_getBF(6);
+  $core.bool get identityPrivateKeyPresent => $_getBF(5);
   @$pb.TagNumber(7)
-  set identityPrivateKeyPresent($core.bool value) => $_setBool(6, value);
+  set identityPrivateKeyPresent($core.bool value) => $_setBool(5, value);
   @$pb.TagNumber(7)
-  $core.bool hasIdentityPrivateKeyPresent() => $_has(6);
+  $core.bool hasIdentityPrivateKeyPresent() => $_has(5);
   @$pb.TagNumber(7)
   void clearIdentityPrivateKeyPresent() => $_clearField(7);
 
   @$pb.TagNumber(8)
-  $core.bool get tunnelPrivateKeyPresent => $_getBF(7);
+  $core.bool get tunnelPrivateKeyPresent => $_getBF(6);
   @$pb.TagNumber(8)
-  set tunnelPrivateKeyPresent($core.bool value) => $_setBool(7, value);
+  set tunnelPrivateKeyPresent($core.bool value) => $_setBool(6, value);
   @$pb.TagNumber(8)
-  $core.bool hasTunnelPrivateKeyPresent() => $_has(7);
+  $core.bool hasTunnelPrivateKeyPresent() => $_has(6);
   @$pb.TagNumber(8)
   void clearTunnelPrivateKeyPresent() => $_clearField(8);
 }
@@ -1004,121 +991,6 @@ class Profile extends $pb.GeneratedMessage {
   void clearSelection() => $_clearField(9);
   @$pb.TagNumber(9)
   $1.Restriction ensureSelection() => $_ensure(8);
-}
-
-/// Independent of the user session; no credential bytes are exposed.
-class CredentialStatus extends $pb.GeneratedMessage {
-  factory CredentialStatus({
-    CredentialState? state,
-    $0.Timestamp? expiresAt,
-    $0.Timestamp? warningAt,
-    $core.bool? automaticRenewalSupported,
-    $1.Restriction? recovery,
-  }) {
-    final result = create();
-    if (state != null) result.state = state;
-    if (expiresAt != null) result.expiresAt = expiresAt;
-    if (warningAt != null) result.warningAt = warningAt;
-    if (automaticRenewalSupported != null)
-      result.automaticRenewalSupported = automaticRenewalSupported;
-    if (recovery != null) result.recovery = recovery;
-    return result;
-  }
-
-  CredentialStatus._();
-
-  factory CredentialStatus.fromBuffer($core.List<$core.int> data,
-          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
-  factory CredentialStatus.fromJson($core.String json,
-          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
-
-  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
-      _omitMessageNames ? '' : 'CredentialStatus',
-      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
-      createEmptyInstance: create)
-    ..aE<CredentialState>(1, _omitFieldNames ? '' : 'state',
-        enumValues: CredentialState.values)
-    ..aOM<$0.Timestamp>(2, _omitFieldNames ? '' : 'expiresAt',
-        subBuilder: $0.Timestamp.create)
-    ..aOM<$0.Timestamp>(3, _omitFieldNames ? '' : 'warningAt',
-        subBuilder: $0.Timestamp.create)
-    ..aOB(4, _omitFieldNames ? '' : 'automaticRenewalSupported')
-    ..aOM<$1.Restriction>(5, _omitFieldNames ? '' : 'recovery',
-        subBuilder: $1.Restriction.create)
-    ..hasRequiredFields = false;
-
-  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  CredentialStatus clone() => deepCopy();
-  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  CredentialStatus copyWith(void Function(CredentialStatus) updates) =>
-      super.copyWith((message) => updates(message as CredentialStatus))
-          as CredentialStatus;
-
-  @$core.override
-  $pb.BuilderInfo get info_ => _i;
-
-  @$core.pragma('dart2js:noInline')
-  static CredentialStatus create() => CredentialStatus._();
-  @$core.override
-  CredentialStatus createEmptyInstance() => create();
-  @$core.pragma('dart2js:noInline')
-  static CredentialStatus getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CredentialStatus>(create);
-  static CredentialStatus? _defaultInstance;
-
-  @$pb.TagNumber(1)
-  CredentialState get state => $_getN(0);
-  @$pb.TagNumber(1)
-  set state(CredentialState value) => $_setField(1, value);
-  @$pb.TagNumber(1)
-  $core.bool hasState() => $_has(0);
-  @$pb.TagNumber(1)
-  void clearState() => $_clearField(1);
-
-  /// Absence means no authoritative deadline is known, not unlimited validity.
-  @$pb.TagNumber(2)
-  $0.Timestamp get expiresAt => $_getN(1);
-  @$pb.TagNumber(2)
-  set expiresAt($0.Timestamp value) => $_setField(2, value);
-  @$pb.TagNumber(2)
-  $core.bool hasExpiresAt() => $_has(1);
-  @$pb.TagNumber(2)
-  void clearExpiresAt() => $_clearField(2);
-  @$pb.TagNumber(2)
-  $0.Timestamp ensureExpiresAt() => $_ensure(1);
-
-  @$pb.TagNumber(3)
-  $0.Timestamp get warningAt => $_getN(2);
-  @$pb.TagNumber(3)
-  set warningAt($0.Timestamp value) => $_setField(3, value);
-  @$pb.TagNumber(3)
-  $core.bool hasWarningAt() => $_has(2);
-  @$pb.TagNumber(3)
-  void clearWarningAt() => $_clearField(3);
-  @$pb.TagNumber(3)
-  $0.Timestamp ensureWarningAt() => $_ensure(2);
-
-  @$pb.TagNumber(4)
-  $core.bool get automaticRenewalSupported => $_getBF(3);
-  @$pb.TagNumber(4)
-  set automaticRenewalSupported($core.bool value) => $_setBool(3, value);
-  @$pb.TagNumber(4)
-  $core.bool hasAutomaticRenewalSupported() => $_has(3);
-  @$pb.TagNumber(4)
-  void clearAutomaticRenewalSupported() => $_clearField(4);
-
-  @$pb.TagNumber(5)
-  $1.Restriction get recovery => $_getN(4);
-  @$pb.TagNumber(5)
-  set recovery($1.Restriction value) => $_setField(5, value);
-  @$pb.TagNumber(5)
-  $core.bool hasRecovery() => $_has(4);
-  @$pb.TagNumber(5)
-  void clearRecovery() => $_clearField(5);
-  @$pb.TagNumber(5)
-  $1.Restriction ensureRecovery() => $_ensure(4);
 }
 
 class Session extends $pb.GeneratedMessage {
@@ -2672,7 +2544,6 @@ class Status extends $pb.GeneratedMessage {
     $core.Iterable<$1.Failure>? failures,
     $core.String? routeTable,
     ConnectionPhase? connectionPhase,
-    CredentialStatus? credential,
     $core.Iterable<PeerTransportStatus>? peerTransports,
     WindowsUpdatePolicy? windowsUpdatePolicy,
     EndpointExchange? endpointExchange,
@@ -2705,7 +2576,6 @@ class Status extends $pb.GeneratedMessage {
     if (failures != null) result.failures.addAll(failures);
     if (routeTable != null) result.routeTable = routeTable;
     if (connectionPhase != null) result.connectionPhase = connectionPhase;
-    if (credential != null) result.credential = credential;
     if (peerTransports != null) result.peerTransports.addAll(peerTransports);
     if (windowsUpdatePolicy != null)
       result.windowsUpdatePolicy = windowsUpdatePolicy;
@@ -2768,8 +2638,6 @@ class Status extends $pb.GeneratedMessage {
     ..aOS(25, _omitFieldNames ? '' : 'routeTable')
     ..aE<ConnectionPhase>(26, _omitFieldNames ? '' : 'connectionPhase',
         enumValues: ConnectionPhase.values)
-    ..aOM<CredentialStatus>(28, _omitFieldNames ? '' : 'credential',
-        subBuilder: CredentialStatus.create)
     ..pPM<PeerTransportStatus>(29, _omitFieldNames ? '' : 'peerTransports',
         subBuilder: PeerTransportStatus.create)
     ..aOM<WindowsUpdatePolicy>(30, _omitFieldNames ? '' : 'windowsUpdatePolicy',
@@ -3010,63 +2878,52 @@ class Status extends $pb.GeneratedMessage {
   @$pb.TagNumber(26)
   void clearConnectionPhase() => $_clearField(26);
 
-  @$pb.TagNumber(28)
-  CredentialStatus get credential => $_getN(24);
-  @$pb.TagNumber(28)
-  set credential(CredentialStatus value) => $_setField(28, value);
-  @$pb.TagNumber(28)
-  $core.bool hasCredential() => $_has(24);
-  @$pb.TagNumber(28)
-  void clearCredential() => $_clearField(28);
-  @$pb.TagNumber(28)
-  CredentialStatus ensureCredential() => $_ensure(24);
-
   @$pb.TagNumber(29)
-  $pb.PbList<PeerTransportStatus> get peerTransports => $_getList(25);
+  $pb.PbList<PeerTransportStatus> get peerTransports => $_getList(24);
 
   @$pb.TagNumber(30)
-  WindowsUpdatePolicy get windowsUpdatePolicy => $_getN(26);
+  WindowsUpdatePolicy get windowsUpdatePolicy => $_getN(25);
   @$pb.TagNumber(30)
   set windowsUpdatePolicy(WindowsUpdatePolicy value) => $_setField(30, value);
   @$pb.TagNumber(30)
-  $core.bool hasWindowsUpdatePolicy() => $_has(26);
+  $core.bool hasWindowsUpdatePolicy() => $_has(25);
   @$pb.TagNumber(30)
   void clearWindowsUpdatePolicy() => $_clearField(30);
   @$pb.TagNumber(30)
-  WindowsUpdatePolicy ensureWindowsUpdatePolicy() => $_ensure(26);
+  WindowsUpdatePolicy ensureWindowsUpdatePolicy() => $_ensure(25);
 
   @$pb.TagNumber(31)
-  EndpointExchange get endpointExchange => $_getN(27);
+  EndpointExchange get endpointExchange => $_getN(26);
   @$pb.TagNumber(31)
   set endpointExchange(EndpointExchange value) => $_setField(31, value);
   @$pb.TagNumber(31)
-  $core.bool hasEndpointExchange() => $_has(27);
+  $core.bool hasEndpointExchange() => $_has(26);
   @$pb.TagNumber(31)
   void clearEndpointExchange() => $_clearField(31);
   @$pb.TagNumber(31)
-  EndpointExchange ensureEndpointExchange() => $_ensure(27);
+  EndpointExchange ensureEndpointExchange() => $_ensure(26);
 
   @$pb.TagNumber(32)
-  LinkObservation get apiLink => $_getN(28);
+  LinkObservation get apiLink => $_getN(27);
   @$pb.TagNumber(32)
   set apiLink(LinkObservation value) => $_setField(32, value);
   @$pb.TagNumber(32)
-  $core.bool hasApiLink() => $_has(28);
+  $core.bool hasApiLink() => $_has(27);
   @$pb.TagNumber(32)
   void clearApiLink() => $_clearField(32);
   @$pb.TagNumber(32)
-  LinkObservation ensureApiLink() => $_ensure(28);
+  LinkObservation ensureApiLink() => $_ensure(27);
 
   @$pb.TagNumber(33)
-  LinkObservation get relayLink => $_getN(29);
+  LinkObservation get relayLink => $_getN(28);
   @$pb.TagNumber(33)
   set relayLink(LinkObservation value) => $_setField(33, value);
   @$pb.TagNumber(33)
-  $core.bool hasRelayLink() => $_has(29);
+  $core.bool hasRelayLink() => $_has(28);
   @$pb.TagNumber(33)
   void clearRelayLink() => $_clearField(33);
   @$pb.TagNumber(33)
-  LinkObservation ensureRelayLink() => $_ensure(29);
+  LinkObservation ensureRelayLink() => $_ensure(28);
 }
 
 /// Observed independently for the control API and the active Relay connection.

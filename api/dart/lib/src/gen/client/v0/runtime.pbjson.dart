@@ -247,28 +247,6 @@ final $typed_data.Uint8List enrollmentCertaintyDescriptor = $convert.base64Decod
     'VEEAASHgoaRU5ST0xMTUVOVF9DRVJUQUlOVFlfS05PV04QARIiCh5FTlJPTExNRU5UX0NFUlRB'
     'SU5UWV9VTkNFUlRBSU4QAg==');
 
-@$core.Deprecated('Use credentialStateDescriptor instead')
-const CredentialState$json = {
-  '1': 'CredentialState',
-  '2': [
-    {'1': 'CREDENTIAL_STATE_UNSPECIFIED', '2': 0},
-    {'1': 'CREDENTIAL_STATE_ABSENT', '2': 1},
-    {'1': 'CREDENTIAL_STATE_VALID', '2': 2},
-    {'1': 'CREDENTIAL_STATE_EXPIRING', '2': 3},
-    {'1': 'CREDENTIAL_STATE_EXPIRED', '2': 4},
-    {'1': 'CREDENTIAL_STATE_RENEWING', '2': 5},
-    {'1': 'CREDENTIAL_STATE_BLOCKED', '2': 6},
-  ],
-};
-
-/// Descriptor for `CredentialState`. Decode as a `google.protobuf.EnumDescriptorProto`.
-final $typed_data.Uint8List credentialStateDescriptor = $convert.base64Decode(
-    'Cg9DcmVkZW50aWFsU3RhdGUSIAocQ1JFREVOVElBTF9TVEFURV9VTlNQRUNJRklFRBAAEhsKF0'
-    'NSRURFTlRJQUxfU1RBVEVfQUJTRU5UEAESGgoWQ1JFREVOVElBTF9TVEFURV9WQUxJRBACEh0K'
-    'GUNSRURFTlRJQUxfU1RBVEVfRVhQSVJJTkcQAxIcChhDUkVERU5USUFMX1NUQVRFX0VYUElSRU'
-    'QQBBIdChlDUkVERU5USUFMX1NUQVRFX1JFTkVXSU5HEAUSHAoYQ1JFREVOVElBTF9TVEFURV9C'
-    'TE9DS0VEEAY=');
-
 @$core.Deprecated('Use connectionPhaseDescriptor instead')
 const ConnectionPhase$json = {
   '1': 'ConnectionPhase',
@@ -651,13 +629,6 @@ const StoredStatePresence$json = {
     },
     {'1': 'token_present', '3': 4, '4': 1, '5': 8, '10': 'tokenPresent'},
     {
-      '1': 'node_credential_present',
-      '3': 5,
-      '4': 1,
-      '5': 8,
-      '10': 'nodeCredentialPresent'
-    },
-    {
       '1': 'device_fingerprint_present',
       '3': 6,
       '4': 1,
@@ -679,6 +650,9 @@ const StoredStatePresence$json = {
       '10': 'tunnelPrivateKeyPresent'
     },
   ],
+  '9': [
+    {'1': 5, '2': 6},
+  ],
 };
 
 /// Descriptor for `StoredStatePresence`. Decode as a `google.protobuf.DescriptorProto`.
@@ -686,12 +660,11 @@ final $typed_data.Uint8List storedStatePresenceDescriptor = $convert.base64Decod
     'ChNTdG9yZWRTdGF0ZVByZXNlbmNlEiwKEmNhY2hlZF9tYXBfcHJlc2VudBgBIAEoCFIQY2FjaG'
     'VkTWFwUHJlc2VudBIoChBjYWNoZWRfbWFwX3ZhbGlkGAIgASgIUg5jYWNoZWRNYXBWYWxpZBI5'
     'ChltYXBfc2lnbmluZ190cnVzdF9wcmVzZW50GAMgASgIUhZtYXBTaWduaW5nVHJ1c3RQcmVzZW'
-    '50EiMKDXRva2VuX3ByZXNlbnQYBCABKAhSDHRva2VuUHJlc2VudBI2Chdub2RlX2NyZWRlbnRp'
-    'YWxfcHJlc2VudBgFIAEoCFIVbm9kZUNyZWRlbnRpYWxQcmVzZW50EjwKGmRldmljZV9maW5nZX'
-    'JwcmludF9wcmVzZW50GAYgASgIUhhkZXZpY2VGaW5nZXJwcmludFByZXNlbnQSPwocaWRlbnRp'
-    'dHlfcHJpdmF0ZV9rZXlfcHJlc2VudBgHIAEoCFIZaWRlbnRpdHlQcml2YXRlS2V5UHJlc2VudB'
-    'I7Chp0dW5uZWxfcHJpdmF0ZV9rZXlfcHJlc2VudBgIIAEoCFIXdHVubmVsUHJpdmF0ZUtleVBy'
-    'ZXNlbnQ=');
+    '50EiMKDXRva2VuX3ByZXNlbnQYBCABKAhSDHRva2VuUHJlc2VudBI8ChpkZXZpY2VfZmluZ2Vy'
+    'cHJpbnRfcHJlc2VudBgGIAEoCFIYZGV2aWNlRmluZ2VycHJpbnRQcmVzZW50Ej8KHGlkZW50aX'
+    'R5X3ByaXZhdGVfa2V5X3ByZXNlbnQYByABKAhSGWlkZW50aXR5UHJpdmF0ZUtleVByZXNlbnQS'
+    'OwoadHVubmVsX3ByaXZhdGVfa2V5X3ByZXNlbnQYCCABKAhSF3R1bm5lbFByaXZhdGVLZXlQcm'
+    'VzZW50SgQIBRAG');
 
 @$core.Deprecated('Use networkDescriptor instead')
 const Network$json = {
@@ -771,61 +744,6 @@ final $typed_data.Uint8List profileDescriptor = $convert.base64Decode(
     'UgVzdGF0ZRIWCgZhY3RpdmUYByABKAhSBmFjdGl2ZRIuChNzZWxlY3RlZF9uZXR3b3JrX2lkGA'
     'ggASgJUhFzZWxlY3RlZE5ldHdvcmtJZBI0CglzZWxlY3Rpb24YCSABKAsyFi5jbGllbnQudjAu'
     'UmVzdHJpY3Rpb25SCXNlbGVjdGlvbg==');
-
-@$core.Deprecated('Use credentialStatusDescriptor instead')
-const CredentialStatus$json = {
-  '1': 'CredentialStatus',
-  '2': [
-    {
-      '1': 'state',
-      '3': 1,
-      '4': 1,
-      '5': 14,
-      '6': '.client.v0.CredentialState',
-      '10': 'state'
-    },
-    {
-      '1': 'expires_at',
-      '3': 2,
-      '4': 1,
-      '5': 11,
-      '6': '.google.protobuf.Timestamp',
-      '10': 'expiresAt'
-    },
-    {
-      '1': 'warning_at',
-      '3': 3,
-      '4': 1,
-      '5': 11,
-      '6': '.google.protobuf.Timestamp',
-      '10': 'warningAt'
-    },
-    {
-      '1': 'automatic_renewal_supported',
-      '3': 4,
-      '4': 1,
-      '5': 8,
-      '10': 'automaticRenewalSupported'
-    },
-    {
-      '1': 'recovery',
-      '3': 5,
-      '4': 1,
-      '5': 11,
-      '6': '.client.v0.Restriction',
-      '10': 'recovery'
-    },
-  ],
-};
-
-/// Descriptor for `CredentialStatus`. Decode as a `google.protobuf.DescriptorProto`.
-final $typed_data.Uint8List credentialStatusDescriptor = $convert.base64Decode(
-    'ChBDcmVkZW50aWFsU3RhdHVzEjAKBXN0YXRlGAEgASgOMhouY2xpZW50LnYwLkNyZWRlbnRpYW'
-    'xTdGF0ZVIFc3RhdGUSOQoKZXhwaXJlc19hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1l'
-    'c3RhbXBSCWV4cGlyZXNBdBI5Cgp3YXJuaW5nX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLl'
-    'RpbWVzdGFtcFIJd2FybmluZ0F0Ej4KG2F1dG9tYXRpY19yZW5ld2FsX3N1cHBvcnRlZBgEIAEo'
-    'CFIZYXV0b21hdGljUmVuZXdhbFN1cHBvcnRlZBIyCghyZWNvdmVyeRgFIAEoCzIWLmNsaWVudC'
-    '52MC5SZXN0cmljdGlvblIIcmVjb3Zlcnk=');
 
 @$core.Deprecated('Use sessionDescriptor instead')
 const Session$json = {
@@ -1540,14 +1458,6 @@ const Status$json = {
       '10': 'connectionPhase'
     },
     {
-      '1': 'credential',
-      '3': 28,
-      '4': 1,
-      '5': 11,
-      '6': '.client.v0.CredentialStatus',
-      '10': 'credential'
-    },
-    {
       '1': 'peer_transports',
       '3': 29,
       '4': 3,
@@ -1588,6 +1498,9 @@ const Status$json = {
       '10': 'relayLink'
     },
   ],
+  '9': [
+    {'1': 28, '2': 29},
+  ],
 };
 
 /// Descriptor for `Status`. Decode as a `google.protobuf.DescriptorProto`.
@@ -1612,14 +1525,13 @@ final $typed_data.Uint8List statusDescriptor = $convert.base64Decode(
     'MoCzITLmNsaWVudC52MC5FbmRwb2ludFIOcmVsYXlFbmRwb2ludHMSLgoIZmFpbHVyZXMYGCAD'
     'KAsyEi5jbGllbnQudjAuRmFpbHVyZVIIZmFpbHVyZXMSHwoLcm91dGVfdGFibGUYGSABKAlSCn'
     'JvdXRlVGFibGUSRQoQY29ubmVjdGlvbl9waGFzZRgaIAEoDjIaLmNsaWVudC52MC5Db25uZWN0'
-    'aW9uUGhhc2VSD2Nvbm5lY3Rpb25QaGFzZRI7CgpjcmVkZW50aWFsGBwgASgLMhsuY2xpZW50Ln'
-    'YwLkNyZWRlbnRpYWxTdGF0dXNSCmNyZWRlbnRpYWwSRwoPcGVlcl90cmFuc3BvcnRzGB0gAygL'
-    'Mh4uY2xpZW50LnYwLlBlZXJUcmFuc3BvcnRTdGF0dXNSDnBlZXJUcmFuc3BvcnRzElIKFXdpbm'
-    'Rvd3NfdXBkYXRlX3BvbGljeRgeIAEoCzIeLmNsaWVudC52MC5XaW5kb3dzVXBkYXRlUG9saWN5'
-    'UhN3aW5kb3dzVXBkYXRlUG9saWN5EkgKEWVuZHBvaW50X2V4Y2hhbmdlGB8gASgLMhsuY2xpZW'
-    '50LnYwLkVuZHBvaW50RXhjaGFuZ2VSEGVuZHBvaW50RXhjaGFuZ2USNQoIYXBpX2xpbmsYICAB'
-    'KAsyGi5jbGllbnQudjAuTGlua09ic2VydmF0aW9uUgdhcGlMaW5rEjkKCnJlbGF5X2xpbmsYIS'
-    'ABKAsyGi5jbGllbnQudjAuTGlua09ic2VydmF0aW9uUglyZWxheUxpbms=');
+    'aW9uUGhhc2VSD2Nvbm5lY3Rpb25QaGFzZRJHCg9wZWVyX3RyYW5zcG9ydHMYHSADKAsyHi5jbG'
+    'llbnQudjAuUGVlclRyYW5zcG9ydFN0YXR1c1IOcGVlclRyYW5zcG9ydHMSUgoVd2luZG93c191'
+    'cGRhdGVfcG9saWN5GB4gASgLMh4uY2xpZW50LnYwLldpbmRvd3NVcGRhdGVQb2xpY3lSE3dpbm'
+    'Rvd3NVcGRhdGVQb2xpY3kSSAoRZW5kcG9pbnRfZXhjaGFuZ2UYHyABKAsyGy5jbGllbnQudjAu'
+    'RW5kcG9pbnRFeGNoYW5nZVIQZW5kcG9pbnRFeGNoYW5nZRI1CghhcGlfbGluaxggIAEoCzIaLm'
+    'NsaWVudC52MC5MaW5rT2JzZXJ2YXRpb25SB2FwaUxpbmsSOQoKcmVsYXlfbGluaxghIAEoCzIa'
+    'LmNsaWVudC52MC5MaW5rT2JzZXJ2YXRpb25SCXJlbGF5TGlua0oECBwQHQ==');
 
 @$core.Deprecated('Use linkObservationDescriptor instead')
 const LinkObservation$json = {
