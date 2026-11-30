@@ -99,7 +99,7 @@ func signedFixture(t *testing.T, origin string, now time.Time, revision uint64) 
 	root := signing.BootstrapRoot{KeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:]), PublicKey: public}
 	metadata := signing.BootstrapMetadata{Origin: origin, Revision: revision, IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Hour), Bundles: fixture(t)}
 	start, end := now.Add(-time.Hour), now.Add(2*time.Hour)
-	for _, bundle := range []*signing.BootstrapTrustBundle{&metadata.Bundles.TrustBundle, &metadata.Bundles.NodeCredentialTrustBundle, &metadata.Bundles.RelayTrustBundle} {
+	for _, bundle := range []*signing.BootstrapTrustBundle{&metadata.Bundles.TrustBundle, &metadata.Bundles.RelayTrustBundle} {
 		for i := range bundle.Keys {
 			bundle.Keys[i].NotBefore, bundle.Keys[i].NotAfter = &start, &end
 		}

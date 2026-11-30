@@ -61,9 +61,9 @@ func sessionSignedFixtureAt(t *testing.T, now time.Time) (*state.Store, *cleanup
 		return signing.BootstrapTrustBundle{Version: 1, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{{KeyID: id, Algorithm: "ed25519", PublicKey: base64.RawURLEncoding.EncodeToString(public), NotBefore: &before, NotAfter: &after}}}, key
 	}
 	mapBundle, mapKey := bundle(61)
-	nodeBundle, nodeKey := bundle(62)
+
 	relayBundle, _ := bundle(63)
-	raw, err := json.Marshal(signing.ServerKeyResponse{TrustBundle: mapBundle, NodeCredentialTrustBundle: nodeBundle, RelayTrustBundle: relayBundle})
+	raw, err := json.Marshal(signing.ServerKeyResponse{TrustBundle: mapBundle, RelayTrustBundle: relayBundle})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,17 +76,6 @@ func sessionSignedFixtureAt(t *testing.T, now time.Time) (*state.Store, *cleanup
 		p.Connection.Deadline = now.Add(30 * time.Second)
 		p.Connection.Request = &state.ConnectionRequest{InstanceID: sessionEpoch, Revision: 1, ClockEpoch: sessionEpoch, Uptime: time.Hour, UpperUptime: time.Hour}
 		p.Trust = state.ServerTrust{KeyID: trust.KeyID, AnnouncementID: trust.ID, Bundle: trust.Bundle}
-		scopes := []string{"node:register", "node:map", "node:endpoint"}
-		payload, err := coordinator.NodeCredentialSigningPayload(nodeBundle.ActiveKeyID, p.Attempt.NetworkID, p.Attempt.NodeID, scopes, p.Attempt.CredentialEnds)
-		if err != nil {
-			t.Fatal(err)
-		}
-		claims := coordinator.NodeCredentialClaims{Version: 3, Algorithm: "ed25519-node-credential-v3", KeyID: nodeBundle.ActiveKeyID, NetworkID: p.Attempt.NetworkID, NodeID: p.Attempt.NodeID, Scopes: scopes, ExpiresAt: p.Attempt.CredentialEnds, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(nodeKey, payload))}
-		raw, err := json.Marshal(claims)
-		if err != nil {
-			t.Fatal(err)
-		}
-		p.Secrets.NodeCredential = "enc_" + base64.RawURLEncoding.EncodeToString(raw)
 	})
 	private, err := ecdh.X25519().NewPrivateKey(profile.Keys.WireGuardPrivate)
 	if err != nil {

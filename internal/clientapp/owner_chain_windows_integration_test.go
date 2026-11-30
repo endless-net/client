@@ -321,7 +321,7 @@ func TestWindowsRuntimeAgainstActualOwnerChain(t *testing.T) {
 	} else {
 		original = prepareOwnerChainState(t, c, input.Bootstrap)
 	}
-	var registeredID, credential, registrationRequest string
+	var registeredID, registrationRequest string
 	var recoveryUntil time.Time
 	for cycle := range 2 {
 		build, digest := runtimeMetadata(t)
@@ -399,15 +399,15 @@ func TestWindowsRuntimeAgainstActualOwnerChain(t *testing.T) {
 				}
 				if cycle == 0 && profile.Attempt.Uncertain || cycle == 1 && profile.Attempt.Phase == enrollment.Registered {
 					if cycle == 0 {
-						if !lostReply.lost.Load() || profile.Attempt.NodeID != "" || profile.Secrets.NodeCredential != "" || profile.Secrets.RegistrationRequest == "" || profile.Attempt.RecoveryUntil.IsZero() {
+						if !lostReply.lost.Load() || profile.Attempt.NodeID != "" || profile.Secrets.RegistrationRequest == "" || profile.Attempt.RecoveryUntil.IsZero() {
 							t.Fatal("owner-chain lost response produced false success or lost recovery")
 						}
 						registrationRequest, recoveryUntil = profile.Secrets.RegistrationRequest, profile.Attempt.RecoveryUntil
 					} else {
-						if profile.Attempt.AccountID != "account" || profile.Attempt.NetworkID != "network" || profile.Attempt.NodeID == "" || profile.Secrets.NodeCredential == "" || profile.RemoteInFlight || profile.Attempt.Uncertain || profile.Secrets.RegistrationRequest != registrationRequest || !profile.Attempt.RecoveryUntil.Equal(recoveryUntil) {
+						if profile.Attempt.AccountID != "account" || profile.Attempt.NetworkID != "network" || profile.Attempt.NodeID == "" || profile.RemoteInFlight || profile.Attempt.Uncertain || profile.Secrets.RegistrationRequest != registrationRequest || !profile.Attempt.RecoveryUntil.Equal(recoveryUntil) {
 							t.Fatal("owner-chain restart changed original request/budget or failed registration")
 						}
-						registeredID, credential = profile.Attempt.NodeID, profile.Secrets.NodeCredential
+						registeredID = profile.Attempt.NodeID
 						assertOwnerChainNodeList(t, runtime.http, profile)
 					}
 					connection, err := localipc.Connect(budget(t), runtime.PipeConfig())
@@ -421,7 +421,7 @@ func TestWindowsRuntimeAgainstActualOwnerChain(t *testing.T) {
 						t.Fatal("owner-chain IPC status", err)
 					}
 					projection := status.Status
-					if projection.ConnectionPhase != clientv0.ConnectionPhase_CONNECTION_PHASE_DISCONNECTED || projection.StoredState == nil || projection.StoredState.NodeCredentialPresent != (cycle == 1) || !projection.StoredState.DeviceFingerprintPresent {
+					if projection.ConnectionPhase != clientv0.ConnectionPhase_CONNECTION_PHASE_DISCONNECTED || projection.StoredState == nil || (projection.NodeId != "") != (cycle == 1) || !projection.StoredState.DeviceFingerprintPresent {
 						t.Fatal("owner-chain IPC lost confirmed registration/disconnected state")
 					}
 					if cycle == 0 && (projection.ControlState == clientv0.ControlState_CONTROL_STATE_REGISTERED || projection.NodeId != "") || cycle == 1 && (projection.ControlState != clientv0.ControlState_CONTROL_STATE_REGISTERED || projection.NodeId != registeredID || projection.AccountId != "account" || projection.Network == nil || projection.Network.Id != "network") {
@@ -431,7 +431,7 @@ func TestWindowsRuntimeAgainstActualOwnerChain(t *testing.T) {
 					if err != nil {
 						t.Fatal("owner-chain IPC leaked credential")
 					}
-					for _, secret := range []string{credential, profile.Secrets.Access, profile.Secrets.Renewal, profile.Secrets.RequestProof, profile.Secrets.PollProof} {
+					for _, secret := range []string{profile.Secrets.Access, profile.Secrets.Renewal, profile.Secrets.RequestProof, profile.Secrets.PollProof} {
 						if secret != "" && bytes.Contains(encoded, []byte(secret)) {
 							t.Fatal("owner-chain IPC leaked credential")
 						}

@@ -87,7 +87,7 @@ func PrepareApprovalState(p state.Profile, target ApprovalTarget, base string, n
 		}
 		return p, nil
 	}
-	if p.Attempt.BrowserApproval || p.RemoteInFlight || p.Attempt.Uncertain || p.Secrets.RegistrationRequest != "" || p.Secrets.NodeCredential != "" {
+	if p.Attempt.BrowserApproval || p.RemoteInFlight || p.Attempt.Uncertain || p.Secrets.RegistrationRequest != "" || p.Attempt.Phase == enrollment.Registered {
 		return state.Profile{}, approvalmodel.ErrProtocol
 	}
 	raw, err := PrepareApproval(p, target)

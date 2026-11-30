@@ -56,19 +56,7 @@ func (c *Controller) projectObservation(s state.State, caller localipc.Principal
 	r.ServiceState = clientv0.ServiceState_SERVICE_STATE_NEEDS_ENROLLMENT
 	r.ControlState = clientv0.ControlState_CONTROL_STATE_NOT_REGISTERED
 	session, _ := profile.CurrentSession()
-	credential, credentialEnds, _ := profile.CurrentNodeCredential()
 	r.StoredState = &clientv0.StoredStatePresence{IdentityPrivateKeyPresent: len(profile.Keys.IdentityPrivate) != 0, TunnelPrivateKeyPresent: len(profile.Keys.WireGuardPrivate) != 0, TokenPresent: session.Access != ""}
-	r.StoredState.NodeCredentialPresent = credential != ""
-	if profile.Attempt != nil && credential != "" {
-		r.Credential = &clientv0.CredentialStatus{State: clientv0.CredentialState_CREDENTIAL_STATE_UNSPECIFIED}
-		if !credentialEnds.IsZero() {
-			r.Credential.ExpiresAt = timestamppb.New(credentialEnds)
-			r.Credential.State = clientv0.CredentialState_CREDENTIAL_STATE_VALID
-			if !c.config.Now().Before(credentialEnds) {
-				r.Credential.State = clientv0.CredentialState_CREDENTIAL_STATE_EXPIRED
-			}
-		}
-	}
 	r.StoredState.DeviceFingerprintPresent = profile.Attempt != nil && profile.Attempt.DeviceKeyHash != [32]byte{}
 	if session.Access != "" && !session.ExpiresAt.IsZero() {
 		r.Session = c.projectSession(session)

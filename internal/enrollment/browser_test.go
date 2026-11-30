@@ -21,7 +21,7 @@ func TestBrowserApprovalKeepsOneDeadlineAndBindsContextOnce(t *testing.T) {
 	if _, err := a.BeginBrowserApproval("", "", now.Add(time.Second)); !errors.Is(err, ErrTransition) {
 		t.Fatal("approval restarted its deadline", err)
 	}
-	if _, err := a.Complete("node", now.Add(time.Hour), now); !errors.Is(err, ErrInvalid) {
+	if _, err := a.Complete("node", now); !errors.Is(err, ErrInvalid) {
 		t.Fatal("unassigned observation registered a Node", err)
 	}
 	a, err = a.BindBrowserContext("owner-account", "owner-network", now.Add(time.Second))
@@ -71,7 +71,7 @@ func TestBrowserCancelledUnknownContextUsesOriginalRecoveryWindow(t *testing.T) 
 	if err != nil || a.Phase != Cancelled || !a.RecoveryUntil.Equal(recovery) {
 		t.Fatal("original committed context not recoverable", err)
 	}
-	a, err = a.ResolveCommittedRegistration("node", now.Add(time.Hour), now.Add(2*time.Second))
+	a, err = a.ResolveCommittedRegistration("node", now.Add(2*time.Second))
 	if err != nil || a.Validate() != nil || a.Phase != Registered || !a.RecoveryUntil.Equal(recovery) {
 		t.Fatal("verified committed browser result could not resolve cancel", err)
 	}

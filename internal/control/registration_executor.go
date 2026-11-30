@@ -185,17 +185,16 @@ func (e *RegistrationExecutor) apply(p state.Profile, result RegisteredResult, c
 		p.Registration.NextCallAt = registrationNextCall(a, now.Add(e.config.RetryInterval))
 		return p, nil
 	}
-	if result.AccountID != a.AccountID || result.NetworkID != a.NetworkID || result.NodeID == "" || result.Credential == "" || !result.CredentialEnds.After(now) {
+	if result.AccountID != a.AccountID || result.NetworkID != a.NetworkID || result.NodeID == "" || result.response == nil || result.response.MapSignature == nil || !result.response.MapSignature.ExpiresAt.After(now) {
 		return p, ErrRegistrationProtocol
 	}
 	// A fresh verified result is the only path to Registered. The projection
 	// remains disconnected; no map or OS network effect is applied here.
-	a, err = a.ResolveCommittedRegistration(result.NodeID, result.CredentialEnds, now)
+	a, err = a.ResolveCommittedRegistration(result.NodeID, now)
 	if err != nil {
 		return p, err
 	}
 	p.Attempt = &a
-	p.Secrets.NodeCredential = result.Credential
 	if p.JoinTokenDigest != "" {
 		identity, err := p.RegistrationIdentity(len(p.Secrets.RegistrationRequest))
 		if err != nil {

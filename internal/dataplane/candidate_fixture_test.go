@@ -74,10 +74,10 @@ func candidateAccountFixture(t *testing.T, engine string, now time.Time, account
 		return signing.BootstrapTrustBundle{Version: 1, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{{KeyID: id, Algorithm: "ed25519", PublicKey: base64.RawURLEncoding.EncodeToString(public), NotBefore: &before, NotAfter: &after}}}, key
 	}
 	maps, mapKey := bundle(81)
-	nodes, nodeKey := bundle(82)
+
 	relays, _ := bundle(83)
 	f.mapKey = mapKey
-	raw, err := json.Marshal(signing.ServerKeyResponse{TrustBundle: maps, NodeCredentialTrustBundle: nodes, RelayTrustBundle: relays})
+	raw, err := json.Marshal(signing.ServerKeyResponse{TrustBundle: maps, RelayTrustBundle: relays})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,18 +102,7 @@ func candidateAccountFixture(t *testing.T, engine string, now time.Time, account
 	attempt.AccountID = account
 	attempt.NetworkID = "network"
 	attempt.NodeID = "node"
-	attempt.CredentialEnds = now.Add(time.Hour)
-	scopes := []string{"node:register", "node:map", "node:endpoint"}
-	payload, err := coordinator.NodeCredentialSigningPayload(nodes.ActiveKeyID, "network", "node", scopes, attempt.CredentialEnds)
-	if err != nil {
-		t.Fatal(err)
-	}
-	claims := coordinator.NodeCredentialClaims{Version: 3, Algorithm: "ed25519-node-credential-v3", KeyID: nodes.ActiveKeyID, NetworkID: "network", NodeID: "node", Scopes: scopes, ExpiresAt: attempt.CredentialEnds, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(nodeKey, payload))}
-	raw, err = json.Marshal(claims)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.profile = state.Profile{ID: profileID, ControlOrigin: f.trust.Origin, Keys: keys, Attempt: &attempt, Trust: state.ServerTrust{KeyID: f.trust.KeyID, AnnouncementID: f.trust.ID, Bundle: f.trust.Bundle}, Secrets: state.RemoteSecrets{NodeCredential: "enc_" + base64.RawURLEncoding.EncodeToString(raw)}, Connection: &state.ConnectionState{}}
+	f.profile = state.Profile{ID: profileID, ControlOrigin: f.trust.Origin, Keys: keys, Attempt: &attempt, Trust: state.ServerTrust{KeyID: f.trust.KeyID, AnnouncementID: f.trust.ID, Bundle: f.trust.Bundle}, Connection: &state.ConnectionState{}}
 	if _, err := f.profile.Connection.AcceptIntent(state.IntentConnected, now); err != nil {
 		t.Fatal(err)
 	}

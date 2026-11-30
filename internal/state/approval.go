@@ -48,7 +48,7 @@ func validateApproval(p Profile) error {
 		return ErrCorrupt
 	}
 	q, err := coordinator.DecodeCreateNodeEnrollmentRequest([]byte(p.Secrets.RegistrationRequest), len(p.Secrets.RegistrationRequest))
-	if err != nil || !validID(p.Secrets.RegistrationID) || q.IdempotencyID != p.Secrets.RegistrationID || q.Hostname != p.Hostname || q.JoinToken != "" || q.NodeCredential != "" || q.RegistrationBinding != "" || q.SessionTokenBinding != "" || q.NetworkID == "" && q.NetworkName == "" || coordinator.VerifyRegisterNodeIdentityProof(q) != nil {
+	if err != nil || !validID(p.Secrets.RegistrationID) || q.IdempotencyID != p.Secrets.RegistrationID || q.Hostname != p.Hostname || q.JoinToken != "" || q.SessionTokenBinding != "" || q.NetworkID == "" && q.NetworkName == "" || coordinator.VerifyRegisterNodeIdentityProof(q) != nil {
 		return ErrCorrupt
 	}
 	fingerprint, err := p.Keys.Fingerprint()

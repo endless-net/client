@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -16,13 +17,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/endless-net/client/internal/testwire"
+
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	wire "github.com/endless-net/coordinator/api/publicquery/v1"
 	"github.com/endless-net/coordinator/api/publicquery/v1/publicqueryv1connect"
 	signing "github.com/endless-net/signing/api/contract"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type registrationFixture struct {
@@ -71,9 +73,11 @@ func newRegistrationFixture(t *testing.T) registrationFixture {
 	public := key.Public().(ed25519.PublicKey)
 	digest := sha256.Sum256(public)
 	bundles := fixture(t)
-	bundles.NodeCredentialTrustBundle.Keys[0].KeyID = "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:])
-	bundles.NodeCredentialTrustBundle.Keys[0].PublicKey = base64.RawURLEncoding.EncodeToString(public)
-	bundles.NodeCredentialTrustBundle.ActiveKeyID = bundles.NodeCredentialTrustBundle.Keys[0].KeyID
+	bundles.TrustBundle.Keys[0].KeyID = "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:])
+	bundles.TrustBundle.Keys[0].PublicKey = base64.RawURLEncoding.EncodeToString(public)
+	bundles.TrustBundle.ActiveKeyID = bundles.TrustBundle.Keys[0].KeyID
+	before, after := clock.Add(-time.Hour), clock.Add(4*time.Hour)
+	bundles.TrustBundle.Keys[0].NotBefore, bundles.TrustBundle.Keys[0].NotAfter = &before, &after
 	announcement, err := DecodeAnnouncement(p.ControlOrigin, encode(t, bundles), *clock)
 	if err != nil {
 		t.Fatal(err)
@@ -82,24 +86,27 @@ func newRegistrationFixture(t *testing.T) registrationFixture {
 	f := registrationFixture{store: e.store, memory: server.memory, p: p, request: request, original: original, announcement: announcement, key: key, now: *clock}
 	f.result = coordinator.RegisterNodeResponse{SchemaVersion: 2, IdempotencyID: request.IdempotencyID, RegistrationBinding: coordinator.RegistrationIdentityProofBinding(request),
 		Network: coordinator.Network{ID: request.NetworkID, AccountID: request.AccountID}, Node: coordinator.Node{ID: "node", NetworkID: request.NetworkID, IdentityPublicKey: request.IdentityPublicKey, PublicKey: request.PublicKey, DeviceFingerprint: request.DeviceFingerprint}}
-	f.sign(t, bundles.NodeCredentialTrustBundle.ActiveKeyID, "node:register", f.now.Add(time.Hour))
+	f.sign(t, bundles.TrustBundle.ActiveKeyID, f.now.Add(time.Hour))
 	return f
 }
 
-func (f *registrationFixture) sign(t *testing.T, keyID, scope string, expires time.Time) {
+func (f *registrationFixture) sign(t *testing.T, keyID string, expires time.Time) {
 	t.Helper()
-	claims := coordinator.NodeCredentialClaims{Version: 3, Algorithm: "ed25519-node-credential-v3", KeyID: keyID, NetworkID: f.request.NetworkID, NodeID: "node", Scopes: []string{scope}, ExpiresAt: expires}
-	payload, err := coordinator.NodeCredentialSigningPayload(keyID, claims.NetworkID, claims.NodeID, claims.Scopes, claims.ExpiresAt)
+	issued := f.now.Add(-time.Second)
+	sig := &coordinator.MapSignature{Version: 9, Algorithm: "ed25519-network-map-v9", KeyID: keyID, IssuedAt: issued, ExpiresAt: expires}
+	payload, err := coordinator.NetworkMapSigningPayload(f.result.Snapshot(), keyID, issued, expires)
 	if err != nil {
 		t.Fatal(err)
 	}
-	claims.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.key, payload))
-	f.result.NodeCredential = "enc_" + base64.RawURLEncoding.EncodeToString(encode(t, claims))
+	hash := sha256.Sum256(payload)
+	sig.PayloadHash = hex.EncodeToString(hash[:])
+	sig.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.key, payload))
+	f.result.MapSignature = sig
 }
 
 func (f *registrationFixture) adapter(t *testing.T, roundTrip transport) *Registration {
 	t.Helper()
-	r, err := NewRegistration(&http.Client{Transport: roundTrip}, staticAnnouncement{f.announcement}, RegistrationConfig{MaxRequestBytes: 16384, MaxResponseBytes: 65536, MaxCredentialBytes: 8192, Now: func() time.Time { return f.now }})
+	r, err := NewRegistration(&http.Client{Transport: roundTrip}, staticAnnouncement{f.announcement}, RegistrationConfig{MaxRequestBytes: 16384, MaxResponseBytes: 65536, Now: func() time.Time { return f.now }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +130,7 @@ func TestDirectRegistrationOriginalRequestAndVerifiedDisconnectedResult(t *testi
 		return rpcResponse(t, req, registrationMessage(f.result)), nil
 	})
 	got, err := r.Register(context.Background(), f.p, f.original)
-	if err != nil || got.NodeID != "node" || got.AccountID != "account" || got.NetworkID != "network" || got.Credential != f.result.NodeCredential || calls != 1 {
+	if err != nil || got.NodeID != "node" || got.AccountID != "account" || got.NetworkID != "network" || calls != 1 {
 		t.Fatal("verified result missing", err)
 	}
 	// Result intentionally has no map, routes, peers, connected flag or UI grant.
@@ -133,7 +140,7 @@ func TestDirectRegistrationOriginalRequestAndVerifiedDisconnectedResult(t *testi
 }
 
 func TestDirectRegistrationRejectsForeignOrInvalidCredential(t *testing.T) {
-	for _, name := range []string{"account", "network", "node", "operation", "proof", "device", "signature", "purpose", "scope", "expiry", "unknown"} {
+	for _, name := range []string{"account", "network", "node", "operation", "proof", "device", "signature", "purpose", "expiry", "unknown"} {
 		t.Run(name, func(t *testing.T) {
 			f := newRegistrationFixture(t)
 			switch name {
@@ -150,21 +157,18 @@ func TestDirectRegistrationRejectsForeignOrInvalidCredential(t *testing.T) {
 			case "device":
 				f.result.Node.PublicKey = "foreign"
 			case "signature":
-				claims, _ := coordinator.DecodeNodeCredential(f.result.NodeCredential, 8192)
+
 				f.key = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{8}, 32))
-				f.sign(t, claims.KeyID, "node:register", f.now.Add(time.Hour))
+				f.sign(t, f.result.MapSignature.KeyID, f.now.Add(time.Hour))
 			case "purpose":
 				var bundle signing.ServerKeyResponse
 				if json.Unmarshal(f.announcement.Bundle, &bundle) != nil {
 					t.Fatal("bundle")
 				}
-				f.sign(t, bundle.TrustBundle.ActiveKeyID, "node:register", f.now.Add(time.Hour))
-			case "scope":
-				claims, _ := coordinator.DecodeNodeCredential(f.result.NodeCredential, 8192)
-				f.sign(t, claims.KeyID, "node:map", f.now.Add(time.Hour))
+				f.sign(t, bundle.RelayTrustBundle.ActiveKeyID, f.now.Add(time.Hour))
 			case "expiry":
-				claims, _ := coordinator.DecodeNodeCredential(f.result.NodeCredential, 8192)
-				f.sign(t, claims.KeyID, "node:register", f.now)
+
+				f.sign(t, f.result.MapSignature.KeyID, f.now)
 			}
 			r := f.adapter(t, func(req *http.Request) (*http.Response, error) {
 				response := registrationMessage(f.result)
@@ -197,6 +201,7 @@ func TestJoinRegistrationReplaysFrozenProofWithoutSession(t *testing.T) {
 		t.Fatal("invalid join proof", err)
 	}
 	f.result.RegistrationBinding = coordinator.RegistrationIdentityProofBinding(request)
+	f.sign(t, f.result.MapSignature.KeyID, f.now.Add(time.Hour))
 	var first []byte
 	calls := 0
 	r := f.adapter(t, func(req *http.Request) (*http.Response, error) {
@@ -223,7 +228,7 @@ func TestJoinRegistrationReplaysFrozenProofWithoutSession(t *testing.T) {
 		t.Fatal("could not restore request", err)
 	}
 	got, err := r.Register(t.Context(), f.p, replay)
-	if err != nil || calls != 2 || got.NodeID != "node" || got.Credential != f.result.NodeCredential {
+	if err != nil || calls != 2 || got.NodeID != "node" {
 		t.Fatal("failed to verify receipt", err, calls)
 	}
 	f.p.JoinTokenDigest = state.CredentialDigest("different-key")
@@ -280,7 +285,7 @@ func TestJoinRegistrationReplaysFrozenProofWithoutSession(t *testing.T) {
 	p := saved.Profiles[f.p.ID]
 	payload, err := json.Marshal(p)
 	if err != nil || bytes.Contains(payload, []byte(key)) || p.Secrets.RegistrationRequest != "" ||
-		p.Secrets.NodeCredential != f.result.NodeCredential || p.JoinReceipt == nil || p.JoinReceipt.Binding != f.result.RegistrationBinding || calls != 2 {
+		p.JoinReceipt == nil || p.JoinReceipt.Binding != f.result.RegistrationBinding || calls != 2 {
 		t.Fatal("key not retired together with verified registration", err, calls)
 	}
 }
@@ -335,7 +340,7 @@ func TestDirectRegistrationLostResponseHasNoRetryOrSecretError(t *testing.T) {
 }
 
 func TestDirectRegistrationResponseBudgetsAndLateResult(t *testing.T) {
-	for _, name := range []string{"oversize", "credential_size", "http_error", "content_type", "late", "cancelled_body"} {
+	for _, name := range []string{"oversize", "http_error", "content_type", "late", "cancelled_body"} {
 		t.Run(name, func(t *testing.T) {
 			f := newRegistrationFixture(t)
 			ctx, cancel := context.WithCancel(context.Background())
@@ -359,9 +364,6 @@ func TestDirectRegistrationResponseBudgetsAndLateResult(t *testing.T) {
 				}
 				return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": []string{media}}, Body: io.NopCloser(bytes.NewReader(raw)), Request: req}, nil
 			})
-			if name == "credential_size" {
-				r.config.MaxCredentialBytes = 1
-			}
 			got, err := r.Register(ctx, f.p, f.original)
 			if err == nil || got != (RegisteredResult{}) || calls != 1 || strings.Contains(err.Error(), "secret") {
 				t.Fatal("unsafe result", err)
@@ -376,20 +378,9 @@ func matchesNativeProof(m *wire.RegisterNodeRequest, expected coordinator.Regist
 }
 
 func registrationMessage(r coordinator.RegisterNodeResponse) *wire.RegisterNodeResponse {
-	return &wire.RegisterNodeResponse{Result: &wire.RegisterNodeResponse_Registration{
-		Registration: testRegistration(r),
-	}}
+	return &wire.RegisterNodeResponse{Registration: testRegistration(r)}
 }
 
 func testRegistration(r coordinator.RegisterNodeResponse) *wire.NodeRegistration {
-	return &wire.NodeRegistration{IdempotencyId: r.IdempotencyID, NodeCredential: r.NodeCredential,
-		Map: &wire.NetworkMapSnapshot{RegistrationBinding: r.RegistrationBinding,
-			Revision: &wire.MapRevision{Network: r.Revision.Network, Global: r.Revision.Global},
-			Network:  &wire.MapNetwork{Id: r.Network.ID, AccountId: r.Network.AccountID, CreatedAt: timestamppb.New(r.Network.CreatedAt)},
-			Node: &wire.MapNode{Id: r.Node.ID, NetworkId: r.Node.NetworkID, Hostname: r.Node.Hostname,
-				IdentityPublicKey: r.Node.IdentityPublicKey, PublicKey: r.Node.PublicKey, DeviceFingerprint: r.Node.DeviceFingerprint,
-				CreatedAt: timestamppb.New(r.Node.CreatedAt), UpdatedAt: timestamppb.New(r.Node.UpdatedAt), LastSeen: timestamppb.New(r.Node.LastSeen),
-			},
-		},
-	}
+	return testwire.Registration(r)
 }

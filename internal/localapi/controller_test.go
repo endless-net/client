@@ -428,7 +428,7 @@ func (a *testAnnouncements) Fetch(_ context.Context, origin string) (control.Ann
 		key := signingcontract.BootstrapTrustKey{KeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:]), Algorithm: "ed25519", PublicKey: base64.RawURLEncoding.EncodeToString(raw)}
 		return signingcontract.BootstrapTrustBundle{Version: 1, ActiveKeyID: key.KeyID, Keys: []signingcontract.BootstrapTrustKey{key}}
 	}
-	raw, err := json.Marshal(signingcontract.ServerKeyResponse{TrustBundle: bundle(1), NodeCredentialTrustBundle: bundle(2 + a.variant), RelayTrustBundle: bundle(9)})
+	raw, err := json.Marshal(signingcontract.ServerKeyResponse{TrustBundle: bundle(1), RelayTrustBundle: bundle(9 + a.variant)})
 	if err != nil {
 		return control.Announcement{}, err
 	}

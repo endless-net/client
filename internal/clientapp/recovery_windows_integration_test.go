@@ -10,6 +10,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -110,21 +111,14 @@ func (f *recoveryRemote) RegisterNode(ctx context.Context, r *connect.Request[wi
 	if !f.replay {
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("lost reply fixture"))
 	}
-	expires := p.Attempt.CreatedAt.Add(time.Hour)
-	claims := coordinator.NodeCredentialClaims{Version: 3, Algorithm: "ed25519-node-credential-v3", KeyID: f.keyID, NetworkID: q.NetworkID, NodeID: "node", Scopes: []string{"node:register"}, ExpiresAt: expires}
-	payload, err := coordinator.NodeCredentialSigningPayload(f.keyID, claims.NetworkID, claims.NodeID, claims.Scopes, expires)
-	if err != nil {
-		return nil, err
-	}
-	claims.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.key, payload))
-	encoded, err := json.Marshal(claims)
-	if err != nil {
-		return nil, err
-	}
+	issued := p.Attempt.CreatedAt
 	result := coordinator.RegisterNodeResponse{SchemaVersion: 2, IdempotencyID: q.IdempotencyID, RegistrationBinding: coordinator.RegistrationIdentityProofBinding(q),
 		Network: coordinator.Network{ID: q.NetworkID, AccountID: q.AccountID}, Node: coordinator.Node{ID: "node", NetworkID: q.NetworkID, IdentityPublicKey: q.IdentityPublicKey, PublicKey: q.PublicKey, DeviceFingerprint: q.DeviceFingerprint},
-		NodeCredential: "enc_" + base64.RawURLEncoding.EncodeToString(encoded)}
-	return connect.NewResponse(&wire.RegisterNodeResponse{Result: &wire.RegisterNodeResponse_Registration{Registration: testwire.Registration(result)}}), nil
+	}
+	if err := signRecoveryMap(&result, f.keyID, f.key, issued); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&wire.RegisterNodeResponse{Registration: testwire.Registration(result)}), nil
 }
 
 type recoveryBootstrap struct {
@@ -144,7 +138,7 @@ func (f *recoveryBootstrap) prepare(t *testing.T, origin string, bundles signing
 	root := signing.BootstrapRoot{KeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:]), PublicKey: public}
 	now := time.Now().UTC()
 	start, expires := now.Add(-time.Hour), now.Add(2*time.Hour)
-	for _, b := range []*signing.BootstrapTrustBundle{&bundles.TrustBundle, &bundles.NodeCredentialTrustBundle, &bundles.RelayTrustBundle} {
+	for _, b := range []*signing.BootstrapTrustBundle{&bundles.TrustBundle, &bundles.RelayTrustBundle} {
 		for i := range b.Keys {
 			b.Keys[i].NotBefore, b.Keys[i].NotAfter = &start, &expires
 		}
@@ -254,8 +248,8 @@ func TestWindowsAssemblyRecoversOriginalLoginAndRegistrationAfterLostReply(t *te
 				id := "ed25519:" + base64.RawURLEncoding.EncodeToString(hash[:])
 				return signing.BootstrapTrustBundle{Version: 1, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{{KeyID: id, Algorithm: "ed25519", PublicKey: base64.RawURLEncoding.EncodeToString(key)}}}
 			}
-			projection := signing.ServerKeyResponse{TrustBundle: bundle(1), NodeCredentialTrustBundle: bundle(7), RelayTrustBundle: bundle(3)}
-			remote.keyID = projection.NodeCredentialTrustBundle.ActiveKeyID
+			projection := signing.ServerKeyResponse{TrustBundle: bundle(7), RelayTrustBundle: bundle(3)}
+			remote.keyID = projection.TrustBundle.ActiveKeyID
 			mux := http.NewServeMux()
 			bootstrap := &recoveryBootstrap{}
 			path, handler := signingapiconnect.NewBootstrapServiceHandler(bootstrap)
@@ -323,7 +317,7 @@ func TestWindowsAssemblyRecoversOriginalLoginAndRegistrationAfterLostReply(t *te
 									(registration || p.DefaultTarget == nil) && (p.RemoteInFlight || p.Attempt.Uncertain) {
 									t.Fatal("recovery extended budget or changed request")
 								}
-								if registration && p.Secrets.NodeCredential == "" || !registration && p.Secrets.Access == "" {
+								if registration && p.Attempt.NodeID == "" || !registration && p.Secrets.Access == "" {
 									t.Fatal("verified result not durable")
 								}
 							}
@@ -353,4 +347,17 @@ func TestWindowsAssemblyRecoversOriginalLoginAndRegistrationAfterLostReply(t *te
 			}
 		})
 	}
+}
+
+func signRecoveryMap(r *coordinator.RegisterNodeResponse, id string, key ed25519.PrivateKey, at time.Time) error {
+	sig := &coordinator.MapSignature{Version: 9, Algorithm: "ed25519-network-map-v9", KeyID: id, IssuedAt: at, ExpiresAt: at.Add(time.Minute)}
+	raw, err := coordinator.NetworkMapSigningPayload(r.Snapshot(), id, at, sig.ExpiresAt)
+	if err != nil {
+		return err
+	}
+	hash := sha256.Sum256(raw)
+	sig.PayloadHash = hex.EncodeToString(hash[:])
+	sig.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, raw))
+	r.MapSignature = sig
+	return nil
 }

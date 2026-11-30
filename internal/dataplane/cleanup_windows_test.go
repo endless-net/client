@@ -79,7 +79,7 @@ func cleanupFixture(t *testing.T) (*WindowsCleanup, *cleanupMemoryStore, *mockIP
 		journal.Filters[i].ID = uint64(100 + i)
 	}
 	store := &cleanupMemoryStore{value: state.State{Revision: 1, ActiveProfileID: cleanupProfile, Profiles: map[string]state.Profile{
-		cleanupProfile: {ID: cleanupProfile, Secrets: state.RemoteSecrets{NodeCredential: "credential fixture"}, Connection: &state.ConnectionState{Intent: state.IntentConnected, Generation: 3, Journal: &journal}},
+		cleanupProfile: {ID: cleanupProfile, Secrets: state.RemoteSecrets{RegistrationID: "original-registration"}, Connection: &state.ConnectionState{Intent: state.IntentConnected, Generation: 3, Journal: &journal}},
 	}}}
 	guardAPI := &mockFilterAPI{persistent: true, layerLive: true, live: make(map[wf.RuleID]uint64)}
 	for i, r := range p.rules {
@@ -121,7 +121,7 @@ func TestWindowsCleanupComposesNativeAbsenceAndPreservesNewerIntent(t *testing.T
 		t.Fatal(err)
 	}
 	p := store.value.Profiles[cleanupProfile]
-	if p.Connection.Journal != nil || p.Connection.Generation != 3 || p.Connection.Intent != state.IntentConnected || p.Secrets.NodeCredential != "credential fixture" {
+	if p.Connection.Journal != nil || p.Connection.Generation != 3 || p.Connection.Intent != state.IntentConnected || p.Secrets.RegistrationID != "original-registration" {
 		t.Fatal("cleanup changed current intent/registration or retained resolved effects")
 	}
 	if len(guards.live) != 0 || guards.layerLive || ip.createdRoutes+ip.createdAddresses+ip.deletedRoutes+ip.deletedAddresses != 0 {

@@ -226,7 +226,7 @@ func TestStreamRotationRequiresOwnDeadlineAndVerifiedMap(t *testing.T) {
 				f := newMapFixture(t)
 				expiry := f.now.Add(time.Minute)
 				if name == "credential-deadline" {
-					expiry = f.profile.Attempt.CredentialEnds
+					expiry = f.now.Add(time.Hour)
 					f.now = expiry.Add(-500 * time.Millisecond)
 					f.value.Peers[0].EndpointExpiresAt = &expiry
 				}

@@ -78,10 +78,10 @@ func registeredStateFixture(t *testing.T) (*Store, *memoryBackend, time.Time) {
 		p.Attempt.AccountID = "account"
 		p.Attempt.NetworkID = "network"
 		p.Attempt.NodeID = "node"
-		p.Attempt.CredentialEnds = now.Add(time.Hour)
+
 		p.Secrets.RegistrationID = "b8c8f430-ce98-444d-84c5-61dcd346b4b5"
 		p.Secrets.RegistrationRequest = "original-request"
-		p.Secrets.NodeCredential = "enc_original-credential"
+
 		value.Profiles[profileID] = p
 		return nil
 	}); err != nil {
@@ -169,7 +169,7 @@ func TestConnectionIntentSurvivesLostACKAndRestartWithoutExtendingDeadline(t *te
 	if !bytes.Equal(beforeProfile.Keys.IdentityPrivate, afterProfile.Keys.IdentityPrivate) || !bytes.Equal(beforeProfile.Keys.WireGuardPrivate, afterProfile.Keys.WireGuardPrivate) || beforeProfile.Secrets != afterProfile.Secrets || *beforeProfile.Attempt != *afterProfile.Attempt {
 		t.Fatal("connection intent changed registration or key material")
 	}
-	if bytes.Contains(b.data, []byte(afterProfile.Secrets.NodeCredential)) || bytes.Contains(b.data, afterProfile.Keys.WireGuardPrivate) {
+	if bytes.Contains(b.data, afterProfile.Keys.IdentityPrivate) || bytes.Contains(b.data, afterProfile.Keys.WireGuardPrivate) {
 		t.Fatal("connection state weakened storage protection")
 	}
 }

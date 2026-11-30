@@ -141,11 +141,11 @@ func TestWindowsUIAgainstActualOwnerChain(t *testing.T) {
 				t.Fatal("UI correlation is not authoritative")
 			}
 			if cycle == 0 {
-				if !lost.lost.Load() || !profile.Attempt.Uncertain || result.Registered || result.NodeID != "" || profile.Secrets.NodeCredential != "" {
+				if !lost.lost.Load() || !profile.Attempt.Uncertain || result.Registered || result.NodeID != "" || profile.Attempt.NodeID != "" {
 					t.Fatal("UI falsely confirmed lost response")
 				}
 				original, requestID, attemptID = profile, result.RequestID, result.AttemptID
-			} else if !result.Registered || result.NodeID == "" || result.NodeID != profile.Attempt.NodeID || profile.Attempt.Phase != enrollment.Registered || profile.Secrets.NodeCredential == "" || profile.RemoteInFlight || result.RequestID != requestID || result.AttemptID != attemptID || profile.Attempt.Binding != original.Attempt.Binding || !reflect.DeepEqual(profile.Keys, original.Keys) || !profile.Attempt.Deadline.Equal(original.Attempt.Deadline) || !profile.Attempt.RecoveryUntil.Equal(original.Attempt.RecoveryUntil) || profile.Secrets.RegistrationRequest != original.Secrets.RegistrationRequest {
+			} else if !result.Registered || result.NodeID == "" || result.NodeID != profile.Attempt.NodeID || profile.Attempt.Phase != enrollment.Registered || profile.RemoteInFlight || result.RequestID != requestID || result.AttemptID != attemptID || profile.Attempt.Binding != original.Attempt.Binding || !reflect.DeepEqual(profile.Keys, original.Keys) || !profile.Attempt.Deadline.Equal(original.Attempt.Deadline) || !profile.Attempt.RecoveryUntil.Equal(original.Attempt.RecoveryUntil) || profile.Secrets.RegistrationRequest != original.Secrets.RegistrationRequest {
 				t.Fatal("UI reopen changed original registration or recovery scope")
 			}
 			if cycle == 1 {

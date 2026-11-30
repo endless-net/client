@@ -108,7 +108,7 @@ func (s *ProtectedState) accepts(snapshot state.State) bool {
 		return false
 	}
 	for _, p := range snapshot.Profiles {
-		if !controlOrigin(p.ControlOrigin) || strings.TrimSpace(p.DisplayName) == "" || len(p.DisplayName) > c.MaxDisplayNameBytes || strings.IndexFunc(p.DisplayName, unicode.IsControl) >= 0 || len(p.Hostname) > c.MaxHostnameBytes || strings.IndexFunc(p.Hostname, unicode.IsControl) >= 0 || len(p.Trust.Bundle) > c.MaxBootstrapBytes || len(p.Secrets.RegistrationRequest) > c.MaxRequestBytes || len(p.Secrets.NodeCredential) > c.MaxCredentialBytes {
+		if !controlOrigin(p.ControlOrigin) || strings.TrimSpace(p.DisplayName) == "" || len(p.DisplayName) > c.MaxDisplayNameBytes || strings.IndexFunc(p.DisplayName, unicode.IsControl) >= 0 || len(p.Hostname) > c.MaxHostnameBytes || strings.IndexFunc(p.Hostname, unicode.IsControl) >= 0 || len(p.Trust.Bundle) > c.MaxBootstrapBytes || len(p.Secrets.RegistrationRequest) > c.MaxRequestBytes {
 			return false
 		}
 	}

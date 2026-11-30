@@ -177,7 +177,7 @@ func TestApprovalStateReceiptCannotChangeOrGrantRegistration(t *testing.T) {
 		t.Fatal("enrolled observation failed", err)
 	}
 	loaded := f.persisted(t)
-	if loaded.Attempt.Phase != enrollment.Completing || loaded.Attempt.NodeID != "" || loaded.Secrets.NodeCredential != "" {
+	if loaded.Attempt.Phase != enrollment.Completing || loaded.Attempt.NodeID != "" {
 		t.Fatal("enrolled snapshot granted unverified registration")
 	}
 }

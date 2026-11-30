@@ -33,10 +33,8 @@ func sessionWorkerFixture(t *testing.T) (*SessionLoginWorker, *nativeFixtureServ
 		p.Attempt.AccountID = "account"
 		p.Attempt.NetworkID = "network"
 		p.Attempt.NodeID = "same-node"
-		p.Attempt.CredentialEnds = clock.Add(time.Hour)
 		p.Secrets.RegistrationID = "f58fd7b4-38e2-48bb-8734-fcf7ff23cd48"
 		p.Secrets.RegistrationRequest = "original-request"
-		p.Secrets.NodeCredential = "enc_original"
 		p.SessionRefresh = &state.SessionRefresh{RequestID: "13266c15-5293-49d6-b205-e52966fec374", ExpectedSessionID: p.Secrets.SessionID, UserID: p.Secrets.UserID, Renewal: p.Secrets.Renewal, CreatedAt: *clock, Deadline: clock.Add(10 * time.Minute)}
 		var err error
 		p.SessionLogin, err = state.NewSessionLogin(p, sessionLoginRequest, sessionLoginAttempt, strings.Repeat("q", 43), *clock)

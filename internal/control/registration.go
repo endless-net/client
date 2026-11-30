@@ -73,8 +73,8 @@ func enrollmentFailureStopsCalls(reason string) bool {
 }
 
 type RegistrationConfig struct {
-	MaxRequestBytes, MaxResponseBytes, MaxCredentialBytes int
-	Now                                                   func() time.Time
+	MaxRequestBytes, MaxResponseBytes int
+	Now                               func() time.Time
 }
 
 type Registration struct {
@@ -86,15 +86,16 @@ type Registration struct {
 // RegisteredResult is private daemon state, never an IPC response. A verified
 // credential does not authorize applying the accompanying map or opening traffic.
 type RegisteredResult struct {
-	AccountID, NetworkID, NodeID, Credential string
-	CredentialEnds                           time.Time
+	AccountID, NetworkID, NodeID string
+	request                      *coordinator.RegisterNodeRequest
+	response                     *coordinator.RegisterNodeResponse
 }
 
 func (RegisteredResult) String() string   { return "[private registered result]" }
 func (RegisteredResult) GoString() string { return "[private registered result]" }
 
 func NewRegistration(client *http.Client, announcements Announcements, config RegistrationConfig) (*Registration, error) {
-	if announcements == nil || config.MaxRequestBytes <= 0 || config.MaxResponseBytes <= 0 || config.MaxCredentialBytes <= 0 {
+	if announcements == nil || config.MaxRequestBytes <= 0 || config.MaxResponseBytes <= 0 {
 		return nil, ErrRegistrationProtocol
 	}
 	b, err := NewBootstrap(client, int64(config.MaxResponseBytes), config.Now)
@@ -275,7 +276,7 @@ func (r *Registration) verify(p state.Profile, request coordinator.RegisterNodeR
 // verifyResult checks the device/result binding and trusted credential purpose.
 // Each caller must separately enforce its own credential class and live budgets;
 // browser approval must not weaken the native-session checks above.
-func (r *Registration) credentialKey(p state.Profile, credential string, now time.Time) (ed25519.PublicKey, error) {
+func (r *Registration) mapKey(p state.Profile, signature *coordinator.MapSignature, now time.Time) (ed25519.PublicKey, error) {
 	// Revalidate the retained, approved announcement at response time too.
 	a := Announcement{Origin: p.ControlOrigin, KeyID: p.Trust.KeyID, ID: p.Trust.AnnouncementID, Bundle: p.Trust.Bundle}
 	if a.Validate(now) != nil {
@@ -285,12 +286,14 @@ func (r *Registration) credentialKey(p state.Profile, credential string, now tim
 	if json.Unmarshal(a.Bundle, &bundles) != nil {
 		return nil, ErrBootstrap
 	}
-	claims, err := coordinator.DecodeNodeCredential(credential, r.config.MaxCredentialBytes)
+	if signature == nil {
+		return nil, ErrRegistrationProtocol
+	}
+	key, err := signing.ResolveBootstrapKey(bundles.TrustBundle, signature.KeyID, now)
 	if err != nil {
 		return nil, ErrRegistrationProtocol
 	}
-	key, err := signing.ResolveBootstrapKey(bundles.NodeCredentialTrustBundle, claims.KeyID, now)
-	if err != nil {
+	if key.NotBefore == nil || key.NotAfter == nil || signature.IssuedAt.Before(*key.NotBefore) || signature.ExpiresAt.After(*key.NotAfter) {
 		return nil, ErrRegistrationProtocol
 	}
 	public, err := base64.RawURLEncoding.Strict().DecodeString(key.PublicKey)
@@ -301,7 +304,7 @@ func (r *Registration) credentialKey(p state.Profile, credential string, now tim
 }
 
 func (r *Registration) verifyResult(p state.Profile, request coordinator.RegisterNodeRequest, result coordinator.RegisterNodeResponse, now time.Time) (RegisteredResult, error) {
-	public, err := r.credentialKey(p, result.NodeCredential, now)
+	public, err := r.mapKey(p, result.MapSignature, now)
 	if errors.Is(err, ErrBootstrap) {
 		return RegisteredResult{}, errEnrollmentTrustAfterCall
 	}
@@ -309,9 +312,9 @@ func (r *Registration) verifyResult(p state.Profile, request coordinator.Registe
 		return RegisteredResult{}, err
 	}
 
-	claims, err := coordinator.VerifyRegistrationResult(request, result, r.config.MaxCredentialBytes, ed25519.PublicKey(public), "node:register", now)
-	if err != nil || !targetID(result.Node.ID) || strings.TrimSpace(result.NodeCredential) != result.NodeCredential {
+	err = coordinator.VerifyRegistrationResult(request, result, public, now)
+	if err != nil || !targetID(result.Node.ID) {
 		return RegisteredResult{}, ErrRegistrationProtocol
 	}
-	return RegisteredResult{AccountID: result.Network.AccountID, NetworkID: result.Network.ID, NodeID: result.Node.ID, Credential: result.NodeCredential, CredentialEnds: claims.ExpiresAt}, nil
+	return RegisteredResult{AccountID: result.Network.AccountID, NetworkID: result.Network.ID, NodeID: result.Node.ID, request: &request, response: &result}, nil
 }

@@ -51,10 +51,8 @@ func TestWindowsRuntimeConnectionCommandsReachMandatoryWorker(t *testing.T) {
 		p := next.Profiles[next.ActiveProfileID]
 		p.Attempt.Phase = enrollment.Registered
 		p.Attempt.AccountID, p.Attempt.NetworkID, p.Attempt.NodeID = "account", "network", "node"
-		p.Attempt.CredentialEnds = time.Now().Add(time.Hour)
 		p.Secrets.RegistrationID = p.Attempt.RequestID
 		p.Secrets.RegistrationRequest = "fixture exact registration request"
-		p.Secrets.NodeCredential = "enc_fixture"
 		next.Profiles[next.ActiveProfileID] = p
 		return nil
 	}); err != nil {

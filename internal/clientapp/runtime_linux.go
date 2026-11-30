@@ -195,7 +195,7 @@ func composeLinux(lc fx.Lifecycle, shutdown fx.Shutdowner, t *Telemetry, store *
 	if err != nil {
 		return err
 	}
-	registration := control.RegistrationConfig{MaxRequestBytes: linuxMessageBytes, MaxResponseBytes: linuxMessageBytes, MaxCredentialBytes: linuxCredentialBytes, Now: time.Now}
+	registration := control.RegistrationConfig{MaxRequestBytes: linuxMessageBytes, MaxResponseBytes: linuxMessageBytes, Now: time.Now}
 	executor := control.RegistrationExecutorConfig{MaxCommitRetries: 3, RetryInterval: time.Second, WriteBudget: linuxWriteBudget, Now: time.Now}
 	credentials, err := control.NewCredentials(store, client, bootstrap, registration, executor)
 	if err != nil {

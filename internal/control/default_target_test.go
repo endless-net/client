@@ -99,7 +99,7 @@ func defaultTargetFixture(t *testing.T) *defaultFixture {
 			NetworkId: f.result.NetworkID, Revision: f.result.Revision, ResolvedAt: timestamppb.New(f.result.ResolvedAt),
 			ExpiresAt: timestamppb.New(f.result.ExpiresAt),
 		}), nil
-	})}, login.native.announcements, RegistrationConfig{MaxRequestBytes: 16384, MaxResponseBytes: 65536, MaxCredentialBytes: 8192, Now: func() time.Time { return *clock }})
+	})}, login.native.announcements, RegistrationConfig{MaxRequestBytes: 16384, MaxResponseBytes: 65536, Now: func() time.Time { return *clock }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +306,7 @@ func TestDefaultWorkerKeepsWakeAfterNativeLoginChangesPhase(t *testing.T) {
 	remote, err := NewDefaultTarget(&http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
 		t.Fatal("resolver called during login pass")
 		return nil, ErrDefaultTargetProtocol
-	})}, login.native.announcements, RegistrationConfig{MaxRequestBytes: 16384, MaxResponseBytes: 65536, MaxCredentialBytes: 8192, Now: func() time.Time { return *clock }})
+	})}, login.native.announcements, RegistrationConfig{MaxRequestBytes: 16384, MaxResponseBytes: 65536, Now: func() time.Time { return *clock }})
 	if err != nil {
 		t.Fatal(err)
 	}

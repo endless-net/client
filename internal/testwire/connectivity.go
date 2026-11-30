@@ -117,33 +117,6 @@ func clientCapability(e *wire.TransportCapability) transport.Capability {
 	return transport.Capability{Engine: e.Engine, ProtocolVersion: e.ProtocolVersion, ProfileVersion: e.ProfileVersion}
 }
 
-func RenewalRequest(raw []byte) (contract.RegisterNodeRequest, error) {
-	m := &wire.RegisterNodeRequest{}
-	if err := proto.Unmarshal(raw, m); err != nil {
-		return contract.RegisterNodeRequest{}, err
-	}
-	p, r := m.Proof, m.GetRenewal()
-	if p == nil || r == nil {
-		return contract.RegisterNodeRequest{}, errors.New("missing renewal proof")
-	}
-	return contract.RegisterNodeRequest{
-		SchemaVersion: int(p.Version), IdempotencyID: p.IdempotencyId, NetworkID: p.NetworkId, NetworkName: p.NetworkName,
-		AccountID: p.AccountId, CellID: p.CellId, Hostname: p.Hostname, ClientVersion: p.ClientVersion,
-		IdentityPublicKey: p.IdentityPublicKey, IdentitySignature: p.IdentitySignature, PublicKey: p.PublicKey,
-		DeviceFingerprint: p.DeviceFingerprint, Endpoint: p.Endpoint, EndpointGeneration: p.EndpointGeneration,
-		EndpointCandidates: p.EndpointCandidates, EndpointTTL: p.EndpointTtl, AdvertisedIPs: p.AdvertisedIps, Tags: p.Tags,
-		NodeCredential: r.NodeCredential, RegistrationBinding: r.RegistrationBinding, SessionTokenBinding: r.SessionTokenBinding,
-	}, nil
-}
-
-func RenewalReceipt(r contract.NodeCredentialRenewalResponse) *wire.RegisterNodeResponse {
-	return &wire.RegisterNodeResponse{Result: &wire.RegisterNodeResponse_Renewal{Renewal: &wire.NodeCredentialRenewalReceipt{
-		IdempotencyId: r.IdempotencyID, RenewalBinding: r.RenewalBinding, RegistrationBinding: r.RegistrationBinding,
-		PreviousCredentialSha256: r.PreviousCredentialSHA256, NetworkId: r.NetworkID, NodeId: r.NodeID, NodeCredential: r.NodeCredential,
-		IssuedAt: timestamppb.New(r.IssuedAt), ExpiresAt: timestamppb.New(r.ExpiresAt),
-	}}}
-}
-
 func DeviceProof(r contract.RegisterNodeRequest) *wire.DeviceRegistrationProof {
 	return &wire.DeviceRegistrationProof{Version: uint32(r.SchemaVersion), IdempotencyId: r.IdempotencyID,
 		NetworkId: r.NetworkID, NetworkName: r.NetworkName, AccountId: r.AccountID, CellId: r.CellID, Hostname: r.Hostname,
@@ -153,7 +126,7 @@ func DeviceProof(r contract.RegisterNodeRequest) *wire.DeviceRegistrationProof {
 }
 
 func Registration(r contract.RegisterNodeResponse) *wire.NodeRegistration {
-	return &wire.NodeRegistration{IdempotencyId: r.IdempotencyID, NodeCredential: r.NodeCredential,
+	return &wire.NodeRegistration{IdempotencyId: r.IdempotencyID,
 		Map: Map(contract.NetworkMapSnapshot{Revision: r.Revision, Network: r.Network, Node: r.Node, Peers: r.Peers,
 			RegistrationBinding: r.RegistrationBinding, STUNEndpoints: r.STUNEndpoints, Relays: r.Relays,
 			MapSignature: r.MapSignature})}

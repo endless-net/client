@@ -117,11 +117,10 @@ func workerStorePrepared(t *testing.T, prepare func(*state.Profile)) (*state.Sto
 	a.AccountID = "account"
 	a.NetworkID = "network"
 	a.NodeID = "node"
-	a.CredentialEnds = time.Now().Add(time.Hour)
 	if err := s.Update(context.Background(), 1, func(next *state.State) error {
 		next.OwnerSID = "fixture-owner"
 		next.ActiveProfileID = workerProfile
-		profile := state.Profile{ID: workerProfile, ControlOrigin: a.ControlOrigin, Keys: keys, Attempt: &a, Secrets: state.RemoteSecrets{RequestProof: "fixture-request-proof-0123456789012345", RegistrationID: workerOldRuntime, RegistrationRequest: "fixture request", NodeCredential: "enc_fixture"}}
+		profile := state.Profile{ID: workerProfile, ControlOrigin: a.ControlOrigin, Keys: keys, Attempt: &a, Secrets: state.RemoteSecrets{RequestProof: "fixture-request-proof-0123456789012345", RegistrationID: workerOldRuntime, RegistrationRequest: "fixture request"}}
 		if prepare != nil {
 			prepare(&profile)
 		}
@@ -832,7 +831,6 @@ func TestPermanentConnectionFailuresSurviveWorkerWithoutRetry(t *testing.T) {
 		{connectivity.ErrMapContentConflict, connectivity.FailureMapContentConflict},
 		{connectivity.ErrControlConflict, connectivity.FailureControlConflict},
 		{connectivity.ErrExpired, connectivity.FailureMapExpired},
-		{control.ErrAccountNodeDenied, connectivity.FailureNodeRenewalDenied},
 		{connectivity.ErrDenied, connectivity.FailureAccess},
 		{state.ErrCapacity, connectivity.FailureStateCapacity},
 		{state.ErrCorrupt, connectivity.FailureStateUnavailable},

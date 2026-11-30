@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/endless-net/client/internal/connectivity"
-	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/dataplane"
 	"golang.org/x/sys/windows"
 )
@@ -21,7 +20,6 @@ func TestNativeConnectionFailuresKeepSafeActionableCategory(t *testing.T) {
 		fallback connectivity.FailureKind
 		want     error
 	}{
-		{control.ErrNodeRenewalUnresolved, connectivity.FailureApply, connectivity.FailureNodeRenewal},
 		{dataplane.ErrAdapterPermission, connectivity.FailureApply, connectivity.FailurePermission},
 		{dataplane.ErrIPPermission, connectivity.FailureApply, connectivity.FailurePermission},
 		{dataplane.ErrPolicyPermission, connectivity.FailureApply, connectivity.FailurePermission},
@@ -31,7 +29,6 @@ func TestNativeConnectionFailuresKeepSafeActionableCategory(t *testing.T) {
 		{dataplane.ErrEngine, connectivity.FailureApply, connectivity.FailureApply},
 		{context.DeadlineExceeded, connectivity.FailurePath, connectivity.FailurePath},
 		{connectivity.ErrExpired, connectivity.FailureApply, connectivity.FailureMapExpired},
-		{control.ErrAccountNodeDenied, connectivity.FailureApply, connectivity.FailureNodeRenewalDenied},
 		{connectivity.ErrDenied, connectivity.FailureApply, connectivity.FailureAccess},
 		{connectivity.ErrRevoked, connectivity.FailureApply, connectivity.FailureRevoked},
 		{connectivity.ErrTrust, connectivity.FailureApply, connectivity.FailureTrust},

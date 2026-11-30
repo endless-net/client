@@ -24,7 +24,7 @@ const (
 	FailureCredential
 	FailureRevoked
 	FailureLogin
-	FailureNodeRenewal
+	_
 	FailureCheckpoint
 	FailureProtocol
 	FailureMap
@@ -45,7 +45,7 @@ const (
 	FailureStateUnavailable
 	FailureStateWrite
 	FailureMapExpired
-	FailureNodeRenewalDenied
+	_
 	FailurePermissionRevoked
 )
 

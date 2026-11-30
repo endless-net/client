@@ -409,11 +409,10 @@ func runLinuxObserverFixture(t *testing.T, kernelFlow bool, checkFlow func(*test
 	}
 	now := time.Now().UTC()
 	network, networkKey := recoveryFixtureBundle(61, now)
-	node, nodeKey := recoveryFixtureBundle(62, now)
 	relay, relayKey := recoveryFixtureBundle(63, now)
 	root, rootKey := recoveryFixtureBundle(64, now)
 	_, foreignKey := recoveryFixtureBundle(65, now)
-	bundles := signing.ServerKeyResponse{TrustBundle: network, NodeCredentialTrustBundle: node, RelayTrustBundle: relay}
+	bundles := signing.ServerKeyResponse{TrustBundle: network, RelayTrustBundle: relay}
 	fixture := &recoveryGatewayFixture{mapKey: networkKey, mapKeyID: network.ActiveKeyID, streams: make(chan chan struct{}, 8), revokeMembership: make(chan struct{})}
 	mux := http.NewServeMux()
 	mux.Handle(signingapiconnect.NewBootstrapServiceHandler(fixture))
@@ -447,11 +446,6 @@ func runLinuxObserverFixture(t *testing.T, kernelFlow bool, checkFlow func(*test
 	store, _ := workerStorePrepared(t, func(p *state.Profile) {
 		p.ControlOrigin, p.Attempt.ControlOrigin = gateway.URL, gateway.URL
 		p.Trust = state.ServerTrust{KeyID: announcement.KeyID, AnnouncementID: announcement.ID, Bundle: announcement.Bundle}
-		var extra []string
-		if withFlow {
-			extra = []string{coordinator.NodeFlowScope}
-		}
-		p.Secrets.NodeCredential = recoveryFixtureCredential(t, p, node.ActiveKeyID, nodeKey, extra...)
 		key, err := ecdh.X25519().NewPrivateKey(p.Keys.WireGuardPrivate)
 		if err != nil {
 			t.Fatal(err)
@@ -768,23 +762,6 @@ func recoveryFixtureBootstrap(t *testing.T, metadata signing.BootstrapMetadata, 
 		t.Fatal(err)
 	}
 	return result
-}
-
-func recoveryFixtureCredential(t *testing.T, profile *state.Profile, keyID string, key ed25519.PrivateKey, extra ...string) string {
-	t.Helper()
-	p := profile.Attempt
-	scopes := append([]string{"node:register", "node:map", "node:endpoint"}, extra...)
-	raw, err := coordinator.NodeCredentialSigningPayload(keyID, p.NetworkID, p.NodeID, scopes, p.CredentialEnds)
-	if err != nil {
-		t.Fatal(err)
-	}
-	claims := coordinator.NodeCredentialClaims{Version: 3, Algorithm: "ed25519-node-credential-v3", KeyID: keyID, NetworkID: p.NetworkID, NodeID: p.NodeID, Scopes: scopes,
-		ExpiresAt: p.CredentialEnds, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, raw))}
-	raw, err = json.Marshal(claims)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return "enc_" + base64.RawURLEncoding.EncodeToString(raw)
 }
 
 func (f *recoveryGatewayFixture) GetFlowLogPolicy(_ context.Context, r *connect.Request[flow.GetFlowLogPolicyRequest]) (*connect.Response[flow.GetFlowLogPolicyResponse], error) {

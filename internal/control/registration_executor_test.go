@@ -73,7 +73,7 @@ func TestRegistrationExecutorLostHTTPReplyAndRestartReusesOriginal(t *testing.T)
 	})
 	due, err := e.Reconcile(context.Background(), f.p.ID, loginAttempt)
 	p := f.persisted(t)
-	if err != nil || due.IsZero() || !p.Attempt.Uncertain || p.Attempt.Phase != enrollment.Registering || p.Secrets.NodeCredential != "" || calls != 1 {
+	if err != nil || due.IsZero() || !p.Attempt.Uncertain || p.Attempt.Phase != enrollment.Registering || calls != 1 {
 		t.Fatal("lost reply became success", err)
 	}
 	recovery := p.Attempt.RecoveryUntil
@@ -87,7 +87,7 @@ func TestRegistrationExecutorLostHTTPReplyAndRestartReusesOriginal(t *testing.T)
 	f.now = due
 	due, err = e.Reconcile(context.Background(), f.p.ID, loginAttempt)
 	p = f.persisted(t)
-	if err != nil || !due.IsZero() || p.Attempt.Phase != enrollment.Registered || p.Attempt.Uncertain || p.RemoteInFlight || p.Secrets.NodeCredential != f.result.NodeCredential || p.Secrets.RegistrationRequest != original || !p.Attempt.RecoveryUntil.Equal(recovery) || calls != 2 {
+	if err != nil || !due.IsZero() || p.Attempt.Phase != enrollment.Registered || p.Attempt.Uncertain || p.RemoteInFlight || p.Secrets.RegistrationRequest != original || !p.Attempt.RecoveryUntil.Equal(recovery) || calls != 2 {
 		t.Fatal("original recovery failed", err)
 	}
 	_, err = e.Reconcile(context.Background(), f.p.ID, loginAttempt)
@@ -256,7 +256,7 @@ func TestRegistrationExecutorTrustChangeDuringCallPreventsCredentialCommit(t *te
 		if err := json.Unmarshal(f.announcement.Bundle, &bundles); err != nil {
 			t.Fatal(err)
 		}
-		bundles.NodeCredentialTrustBundle.Keys[0].ProviderVersion++
+		bundles.TrustBundle.Keys[0].ProviderVersion++
 		announcement, err := DecodeAnnouncement(f.p.ControlOrigin, encode(t, bundles), f.now)
 		if err != nil {
 			t.Fatal(err)
@@ -278,7 +278,7 @@ func TestRegistrationExecutorTrustChangeDuringCallPreventsCredentialCommit(t *te
 	})
 	_, err := e.Reconcile(context.Background(), f.p.ID, loginAttempt)
 	p := f.persisted(t)
-	if !errors.Is(err, state.ErrStale) || p.Secrets.NodeCredential != "" || p.Attempt.Phase == enrollment.Registered || !p.RemoteInFlight {
+	if !errors.Is(err, state.ErrStale) || p.Attempt.Phase == enrollment.Registered || !p.RemoteInFlight {
 		t.Fatal("changed trust accepted previous result", err)
 	}
 }
@@ -290,7 +290,7 @@ func TestRegistrationExecutorInvalidResultPausesWithoutNewEffect(t *testing.T) {
 	e := f.executor(t, func(req *http.Request) (*http.Response, error) { calls++; return f.response(req, t), nil })
 	due, err := e.Reconcile(context.Background(), f.p.ID, loginAttempt)
 	p := f.persisted(t)
-	if err != nil || !due.IsZero() || p.Registration.BlockedReason == "" || !p.Attempt.Uncertain || p.Secrets.NodeCredential != "" {
+	if err != nil || !due.IsZero() || p.Registration.BlockedReason == "" || !p.Attempt.Uncertain {
 		t.Fatal("invalid result promoted", err)
 	}
 	_, err = e.Reconcile(context.Background(), f.p.ID, loginAttempt)

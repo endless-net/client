@@ -92,7 +92,7 @@ func (a *Approval) Complete(ctx context.Context, p state.Profile, original []byt
 	if trust.Validate(a.registration.config.Now()) != nil {
 		return ApprovalCompletion{}, errEnrollmentTrustAfterCall
 	}
-	if completion.Registered != nil && !a.registration.config.Now().Before(completion.Registered.CredentialEnds) {
+	if completion.Registered != nil && !a.registration.config.Now().Before(completion.Registered.response.MapSignature.ExpiresAt) {
 		return ApprovalCompletion{}, ErrRegistrationProtocol
 	}
 	return completion, nil

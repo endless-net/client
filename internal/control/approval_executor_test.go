@@ -33,7 +33,7 @@ func (f *approvalFixture) approvalExecutor(t *testing.T, trip transport) *Approv
 func approvalSendClaim(t *testing.T, f *approvalFixture, req *http.Request) {
 	t.Helper()
 	p := f.persisted(t)
-	if !p.RemoteInFlight || p.InFlightAt.IsZero() || !p.Attempt.BrowserApproval || p.Secrets.RegistrationRequest != string(f.original) || p.Secrets.NodeCredential != "" {
+	if !p.RemoteInFlight || p.InFlightAt.IsZero() || !p.Attempt.BrowserApproval || p.Secrets.RegistrationRequest != string(f.original) {
 		t.Fatal("approval RPC preceded its exact durable send claim")
 	}
 	if req.Header.Get("Cookie") != "" || req.Header.Get("X-EndlessNet-Node-Credential") != "" {
@@ -104,7 +104,7 @@ func TestApprovalExecutorLostCreateAndCompleteRecoverOriginal(t *testing.T) {
 					}
 				}
 				if p.Attempt.Phase == enrollment.Registered {
-					if !due.IsZero() || p.RemoteInFlight || p.Attempt.Uncertain || p.Secrets.NodeCredential != f.result.NodeCredential || p.Attempt.NodeID != "node" {
+					if !due.IsZero() || p.RemoteInFlight || p.Attempt.Uncertain || p.Attempt.NodeID != "node" {
 						t.Fatal("credential/outcome was not committed together")
 					}
 					calls := createCalls + pollCalls + completeCalls
@@ -161,7 +161,7 @@ func TestApprovalExecutorUncertainClaimPreventsSendAndKeepsRecoveryBound(t *test
 		t.Fatal("recovery expired into another call", err)
 	}
 	p = f.persisted(t)
-	if p.Attempt.Phase != enrollment.Expired || p.Secrets.NodeCredential != "" {
+	if p.Attempt.Phase != enrollment.Expired {
 		t.Fatal("unresolved outcome became registered")
 	}
 }
@@ -197,14 +197,14 @@ func TestApprovalExecutorInvalidCompleteNeverInstallsCredential(t *testing.T) {
 		calls++
 		approvalSendClaim(t, &f, req)
 		f.enrolled(t)
-		f.result.NodeCredential = "enc_" + strings.Repeat("A", 64)
+		f.result.MapSignature.Signature = strings.Repeat("A", 64)
 		return approvalResponse(t, req, coordinator.CompleteNodeEnrollmentRequestResponse{Request: f.view, Registration: &f.result}), nil
 	})
 	if due, err := e.Reconcile(context.Background(), f.p.ID, loginAttempt); err != nil || !due.IsZero() {
 		t.Fatal("invalid Complete did not block", err)
 	}
 	p = f.persisted(t)
-	if p.Approval.BlockedReason != "client.approval.invalid_response" || p.Secrets.NodeCredential != "" || p.Attempt.NodeID != "" || !p.Attempt.Uncertain {
+	if p.Approval.BlockedReason != "client.approval.invalid_response" || p.Attempt.NodeID != "" || !p.Attempt.Uncertain {
 		t.Fatal("invalid credential escaped into durable state")
 	}
 	if _, err := e.Reconcile(context.Background(), f.p.ID, loginAttempt); err != nil || calls != 1 {
@@ -252,7 +252,7 @@ func TestApprovalExecutorRecoversLocallyCommittedSnapshotAndCredential(t *testin
 			if _, err := restarted.Reconcile(context.Background(), f.p.ID, loginAttempt); err != nil || calls != 1 {
 				t.Fatal("locally committed result dispatched again", err)
 			}
-			if phase == "complete" && (p.Attempt.Phase != enrollment.Registered || p.Secrets.NodeCredential != f.result.NodeCredential) {
+			if phase == "complete" && (p.Attempt.Phase != enrollment.Registered) {
 				t.Fatal("credential and receipt were not committed together")
 			}
 		})
@@ -292,7 +292,7 @@ func TestApprovalExecutorConcurrentCancelKeepsOriginalCommittedResult(t *testing
 		t.Fatal("verified original outcome could not resolve cancel", err)
 	}
 	p := f.persisted(t)
-	if p.Attempt.Phase != enrollment.Registered || p.Attempt.Uncertain || p.Secrets.NodeCredential != f.result.NodeCredential || !p.Attempt.RecoveryUntil.Equal(f.now.Add(enrollment.RecoveryTTL)) {
+	if p.Attempt.Phase != enrollment.Registered || p.Attempt.Uncertain || !p.Attempt.RecoveryUntil.Equal(f.now.Add(enrollment.RecoveryTTL)) {
 		t.Fatal("cancel lost original committed outcome")
 	}
 }
@@ -325,7 +325,7 @@ func TestApprovalExecutorPollExpiryDoesNotRenewRequest(t *testing.T) {
 		t.Fatal("original expired observation not resolved", err)
 	}
 	p := f.persisted(t)
-	if p.Attempt.Phase != enrollment.Expired || p.Attempt.Uncertain || p.RemoteInFlight || p.Secrets.NodeCredential != "" || p.Approval.Snapshot.Request.Status != "expired" || !p.Attempt.ApprovalUntil.Equal(start.Add(enrollment.ApprovalTTL)) || polls != 2 {
+	if p.Attempt.Phase != enrollment.Expired || p.Attempt.Uncertain || p.RemoteInFlight || p.Approval.Snapshot.Request.Status != "expired" || !p.Attempt.ApprovalUntil.Equal(start.Add(enrollment.ApprovalTTL)) || polls != 2 {
 		t.Fatal("expiry created a new wait/request or Node")
 	}
 }
@@ -356,14 +356,14 @@ func TestApprovalExecutorEnrolledObservationWaitsForVerifiedComplete(t *testing.
 		t.Fatal(err)
 	}
 	p := f.persisted(t)
-	if p.Attempt.Phase != enrollment.Completing || p.Approval.Snapshot.Request.Status != "enrolled" || p.Secrets.NodeCredential != "" || p.Attempt.NodeID != "" || due.IsZero() {
+	if p.Attempt.Phase != enrollment.Completing || p.Approval.Snapshot.Request.Status != "enrolled" || p.Attempt.NodeID != "" || due.IsZero() {
 		t.Fatal("enrolled poll granted registration")
 	}
 	f.now = due
 	if due, err := e.Reconcile(context.Background(), f.p.ID, loginAttempt); err != nil || !due.IsZero() {
 		t.Fatal("verified Complete did not finish", err)
 	}
-	if p := f.persisted(t); p.Attempt.Phase != enrollment.Registered || p.Secrets.NodeCredential != f.result.NodeCredential || calls != 3 {
+	if p := f.persisted(t); p.Attempt.Phase != enrollment.Registered || calls != 3 {
 		t.Fatal("verified Complete result missing")
 	}
 }
@@ -419,7 +419,7 @@ func TestApprovalExecutorLostCompleteCrossesApprovalExpiryWithinOriginalRecovery
 		t.Fatal("original committed replay after expiry failed", err)
 	}
 	p = f.persisted(t)
-	if p.Attempt.Phase != enrollment.Registered || p.Secrets.NodeCredential != f.result.NodeCredential || !p.Attempt.ApprovalUntil.Equal(start.Add(600*time.Second)) || !p.Attempt.RecoveryUntil.Equal(start.Add(719*time.Second)) || calls != 2 {
+	if p.Attempt.Phase != enrollment.Registered || !p.Attempt.ApprovalUntil.Equal(start.Add(600*time.Second)) || !p.Attempt.RecoveryUntil.Equal(start.Add(719*time.Second)) || calls != 2 {
 		t.Fatal("expiry replay replaced the original operation or deadlines")
 	}
 }
@@ -431,7 +431,7 @@ func TestApprovalExecutorRechecksPurposeTrustAtLocalCredentialCommit(t *testing.
 		t.Fatal(err)
 	}
 	end := f.now.Add(time.Second)
-	bundle.NodeCredentialTrustBundle.Keys[0].NotAfter = &end
+	bundle.TrustBundle.Keys[0].NotAfter = &end
 	announcement, err := DecodeAnnouncement(f.p.ControlOrigin, encode(t, bundle), f.now)
 	if err != nil {
 		t.Fatal(err)
@@ -451,14 +451,14 @@ func TestApprovalExecutorRechecksPurposeTrustAtLocalCredentialCommit(t *testing.
 	p := f.p
 	p.RemoteInFlight, p.InFlightAt = true, f.now
 	f.enrolled(t)
-	result := RegisteredResult{AccountID: f.view.AccountID, NetworkID: f.view.NetworkID, NodeID: f.view.NodeID, Credential: f.result.NodeCredential, CredentialEnds: f.now.Add(time.Hour)}
+	result := RegisteredResult{AccountID: f.view.AccountID, NetworkID: f.view.NetworkID, NodeID: f.view.NodeID, request: &f.request, response: &f.result}
 	completion := ApprovalCompletion{Snapshot: f.pending(), Registered: &result}
 	completion.Snapshot.PollAfterSeconds = 0
 	f.now = end.Add(time.Millisecond)
-	if next, err := e.apply(p, completion, nil); !errors.Is(err, ErrBootstrap) || next.Secrets.NodeCredential != "" {
+	if _, err := e.apply(p, completion, nil); !errors.Is(err, ErrBootstrap) {
 		t.Fatal("expired purpose trust granted a durable credential", err)
 	}
-	if current := f.persisted(t); current.Secrets.NodeCredential != "" || current.Approval.Snapshot.Request.Status != "approved" {
+	if current := f.persisted(t); current.Attempt.NodeID != "" || current.Approval.Snapshot.Request.Status != "approved" {
 		t.Fatal("failed commit check changed protected state")
 	}
 }
@@ -474,7 +474,7 @@ func TestApprovalExecutorUsesVerifiedCompletionBundleAfterKeyRotation(t *testing
 	if err := json.Unmarshal(current.Bundle, &previous); err != nil {
 		t.Fatal(err)
 	}
-	previous.NodeCredentialTrustBundle = fixture(t).NodeCredentialTrustBundle
+	previous.TrustBundle = fixture(t).TrustBundle
 	old, err := DecodeAnnouncement(f.p.ControlOrigin, encode(t, previous), f.now)
 	if err != nil {
 		t.Fatal(err)
@@ -493,19 +493,15 @@ func TestApprovalExecutorUsesVerifiedCompletionBundleAfterKeyRotation(t *testing
 	p := f.p
 	p.RemoteInFlight, p.InFlightAt = true, f.now
 	f.enrolled(t)
-	claims, err := coordinator.DecodeNodeCredential(f.result.NodeCredential, 65536)
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := RegisteredResult{AccountID: f.view.AccountID, NetworkID: f.view.NetworkID, NodeID: f.view.NodeID, Credential: f.result.NodeCredential, CredentialEnds: claims.ExpiresAt}
+	result := RegisteredResult{AccountID: f.view.AccountID, NetworkID: f.view.NetworkID, NodeID: f.view.NodeID, request: &f.request, response: &f.result}
 	completion := ApprovalCompletion{Snapshot: f.pending(), Registered: &result, trust: current}
 	completion.Snapshot.PollAfterSeconds = 0
 	next, err := e.apply(p, completion, nil)
-	if err != nil || next.Attempt.Phase != enrollment.Registered || next.Secrets.NodeCredential != f.result.NodeCredential {
+	if err != nil || next.Attempt.Phase != enrollment.Registered {
 		t.Fatal("new verified signing key permanently blocked by prior pin", err)
 	}
 	completion.trust.verifiedUntil = f.now
-	if next, err := e.apply(p, completion, nil); !errors.Is(err, ErrBootstrap) || next.Secrets.NodeCredential != "" {
+	if _, err := e.apply(p, completion, nil); !errors.Is(err, ErrBootstrap) {
 		t.Fatal("expired metadata reached local credential commit", err)
 	}
 }

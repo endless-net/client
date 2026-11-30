@@ -10,7 +10,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -126,21 +125,14 @@ func (f *approvalRecoveryRemote) CompleteNodeEnrollmentRequest(ctx context.Conte
 	}
 	if f.result == nil {
 		now := time.Now().UTC()
-		claims := coordinator.NodeCredentialClaims{Version: 3, Algorithm: "ed25519-node-credential-v3", KeyID: f.keyID, NetworkID: f.view.NetworkID, NodeID: "node", Scopes: []string{"node:register"}, ExpiresAt: now.Add(time.Hour)}
-		payload, err := coordinator.NodeCredentialSigningPayload(f.keyID, claims.NetworkID, claims.NodeID, claims.Scopes, claims.ExpiresAt)
-		if err != nil {
-			return nil, err
-		}
-		claims.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.key, payload))
-		raw, err := json.Marshal(claims)
-		if err != nil {
-			return nil, err
-		}
 		f.view.Status, f.view.NodeID, f.view.CompletedAt = "enrolled", "node", &now
 		f.result = &coordinator.RegisterNodeResponse{SchemaVersion: 2, IdempotencyID: q.IdempotencyID, RegistrationBinding: coordinator.RegistrationIdentityProofBinding(q),
-			Network:        coordinator.Network{ID: f.view.NetworkID, AccountID: f.view.AccountID},
-			Node:           coordinator.Node{ID: "node", NetworkID: f.view.NetworkID, UserID: "fixture-owner", Hostname: q.Hostname, IdentityPublicKey: q.IdentityPublicKey, PublicKey: q.PublicKey, DeviceFingerprint: q.DeviceFingerprint},
-			NodeCredential: "enc_" + base64.RawURLEncoding.EncodeToString(raw)}
+			Network: coordinator.Network{ID: f.view.NetworkID, AccountID: f.view.AccountID},
+			Node:    coordinator.Node{ID: "node", NetworkID: f.view.NetworkID, UserID: "fixture-owner", Hostname: q.Hostname, IdentityPublicKey: q.IdentityPublicKey, PublicKey: q.PublicKey, DeviceFingerprint: q.DeviceFingerprint},
+		}
+		if err := signRecoveryMap(f.result, f.keyID, f.key, now); err != nil {
+			return nil, err
+		}
 	}
 	if err := f.lostReply("complete"); err != nil {
 		return nil, err
@@ -236,8 +228,8 @@ func TestWindowsAssemblyRecoversOriginalBrowserCreateAndComplete(t *testing.T) {
 				id := "ed25519:" + base64.RawURLEncoding.EncodeToString(hash[:])
 				return signing.BootstrapTrustBundle{Version: 1, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{{KeyID: id, Algorithm: "ed25519", PublicKey: base64.RawURLEncoding.EncodeToString(public)}}}
 			}
-			projection := signing.ServerKeyResponse{TrustBundle: bundle(1), NodeCredentialTrustBundle: bundle(7), RelayTrustBundle: bundle(3)}
-			f.keyID = projection.NodeCredentialTrustBundle.ActiveKeyID
+			projection := signing.ServerKeyResponse{TrustBundle: bundle(7), RelayTrustBundle: bundle(3)}
+			f.keyID = projection.TrustBundle.ActiveKeyID
 			mux := http.NewServeMux()
 			bootstrap := &recoveryBootstrap{}
 			path, handler := signingapiconnect.NewBootstrapServiceHandler(bootstrap)
@@ -289,7 +281,7 @@ func TestWindowsAssemblyRecoversOriginalBrowserCreateAndComplete(t *testing.T) {
 							}
 							if cycle == 0 {
 								recovery = p.Attempt.RecoveryUntil
-							} else if !p.Attempt.RecoveryUntil.Equal(recovery) || p.RemoteInFlight || p.Attempt.Uncertain || p.Secrets.NodeCredential == "" || p.Approval.Snapshot == nil || p.Approval.Snapshot.Request.Status != "enrolled" {
+							} else if !p.Attempt.RecoveryUntil.Equal(recovery) || p.RemoteInFlight || p.Attempt.Uncertain || p.Attempt.NodeID == "" || p.Approval.Snapshot == nil || p.Approval.Snapshot.Request.Status != "enrolled" {
 								t.Fatal("browser result was not durable or recovery was extended")
 							}
 							connection, err := localipc.Connect(budget(t), r.PipeConfig())
@@ -301,14 +293,14 @@ func TestWindowsAssemblyRecoversOriginalBrowserCreateAndComplete(t *testing.T) {
 							if err != nil {
 								t.Fatal(err)
 							}
-							if status.Status.ConnectionPhase != clientv0.ConnectionPhase_CONNECTION_PHASE_DISCONNECTED || status.Status.StoredState == nil || !status.Status.StoredState.DeviceFingerprintPresent || status.Status.StoredState.NodeCredentialPresent != (cycle == 1) {
+							if status.Status.ConnectionPhase != clientv0.ConnectionPhase_CONNECTION_PHASE_DISCONNECTED || status.Status.StoredState == nil || !status.Status.StoredState.DeviceFingerprintPresent || (status.Status.NodeId != "") != (cycle == 1) {
 								t.Fatal("IPC did not preserve disconnected/credential presence state")
 							}
 							if cycle == 1 && (status.Status.ControlState != clientv0.ControlState_CONTROL_STATE_REGISTERED || status.Status.NodeId != "node" || status.Status.AccountId != "account" || status.Status.Network == nil || status.Status.Network.Id != "network") {
 								t.Fatal("IPC lost confirmed registration context")
 							}
 							public, err := protojson.Marshal(status)
-							if err != nil || bytes.Contains(public, []byte(f.token)) || p.Secrets.NodeCredential != "" && bytes.Contains(public, []byte(p.Secrets.NodeCredential)) {
+							if err != nil || bytes.Contains(public, []byte(f.token)) || p.Secrets.RequestProof != "" && bytes.Contains(public, []byte(p.Secrets.RequestProof)) {
 								t.Fatal("IPC exposed browser secret", err)
 							}
 							return

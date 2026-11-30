@@ -70,7 +70,7 @@ func (w *ConnectionWorker) maintainSession(ctx context.Context, target connectio
 		}
 		delay, err := w.maintainSessionOnce(ctx, target, &schedule, &rejectedSession)
 		if err != nil {
-			if !credentialRetry(err) && !errors.Is(err, control.ErrNodeRenewalPending) {
+			if !credentialRetry(err) {
 				return err
 			}
 			delay = w.config.SessionRetryInterval

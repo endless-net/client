@@ -273,7 +273,7 @@ func TestFreshSessionAdoptionPreservesEnrollmentAndUnknownRefresh(t *testing.T) 
 	if err != nil || current.UserID != "original-user" || current.SessionID != "fresh-session" || current.Access != strings.Repeat("n", 43) {
 		t.Fatal("fresh session not current", err)
 	}
-	if !reflect.DeepEqual(original.Secrets, p.Secrets) || !reflect.DeepEqual(original.Attempt, p.Attempt) || !bytes.Equal(original.Keys.IdentityPrivate, p.Keys.IdentityPrivate) || !bytes.Equal(original.Keys.WireGuardPrivate, p.Keys.WireGuardPrivate) || !reflect.DeepEqual(original.NodeRenewal, p.NodeRenewal) {
+	if !reflect.DeepEqual(original.Secrets, p.Secrets) || !reflect.DeepEqual(original.Attempt, p.Attempt) || !bytes.Equal(original.Keys.IdentityPrivate, p.Keys.IdentityPrivate) || !bytes.Equal(original.Keys.WireGuardPrivate, p.Keys.WireGuardPrivate) {
 		t.Fatal("login reset registration/keys/Node operation")
 	}
 	if p.SessionRefresh != nil || !reflect.DeepEqual(original.SessionRefresh, p.SessionRefreshHistory[original.SessionRefresh.RequestID]) {

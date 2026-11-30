@@ -10,7 +10,6 @@ import (
 	approvalmodel "github.com/endless-net/client/internal/approval"
 	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/state"
-	coordinator "github.com/endless-net/coordinator/api/enrollment"
 )
 
 type ApprovalExecutorConfig struct {
@@ -225,7 +224,7 @@ func (e *ApprovalExecutor) apply(p state.Profile, result ApprovalCompletion, cal
 		}
 		if result.Registered != nil {
 			r := result.Registered
-			if status != "enrolled" || r.AccountID != a.AccountID || r.NetworkID != a.NetworkID || r.NodeID != snapshot.Request.NodeID || r.Credential == "" || !r.CredentialEnds.After(now) {
+			if status != "enrolled" || r.AccountID != a.AccountID || r.NetworkID != a.NetworkID || r.NodeID != snapshot.Request.NodeID {
 				return p, approvalmodel.ErrProtocol
 			}
 			verificationProfile := p
@@ -235,19 +234,20 @@ func (e *ApprovalExecutor) apply(p state.Profile, result ApprovalCompletion, cal
 				}
 				verificationProfile.Trust = state.ServerTrust{KeyID: result.trust.KeyID, AnnouncementID: result.trust.ID, Bundle: result.trust.Bundle}
 			}
-			public, err := e.remote.registration.credentialKey(verificationProfile, r.Credential, now)
-			if err != nil {
-				return p, err
-			}
-			claims, err := coordinator.VerifyNodeCredential(r.Credential, e.remote.registration.config.MaxCredentialBytes, public, r.NetworkID, r.NodeID, "node:register", now)
-			if err != nil || !claims.ExpiresAt.Equal(r.CredentialEnds) {
+			if r.request == nil || r.response == nil {
 				return p, approvalmodel.ErrProtocol
 			}
-			a, err = a.ResolveCommittedRegistration(r.NodeID, r.CredentialEnds, now)
+			_, err := e.remote.registration.verifyResult(verificationProfile, *r.request, *r.response, now)
+			if errors.Is(err, errEnrollmentTrustAfterCall) {
+				return p, ErrBootstrap
+			}
+			if err != nil {
+				return p, approvalmodel.ErrProtocol
+			}
+			a, err = a.ResolveCommittedRegistration(r.NodeID, now)
 			if err != nil {
 				return p, err
 			}
-			p.Secrets.NodeCredential = r.Credential
 		} else if a.Phase == enrollment.PendingApproval {
 			a, err = a.Approved(now)
 		}

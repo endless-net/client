@@ -1,7 +1,10 @@
 package state
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"io"
 	"time"
 
 	"github.com/endless-net/client/internal/enrollment"
@@ -9,7 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// Upgrade directly preserves v1–v8 data in v9 before startup Load.
+// Upgrade directly preserves v1–v9 data in v10 before startup Load.
 // It neither initializes missing state nor repairs unknown/corrupt state. The
 // protected backend uses the same installation/DPAPI binding and atomic Replace;
 // a lost Replace ACK remains uncertain and must be resolved by a fresh read.
@@ -43,7 +46,7 @@ func (s *Store) Upgrade(parent context.Context) error {
 			if value.Version < 6 && profile.DefaultTarget != nil {
 				return ErrCorrupt
 			}
-			if value.Version < 7 && (profile.ActiveSession != nil || profile.ActiveNodeCredential != nil || profile.SessionRefresh != nil || profile.NodeRenewal != nil) {
+			if value.Version < 7 && (profile.ActiveSession != nil || profile.SessionRefresh != nil) {
 				return ErrCorrupt
 			}
 			if value.Version < 8 && (profile.SessionLogin != nil || len(profile.SessionLoginHistory) != 0 || len(profile.SessionRefreshHistory) != 0 || profile.ActiveSession != nil && profile.ActiveSession.Native != nil) {
@@ -101,4 +104,58 @@ func migrateConsentURL(controlOrigin, transactionID, previous string) string {
 		return enrollment.NativeConsentURL(controlOrigin, transactionID)
 	}
 	return previous
+}
+
+// These fields exist only in protected files written before v10.
+func decodePreDeviceKeyState(raw []byte) (State, error) {
+	type oldAttempt struct {
+		enrollment.Attempt
+		CredentialEnds time.Time
+	}
+	type oldDeniedJoin struct {
+		DeniedJoin
+		Attempt oldAttempt
+	}
+	type oldProfile struct {
+		Profile
+		Attempt *oldAttempt
+		Secrets struct {
+			RemoteSecrets
+			NodeCredential string
+		}
+		ActiveNodeCredential, NodeRenewal json.RawMessage
+		DeniedJoins                       map[string]oldDeniedJoin
+	}
+	var old struct {
+		State
+		Profiles map[string]oldProfile
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if d.Decode(&old) != nil || d.Decode(new(any)) != io.EOF {
+		return State{}, ErrCorrupt
+	}
+	if old.Profiles != nil {
+		old.State.Profiles = make(map[string]Profile, len(old.Profiles))
+	}
+	for id, legacy := range old.Profiles {
+		if old.Version < 7 && (len(legacy.NodeRenewal) != 0 || len(legacy.ActiveNodeCredential) != 0) {
+			return State{}, ErrCorrupt
+		}
+		p := legacy.Profile
+		if legacy.Attempt != nil {
+			p.Attempt = &legacy.Attempt.Attempt
+		}
+		p.Secrets = legacy.Secrets.RemoteSecrets
+		if legacy.DeniedJoins != nil {
+			p.DeniedJoins = make(map[string]DeniedJoin, len(legacy.DeniedJoins))
+		}
+		for key, record := range legacy.DeniedJoins {
+			r := record.DeniedJoin
+			r.Attempt = record.Attempt.Attempt
+			p.DeniedJoins[key] = r
+		}
+		old.State.Profiles[id] = p
+	}
+	return old.State, nil
 }

@@ -132,10 +132,10 @@ func TestWindowsSessionLoginOwnerPipeDPAPIAndUIReopen(t *testing.T) {
 		p.Attempt.AccountID = "account"
 		p.Attempt.NetworkID = "network"
 		p.Attempt.NodeID = "same-node"
-		p.Attempt.CredentialEnds = time.Now().Add(-time.Minute)
+
 		p.Secrets.RegistrationID = requestID
 		p.Secrets.RegistrationRequest = "fixture-initial-request"
-		p.Secrets.NodeCredential = "enc_fixture"
+
 		p.Secrets.UserID = "native-user"
 		p.Secrets.SessionID = "old-native-session"
 		p.Secrets.Access = strings.Repeat("a", 43)

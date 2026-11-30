@@ -28,7 +28,7 @@ func fixture(t *testing.T) signingcontract.ServerKeyResponse {
 		key := signingcontract.BootstrapTrustKey{KeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:]), Algorithm: "ed25519", PublicKey: base64.RawURLEncoding.EncodeToString(raw)}
 		return signingcontract.BootstrapTrustBundle{Version: 1, ActiveKeyID: key.KeyID, Keys: []signingcontract.BootstrapTrustKey{key}}
 	}
-	return signingcontract.ServerKeyResponse{TrustBundle: bundle(1), NodeCredentialTrustBundle: bundle(2), RelayTrustBundle: bundle(3)}
+	return signingcontract.ServerKeyResponse{TrustBundle: bundle(1), RelayTrustBundle: bundle(3)}
 }
 func encode(t *testing.T, v any) []byte {
 	t.Helper()
@@ -58,18 +58,18 @@ func TestBootstrapSDKAndCompleteAnnouncementBinding(t *testing.T) {
 	if err != nil || first.ID == other.ID {
 		t.Fatal("announcement not origin-bound", err)
 	}
-	value.NodeCredentialTrustBundle.Keys[0].ProviderVersion = 2
+	value.RelayTrustBundle.Keys[0].ProviderVersion = 2
 	changed, err := DecodeAnnouncement("https://control.example", encode(t, value), now)
 	if err != nil || changed.KeyID != first.KeyID || changed.ID == first.ID {
 		t.Fatal("same map key hid node-purpose change", err)
 	}
 	value = fixture(t)
-	value.NodeCredentialTrustBundle = value.TrustBundle
+	value.RelayTrustBundle = value.TrustBundle
 	if _, err = DecodeAnnouncement(first.Origin, encode(t, value), now); !errors.Is(err, ErrBootstrap) {
 		t.Fatal("shared purpose material accepted")
 	}
 	value = fixture(t)
-	value.NodeCredentialTrustBundle.Keys[0].NotAfter = &now
+	value.RelayTrustBundle.Keys[0].NotAfter = &now
 	if _, err = DecodeAnnouncement(first.Origin, encode(t, value), now); !errors.Is(err, ErrBootstrap) {
 		t.Fatal("expired active purpose accepted")
 	}

@@ -11,14 +11,13 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/testwire"
-	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	wire "github.com/endless-net/coordinator/api/public/v1"
 	"github.com/endless-net/coordinator/api/public/v1/publicv1connect"
 	"google.golang.org/protobuf/proto"
 )
 
 func TestFlowMonitorBoundsReplayAndOwnership(t *testing.T) {
-	f := newMapFixture(t, coordinator.NodeFlowScope)
+	f := newMapFixture(t)
 	v, err := NewVerifier(f.profile, f.config)
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +140,7 @@ func TestFlowMonitorBoundsReplayAndOwnership(t *testing.T) {
 }
 
 func TestFlowMonitorCountsPacketsAtOneClockReading(t *testing.T) {
-	f := newMapFixture(t, coordinator.NodeFlowScope)
+	f := newMapFixture(t)
 	v, err := NewVerifier(f.profile, f.config)
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +183,7 @@ func TestFlowMonitorCountsPacketsAtOneClockReading(t *testing.T) {
 }
 
 func TestFilterIntervalKeepsClassesAndRejectsReplay(t *testing.T) {
-	f := newMapFixture(t, coordinator.NodeFlowScope)
+	f := newMapFixture(t)
 	v, err := NewVerifier(f.profile, f.config)
 	if err != nil {
 		t.Fatal(err)
@@ -345,7 +344,7 @@ func TestFilterIntervalKeepsClassesAndRejectsReplay(t *testing.T) {
 }
 
 func TestQuietNativeIntervalReportsOnlyObservedTime(t *testing.T) {
-	f := newMapFixture(t, coordinator.NodeFlowScope)
+	f := newMapFixture(t)
 	v, err := NewVerifier(f.profile, f.config)
 	if err != nil {
 		t.Fatal(err)
@@ -398,7 +397,7 @@ func TestQuietNativeIntervalReportsOnlyObservedTime(t *testing.T) {
 	}
 }
 func TestActiveCoverageWaitsForLastWindowReceipt(t *testing.T) {
-	f := newMapFixture(t, coordinator.NodeFlowScope)
+	f := newMapFixture(t)
 	v, err := NewVerifier(f.profile, f.config)
 	if err != nil {
 		t.Fatal(err)
@@ -480,7 +479,7 @@ func TestActiveCoverageWaitsForLastWindowReceipt(t *testing.T) {
 }
 func TestFlowMonitorExpiresWhileIdleAndAcrossSuspend(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := newMapFixture(t, coordinator.NodeFlowScope)
+		f := newMapFixture(t)
 		v, err := NewVerifier(f.profile, f.config)
 		if err != nil {
 			t.Fatal(err)
@@ -532,7 +531,7 @@ func TestFlowMonitorExpiresWhileIdleAndAcrossSuspend(t *testing.T) {
 }
 
 func TestClassificationRequiresCurrentCaptureAndLeavesCountersUnmeasured(t *testing.T) {
-	f := newMapFixture(t, coordinator.NodeFlowScope)
+	f := newMapFixture(t)
 	v, err := NewVerifier(f.profile, f.config)
 	if err != nil {
 		t.Fatal(err)

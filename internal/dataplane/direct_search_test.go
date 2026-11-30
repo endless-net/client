@@ -3,8 +3,6 @@ package dataplane
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -23,7 +21,6 @@ import (
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	relaywire "github.com/endless-net/relay/api/wire"
-	signing "github.com/endless-net/signing/api/contract"
 	"github.com/tailscale/wireguard-go/device"
 )
 
@@ -51,21 +48,6 @@ func reverseSearchPeer(t *testing.T, a *candidateFixture, remote coordinator.Pee
 	}
 	profile.Attempt.DeviceKeyHash, profile.Attempt.NodeID = fingerprint, remote.ID
 	profile.Connection.Generation = remote.Transport.PeerAdvertisement.IntentGeneration
-	var trust signing.ServerKeyResponse
-	if err := json.Unmarshal(a.trust.Bundle, &trust); err != nil {
-		t.Fatal(err)
-	}
-	scopes := []string{"node:register", "node:map", "node:endpoint"}
-	payload, err := coordinator.NodeCredentialSigningPayload(trust.NodeCredentialTrustBundle.ActiveKeyID, "network", remote.ID, scopes, profile.Attempt.CredentialEnds)
-	if err != nil {
-		t.Fatal(err)
-	}
-	claims := coordinator.NodeCredentialClaims{Version: 3, Algorithm: "ed25519-node-credential-v3", KeyID: trust.NodeCredentialTrustBundle.ActiveKeyID, NetworkID: "network", NodeID: remote.ID, Scopes: scopes, ExpiresAt: profile.Attempt.CredentialEnds, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(ed25519.NewKeyFromSeed(bytes.Repeat([]byte{82}, 32)), payload))}
-	raw, err = json.Marshal(claims)
-	if err != nil {
-		t.Fatal(err)
-	}
-	profile.Secrets.NodeCredential = "enc_" + base64.RawURLEncoding.EncodeToString(raw)
 	b := &candidateFixture{clock: a.clock, profile: profile, mapKey: a.mapKey, trust: a.trust}
 	local := a.snapshot.Node
 	localAd := remote.Transport.PeerAdvertisement

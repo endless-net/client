@@ -87,7 +87,6 @@ func protectedCleanupStoreAt(t *testing.T, journal *state.ResourceJournal, now t
 	}
 	attempt.Phase = enrollment.Registered
 	attempt.AccountID, attempt.NetworkID, attempt.NodeID = "account", "network", "node"
-	attempt.CredentialEnds = now.Add(time.Hour)
 	connection := &state.ConnectionState{}
 	for i, intent := range []state.DesiredIntent{state.IntentConnected, state.IntentDisconnected, state.IntentConnected} {
 		if _, err := connection.AcceptIntent(intent, now.Add(time.Duration(i)*time.Second)); err != nil {
@@ -95,7 +94,7 @@ func protectedCleanupStoreAt(t *testing.T, journal *state.ResourceJournal, now t
 		}
 	}
 	connection.Journal = journal
-	profile := state.Profile{ID: cleanupProfile, ControlOrigin: attempt.ControlOrigin, Keys: keys, Attempt: &attempt, Connection: connection, Secrets: state.RemoteSecrets{RequestProof: "fixture-request-proof-00000000000000000", RegistrationID: attempt.RequestID, RegistrationRequest: "original-request", NodeCredential: "enc_original-credential"}}
+	profile := state.Profile{ID: cleanupProfile, ControlOrigin: attempt.ControlOrigin, Keys: keys, Attempt: &attempt, Connection: connection, Secrets: state.RemoteSecrets{RequestProof: "fixture-request-proof-00000000000000000", RegistrationID: attempt.RequestID, RegistrationRequest: "original-request"}}
 	if prepare != nil {
 		prepare(&profile)
 	}

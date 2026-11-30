@@ -100,7 +100,7 @@ func (c *Controller) connectionIntent(ctx context.Context, caller localipc.Princ
 		if c.config.Connections == nil || c.config.ConnectionClock == nil {
 			return errConnectionUnsupported
 		}
-		if p.Attempt == nil || p.Attempt.Phase != enrollment.Registered || p.Secrets.NodeCredential == "" {
+		if p.Attempt == nil || p.Attempt.Phase != enrollment.Registered {
 			return errConnectionRegistration
 		}
 		if p.Connection == nil {

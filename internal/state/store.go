@@ -59,7 +59,7 @@ type RemoteSecrets struct {
 	Access, Renewal, RegistrationID, RegistrationProof string
 	SessionID, UserID                                  string
 	SessionExpiresAt, RenewalExpiresAt                 time.Time
-	RegistrationRequest, NodeCredential                string
+	RegistrationRequest                                string
 }
 
 type RegistrationProgress struct {
@@ -87,7 +87,7 @@ type DeniedJoin struct {
 const QuotaDeniedReason = "client.registration.quota_exhausted"
 
 func (p Profile) CanRetryQuotaDenial() bool {
-	return p.Attempt != nil && p.Attempt.Phase == enrollment.Denied && !p.Attempt.Uncertain && !p.RemoteInFlight && p.JoinTokenDigest != "" && p.Registration.BlockedReason == QuotaDeniedReason && p.Secrets.NodeCredential == ""
+	return p.Attempt != nil && p.Attempt.Phase == enrollment.Denied && !p.Attempt.Uncertain && !p.RemoteInFlight && p.JoinTokenDigest != "" && p.Registration.BlockedReason == QuotaDeniedReason
 }
 
 func (p Profile) DeniedJoinReceipt() DeniedJoin {
@@ -99,20 +99,20 @@ type Profile struct {
 	Keys                           Keys
 	Attempt                        *enrollment.Attempt
 	Secrets                        RemoteSecrets
-	ActiveSession                  *ActiveSession                 `json:",omitempty"`
-	ActiveNodeCredential           *ActiveNodeCredential          `json:",omitempty"`
-	SessionRefresh                 *SessionRefresh                `json:",omitempty"`
-	NodeRenewal                    *NodeRenewal                   `json:",omitempty"`
-	SessionLogin                   *SessionLogin                  `json:",omitempty"`
-	SessionLoginHistory            map[string]SessionLoginReceipt `json:",omitempty"`
-	SessionRefreshHistory          map[string]*SessionRefresh     `json:",omitempty"`
-	Trust                          ServerTrust
-	Login                          LoginProgress
-	Registration                   RegistrationProgress
-	DefaultTarget                  *DefaultTargetProgress      `json:",omitempty"`
-	Approval                       *ApprovalProgress           `json:",omitempty"`
-	Connection                     *ConnectionState            `json:",omitempty"`
-	RemoteRevocations              map[string]RemoteRevocation `json:",omitempty"`
+	ActiveSession                  *ActiveSession `json:",omitempty"`
+
+	SessionRefresh *SessionRefresh `json:",omitempty"`
+
+	SessionLogin          *SessionLogin                  `json:",omitempty"`
+	SessionLoginHistory   map[string]SessionLoginReceipt `json:",omitempty"`
+	SessionRefreshHistory map[string]*SessionRefresh     `json:",omitempty"`
+	Trust                 ServerTrust
+	Login                 LoginProgress
+	Registration          RegistrationProgress
+	DefaultTarget         *DefaultTargetProgress      `json:",omitempty"`
+	Approval              *ApprovalProgress           `json:",omitempty"`
+	Connection            *ConnectionState            `json:",omitempty"`
+	RemoteRevocations     map[string]RemoteRevocation `json:",omitempty"`
 	// Persisted by the worker before a remote mutation; cancellation must not
 	// imply rollback of a call whose response is still unresolved.
 	RemoteInFlight bool
@@ -145,7 +145,7 @@ type State struct {
 }
 
 const (
-	CurrentVersion uint32 = 9
+	CurrentVersion uint32 = 10
 	MaxPlainBytes         = 64 << 20
 	MaxCipherBytes        = MaxPlainBytes + (1 << 20)
 )
@@ -247,15 +247,10 @@ func (s State) Validate(installation string) error {
 		if p.JoinTokenDigest != "" && (p.Attempt.BrowserApproval || p.DefaultTarget != nil || p.Secrets.RegistrationID == "" || (p.JoinReceipt == nil && p.Secrets.RegistrationRequest == "" && !p.CanRetryQuotaDenial())) {
 			return ErrCorrupt
 		}
-		if p.JoinReceipt != nil && (p.JoinTokenDigest == "" || p.Secrets.RegistrationRequest != "" || p.Secrets.NodeCredential == "" || p.JoinReceipt.Binding == "") {
+		if p.JoinReceipt != nil && (p.JoinTokenDigest == "" || p.Secrets.RegistrationRequest != "" || p.Attempt.Phase != enrollment.Registered || p.JoinReceipt.Binding == "") {
 			return ErrCorrupt
 		}
-		if p.Secrets.NodeCredential != "" && (p.Attempt.Phase != enrollment.Registered || p.Secrets.RegistrationRequest == "" && p.JoinReceipt == nil) {
-			return ErrCorrupt
-		}
-		if p.Attempt.Phase == enrollment.Registered && p.Secrets.RegistrationRequest != "" && p.Secrets.NodeCredential == "" {
-			return ErrCorrupt
-		}
+
 	}
 	return nil
 }
@@ -305,6 +300,13 @@ func (s *Store) decode(slot Slot) (State, error) {
 		return State{}, ErrCorrupt
 	}
 	defer clear(plain)
+	var header struct{ Version uint32 }
+	if json.Unmarshal(plain, &header) != nil {
+		return State{}, ErrCorrupt
+	}
+	if header.Version > 0 && header.Version < 10 {
+		return decodePreDeviceKeyState(plain)
+	}
 	var state State
 	d := json.NewDecoder(bytes.NewReader(plain))
 	d.DisallowUnknownFields()
@@ -469,7 +471,7 @@ func (s *Store) update(ctx context.Context, expected *uint64, change func(*State
 				}
 			}
 			if p.CanRetryQuotaDenial() && next.Attempt != nil && next.Attempt.Phase == enrollment.Registering && next.JoinTokenDigest != "" && next.Attempt.RequestID != p.Attempt.RequestID && next.Attempt.AttemptID != p.Attempt.AttemptID && len(next.DeniedJoins) == len(p.DeniedJoins)+1 && next.DeniedJoins[p.Attempt.RequestID] == p.DeniedJoinReceipt() {
-				if !bytes.Equal(p.Keys.IdentityPrivate, next.Keys.IdentityPrivate) || !bytes.Equal(p.Keys.WireGuardPrivate, next.Keys.WireGuardPrivate) || next.Attempt.Uncertain || next.RemoteInFlight || next.Registration != (RegistrationProgress{}) || next.Secrets.NodeCredential != "" || next.Secrets.RegistrationID == p.Secrets.RegistrationID {
+				if !bytes.Equal(p.Keys.IdentityPrivate, next.Keys.IdentityPrivate) || !bytes.Equal(p.Keys.WireGuardPrivate, next.Keys.WireGuardPrivate) || next.Attempt.Uncertain || next.RemoteInFlight || next.Registration != (RegistrationProgress{}) || next.Secrets.RegistrationID == p.Secrets.RegistrationID {
 					return ErrCorrupt
 				}
 				continue
@@ -498,9 +500,6 @@ func (s *Store) update(ctx context.Context, expected *uint64, change func(*State
 				requestChanged := p.Secrets.RegistrationRequest != "" && p.Secrets.RegistrationRequest != next.Secrets.RegistrationRequest
 				receiptAdded := p.JoinReceipt == nil && next.JoinReceipt != nil
 				if (requestChanged || receiptAdded) && !validJoinCommit(p, next) && !clearedAfterQuotaDenial {
-					return ErrCorrupt
-				}
-				if p.Secrets.NodeCredential != "" && p.Secrets.NodeCredential != next.Secrets.NodeCredential {
 					return ErrCorrupt
 				}
 				if p.Secrets.RegistrationRequest != "" && p.Secrets.Access != next.Secrets.Access {

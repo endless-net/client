@@ -28,7 +28,7 @@ func TestEndpointTransportAcceptsBoundReceiptWithServerClockAhead(t *testing.T) 
 		}
 		updatedAt := f.now.Add(1200 * time.Millisecond)
 		if beyondCredential {
-			updatedAt = f.profile.Attempt.CredentialEnds.Add(-time.Second)
+			updatedAt = f.now.Add(time.Hour - time.Second)
 		}
 		ack := coordinator.UpdateNodeEndpointResponse{
 			SchemaVersion: 2, NodeID: "node", NetworkID: "network", Endpoint: input.Endpoint,

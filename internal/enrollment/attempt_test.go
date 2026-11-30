@@ -46,17 +46,17 @@ func TestVerifiedCommittedResultResolvesConcurrentCancelOnlyWithinRecovery(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := a.ResolveCommittedRegistration("original-node", now.Add(time.Hour), now.Add(time.Second))
+	got, err := a.ResolveCommittedRegistration("original-node", now.Add(time.Second))
 	if err != nil || got.Phase != Registered || got.Uncertain || got.Validate() != nil || !got.RecoveryUntil.Equal(a.RecoveryUntil) || !got.Deadline.Equal(a.Deadline) {
 		t.Fatal("committed cancel race unresolved", err)
 	}
 	for _, at := range []time.Time{a.RecoveryUntil, a.Deadline} {
-		if _, err := a.ResolveCommittedRegistration("node", at.Add(time.Hour), at); !errors.Is(err, ErrTransition) {
+		if _, err := a.ResolveCommittedRegistration("node", at); !errors.Is(err, ErrTransition) {
 			t.Fatal("elapsed cancel revived", err)
 		}
 	}
 	a.Uncertain = false
-	if _, err := a.ResolveCommittedRegistration("node", now.Add(time.Hour), now); !errors.Is(err, ErrTransition) {
+	if _, err := a.ResolveCommittedRegistration("node", now); !errors.Is(err, ErrTransition) {
 		t.Fatal("cancel without remote mutation revived", err)
 	}
 }
@@ -72,18 +72,18 @@ func TestApprovalIsNotRegistration(t *testing.T) {
 	if err != nil || a.Phase != Completing || a.NodeID != "" {
 		t.Fatalf("approval treated as registration: %v", err)
 	}
-	a, err = a.Complete("node-original", a.CreatedAt.Add(time.Hour), a.CreatedAt.Add(4*time.Minute))
+	a, err = a.Complete("node-original", a.CreatedAt.Add(4*time.Minute))
 	if err != nil || a.Phase != Registered || a.Uncertain {
 		t.Fatalf("committed result rejected: %v", err)
 	}
 	if err := a.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	replayed, err := a.Complete(a.NodeID, a.CredentialEnds, a.CreatedAt.Add(5*time.Minute))
+	replayed, err := a.Complete(a.NodeID, a.CreatedAt.Add(5*time.Minute))
 	if err != nil || replayed != a {
 		t.Fatalf("original result changed: %v", err)
 	}
-	if _, err := a.Complete("new-node", a.CredentialEnds, a.CreatedAt.Add(5*time.Minute)); !errors.Is(err, ErrBinding) {
+	if _, err := a.Complete("new-node", a.CreatedAt.Add(5*time.Minute)); !errors.Is(err, ErrBinding) {
 		t.Fatalf("second Node accepted: %v", err)
 	}
 }
@@ -110,7 +110,7 @@ func TestRecoverySurvivesRestartWithoutExtension(t *testing.T) {
 	if err != nil || a.Phase != Expired || !a.Uncertain || a.NodeID != "" {
 		t.Fatalf("unknown remote outcome treated as success/rollback: %v", err)
 	}
-	if _, err := a.Complete("late-node", recovery.Add(time.Hour), recovery); !errors.Is(err, ErrTransition) {
+	if _, err := a.Complete("late-node", recovery); !errors.Is(err, ErrTransition) {
 		t.Fatalf("late result restarted expired attempt: %v", err)
 	}
 }
@@ -121,7 +121,7 @@ func TestRecoveryCanReturnOriginalCommittedResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err = a.Complete("original-node", a.CreatedAt.Add(time.Hour), a.CreatedAt.Add(4*time.Minute))
+	a, err = a.Complete("original-node", a.CreatedAt.Add(4*time.Minute))
 	if err != nil || a.NodeID != "original-node" || a.Uncertain || a.Phase != Registered {
 		t.Fatalf("recovered commit rejected: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestNoDeadlineExtensionAndNoFalseRevoke(t *testing.T) {
 	if err != nil || denied.Phase != Denied || denied.NodeID != "" {
 		t.Fatalf("denial treated as success: %v", err)
 	}
-	if _, err := denied.Complete("node", approval.Add(time.Hour), approval); !errors.Is(err, ErrTransition) {
+	if _, err := denied.Complete("node", approval); !errors.Is(err, ErrTransition) {
 		t.Fatalf("denied attempt registered: %v", err)
 	}
 	expired, err := a.Observe(approval)

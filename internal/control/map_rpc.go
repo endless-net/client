@@ -302,7 +302,7 @@ func registrationResult(r *wire.NodeRegistration) (coordinator.RegisterNodeRespo
 		return coordinator.RegisterNodeResponse{}, ErrRegistrationProtocol
 	}
 	return coordinator.RegisterNodeResponse{
-		SchemaVersion: coordinator.SchemaVersion, IdempotencyID: r.IdempotencyId, NodeCredential: r.NodeCredential,
+		SchemaVersion: coordinator.SchemaVersion, IdempotencyID: r.IdempotencyId,
 		Revision: m.Revision, Network: m.Network, Node: m.Node, Peers: m.Peers, RegistrationBinding: m.RegistrationBinding,
 		STUNEndpoints: m.STUNEndpoints, Relays: m.Relays, MapSignature: m.MapSignature,
 	}, nil

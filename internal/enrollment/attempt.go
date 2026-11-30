@@ -69,7 +69,6 @@ type Attempt struct {
 	AccountID       string
 	NetworkID       string
 	NodeID          string
-	CredentialEnds  time.Time
 }
 
 func New(binding Binding, now time.Time) (Attempt, error) {
@@ -130,14 +129,14 @@ func (a Attempt) Validate() error {
 			return ErrInvalid
 		}
 	case Registered:
-		if a.AccountID == "" || a.NodeID == "" || a.CredentialEnds.IsZero() || a.Uncertain {
+		if a.AccountID == "" || a.NodeID == "" || a.Uncertain {
 			return ErrInvalid
 		}
 	case Denied, Cancelled, Expired:
 	default:
 		return ErrInvalid
 	}
-	if a.Phase != Registered && (a.NodeID != "" || !a.CredentialEnds.IsZero()) {
+	if a.Phase != Registered && a.NodeID != "" {
 		return ErrInvalid
 	}
 	return nil
@@ -280,13 +279,13 @@ func (a Attempt) AwaitApproval(deadline, now time.Time) (Attempt, error) {
 // Complete is an authoritative committed result, not mere approval. Before
 // calling, the adapter must verify source, response binding, Node credential
 // signature/purpose, and that admission actually committed. No tunnel is started.
-func (a Attempt) Complete(nodeID string, credentialEnds, now time.Time) (Attempt, error) {
+func (a Attempt) Complete(nodeID string, now time.Time) (Attempt, error) {
 	a, err := a.Observe(now)
 	if err != nil {
 		return Attempt{}, err
 	}
 	if a.Phase == Registered {
-		if a.NodeID == nodeID && a.CredentialEnds.Equal(credentialEnds) {
+		if a.NodeID == nodeID {
 			return a, nil
 		}
 		return Attempt{}, ErrBinding
@@ -294,10 +293,10 @@ func (a Attempt) Complete(nodeID string, credentialEnds, now time.Time) (Attempt
 	if a.Phase != Registering && a.Phase != PendingApproval && a.Phase != Completing {
 		return Attempt{}, ErrTransition
 	}
-	if a.AccountID == "" || a.NetworkID == "" || nodeID == "" || !credentialEnds.After(now) {
+	if a.AccountID == "" || a.NetworkID == "" || nodeID == "" {
 		return Attempt{}, ErrInvalid
 	}
-	a.Phase, a.NodeID, a.CredentialEnds, a.Uncertain = Registered, nodeID, credentialEnds, false
+	a.Phase, a.NodeID, a.Uncertain = Registered, nodeID, false
 	a.Revision++
 	return a, nil
 }
@@ -306,7 +305,7 @@ func (a Attempt) Complete(nodeID string, credentialEnds, now time.Time) (Attempt
 // during the same finite recovery window, including a concurrent local cancel.
 // It does not authorize dispatch after cancel or extend an elapsed deadline.
 // Only the adapter that verified the exact original request may call it.
-func (a Attempt) ResolveCommittedRegistration(nodeID string, credentialEnds, now time.Time) (Attempt, error) {
+func (a Attempt) ResolveCommittedRegistration(nodeID string, now time.Time) (Attempt, error) {
 	if err := a.Validate(); err != nil {
 		return Attempt{}, err
 	}
@@ -317,7 +316,7 @@ func (a Attempt) ResolveCommittedRegistration(nodeID string, credentialEnds, now
 		}
 		a.Revision++
 	}
-	return a.Complete(nodeID, credentialEnds, now)
+	return a.Complete(nodeID, now)
 }
 
 func (a Attempt) Cancel(now time.Time) (Attempt, error) {

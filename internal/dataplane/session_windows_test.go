@@ -50,7 +50,7 @@ func TestWindowsSessionVerifiedInitialApplyAndDisconnectUseActualStore(t *testin
 		t.Fatal(err)
 	}
 	p = value.Profiles[cleanupProfile]
-	if p.Connection.Intent != state.IntentDisconnected || p.Connection.Generation != 4 || p.Connection.Journal != nil || p.Secrets.NodeCredential == "" || len(guards.live)+len(dynamic.live) != 0 || tunnel.closes != 1 || s.lease.Permissions().ExistingFlows {
+	if p.Connection.Intent != state.IntentDisconnected || p.Connection.Generation != 4 || p.Connection.Journal != nil || p.Attempt.NodeID == "" || len(guards.live)+len(dynamic.live) != 0 || tunnel.closes != 1 || s.lease.Permissions().ExistingFlows {
 		t.Fatal("disconnect restored intent, leaked effects or erased registration")
 	}
 }

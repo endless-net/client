@@ -330,9 +330,8 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 		return signing.BootstrapTrustBundle{Version: 1, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{{KeyID: id, Algorithm: "ed25519", PublicKey: base64.RawURLEncoding.EncodeToString(pub), NotBefore: &before, NotAfter: &after}}}, key
 	}
 	mapBundle, mapKey := bundle(61)
-	nodeBundle, nodeKey := bundle(62)
 	relayBundle, relayKey := bundle(63)
-	raw, err := json.Marshal(signing.ServerKeyResponse{TrustBundle: mapBundle, NodeCredentialTrustBundle: nodeBundle, RelayTrustBundle: relayBundle})
+	raw, err := json.Marshal(signing.ServerKeyResponse{TrustBundle: mapBundle, RelayTrustBundle: relayBundle})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,17 +350,6 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 		}
 		fixture.login = testwire.DeviceLogin{RelayKey: relayKey, Origin: announcement.Origin, Node: p.Attempt.NodeID, Network: p.Attempt.NetworkID, WireGuard: base64.StdEncoding.EncodeToString(wg.PublicKey().Bytes()), Identity: bytes.Clone(p.Keys.IdentityPrivate[32:]), RelayKeyID: relayBundle.ActiveKeyID, Now: func() time.Time { return fixture.now() }}
 		p.Trust = state.ServerTrust{KeyID: announcement.KeyID, AnnouncementID: announcement.ID, Bundle: announcement.Bundle}
-		scopes := []string{"node:register", "node:map", "node:endpoint"}
-		payload, err := coordinator.NodeCredentialSigningPayload(nodeBundle.ActiveKeyID, p.Attempt.NetworkID, p.Attempt.NodeID, scopes, p.Attempt.CredentialEnds)
-		if err != nil {
-			t.Fatal(err)
-		}
-		claims := coordinator.NodeCredentialClaims{Version: 3, Algorithm: "ed25519-node-credential-v3", KeyID: nodeBundle.ActiveKeyID, NetworkID: p.Attempt.NetworkID, NodeID: p.Attempt.NodeID, Scopes: scopes, ExpiresAt: p.Attempt.CredentialEnds, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(nodeKey, payload))}
-		raw, err := json.Marshal(claims)
-		if err != nil {
-			t.Fatal(err)
-		}
-		p.Secrets.NodeCredential = "enc_" + base64.RawURLEncoding.EncodeToString(raw)
 	})
 	if err := workerIntent(t, fixture.store, state.IntentConnected, now, workerRuntime); err != nil {
 		t.Fatal(err)
@@ -1134,12 +1122,6 @@ func TestEndpointRefreshReportsLostACKUntilExactReplaySucceeds(t *testing.T) {
 	default:
 		t.Fatal("lost endpoint ACK produced no diagnostic")
 	}
-	d.credentialMu.Lock()
-	err = d.refreshEndpoint(t.Context(), f.native, publishChangedEndpoint)
-	d.credentialMu.Unlock()
-	if err != nil || !d.ConnectionLocal().EndpointRefreshUnconfirmed {
-		t.Fatal("skipped refresh cleared an unresolved endpoint acknowledgement", err)
-	}
 	if err := d.refreshEndpoint(t.Context(), f.native, publishChangedEndpoint); err != nil || d.ConnectionLocal().EndpointRefreshUnconfirmed {
 		t.Fatal("successful exact replay did not clear the discovery failure", err)
 	}
@@ -1335,9 +1317,7 @@ func TestMapApplyFailureKeepsWatchAndAppliesNextSnapshot(t *testing.T) {
 	}
 }
 func TestWindowsDriverRestoresRegisteredDeviceAfterFortyHours(t *testing.T) {
-	expired := time.Now().UTC().Add(-40 * time.Hour)
 	f := newConnectionBackendFixturePrepared(t, func(p *state.Profile) {
-		p.Attempt.CredentialEnds = expired
 	}, time.Second)
 	owner, err := f.factory.newOwner(t.Context(), workerProfile, 1)
 	if err != nil {
@@ -1358,7 +1338,7 @@ func TestWindowsDriverRestoresRegisteredDeviceAfterFortyHours(t *testing.T) {
 	}
 	defer clearConnectionKeys(current)
 	p := current.Profiles[workerProfile]
-	if !p.Attempt.CredentialEnds.Equal(expired) || p.Connection.MapCursor == nil || p.Connection.EndpointRequest == nil || p.Connection.EndpointRequest.Receipt == nil || !p.Connection.EndpointRequest.Receipt.ExpiresAt.After(time.Now()) || f.native.starts.Load() != 1 {
+	if p.Connection.MapCursor == nil || p.Connection.EndpointRequest == nil || p.Connection.EndpointRequest.Receipt == nil || !p.Connection.EndpointRequest.Receipt.ExpiresAt.After(time.Now()) || f.native.starts.Load() != 1 {
 		t.Fatal("registered device did not restore endpoint and signed map independently of its old credential")
 	}
 }

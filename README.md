@@ -53,13 +53,11 @@ Queries не меняют state, не запускают remote polling и не 
 Точный Start replay сохраняет request/proof/deadline даже после restart службы.
 Закрытие UI не отменяет попытку и не выполняет Disconnect.
 
-Принимается только свежая сессия исходного пользователя; initial enrollment
-receipt, Node и ключи сохраняются. Прямой переход protected state v1–v7→v8
-сохраняет прежние данные и deadlines. Неизвестный SessionRefresh при принятии
-новой сессии сохраняется отдельно с точными входами/outcome. Сам вход не вызывает
-Connect и не доказывает успешный Node renewal. Истёкший либо связанный с другой
-сессией unknown Node renewal даёт отдельный `client.connection.node_renewal_unresolved`;
-его request, predecessor и сроки не переписываются, новый Node не создаётся.
+Служба проверяет, что новая сессия принадлежит исходному пользователю.
+Профиль v10 сохраняет регистрацию, Node, ключи устройства и историю пользовательской сессии.
+При обновлении локального хранилища удаляются старый регистрационный credential и записи его продления.
+При восстановлении туннеля устройство подписывает свежий challenge Coordinator.
+Для карты и объявления эндпоинтов используется полученная control-сессия.
 
 Авторизация HTTP/trust, bounded worker lifetime и атомарное принятие результата
 остаются у службы. Private native credentials/proofs не выходят в IPC или UI.
@@ -304,7 +302,7 @@ decision остаётся30s предел. Complete не продлевает si
 SDK: exact device context, current purpose trust, directed ACL и IPv4/Direct
 ограничения. Anti-rollback cursor сохраняется под Connect generation/state CAS;
 heartbeat/replay не новое подтверждение права. HTTP consumer передаёт только
-node credential, обрабатывает bounded NDJSON и exact endpoint ACK; durable
+control-сессию устройства, обрабатывает bounded NDJSON и exact endpoint ACK; durable
 preparation/sent marker/ACK сохраняют исходный запрос при uncertainty. Endpoint
 ACK не даёт traffic authority и не продлевается повтором. Daemon factory связывает
 refresh/renewal и native apply; отдельный adapter check не означает рабочий tunnel.

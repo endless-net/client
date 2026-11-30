@@ -26,10 +26,8 @@ type announcementsFunc func(context.Context, string) (control.Announcement, erro
 
 type clockFunc func() (ClockSample, error)
 
-func TestExpiredRegistrationCredentialAllowsDeviceLogin(t *testing.T) {
+func TestRegisteredDeviceCanLoginWithItsKey(t *testing.T) {
 	f := newMapFixture(t)
-	f.profile.Attempt.CredentialEnds = f.now.Add(-40 * time.Hour)
-	f.profile.Secrets.NodeCredential = ""
 	v, err := NewVerifier(f.profile, f.config)
 	if err != nil {
 		t.Fatal(err)
@@ -48,15 +46,15 @@ func (f announcementsFunc) Fetch(ctx context.Context, origin string) (control.An
 }
 
 type mapFixture struct {
-	profile                 state.Profile
-	config                  VerifierConfig
-	trust                   control.Announcement
-	now                     time.Time
-	mapPrivate, nodePrivate ed25519.PrivateKey
-	value                   coordinator.NetworkMapSnapshot
+	profile                  state.Profile
+	config                   VerifierConfig
+	trust                    control.Announcement
+	now                      time.Time
+	mapPrivate, relayPrivate ed25519.PrivateKey
+	value                    coordinator.NetworkMapSnapshot
 }
 
-func newMapFixture(t *testing.T, extraScopes ...string) *mapFixture {
+func newMapFixture(t *testing.T) *mapFixture {
 	t.Helper()
 	f := &mapFixture{now: time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)}
 	bundle := func(seed byte) (signing.BootstrapTrustBundle, ed25519.PrivateKey) {
@@ -68,10 +66,9 @@ func newMapFixture(t *testing.T, extraScopes ...string) *mapFixture {
 		return signing.BootstrapTrustBundle{Version: 1, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{{KeyID: id, Algorithm: "ed25519", PublicKey: base64.RawURLEncoding.EncodeToString(public), NotBefore: &before, NotAfter: &after}}}, private
 	}
 	mapBundle, mapPrivate := bundle(61)
-	nodeBundle, nodePrivate := bundle(62)
-	relayBundle, _ := bundle(63)
-	f.mapPrivate, f.nodePrivate = mapPrivate, nodePrivate
-	raw, err := json.Marshal(signing.ServerKeyResponse{TrustBundle: mapBundle, NodeCredentialTrustBundle: nodeBundle, RelayTrustBundle: relayBundle})
+	relayBundle, relayPrivate := bundle(63)
+	f.mapPrivate, f.relayPrivate = mapPrivate, relayPrivate
+	raw, err := json.Marshal(signing.ServerKeyResponse{TrustBundle: mapBundle, RelayTrustBundle: relayBundle})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,18 +93,7 @@ func newMapFixture(t *testing.T, extraScopes ...string) *mapFixture {
 	a.AccountID = "account"
 	a.NetworkID = "network"
 	a.NodeID = "node"
-	a.CredentialEnds = f.now.Add(time.Hour)
-	scopes := append([]string{"node:register", "node:map", "node:endpoint"}, extraScopes...)
-	payload, err := coordinator.NodeCredentialSigningPayload(nodeBundle.ActiveKeyID, a.NetworkID, a.NodeID, scopes, a.CredentialEnds)
-	if err != nil {
-		t.Fatal(err)
-	}
-	claims := coordinator.NodeCredentialClaims{Version: 3, Algorithm: "ed25519-node-credential-v3", KeyID: nodeBundle.ActiveKeyID, NetworkID: a.NetworkID, NodeID: a.NodeID, Scopes: scopes, ExpiresAt: a.CredentialEnds, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(nodePrivate, payload))}
-	raw, err = json.Marshal(claims)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.profile = state.Profile{ID: profileID, ControlOrigin: f.trust.Origin, Keys: keys, Attempt: &a, Trust: state.ServerTrust{KeyID: f.trust.KeyID, AnnouncementID: f.trust.ID, Bundle: f.trust.Bundle}, Secrets: state.RemoteSecrets{RequestProof: "fixture-request-proof-00000000000000000", RegistrationID: a.RequestID, RegistrationRequest: "original-request", NodeCredential: "enc_" + base64.RawURLEncoding.EncodeToString(raw)}}
+	f.profile = state.Profile{ID: profileID, ControlOrigin: f.trust.Origin, Keys: keys, Attempt: &a, Trust: state.ServerTrust{KeyID: f.trust.KeyID, AnnouncementID: f.trust.ID, Bundle: f.trust.Bundle}, Secrets: state.RemoteSecrets{RequestProof: "fixture-request-proof-00000000000000000", RegistrationID: a.RequestID, RegistrationRequest: "original-request"}}
 	f.profile.Connection = &state.ConnectionState{}
 	if _, err := f.profile.Connection.AcceptIntent(state.IntentConnected, f.now); err != nil {
 		t.Fatal(err)
@@ -273,7 +259,7 @@ func TestVerifierRejectsSignedButUnsafeDeviceProfiles(t *testing.T) {
 			case "ttl":
 				expires = f.now.Add(301 * time.Second)
 			case "credential-bound":
-				expires = f.profile.Attempt.CredentialEnds.Add(time.Second)
+				expires = f.now.Add(time.Hour + time.Second)
 			case "peer-limit":
 				f.config.MaxPeers = 1
 				f.value.Peers = append(f.value.Peers, f.value.Peers[0])
@@ -287,7 +273,7 @@ func TestVerifierRejectsSignedButUnsafeDeviceProfiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			if name == "credential-bound" {
-				v.sessionEnds = f.profile.Attempt.CredentialEnds
+				v.sessionEnds = f.now.Add(time.Hour)
 			}
 			m, err := v.Verify(context.Background(), f.sign(t, nil, issued, expires), nil)
 			if err == nil || !m.ExpiresAt().IsZero() {
@@ -332,7 +318,7 @@ func TestVerifierDenialAndDenyAllAreDifferentFromUnavailableAuthority(t *testing
 			case "wrong-purpose":
 				var trust signing.ServerKeyResponse
 				_ = json.Unmarshal(f.trust.Bundle, &trust)
-				key := trust.NodeCredentialTrustBundle.ActiveKeyID
+				key := trust.RelayTrustBundle.ActiveKeyID
 				payload, err := coordinator.NetworkMapSigningPayload(f.value, key, f.now, f.now.Add(time.Minute))
 				if err != nil {
 					t.Fatal(err)
@@ -343,7 +329,7 @@ func TestVerifierDenialAndDenyAllAreDifferentFromUnavailableAuthority(t *testing
 				sig := event.Snapshot.MapSignature
 				sig.KeyID = key
 				sig.PayloadHash = hex.EncodeToString(hash[:])
-				sig.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.nodePrivate, payload))
+				sig.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.relayPrivate, payload))
 				event.ResultSignature = sig
 				raw, _ = json.Marshal(event)
 			case "outer-signature":
@@ -410,7 +396,7 @@ func TestVerifierCancellationProtocolRecoveryAndSafeDiagnostics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(fmt.Sprintf("%+v %#v", v, v), f.profile.Secrets.NodeCredential) {
+	if strings.Contains(fmt.Sprintf("%+v %#v", v, v), base64.StdEncoding.EncodeToString(f.profile.Keys.IdentityPrivate)) {
 		t.Fatal("verifier formatting exposes credential")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -520,7 +506,7 @@ func TestDeviceLoginAfterFortyHoursDiscardsCachedControlAndRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	until := f.now.Add(48 * time.Hour)
-	for _, bundle := range []*signing.BootstrapTrustBundle{&trust.TrustBundle, &trust.NodeCredentialTrustBundle, &trust.RelayTrustBundle} {
+	for _, bundle := range []*signing.BootstrapTrustBundle{&trust.TrustBundle, &trust.RelayTrustBundle} {
 		bundle.Keys[0].NotAfter = &until
 	}
 	raw, err := json.Marshal(trust)

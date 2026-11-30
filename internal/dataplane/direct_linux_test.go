@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdh"
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -22,7 +21,6 @@ import (
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
-	signing "github.com/endless-net/signing/api/contract"
 )
 
 func TestLinuxDirectBetweenNativeNamespaces(t *testing.T) {
@@ -443,24 +441,6 @@ func linuxDirectFixture(t *testing.T, role, relayAddress string) *candidateFixtu
 	}
 	f.profile.Keys.WireGuardPrivate = private.Bytes()
 	f.profile.Attempt.NodeID = node
-	var trust signing.ServerKeyResponse
-	if err := json.Unmarshal(f.trust.Bundle, &trust); err != nil {
-		t.Fatal(err)
-	}
-	keyID, expires := trust.NodeCredentialTrustBundle.ActiveKeyID, f.profile.Attempt.CredentialEnds
-	scopes := []string{"node:register", "node:map", "node:endpoint"}
-	payload, err := coordinator.NodeCredentialSigningPayload(keyID, "network", node, scopes, expires)
-	if err != nil {
-		t.Fatal(err)
-	}
-	signature := ed25519.Sign(ed25519.NewKeyFromSeed(bytes.Repeat([]byte{82}, 32)), payload)
-	claims := coordinator.NodeCredentialClaims{Version: 3, Algorithm: "ed25519-node-credential-v3", KeyID: keyID,
-		NetworkID: "network", NodeID: node, Scopes: scopes, ExpiresAt: expires, Signature: base64.RawURLEncoding.EncodeToString(signature)}
-	raw, err := json.Marshal(claims)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.profile.Secrets.NodeCredential = "enc_" + base64.RawURLEncoding.EncodeToString(raw)
 	f.snapshot.Node.ID, f.snapshot.Node.AssignedIP = node, "100.70.0."+strconv.Itoa(index)
 	f.snapshot.Node.PublicKey = base64.StdEncoding.EncodeToString(private.PublicKey().Bytes())
 	p := &f.snapshot.Peers[0]

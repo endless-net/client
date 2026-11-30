@@ -55,7 +55,7 @@ func newApprovalFixture(t *testing.T, assigned bool) approvalFixture {
 
 func (f *approvalFixture) approval(t *testing.T, roundTrip transport) *Approval {
 	t.Helper()
-	a, err := NewApproval(&http.Client{Transport: roundTrip}, staticAnnouncement{f.announcement}, ApprovalConfig{RegistrationConfig: RegistrationConfig{MaxRequestBytes: 16384, MaxResponseBytes: 65536, MaxCredentialBytes: 8192, Now: func() time.Time { return f.now }}, ApprovalBase: approvalBase})
+	a, err := NewApproval(&http.Client{Transport: roundTrip}, staticAnnouncement{f.announcement}, ApprovalConfig{RegistrationConfig: RegistrationConfig{MaxRequestBytes: 16384, MaxResponseBytes: 65536, Now: func() time.Time { return f.now }}, ApprovalBase: approvalBase})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestApprovalCreatePollAndReplayKeepCredentialClassesAndOriginalBindings(t *
 		if _, err := a.Create(context.Background(), f.p, f.original, &approved); err != nil || calls != 4 {
 			t.Fatal("original create replay rejected", err)
 		}
-		if f.p.Attempt.NodeID != "" || f.p.Secrets.NodeCredential != "" {
+		if f.p.Attempt.NodeID != "" {
 			t.Fatal("HTTP adapter persisted or invented registration")
 		}
 		for _, formatted := range []string{fmt.Sprint(saved), fmt.Sprintf("%#v", &saved)} {
@@ -301,7 +301,7 @@ func TestApprovalRecoveryCanObserveOriginalCommittedOutcomeAfterRequestExpiry(t 
 	if err != nil || got.Request.NodeID != "original-node" || got.PollToken != previous.PollToken || got.Request.AccountID != "account" {
 		t.Fatal("original outcome not recoverable", err)
 	}
-	if f.p.Attempt.NodeID != "" || f.p.Secrets.NodeCredential != "" {
+	if f.p.Attempt.NodeID != "" {
 		t.Fatal("status without signed credential became local registered state")
 	}
 }
@@ -345,7 +345,7 @@ func TestApprovalRequiresExplicitTrustedBrowserBaseWithoutConstructorIO(t *testi
 		_, err := NewApproval(&http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
 			t.Fatal("constructor performed IO")
 			return nil, errors.New("unexpected")
-		})}, staticAnnouncement{f.announcement}, ApprovalConfig{RegistrationConfig: RegistrationConfig{MaxRequestBytes: 16384, MaxResponseBytes: 65536, MaxCredentialBytes: 8192}, ApprovalBase: base})
+		})}, staticAnnouncement{f.announcement}, ApprovalConfig{RegistrationConfig: RegistrationConfig{MaxRequestBytes: 16384, MaxResponseBytes: 65536}, ApprovalBase: base})
 		if !errors.Is(err, approvalmodel.ErrProtocol) {
 			t.Fatal("untrusted browser base accepted")
 		}

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,29 +20,15 @@ import (
 	signing "github.com/endless-net/signing/api/contract"
 )
 
-func (f *approvalFixture) signCompletion(t *testing.T, keyID, scope string, expires time.Time) {
-	t.Helper()
-	claims := coordinator.NodeCredentialClaims{Version: 3, Algorithm: "ed25519-node-credential-v3", KeyID: keyID, NetworkID: f.result.Network.ID, NodeID: f.result.Node.ID, Scopes: []string{scope}, ExpiresAt: expires}
-	payload, err := coordinator.NodeCredentialSigningPayload(keyID, claims.NetworkID, claims.NodeID, claims.Scopes, expires)
-	if err != nil {
-		t.Fatal(err)
-	}
-	claims.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.key, payload))
-	f.result.NodeCredential = "enc_" + base64.RawURLEncoding.EncodeToString(encode(t, claims))
-}
-
 func (f *approvalFixture) enrolled(t *testing.T) {
 	t.Helper()
-	claims, err := coordinator.DecodeNodeCredential(f.result.NodeCredential, 8192)
-	if err != nil {
-		t.Fatal(err)
-	}
+	keyID := f.result.MapSignature.KeyID
 	stamp := f.now
 	f.view.Status, f.view.NodeID, f.view.CompletedAt = "enrolled", "node", &stamp
 	f.result = coordinator.RegisterNodeResponse{SchemaVersion: coordinator.SchemaVersion, IdempotencyID: f.request.IdempotencyID, RegistrationBinding: coordinator.RegistrationIdentityProofBinding(f.request),
 		Network: coordinator.Network{ID: f.view.NetworkID, AccountID: f.view.AccountID},
 		Node:    coordinator.Node{ID: "node", NetworkID: f.view.NetworkID, Hostname: f.request.Hostname, IdentityPublicKey: f.request.IdentityPublicKey, PublicKey: f.request.PublicKey, DeviceFingerprint: f.request.DeviceFingerprint}}
-	f.signCompletion(t, claims.KeyID, "node:register", f.now.Add(time.Hour))
+	f.sign(t, keyID, f.now.Add(time.Hour))
 }
 
 func TestApprovalCompleteVerifiesOriginalDeviceReceiptAndPurposeCredential(t *testing.T) {
@@ -69,14 +54,14 @@ func TestApprovalCompleteVerifiesOriginalDeviceReceiptAndPurposeCredential(t *te
 			return approvalResponse(t, req, coordinator.CompleteNodeEnrollmentRequestResponse{Request: f.view, Registration: &f.result}), nil
 		})
 		got, err := a.Complete(context.Background(), f.p, f.original, previous)
-		if err != nil || got.Registered == nil || got.Registered.AccountID != "account" || got.Registered.NetworkID != "network" || got.Registered.NodeID != "node" || got.Registered.Credential != f.result.NodeCredential || got.Snapshot.PollToken != f.token || got.Snapshot.Request.Status != "enrolled" || calls != 1 {
+		if err != nil || got.Registered == nil || got.Registered.AccountID != "account" || got.Registered.NetworkID != "network" || got.Registered.NodeID != "node" || got.Snapshot.PollToken != f.token || got.Snapshot.Request.Status != "enrolled" || calls != 1 {
 			t.Fatal("verified completion missing", err)
 		}
-		if f.p.Attempt.NodeID != "" || f.p.Secrets.NodeCredential != "" {
+		if f.p.Attempt.NodeID != "" {
 			t.Fatal("transport mutated local durable state")
 		}
 		for _, value := range []any{got, &got, got.Registered, *got.Registered} {
-			if strings.Contains(fmt.Sprintf("%#v", value), f.token) || strings.Contains(fmt.Sprint(value), f.result.NodeCredential) {
+			if strings.Contains(fmt.Sprintf("%#v", value), f.token) {
 				t.Fatal("completion formatting leaked authority")
 			}
 		}
@@ -84,7 +69,7 @@ func TestApprovalCompleteVerifiesOriginalDeviceReceiptAndPurposeCredential(t *te
 }
 
 func TestApprovalCompleteRejectsUnboundUnsignedOrPartialRegistration(t *testing.T) {
-	for _, name := range []string{"missing", "approved-with-credential", "account", "network", "node", "node-network", "operation", "binding", "wg", "identity", "fingerprint", "hostname", "signature", "purpose", "scope", "expired", "credential-size", "owner", "receipt", "completed", "duplicate", "created-status"} {
+	for _, name := range []string{"missing", "approved-with-credential", "account", "network", "node", "node-network", "operation", "binding", "wg", "identity", "fingerprint", "hostname", "signature", "purpose", "expired", "owner", "receipt", "completed", "duplicate", "created-status"} {
 		t.Run(name, func(t *testing.T) {
 			f := newApprovalFixture(t, false)
 			f.approve()
@@ -92,10 +77,7 @@ func TestApprovalCompleteRejectsUnboundUnsignedOrPartialRegistration(t *testing.
 			previous.PollAfterSeconds = 0
 			f.now = f.now.Add(time.Second)
 			f.enrolled(t)
-			claims, err := coordinator.DecodeNodeCredential(f.result.NodeCredential, 8192)
-			if err != nil {
-				t.Fatal(err)
-			}
+			keyID := f.result.MapSignature.KeyID
 			registration := &f.result
 			switch name {
 			case "missing":
@@ -124,17 +106,15 @@ func TestApprovalCompleteRejectsUnboundUnsignedOrPartialRegistration(t *testing.
 				f.result.Node.Hostname = "foreign"
 			case "signature":
 				f.key = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{12}, 32))
-				f.signCompletion(t, claims.KeyID, "node:register", f.now.Add(time.Hour))
+				f.sign(t, keyID, f.now.Add(time.Hour))
 			case "purpose":
 				var bundles signing.ServerKeyResponse
 				if json.Unmarshal(f.announcement.Bundle, &bundles) != nil {
 					t.Fatal("trust fixture invalid")
 				}
-				f.signCompletion(t, bundles.TrustBundle.ActiveKeyID, "node:register", f.now.Add(time.Hour))
-			case "scope":
-				f.signCompletion(t, claims.KeyID, "node:map", f.now.Add(time.Hour))
+				f.sign(t, bundles.RelayTrustBundle.ActiveKeyID, f.now.Add(time.Hour))
 			case "expired":
-				f.signCompletion(t, claims.KeyID, "node:register", f.now)
+				f.sign(t, keyID, f.now)
 			case "owner":
 				f.view.ApprovedByUserID = "other-owner"
 			case "receipt":
@@ -155,9 +135,6 @@ func TestApprovalCompleteRejectsUnboundUnsignedOrPartialRegistration(t *testing.
 				}
 				return response, nil
 			})
-			if name == "credential-size" {
-				a.registration.config.MaxCredentialBytes = 1
-			}
 			got, err := a.Complete(context.Background(), f.p, f.original, previous)
 			if err == nil || got.Registered != nil || got.Snapshot.Request.ID != "" || got.Snapshot.PollToken != "" {
 				t.Fatal("unverified completion escaped")

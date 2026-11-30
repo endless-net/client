@@ -374,7 +374,7 @@ func connectionOperationError(err error) error {
 		return connectivity.FailureControl
 	case errors.Is(err, connectivity.ErrRevoked):
 		return connectivity.FailureRevoked
-	case errors.Is(err, connectivity.ErrExpired), errors.Is(err, control.ErrAccountNodeDenied):
+	case errors.Is(err, connectivity.ErrExpired):
 		return nativeConnectionFailure(err, connectivity.FailureUnknown)
 	case errors.Is(err, connectivity.ErrDenied):
 		return connectivity.FailureAccess

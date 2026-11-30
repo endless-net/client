@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/testwire"
-	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	wire "github.com/endless-net/coordinator/api/public/v1"
 	"github.com/endless-net/coordinator/api/public/v1/publicv1connect"
 	"google.golang.org/protobuf/proto"
@@ -24,11 +23,7 @@ func TestNodeReadsBoundedFlowConsent(t *testing.T) {
 		{"active", nil}, {"disabled", nil}, {"unscoped", ErrDenied}, {"missing-start", ErrProtocol}, {"no-version", ErrProtocol}, {"expired", ErrExpired}, {"future", ErrExpired}, {"beyond-credential", ErrProtocol},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var scopes []string
-			if tc.name != "unscoped" {
-				scopes = append(scopes, coordinator.NodeFlowScope)
-			}
-			f := newMapFixture(t, scopes...)
+			f := newMapFixture(t)
 			v, err := NewVerifier(f.profile, f.config)
 			if err != nil {
 				t.Fatal(err)
@@ -75,7 +70,7 @@ func TestNodeReadsBoundedFlowConsent(t *testing.T) {
 }
 
 func TestNodeReportsOnlyItsLiveImmutableFlowWindow(t *testing.T) {
-	f := newMapFixture(t, coordinator.NodeFlowScope)
+	f := newMapFixture(t)
 	v, err := NewVerifier(f.profile, f.config)
 	if err != nil {
 		t.Fatal(err)

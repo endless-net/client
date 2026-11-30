@@ -65,10 +65,10 @@ func revocationFixture(t *testing.T) (*Controller, *memory, *revokeSource, local
 		p := s.Profiles[s.ActiveProfileID]
 		p.Attempt.Phase = enrollment.Registered
 		p.Attempt.AccountID, p.Attempt.NetworkID, p.Attempt.NodeID = "account", "network", "available"
-		p.Attempt.CredentialEnds = now.Add(time.Hour)
+
 		p.Secrets.RegistrationID = requestID
 		p.Secrets.RegistrationRequest = "original"
-		p.Secrets.NodeCredential = "enc_fixture"
+
 		p.Secrets.Access, p.Secrets.UserID, p.Secrets.SessionID = "native-secret", "user", "session"
 		p.Secrets.SessionExpiresAt = now.Add(time.Hour)
 		s.Profiles[p.ID] = p

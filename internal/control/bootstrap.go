@@ -62,7 +62,7 @@ func DecodeAnnouncement(origin string, data []byte, now time.Time) (Announcement
 	if d.Decode(&extra) != io.EOF {
 		return Announcement{}, ErrBootstrap
 	}
-	for _, bundle := range []signingcontract.BootstrapTrustBundle{value.TrustBundle, value.NodeCredentialTrustBundle, value.RelayTrustBundle} {
+	for _, bundle := range []signingcontract.BootstrapTrustBundle{value.TrustBundle, value.RelayTrustBundle} {
 		if _, err = signingcontract.ResolveBootstrapKey(bundle, bundle.ActiveKeyID, now); err != nil {
 			return Announcement{}, ErrBootstrap
 		}

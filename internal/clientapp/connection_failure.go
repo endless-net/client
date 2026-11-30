@@ -18,8 +18,6 @@ func nativeConnectionFailure(err error, fallback connectivity.FailureKind) error
 		return nil
 	}
 	switch {
-	case errors.Is(err, control.ErrNodeRenewalUnresolved):
-		return connectivity.FailureNodeRenewal
 	case errors.Is(err, control.ErrCredentialsLogin):
 		return connectivity.FailureLogin
 	case errors.Is(err, control.ErrBootstrapUnavailable), errors.Is(err, connectivity.ErrUnavailable):
@@ -62,8 +60,6 @@ func nativeConnectionFailure(err error, fallback connectivity.FailureKind) error
 		return connectivity.FailureRevoked
 	case errors.Is(err, connectivity.ErrExpired):
 		return connectivity.FailureMapExpired
-	case errors.Is(err, control.ErrAccountNodeDenied):
-		return connectivity.FailureNodeRenewalDenied
 	case errors.Is(err, connectivity.ErrDenied):
 		return connectivity.FailureAccess
 	case errors.Is(err, state.ErrStale):

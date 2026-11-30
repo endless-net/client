@@ -28,13 +28,6 @@ func (d *credentialDeadline) observe(key string, expires, now time.Time) time.Ti
 	return d.at
 }
 
-type credentialSchedule struct{ session, node credentialDeadline }
-
-type credentialPlan struct {
-	session, node bool
-	next          time.Time
-}
-
 func (d *credentialDeadline) observeSession(p state.Profile, now time.Time) (at time.Time, due bool, err error) {
 	current, err := p.CurrentSession()
 	if err != nil {
@@ -47,28 +40,4 @@ func (d *credentialDeadline) observeSession(p state.Profile, now time.Time) (at 
 	at = d.observe(current.SessionID, expires, now)
 	pending := p.SessionRefresh != nil && (p.ActiveSession == nil || p.ActiveSession.RequestID != p.SessionRefresh.RequestID)
 	return at, pending || !now.Before(at), nil
-}
-
-func (s *credentialSchedule) plan(p state.Profile, now time.Time) (credentialPlan, error) {
-	credential, expires, err := p.CurrentNodeCredential()
-	if err != nil {
-		return credentialPlan{}, err
-	}
-	nodeAt := s.node.observe(state.CredentialDigest(credential), expires, now)
-	plan := credentialPlan{node: !now.Before(nodeAt), next: nodeAt}
-	if p.JoinReceipt == nil {
-		sessionAt, due, err := s.session.observeSession(p, now)
-		if err != nil {
-			return credentialPlan{}, err
-		}
-		plan.session = due
-		if sessionAt.Before(plan.next) {
-			plan.next = sessionAt
-		}
-	}
-	if p.NodeRenewal != nil && (p.ActiveNodeCredential == nil || p.ActiveNodeCredential.Request != p.NodeRenewal.Request) {
-		// Recover the frozen session-bound Node command before rotating its bearer.
-		plan.session, plan.node = false, true
-	}
-	return plan, nil
 }

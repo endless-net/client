@@ -30,9 +30,9 @@ type connectionConfig struct {
 	ApplyTimeout                                                            time.Duration
 	ListenPort                                                              uint16
 	PrepareCredentials                                                      func(context.Context, string, uint64) error
-	RefreshCredentials                                                      func(context.Context, string, uint64, bool, bool) error
-	ReportFailure                                                           func(uint64, string, error)
-	ClassifyCleanup                                                         func(error) error
+
+	ReportFailure   func(uint64, string, error)
+	ClassifyCleanup func(error) error
 }
 
 type nativeConnectionSession interface {
@@ -80,26 +80,20 @@ type connectionFrame struct {
 }
 
 type connectionDriver struct {
-	factory              *connectionFactory
-	verifier             connectivity.VerifierConfig
-	profile              string
-	generation           uint64
-	lifetime             context.Context
-	cancel               context.CancelFunc
-	mu                   sync.Mutex
-	credentialMu         sync.RWMutex
-	mapMu                sync.Mutex
-	mapApplyMu           sync.Mutex
-	mapCancel            context.CancelCauseFunc
-	mapResume, mapParked chan struct{}
-	credentialsReady     chan struct{}
-	credentialsStarted   chan struct{}
-	native               nativeConnectionSession
-	mapSequence          uint64
-	sourceFailed         bool
-	apiLastReply         time.Time
-	apiReplyWindow       time.Duration
-	apiStreamConfirmed   bool
+	factory    *connectionFactory
+	verifier   connectivity.VerifierConfig
+	profile    string
+	generation uint64
+	lifetime   context.Context
+	cancel     context.CancelFunc
+	mu         sync.Mutex
+
+	native             nativeConnectionSession
+	mapSequence        uint64
+	sourceFailed       bool
+	apiLastReply       time.Time
+	apiReplyWindow     time.Duration
+	apiStreamConfirmed bool
 
 	streamStart         connectivity.ClockSample
 	recovering          atomic.Bool
@@ -166,7 +160,7 @@ func (f *connectionFactory) newOwner(lifetime context.Context, profile string, g
 		return nil, ErrConnectionWorker
 	}
 	ctx, cancel := context.WithCancel(f.diagnostics.Context(lifetime))
-	return &connectionDriver{factory: f, verifier: f.config.Verifier, profile: profile, generation: generation, lifetime: ctx, cancel: cancel, frames: make(chan connectionFrame, f.config.MaxQueuedMaps), fatal: make(chan error, 1), applied: make(chan struct{}, 1), credentialsReady: make(chan struct{}), credentialsStarted: make(chan struct{})}, nil
+	return &connectionDriver{factory: f, verifier: f.config.Verifier, profile: profile, generation: generation, lifetime: ctx, cancel: cancel, frames: make(chan connectionFrame, f.config.MaxQueuedMaps), fatal: make(chan error, 1), applied: make(chan struct{}, 1)}, nil
 }
 
 func (d *connectionDriver) profileAt(ctx context.Context) (state.State, state.Profile, error) {
@@ -230,14 +224,11 @@ func (d *connectionDriver) Connect(operation context.Context, restore bool) erro
 	done := d.done
 	d.mu.Unlock()
 	readerDone := make(chan struct{})
-	credentialsDone := make(chan struct{})
 	go func() { defer close(readerDone); d.readMaps(native) }()
-	go func() { defer close(credentialsDone); d.maintainCredentials(native) }()
 	go func() {
 		err := d.applyMaps(operation, restore, native)
 		d.cancel()
 		<-readerDone
-		<-credentialsDone
 		d.mu.Lock()
 		d.loopErr = err
 		d.mu.Unlock()
@@ -247,15 +238,6 @@ func (d *connectionDriver) Connect(operation context.Context, restore bool) erro
 	case <-operation.Done():
 		return operation.Err()
 	case <-d.applied:
-		if d.factory.config.RefreshCredentials != nil {
-			select {
-			case <-operation.Done():
-				return operation.Err()
-			case <-done:
-				return d.result()
-			case <-d.credentialsStarted:
-			}
-		}
 		return connectivity.CheckOperation(operation)
 	case <-done:
 		return d.result()
@@ -372,7 +354,7 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 		if d.lifetime.Err() != nil {
 			return
 		}
-		streamContext, streamCancel := d.beginMapStream()
+		streamContext, streamCancel := context.WithCancelCause(d.lifetime)
 		read, cancel := context.WithTimeout(streamContext, d.factory.config.WriteBudget)
 		value, p, err := d.profileAt(read)
 		var verifier *connectivity.Verifier
@@ -467,10 +449,6 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 		d.mu.Lock()
 		d.apiStreamConfirmed = false
 		d.mu.Unlock()
-		d.mapMu.Lock()
-		handoff := errors.Is(context.Cause(streamContext), errCredentialHandoff)
-		d.mapCancel = nil
-		d.mapMu.Unlock()
 		streamCancel(nil)
 		if discoveryDone != nil {
 			<-discoveryDone
@@ -480,13 +458,13 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 			<-flowDone
 		}
 		retryStream := transientMapError(err) || d.recovering.Load() && (errors.Is(err, connectivity.ErrExpired) || errors.Is(err, connectivity.ErrMapAlreadyExpired))
-		if flows != nil && (handoff || (!errors.Is(err, connectivity.ErrStreamRotation) && !retryStream)) {
+		if flows != nil && !errors.Is(err, connectivity.ErrStreamRotation) && !retryStream {
 			flows.Reset()
 		}
 		if d.lifetime.Err() != nil {
 			return
 		}
-		if handoff || errors.Is(err, connectivity.ErrStreamRotation) {
+		if errors.Is(err, connectivity.ErrStreamRotation) {
 			// Rotation keeps the signed lease as-is. A replacement failure
 			// still takes the normal offline or terminal path below.
 			continue
@@ -643,25 +621,19 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 			d.invalidateTransportHints()
 			return err
 		case frame := <-d.frames:
-			d.mapApplyMu.Lock()
 			if frame.ctx != nil && frame.ctx.Err() != nil {
-				d.mapApplyMu.Unlock()
 				continue
 			}
 			if frame.value.CandidateSerial() != 0 {
 				if started {
 					err := native.Refresh(frame.ctx, frame.value)
-					d.mapApplyMu.Unlock()
 					if err != nil {
 						return err
 					}
-				} else {
-					d.mapApplyMu.Unlock()
 				}
 				continue
 			}
 			if frame.err == nil && needsReplacement && !replaceNative() {
-				d.mapApplyMu.Unlock()
 				continue
 			}
 			if frame.err == nil && frame.owner != nil && frame.owner != native {
@@ -674,7 +646,6 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 				}
 				d.mu.Unlock()
 				if !current {
-					d.mapApplyMu.Unlock()
 					continue
 				}
 			}
@@ -696,7 +667,6 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 					err = native.Offline(ctx)
 				}
 				cancel()
-				d.mapApplyMu.Unlock()
 				if err != nil {
 					d.reportNativeFailure("apply_offline", err)
 					return nativeConnectionFailure(err, connectivity.FailureApply)
@@ -728,7 +698,6 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 			}
 			stop()
 			cancel()
-			d.mapApplyMu.Unlock()
 			if err != nil && (!started || !errors.Is(err, connectivity.ErrReplay)) {
 				if recoverMapApplication(err) && (waitingForReady == nil || initial.Err() == nil) && d.lifetime.Err() == nil {
 					d.reportNativeFailure("apply_refresh", err)
@@ -759,7 +728,6 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 					return nativeConnectionFailure(err, connectivity.FailureApply)
 				}
 				waitingForReady = nil
-				close(d.credentialsReady)
 				select {
 				case d.applied <- struct{}{}:
 				default:
@@ -795,10 +763,6 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 // Endpoint requests never race a credential-head transition. A parked renewal
 // must not stall native map apply/probe; the next timer uses the latest state.
 func (d *connectionDriver) refreshEndpoint(ctx context.Context, native nativeConnectionSession, mode endpointAnnouncementMode) error {
-	if !d.credentialMu.TryRLock() {
-		return nil
-	}
-	defer d.credentialMu.RUnlock()
 	err := d.announce(ctx, mode, native)
 	switch {
 	case err == nil:

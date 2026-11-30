@@ -32,7 +32,6 @@ func TestPrepareApprovalPreservesDeviceAndOriginalOperationWithoutCredentials(t 
 			target.AccountID, target.NetworkID = p.Attempt.AccountID, p.Attempt.NetworkID
 		}
 		p.Secrets.PollProof = strings.Repeat("poll-secret", 5)
-		p.Secrets.NodeCredential = strings.Repeat("node-secret", 5)
 		before := *p.Attempt
 		raw, err := PrepareApproval(p, target)
 		if err != nil {
@@ -49,12 +48,12 @@ func TestPrepareApprovalPreservesDeviceAndOriginalOperationWithoutCredentials(t 
 		if q.IdempotencyID != p.Secrets.RegistrationID || q.PublicKey != base64.StdEncoding.EncodeToString(wg.PublicKey().Bytes()) || q.Hostname != p.Hostname || q.AccountID != target.AccountID || q.NetworkID != target.NetworkID || q.NetworkName != target.NetworkName || *p.Attempt != before {
 			t.Fatal("original operation, device or intent changed")
 		}
-		for _, secret := range []string{p.Secrets.Access, p.Secrets.PollProof, p.Secrets.NodeCredential} {
+		for _, secret := range []string{p.Secrets.Access, p.Secrets.PollProof} {
 			if bytes.Contains(raw, []byte(secret)) {
 				t.Fatal("credential escaped device-only request")
 			}
 		}
-		if q.JoinToken != "" || q.NodeCredential != "" || q.RegistrationBinding != "" || q.SessionTokenBinding != "" {
+		if q.JoinToken != "" || q.SessionTokenBinding != "" {
 			t.Fatal("mixed credential classes")
 		}
 		p.Secrets.RegistrationRequest = string(raw)

@@ -79,7 +79,7 @@ func TestApprovalWorkerExplicitConstructorResumesAndKeepsConcurrentWake(t *testi
 	for {
 		p := f.persisted(t)
 		if p.Attempt.Phase == enrollment.Registered {
-			if calls.Load() != 1 || p.Secrets.NodeCredential == "" || p.RemoteInFlight || p.Approval.Snapshot.Request.Status != "enrolled" {
+			if calls.Load() != 1 || p.Attempt.NodeID == "" || p.RemoteInFlight || p.Approval.Snapshot.Request.Status != "enrolled" {
 				t.Fatal("startup browser resume lost atomic result")
 			}
 			return

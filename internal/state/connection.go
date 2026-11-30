@@ -343,7 +343,7 @@ func validateConnection(profile Profile) error {
 	if c == nil {
 		return nil
 	}
-	if profile.Attempt == nil || profile.Attempt.Phase != enrollment.Registered || profile.Secrets.NodeCredential == "" || c.Generation == 0 || c.AcceptedAt.IsZero() || c.AcceptedAt.Before(profile.Attempt.CreatedAt) {
+	if profile.Attempt == nil || profile.Attempt.Phase != enrollment.Registered || c.Generation == 0 || c.AcceptedAt.IsZero() || c.AcceptedAt.Before(profile.Attempt.CreatedAt) {
 		return ErrCorrupt
 	}
 	if c.Request != nil && (!validID(c.Request.InstanceID) || c.Request.Revision == 0) {

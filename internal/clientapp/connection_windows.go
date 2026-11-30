@@ -23,7 +23,6 @@ type WindowsConnectionConfig struct {
 	EndpointTTL, RenewalInterval, RetryInterval, ProbeInterval, WriteBudget time.Duration
 	MaxQueuedMaps                                                           int
 	PrepareCredentials                                                      func(context.Context, string, uint64) error
-	RefreshCredentials                                                      func(context.Context, string, uint64, bool, bool) error
 }
 
 // validateSettings performs no I/O and needs no runtime clock or trust provider.
@@ -81,7 +80,7 @@ func (c WindowsConnectionConfig) shared() connectionConfig {
 		RenewalInterval: c.RenewalInterval, RetryInterval: c.RetryInterval,
 		ProbeInterval: c.ProbeInterval, WriteBudget: c.WriteBudget, MaxQueuedMaps: c.MaxQueuedMaps,
 		ApplyTimeout: c.Native.ApplyTimeout, ListenPort: c.Native.ListenPort,
-		PrepareCredentials: c.PrepareCredentials, RefreshCredentials: c.RefreshCredentials,
-		ReportFailure: c.Native.ReportFailure, ClassifyCleanup: windowsCleanupFailure,
+		PrepareCredentials: c.PrepareCredentials,
+		ReportFailure:      c.Native.ReportFailure, ClassifyCleanup: windowsCleanupFailure,
 	}
 }

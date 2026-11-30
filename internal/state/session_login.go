@@ -74,7 +74,7 @@ func NewSessionLogin(p Profile, request, attempt, proof string, now time.Time) (
 	if sessionErr != nil || proof == p.Secrets.RequestProof || proof == p.Secrets.PollProof || proof == current.Access || proof == current.Renewal {
 		return nil, ErrCorrupt
 	}
-	if p.Attempt == nil || p.Attempt.Phase != enrollment.Registered || p.Secrets.UserID == "" || p.Secrets.NodeCredential == "" || !validID(request) || !validID(attempt) || request == p.Attempt.RequestID || attempt == p.Attempt.AttemptID || !sessionLoginProof(proof) || now.IsZero() {
+	if p.Attempt == nil || p.Attempt.Phase != enrollment.Registered || p.Secrets.UserID == "" || !validID(request) || !validID(attempt) || request == p.Attempt.RequestID || attempt == p.Attempt.AttemptID || !sessionLoginProof(proof) || now.IsZero() {
 		return nil, ErrCorrupt
 	}
 	fingerprint, err := p.Keys.Fingerprint()
@@ -211,7 +211,7 @@ func validateSessionLogins(p Profile) error {
 	if p.SessionLogin == nil && len(p.SessionLoginHistory) == 0 && len(p.SessionRefreshHistory) == 0 {
 		return nil
 	}
-	if p.Attempt == nil || p.Attempt.Phase != enrollment.Registered || p.Secrets.UserID == "" || p.Secrets.NodeCredential == "" {
+	if p.Attempt == nil || p.Attempt.Phase != enrollment.Registered || p.Secrets.UserID == "" {
 		return ErrCorrupt
 	}
 	for request, r := range p.SessionLoginHistory {

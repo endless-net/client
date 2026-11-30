@@ -98,7 +98,7 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 				return err
 			}
 			lc.Append(t.Signals().hook("control_http", func(ctx context.Context) error { return ctx.Err() }, func(context.Context) error { transport.CloseIdleConnections(); return nil }))
-			credentials, err := control.NewCredentials(r.state.Store(), r.http, bootstrap, control.RegistrationConfig{MaxRequestBytes: c.MaxRequestBytes, MaxResponseBytes: c.MaxResponseBytes, MaxCredentialBytes: c.MaxCredentialBytes, Now: time.Now}, control.RegistrationExecutorConfig{MaxCommitRetries: c.MaxCommitRetries, RetryInterval: c.RetryInterval, WriteBudget: c.WriteBudget, Now: time.Now})
+			credentials, err := control.NewCredentials(r.state.Store(), r.http, bootstrap, control.RegistrationConfig{MaxRequestBytes: c.MaxRequestBytes, MaxResponseBytes: c.MaxResponseBytes, Now: time.Now}, control.RegistrationExecutorConfig{MaxCommitRetries: c.MaxCommitRetries, RetryInterval: c.RetryInterval, WriteBudget: c.WriteBudget, Now: time.Now})
 			if err != nil {
 				return err
 			}
@@ -121,7 +121,7 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 			}
 			worker, sessionLogin, err := t.enrollmentWorkers(r.state.Store(), r.http, bootstrap,
 				control.LoginConfig{MaxPending: c.MaxPending, MaxCommitRetries: c.MaxCommitRetries, RetryInterval: c.RetryInterval, WriteBudget: c.WriteBudget, Now: time.Now},
-				control.RegistrationConfig{MaxRequestBytes: c.MaxRequestBytes, MaxResponseBytes: c.MaxResponseBytes, MaxCredentialBytes: c.MaxCredentialBytes, Now: time.Now}, c.ApprovalBase)
+				control.RegistrationConfig{MaxRequestBytes: c.MaxRequestBytes, MaxResponseBytes: c.MaxResponseBytes, Now: time.Now}, c.ApprovalBase)
 			if err != nil {
 				return err
 			}

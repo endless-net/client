@@ -121,7 +121,7 @@ func TestWorkerJobsLinkWakeWithoutExtendingRequestOrPersistingTrace(t *testing.T
 			if bytes.Contains(raw, []byte(jobID.TraceID().String())) || bytes.Contains(raw, []byte(parentID.TraceID().String())) {
 				t.Fatal("telemetry entered protected enrollment state")
 			}
-			credential := snapshot.Profiles[f.p.ID].Secrets.NodeCredential
+			credential := snapshot.Profiles[f.p.ID].Secrets.Access
 			if !strings.Contains(logs.String(), jobID.TraceID().String()) || strings.Contains(logs.String(), f.p.ID) || strings.Contains(logs.String(), loginAttempt) || (credential != "" && strings.Contains(logs.String(), credential)) {
 				t.Fatal("job correlation missing or protected input logged")
 			}

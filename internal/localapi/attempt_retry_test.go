@@ -66,7 +66,7 @@ func observationSource(t *testing.T, c *Controller, now *time.Time, contentions 
 		t.Fatal(err)
 	}
 	start, end := now.Add(-time.Hour), now.Add(2*time.Hour)
-	for _, bundle := range []*signing.BootstrapTrustBundle{&bundles.TrustBundle, &bundles.NodeCredentialTrustBundle, &bundles.RelayTrustBundle} {
+	for _, bundle := range []*signing.BootstrapTrustBundle{&bundles.TrustBundle, &bundles.RelayTrustBundle} {
 		for i := range bundle.Keys {
 			bundle.Keys[i].NotBefore = &start
 			bundle.Keys[i].NotAfter = &end
