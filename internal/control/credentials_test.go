@@ -3,6 +3,7 @@ package control
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,6 +14,10 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/endless-net/identity/api/useraccess"
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 
 	"connectrpc.com/connect"
 	"github.com/endless-net/client/internal/enrollment"
@@ -32,6 +37,7 @@ type sessionRotationFixture struct {
 	f       *registrationFixture
 	mode    string
 	calls   int
+	access  string
 	request *sessionv1.RenewSessionRequest
 }
 
@@ -58,7 +64,21 @@ func (s *sessionRotationFixture) RenewSession(ctx context.Context, r *connect.Re
 	if s.mode == "foreign-session" {
 		user = "foreign-user"
 	}
-	op := &sessionv1.SessionRenewal{OperationId: "renewal-operation", RequestId: r.Msg.RequestId, PreviousSessionId: r.Msg.ExpectedSessionId, State: sessionv1.SessionRenewalState_SESSION_RENEWAL_STATE_SUCCEEDED, ReplayExpiresAt: timestamppb.New(s.f.now.Add(12 * time.Minute)), Outcome: &sessionv1.SessionRenewal_Result{Result: &sessionv1.SessionRenewalResult{Session: &sessionv1.UserSession{SessionId: "rotated-session", UserId: user, State: sessionv1.UserSessionState_USER_SESSION_STATE_ACTIVE, ExpiresAt: timestamppb.New(s.f.now.Add(time.Hour)), RenewalSupported: true}, AccessBearer: strings.Repeat("n", 43), RenewalAuthorization: &sessionv1.SessionRenewalAuthorization{Bearer: strings.Repeat("g", 43), ExpiresAt: timestamppb.New(s.f.now.Add(24 * time.Hour))}}}}
+	if s.access == "" {
+		_, key, err := ed25519.GenerateKey(nil)
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.EdDSA, Key: key}, new(jose.SignerOptions).WithType(useraccess.TokenType).WithHeader("kid", "fixture"))
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		s.access, err = jwt.Signed(signer).Claims(useraccess.Claims{Claims: jwt.Claims{Issuer: p.ControlOrigin, Audience: jwt.Audience{useraccess.Audience}, Subject: user, IssuedAt: jwt.NewNumericDate(s.f.now), Expiry: jwt.NewNumericDate(s.f.now.Add(time.Hour))}, SessionID: "rotated-session", Scope: "coordinator.public.RegisterNode"}).Serialize()
+		if err != nil {
+			s.t.Fatal(err)
+		}
+	}
+	op := &sessionv1.SessionRenewal{OperationId: "renewal-operation", RequestId: r.Msg.RequestId, PreviousSessionId: r.Msg.ExpectedSessionId, State: sessionv1.SessionRenewalState_SESSION_RENEWAL_STATE_SUCCEEDED, ReplayExpiresAt: timestamppb.New(s.f.now.Add(12 * time.Minute)), Outcome: &sessionv1.SessionRenewal_Result{Result: &sessionv1.SessionRenewalResult{Session: &sessionv1.UserSession{SessionId: "rotated-session", UserId: user, State: sessionv1.UserSessionState_USER_SESSION_STATE_ACTIVE, ExpiresAt: timestamppb.New(s.f.now.Add(time.Hour)), RenewalSupported: true}, AccessBearer: s.access, RenewalAuthorization: &sessionv1.SessionRenewalAuthorization{Bearer: strings.Repeat("g", 43), ExpiresAt: timestamppb.New(s.f.now.Add(24 * time.Hour))}}}}
 	if s.mode == "lost-session-save" {
 		s.f.memory.lose = true
 	}
@@ -124,7 +144,7 @@ func TestCredentialsRefreshUsesOriginalDeviceAndRecoversUnknownResults(t *testin
 					t.Fatal(err)
 				}
 				pending := stored.Profiles[loginProfile].NodeRenewal
-				if pending == nil || pending.SentAt.IsZero() || r.Header.Get("Authorization") != "Bearer "+strings.Repeat("n", 43) || r.Header.Get("Cookie") != "" {
+				if pending == nil || pending.SentAt.IsZero() || r.Header.Get("Authorization") != "Bearer "+actor.access || r.Header.Get("Cookie") != "" {
 					t.Fatal("node RPC before frozen marker/current session")
 				}
 				request, err := coordinator.DecodeRegisterNodeRequest([]byte(pending.Request), 65536)

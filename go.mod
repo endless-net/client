@@ -8,13 +8,14 @@ require (
 	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20260814
 	github.com/caarlos0/env/v11 v11.4.1
 	github.com/cilium/ebpf v0.22.0
-	github.com/endless-net/billing/api v0.9.0
+	github.com/endless-net/billing/api v0.30.0
 	github.com/endless-net/client/api v0.14.0
 	github.com/endless-net/coordinator/api v0.62.0
-	github.com/endless-net/identity/api v0.9.0
+	github.com/endless-net/identity/api v0.17.0
 	github.com/endless-net/management/api v0.36.1
 	github.com/endless-net/relay/api v0.6.0
 	github.com/endless-net/signing/api v0.3.0
+	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/google/uuid v1.6.0
 	github.com/mdlayher/genetlink v1.4.0
 	github.com/mdlayher/netlink v1.9.0
@@ -43,7 +44,6 @@ require (
 	github.com/BurntSushi/toml v1.6.0 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.5 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
