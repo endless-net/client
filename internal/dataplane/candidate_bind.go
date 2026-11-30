@@ -439,12 +439,8 @@ func (b *candidateBind) send(packets [][]byte, endpoint awgconn.Endpoint, guard 
 // handshake. A STUN Binding indication needs no reply and proves no reachability.
 func (b *candidateBind) openNATPath(p *probeAttempt) error {
 	b.mu.Lock()
-	_, mappedSocket := b.socket.(interface{ mapping() netip.AddrPort })
 	target := b.assignment.peerEndpoint
 	b.mu.Unlock()
-	if !mappedSocket {
-		return nil
-	}
 	endpoint, err := netip.ParseAddrPort(target)
 	if err != nil {
 		return ErrNoAuthority

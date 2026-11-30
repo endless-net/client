@@ -3,7 +3,6 @@ package dataplane
 import (
 	"bytes"
 	"fmt"
-	"net/netip"
 	"testing"
 	"time"
 
@@ -85,17 +84,10 @@ func followerPrepare(t *testing.T, n *candidateNegotiation, nonce byte) transpor
 	return replyControl(local, transport.Prepare)
 }
 
-type natNegotiationFixture struct{ *candidateSocketFixture }
-
-func (natNegotiationFixture) mapping() netip.AddrPort {
-	return netip.MustParseAddrPort("192.0.2.10:51821")
-}
-
 func TestPublicCandidateResponderSendsBeforeFirstPeerDatagram(t *testing.T) {
 	n, _ := negotiationFixture(t, true)
 	n.direct.bind.mu.Lock()
 	socket := n.direct.bind.socket.(*candidateSocketFixture)
-	n.direct.bind.socket = natNegotiationFixture{socket}
 	n.direct.bind.mu.Unlock()
 	if err := n.Handle(followerPrepare(t, n, 42)); err != nil {
 		t.Fatal(err)
