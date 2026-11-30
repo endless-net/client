@@ -96,7 +96,7 @@ func routedDirectFixture(t *testing.T) (*peerRoute, *candidateNegotiation, *cand
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := route.ConfirmRelay(routeRelayProof(t, n, f)); err != nil {
+	if _, err := route.ConfirmRelay(routeRelayProof(t, n, f)); err != nil {
 		t.Fatal(err)
 	}
 	if err := n.Handle(replyControl(*n.commit, transport.Committed)); err != nil {
@@ -132,7 +132,7 @@ func TestPeerRouteRequiresPeerProofAndInvalidatesPreviousOutputReceipts(t *testi
 	if err := route.Send(raw); err == nil {
 		t.Fatal("unconfirmed Relay transmitted app")
 	}
-	if err := route.ConfirmRelay(routeRelayProof(t, n, f)); err != nil {
+	if _, err := route.ConfirmRelay(routeRelayProof(t, n, f)); err != nil {
 		t.Fatal(err)
 	}
 	if route.Current() != peerRouteRelay {
@@ -192,7 +192,7 @@ func TestPeerRouteFailedSelectionPreservesRelayAndActivation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := route.ConfirmRelay(routeRelayProof(t, n, f)); err != nil {
+	if _, err := route.ConfirmRelay(routeRelayProof(t, n, f)); err != nil {
 		t.Fatal(err)
 	}
 	if err := n.Handle(replyControl(*n.commit, transport.Committed)); err != nil {
@@ -302,7 +302,7 @@ func TestPeerRouteRelayFailureDoesNotDestroyHealthyDirectAndNoProofResurrectsAft
 	}
 	probe := routeRelayProof(t, n, f)
 	f.lease.Revoke()
-	if err := route.ConfirmRelay(probe); err == nil {
+	if _, err := route.ConfirmRelay(probe); err == nil {
 		t.Fatal("stale successful Relay proof restored revoked route")
 	}
 	local, peer, err := n.assignment.addresses()
@@ -322,7 +322,7 @@ func TestPeerRouteRejectsForeignRelayProofAndReplacement(t *testing.T) {
 	}
 	other, foreign := qualifiedNegotiation(t)
 	proof := routeRelayProof(t, other, foreign)
-	if err := route.ConfirmRelay(proof); err == nil {
+	if _, err := route.ConfirmRelay(proof); err == nil {
 		t.Fatal("foreign channel proof selected Relay")
 	}
 	if err := route.ReplaceRelay(other.relay); err == nil {
@@ -334,7 +334,7 @@ func TestPeerRouteRejectsForeignRelayProofAndReplacement(t *testing.T) {
 	if route.Current() != peerRouteNone {
 		t.Fatal("replacement inherited peer health")
 	}
-	if err := route.ConfirmRelay(routeRelayProof(t, n, f)); err != nil {
+	if _, err := route.ConfirmRelay(routeRelayProof(t, n, f)); err != nil {
 		t.Fatal(err)
 	}
 	if route.Current() != peerRouteRelay {
@@ -350,7 +350,7 @@ func TestNativeRouteCommitRechecksProofAfterOSUpdate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := route.ConfirmRelay(routeRelayProof(t, n, f)); err != nil {
+			if _, err := route.ConfirmRelay(routeRelayProof(t, n, f)); err != nil {
 				t.Fatal(err)
 			}
 			if err := n.Handle(replyControl(*n.commit, transport.Committed)); err != nil {

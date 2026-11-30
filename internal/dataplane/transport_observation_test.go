@@ -50,7 +50,7 @@ func TestTransportObservationDistinguishesSignedIncompatibilityAndMissingProfile
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := route.ConfirmRelay(routeRelayProof(t, n, f)); err != nil {
+			if _, err := route.ConfirmRelay(routeRelayProof(t, n, f)); err != nil {
 				t.Fatal(err)
 			}
 			old := f.verified
@@ -91,9 +91,13 @@ func TestTransportObservationDistinguishesSignedIncompatibilityAndMissingProfile
 				t.Fatal(err)
 			}
 			g := &transportSupervisor{lease: f.lease, current: f.verified, snapshot: snapshot, primary: &Engine{direct: newDirectTracker()}, packets: packets,
-				peers: map[string]*supervisedRelay{"peer": {channel: n.relay, route: route, checkedRelay: sample, cooldown: cooldown}}}
+				peers: map[string]*supervisedRelay{"peer": {channel: n.relay, route: route, checkedRelay: sample, relayRTT: 42 * time.Millisecond, cooldown: cooldown}}}
 			g.publishTransportStatus(sample)
-			status := g.transportStatuses(f.verified)
+			peers := []*clientv0.Peer{{Id: "peer"}}
+			status := g.observePeerPaths(f.verified, peers)
+			if len(peers[0].Candidates) != 1 || peers[0].Candidates[0].Kind != clientv0.PathKind_PATH_KIND_RELAY || peers[0].Candidates[0].Rtt.AsDuration() != 42*time.Millisecond {
+				t.Fatal("missing selected Relay RTT", peers)
+			}
 			want, reason := clientv0.TransportSearchState_TRANSPORT_SEARCH_STATE_EXHAUSTED, "client.transport.no_profiles"
 			if mode != "empty" {
 				want, reason = clientv0.TransportSearchState_TRANSPORT_SEARCH_STATE_UNSUPPORTED, "client.transport.capabilities_incompatible"

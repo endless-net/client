@@ -633,7 +633,7 @@ func (g *transportSupervisor) collectNegotiation(p *supervisedRelay) {
 		p.spare.Close()
 	}
 	p.direct, p.spare, p.fallback = c, nil, true
-	p.checkedDirect = activation.qualified.stability.last
+	p.checkedDirect, p.directRTT = activation.qualified.stability.last, activation.qualified.stability.lastRTT
 	p.lastDirect = p.checkedDirect
 	p.directHint = g.recordCandidateHint(s, c)
 	p.failures, p.cooldown = 0, nil
@@ -800,7 +800,7 @@ func (g *transportSupervisor) tickDirect(now connectivity.ClockSample) {
 func (g *transportSupervisor) healthDirect(p *supervisedRelay, now connectivity.ClockSample) {
 	if p.directHealth != nil {
 		if evidence, err := p.directHealth.Evidence(); err == nil {
-			p.checkedDirect = evidence.At
+			p.checkedDirect, p.directRTT = evidence.At, evidence.RTT
 			p.directCycle.cancel()
 			p.directHealth, p.directCycle = nil, nil
 			p.lastDirect = now

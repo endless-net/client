@@ -107,21 +107,22 @@ func (r *peerRoute) refreshLocked() {
 	}
 }
 
-func (r *peerRoute) ConfirmRelay(probe *relayHealthProbe) error {
+func (r *peerRoute) ConfirmRelay(probe *relayHealthProbe) (relayEvidence, error) {
 	if probe == nil {
-		return ErrNoAuthority
+		return relayEvidence{}, ErrNoAuthority
 	}
-	if _, err := probe.Evidence(); err != nil {
-		return err
+	evidence, err := probe.Evidence()
+	if err != nil {
+		return relayEvidence{}, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closed || probe.channel != r.relay {
-		return ErrNoAuthority
+		return relayEvidence{}, ErrNoAuthority
 	}
 	r.relayConfirmed = true
 	r.refreshLocked()
-	return nil
+	return evidence, nil
 }
 
 func (r *peerRoute) canImproveLocked() error {

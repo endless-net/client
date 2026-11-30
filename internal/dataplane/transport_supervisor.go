@@ -49,6 +49,7 @@ type supervisedRelay struct {
 	nextPair                    map[string]uint32
 	profileSet                  map[string]string
 	checkedRelay, checkedDirect connectivity.ClockSample
+	relayRTT, directRTT         time.Duration
 	directHint                  *state.TransportHintKey
 }
 
@@ -85,6 +86,7 @@ type transportSupervisor struct {
 	openRelay          func(context.Context, connectivity.Map, string) (*RelayTransport, error)
 	listeners          []preparedListener
 	status             []*clientv0.PeerTransportStatus
+	measuredPaths      map[string]*clientv0.PathCandidate
 	observedRelay      *RelayTransport
 	lastRelayHeartbeat time.Time
 	relayDialing       bool
@@ -453,8 +455,8 @@ func (g *transportSupervisor) collectHealth(now connectivity.ClockSample, legacy
 				// A completed probe can expire before the actor consumes it.
 				// Only a fresh receipt updates health. Session loss and lease
 				// withdrawal still fence the previously confirmed route.
-				if p.route.ConfirmRelay(p.health) == nil {
-					p.checkedRelay = now
+				if evidence, err := p.route.ConfirmRelay(p.health); err == nil {
+					p.checkedRelay, p.relayRTT = evidence.At, evidence.RTT
 				}
 				p.last = now
 				p.cycle.cancel()

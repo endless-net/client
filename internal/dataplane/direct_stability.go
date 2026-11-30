@@ -10,15 +10,15 @@ import (
 // directStability collects independent own-nonce roundtrips from a single
 // isolated candidate/cycle. It cannot consume Relay or a caller-supplied timestamp.
 type directStability struct {
-	mu          sync.Mutex
-	channel     *assignedCipher
-	cycle       *probeCycle
-	assignment  candidateAssignment
-	seen        map[[32]byte]bool
-	first, last connectivity.ClockSample
-	latest      *pathChallenge
-	worstRTT    time.Duration
-	failure     error
+	mu                sync.Mutex
+	channel           *assignedCipher
+	cycle             *probeCycle
+	assignment        candidateAssignment
+	seen              map[[32]byte]bool
+	first, last       connectivity.ClockSample
+	latest            *pathChallenge
+	lastRTT, worstRTT time.Duration
+	failure           error
 }
 
 type directQualification struct {
@@ -75,7 +75,7 @@ func (s *directStability) Record(probe *pathChallenge) error {
 	if len(s.seen) == 0 {
 		s.first = evidence.At
 	}
-	s.last = evidence.At
+	s.last, s.lastRTT = evidence.At, evidence.RTT
 	s.latest = probe
 	s.seen[nonce] = true
 	s.worstRTT = max(s.worstRTT, evidence.RTT)

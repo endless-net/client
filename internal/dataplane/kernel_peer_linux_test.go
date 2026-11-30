@@ -606,7 +606,7 @@ func testKernelPeerExchangesData(t *testing.T, engine string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := route.ConfirmRelay(routeRelayProof(t, negotiation, f)); err != nil {
+	if _, err := route.ConfirmRelay(routeRelayProof(t, negotiation, f)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := route.selectDirect(token, func() error {

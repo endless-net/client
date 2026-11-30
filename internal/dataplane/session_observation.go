@@ -63,7 +63,7 @@ func transportObservation(value connectivity.Map, lease *connectivity.Lease, eng
 	v.SoleNodeReady = v.PeerCount == 0 && ready
 	if supervisor != nil {
 		v.RelayLink = supervisor.relayObservation()
-		v.PeerTransports = supervisor.transportStatuses(value)
+		v.PeerTransports = supervisor.observePeerPaths(value, v.Peers)
 	}
 	if len(v.PeerTransports) == 0 && len(m.Peers) > 0 {
 		// A newly applied map may precede the supervisor's first observation.

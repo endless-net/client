@@ -339,7 +339,7 @@ func TestPacketSwitchSelectedRouteNeverRetriesPayloadThroughPrimary(t *testing.T
 	if !bytes.Equal(packet.data, current) || len(s.primary.queue) != 0 {
 		t.Fatal("old primary output epoch survived route replacement")
 	}
-	if err := route.ConfirmRelay(routeRelayProof(t, n, f)); err != nil {
+	if _, err := route.ConfirmRelay(routeRelayProof(t, n, f)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetRoute("peer", route); err != nil {

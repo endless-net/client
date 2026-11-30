@@ -7,6 +7,7 @@ import (
 	"github.com/endless-net/client/internal/connectivity"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -23,6 +24,7 @@ func (g *transportSupervisor) publishTransportStatus(now connectivity.ClockSampl
 	for _, path := range paths {
 		primary[path.PeerID] = path
 	}
+	measured := make(map[string]*clientv0.PathCandidate)
 	result := make([]*clientv0.PeerTransportStatus, 0, len(g.snapshot.Peers))
 	for _, peer := range g.snapshot.Peers {
 		v := pendingPeerTransport(peer.ID)
@@ -36,11 +38,13 @@ func (g *transportSupervisor) publishTransportStatus(now connectivity.ClockSampl
 				v.ReasonKey = "client.transport.relay"
 				if !p.checkedRelay.Wall.IsZero() {
 					v.CheckedAt = timestamppb.New(p.checkedRelay.Wall)
+					measured[peer.ID] = &clientv0.PathCandidate{Kind: v.SelectedPath, Rtt: durationpb.New(p.relayRTT), CheckedAt: v.CheckedAt}
 				}
 			case peerRouteDirect:
 				if p.direct != nil {
 					p.direct.bind.mu.Lock()
 					profile := p.direct.bind.assignment.offer.Profile
+					endpoint := p.direct.bind.assignment.peerEndpoint
 					p.direct.bind.mu.Unlock()
 					v.SelectedPath = clientv0.PathKind_PATH_KIND_DIRECT
 					v.Engine, v.ProtocolVersion = profile.Engine, profile.ProtocolVersion
@@ -48,6 +52,7 @@ func (g *transportSupervisor) publishTransportStatus(now connectivity.ClockSampl
 					v.ReasonKey = "client.transport.direct"
 					if !p.checkedDirect.Wall.IsZero() {
 						v.CheckedAt = timestamppb.New(p.checkedDirect.Wall)
+						measured[peer.ID] = &clientv0.PathCandidate{Kind: v.SelectedPath, Rtt: durationpb.New(p.directRTT), CheckedAt: v.CheckedAt, Endpoint: endpoint}
 					}
 				}
 			}
@@ -95,7 +100,7 @@ func (g *transportSupervisor) publishTransportStatus(now connectivity.ClockSampl
 		prior.mu.Unlock()
 	}
 	g.observedRelay, g.relayDialing = current, g.dial != nil
-	g.status, g.statusCursor = result, g.current
+	g.status, g.statusCursor, g.measuredPaths = result, g.current, measured
 	g.mu.Unlock()
 }
 
@@ -136,6 +141,10 @@ func (g *transportSupervisor) relayObservation() *clientv0.LinkObservation {
 }
 
 func (g *transportSupervisor) transportStatuses(value connectivity.Map) []*clientv0.PeerTransportStatus {
+	return g.observePeerPaths(value, nil)
+}
+
+func (g *transportSupervisor) observePeerPaths(value connectivity.Map, peers []*clientv0.Peer) []*clientv0.PeerTransportStatus {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if !g.lease.AllowsPathMap(value) || !g.lease.AllowsPathMap(g.statusCursor) {
@@ -151,6 +160,23 @@ func (g *transportSupervisor) transportStatuses(value connectivity.Map) []*clien
 			result[i].CheckedAt, result[i].NextSearchAt = nil, nil
 			result[i].SearchState = clientv0.TransportSearchState_TRANSPORT_SEARCH_STATE_IDLE
 			result[i].ReasonKey = "client.transport.paused"
+		}
+	}
+	for _, peer := range peers {
+		sample := g.measuredPaths[peer.Id]
+		if sample == nil || !g.lease.Permissions().ExistingFlows || !g.lease.AllowsPeerPath(g.statusCursor, peer.Id) {
+			continue
+		}
+		if sample.Kind == clientv0.PathKind_PATH_KIND_RELAY {
+			peer.Candidates = append(peer.Candidates, proto.CloneOf(sample))
+			continue
+		}
+		for i, candidate := range peer.Candidates {
+			if candidate.Kind == sample.Kind && candidate.Endpoint == sample.Endpoint {
+				peer.Candidates[i] = proto.CloneOf(sample)
+				peer.SelectedEndpoint = sample.Endpoint
+				break
+			}
 		}
 	}
 	return result
