@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
@@ -19,6 +20,7 @@ import (
 // 53 for both transports before a rule can reference the address. Different
 // revisions may overlap while the OS is acknowledging a replacement.
 type windowsDNSAssignment struct {
+	authority  *atomic.Pointer[connectivity.Map]
 	proxy      *sessionDNSProxy
 	namespaces []string
 	search     []string
@@ -159,9 +161,11 @@ func (s *WindowsSession) applyDNS(ctx context.Context, m connectivity.Map) (err 
 	}
 	pending := s.beginDNS(snapshot)
 	defer func() { s.finishDNS(pending, config == nil, err) }()
+	authority := new(atomic.Pointer[connectivity.Map])
+	authority.Store(&m)
 	next, err := prepareWindowsDNS(s.lifetime, snapshot, s.config.RelayIOTimeout, func() bool {
-		return s.lease.Permissions().NewFlows && s.lease.MatchesMap(m)
-	}, func(end time.Time) bool { return s.lease.GrantDeadlineCurrent(m, end) })
+		return s.lease.Permissions().NewFlows && s.lease.MatchesMap(*authority.Load())
+	}, func(end time.Time) bool { return s.lease.GrantDeadlineCurrent(*authority.Load(), end) })
 	if err != nil {
 		return err
 	}
@@ -173,6 +177,7 @@ func (s *WindowsSession) applyDNS(ctx context.Context, m connectivity.Map) (err 
 	}
 	if next != nil {
 		newSearch = next.search
+		next.authority = authority
 		server = next.proxy.addr.Addr()
 		namespaces = next.namespaces
 	}

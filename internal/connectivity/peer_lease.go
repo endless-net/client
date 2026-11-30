@@ -119,3 +119,24 @@ func (l *Lease) PeerSignal(peer string) <-chan struct{} {
 	close(ch)
 	return ch
 }
+
+// The transport supervisor has reconciled its live channels to these signed
+// pair updates. Compare the next full snapshot with the applied plans.
+// The original map still owns the lease, deadlines and access decisions.
+func (l *Lease) RecordAppliedCandidates(m Map) {
+	if len(m.candidates) == 0 {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.cursor == nil || m.Cursor() != *l.cursor || m.Cursor() != l.observed ||
+		m.profileID != l.profileID || m.generation != l.generation {
+		return
+	}
+	for peer, pair := range m.candidates {
+		if path, ok := l.peerPaths[peer]; ok {
+			path.config.Transport = pair.plan
+			l.peerPaths[peer] = path
+		}
+	}
+}

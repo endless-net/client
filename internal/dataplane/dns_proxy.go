@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
@@ -24,7 +25,7 @@ type sessionDNSProxy struct {
 	addr    netip.AddrPort
 	udp     *net.UDPConn
 	tcp     *net.TCPListener
-	routes  connectivity.DNSRoutes
+	routes  atomic.Pointer[connectivity.DNSRoutes]
 	timeout time.Duration
 	active  func() bool
 	wg      sync.WaitGroup
@@ -46,7 +47,8 @@ func openSessionDNSProxy(parent context.Context, bind netip.AddrPort, listener n
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(parent)
-	p := &sessionDNSProxy{ctx: ctx, cancel: cancel, addr: addr, tcp: tcp, udp: packet.(*net.UDPConn), routes: routes, timeout: timeout, active: active}
+	p := &sessionDNSProxy{ctx: ctx, cancel: cancel, addr: addr, tcp: tcp, udp: packet.(*net.UDPConn), timeout: timeout, active: active}
+	p.routes.Store(&routes)
 	p.wg.Add(2)
 	go p.serveUDP()
 	go p.serveTCP()
@@ -92,10 +94,11 @@ func (c dnsUpstreamConn) Write(packet []byte) (int, error) {
 func (p *sessionDNSProxy) reply(packet []byte) []byte {
 	if p.active() && p.ctx.Err() == nil {
 		ctx, cancel := context.WithTimeout(p.ctx, p.timeout)
-		response, err := p.routes.Exchange(ctx, packet, p)
+		routes := p.routes.Load()
+		response, err := routes.Exchange(ctx, packet, p)
 		diagnostics.Report(p.ctx, "dns.exchange", err)
 		cancel()
-		if err == nil && p.active() && p.ctx.Err() == nil {
+		if err == nil && p.active() && p.ctx.Err() == nil && routes == p.routes.Load() {
 			return response
 		}
 	}

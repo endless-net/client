@@ -208,7 +208,7 @@ func logDirectResult(logger *slog.Logger, peer, id, path, reason string) {
 
 func directAttemptReason(err error) string {
 	// Only emit owner-defined errors. Native errors may contain endpoint data.
-	for _, known := range []error{context.DeadlineExceeded, context.Canceled, ErrProbeBudget, ErrTransportCapacity, ErrNoAuthority, ErrEngine, ErrConfiguration, ErrPacketIO, ErrClosed, connectivity.ErrClock, ErrDirectPath, ErrHysteresis, ErrRelay, ErrRelayPeer, ErrIPConflict, connectivity.ErrSourceChanged} {
+	for _, known := range []error{errDirectSource, errDirectConfirmation, context.DeadlineExceeded, context.Canceled, ErrProbeBudget, ErrTransportCapacity, ErrNoAuthority, ErrEngine, ErrConfiguration, ErrPacketIO, ErrClosed, connectivity.ErrClock, ErrDirectPath, ErrHysteresis, ErrRelay, ErrRelayPeer, ErrIPConflict, connectivity.ErrSourceChanged} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}
@@ -308,7 +308,7 @@ func (g *transportSupervisor) releaseCandidate(p *supervisedRelay, failed bool, 
 		}
 		if c == p.direct {
 			if failed {
-				p.route.FailDirect(c)
+				p.route.FailDirect(c, reason)
 			}
 		} else if c != p.spare {
 			c.Close()
@@ -483,7 +483,7 @@ func (g *transportSupervisor) updateDirect(p *supervisedRelay, value connectivit
 			if !g.mapAvailable(value) {
 				return false
 			}
-			p.route.FailDirect(c)
+			p.route.FailDirect(c, "map update: "+directAttemptReason(err))
 			if p.search != nil && p.search.candidate == c {
 				g.releaseCandidate(p, false, "map update: "+directAttemptReason(err))
 			}
@@ -501,7 +501,7 @@ func (g *transportSupervisor) updateDirect(p *supervisedRelay, value connectivit
 		c.bind.mu.Unlock()
 		if !previous.sameProbe(current) {
 			if previous.localEndpoint != current.localEndpoint || previous.peerEndpoint != current.peerEndpoint {
-				p.route.FailDirect(c)
+				p.route.FailDirect(c, "selected endpoint changed")
 			}
 			if p.directHealth != nil && p.directHealth.channel == c {
 				p.directCycle.cancel()
@@ -616,13 +616,13 @@ func (g *transportSupervisor) collectNegotiation(p *supervisedRelay) {
 	c := s.candidate
 	if _, err := g.budget.promote(c.reservation); err != nil {
 		s.activationFailure = "promotion: " + directAttemptReason(err)
-		p.route.FailDirect(c)
+		p.route.FailDirect(c, s.activationFailure)
 		return
 	}
 	if !p.fallback {
 		if err := g.packets.SetRoute(p.scope.peerID, p.route); err != nil {
 			s.activationFailure = "route installation: " + directAttemptReason(err)
-			p.route.FailDirect(c)
+			p.route.FailDirect(c, s.activationFailure)
 			return
 		}
 	}
@@ -804,15 +804,30 @@ func (g *transportSupervisor) healthDirect(p *supervisedRelay, now connectivity.
 			p.directCycle.cancel()
 			p.directHealth, p.directCycle = nil, nil
 			p.lastDirect = now
-		} else if errors.Is(p.directHealth.attempt.check(), ErrProbeBudget) {
+		} else if attemptErr := p.directHealth.attempt.check(); errors.Is(attemptErr, ErrProbeBudget) {
 			// This was a locally suppressed check, not a failed network path.
 			// Keep the last proof timestamp and selected application channel.
 			p.directCycle.cancel()
 			p.directHealth, p.directCycle = nil, nil
 			p.lastDirect = now
-		} else if p.directHealth.attempt.check() != nil {
+		} else if attemptErr != nil {
+			// A single lost exchange can coincide with a map handoff at either
+			// peer. Recheck the selected channel once under the original cycle
+			// budget. A fresh nonce prevents a late Echo from masking a loss.
+			if errors.Is(attemptErr, context.DeadlineExceeded) && p.directHealth.attempt.sequence == 1 &&
+				p.route.Current() == peerRouteDirect && p.directCycle.check() == nil {
+				if next, retryErr := p.directHealth.channel.BeginProbe(p.directCycle, p.directCycle.id); retryErr == nil {
+					p.directHealth = next
+					p.lastDirect = now
+					g.watchDirectHealth(next)
+					if err := next.Send(); err != nil {
+						next.attempt.abort(err)
+					}
+					return
+				}
+			}
 			g.forgetSelectedHint(p)
-			p.route.FailDirect(p.directHealth.channel)
+			p.route.FailDirect(p.directHealth.channel, "health check: "+directAttemptReason(attemptErr))
 			p.directCycle.cancel()
 			p.directHealth, p.directCycle = nil, nil
 			p.cooldown, p.failures = nil, 0
@@ -849,6 +864,19 @@ func (g *transportSupervisor) healthDirect(p *supervisedRelay, now connectivity.
 	}
 	p.directHealth, p.directCycle = probe, cycle
 	p.lastDirect = now
+	g.watchDirectHealth(probe)
+	if err := probe.Send(); err != nil {
+		if !errors.Is(err, ErrProbeBudget) {
+			g.forgetSelectedHint(p)
+			p.route.FailDirect(p.direct, "health send: "+directAttemptReason(err))
+		}
+		p.lastDirect = now
+		cycle.cancel()
+		p.directHealth, p.directCycle = nil, nil
+	}
+}
+
+func (g *transportSupervisor) watchDirectHealth(probe *pathChallenge) {
 	g.waiters.Add(1)
 	go func() {
 		defer g.waiters.Done()
@@ -859,15 +887,6 @@ func (g *transportSupervisor) healthDirect(p *supervisedRelay, now connectivity.
 		}
 		g.notify()
 	}()
-	if err := probe.Send(); err != nil {
-		if !errors.Is(err, ErrProbeBudget) {
-			g.forgetSelectedHint(p)
-			p.route.FailDirect(p.direct)
-		}
-		p.lastDirect = now
-		cycle.cancel()
-		p.directHealth, p.directCycle = nil, nil
-	}
 }
 
 func prioritizeHintProfiles(order []string, hints []state.TransportHintKey, peer string) []string {

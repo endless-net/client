@@ -230,6 +230,7 @@ func (g *transportSupervisor) applyDesired() {
 				g.refreshProfileSet(peer)
 			}
 		}
+		g.lease.RecordAppliedCandidates(value)
 		return
 	}
 	if g.hints != nil {
@@ -269,6 +270,9 @@ func (g *transportSupervisor) applyDesired() {
 		g.refreshProfileSet(p)
 	}
 	g.applied = g.mapAvailable(value)
+	if g.applied {
+		g.lease.RecordAppliedCandidates(value)
+	}
 }
 
 func (g *transportSupervisor) mapAvailable(value connectivity.Map) bool {
@@ -406,6 +410,7 @@ func (g *transportSupervisor) ensurePeers() {
 			g.packets.mu.Lock()
 			scope := g.packets.pairs[peer.ID]
 			g.packets.mu.Unlock()
+			route.logger = g.budget.logger
 			p = &supervisedRelay{route: route, scope: scope}
 			g.peers[peer.ID] = p
 		} else if p.route.ReplaceRelay(c) != nil {
@@ -566,16 +571,15 @@ func (g *transportSupervisor) discoverSTUN() {
 	if socket == nil {
 		return
 	}
-	available := g.applied && g.mapAvailable(g.current)
-	if g.applied && !available && g.lease.MatchesMap(g.current) {
+	// During native map adoption the lease can advance before this worker.
+	// Only an applied snapshot can withdraw STUN servers and their mappings.
+	if !g.applied || !g.mapAvailable(g.current) {
 		return
 	}
 	var servers []netip.AddrPort
-	if available {
-		for _, endpoint := range g.snapshot.STUNEndpoints {
-			if server, err := netip.ParseAddrPort(endpoint.Addr); err == nil {
-				servers = append(servers, server)
-			}
+	for _, endpoint := range g.snapshot.STUNEndpoints {
+		if server, err := netip.ParseAddrPort(endpoint.Addr); err == nil {
+			servers = append(servers, server)
 		}
 	}
 	socket.discover(servers...)

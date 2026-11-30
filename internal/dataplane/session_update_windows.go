@@ -179,29 +179,18 @@ func (s *WindowsSession) retainedPlan(ctx context.Context, m connectivity.Map, j
 	if err != nil {
 		return FilterPlan{}, connectivity.ErrClock
 	}
-	previousMap, err := s.current.Snapshot()
-	if err != nil {
-		return FilterPlan{}, err
-	}
-	oldPeers := make(map[string]coordinator.Peer, len(previousMap.Peers))
-	for _, peer := range previousMap.Peers {
-		oldPeers[peer.ID] = peer
-	}
 	peers := make(map[string]coordinator.Peer, len(snapshot.Peers))
 	for _, peer := range snapshot.Peers {
 		peers[peer.ID] = peer
 	}
 	for luid, previous := range s.policy.direct {
-		a, err := offeredAssignment(s.current, s.lease, previousMap.Node, oldPeers[previous.peerID], previous.profileID)
-		if err != nil {
-			return FilterPlan{}, ErrNoAuthority
-		}
-		peer, ok := peers[previous.peerID]
+		a := previous.assignment
+		peer, ok := peers[a.peer.ID]
 		if !ok {
 			continue
 		}
 		current, err := signedPeerAssignment(m, s.lease, snapshot, peer, a.offer.Profile.ID, sample.Wall)
-		if err != nil || !a.keepPair(previous.localEndpoint, previous.peerEndpoint) || !current.keepPair(previous.localEndpoint, previous.peerEndpoint) || !a.sameProbe(current) {
+		if err != nil || !current.keepPair(a.localEndpoint, a.peerEndpoint) || !a.sameProbe(current) {
 			continue
 		}
 		identity, err := s.identity(luid)
@@ -266,6 +255,28 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 	}
 	if err := s.lease.Confirm(m); err != nil {
 		return err
+	}
+	if s.current.SameTunnelConfiguration(m) && s.directAssignmentsCurrent(m) {
+		if err := s.refreshObservedPaths(ctx, m, p.Keys.WireGuardPrivate, true); err != nil {
+			return err
+		}
+		if err := s.activationFence(ctx, m); err != nil {
+			return err
+		}
+		if s.dns != nil {
+			snapshot, err := m.Snapshot()
+			if err != nil {
+				return err
+			}
+			routes, err := connectivity.CompileMapDNS(snapshot, func(end time.Time) bool { return s.lease.GrantDeadlineCurrent(m, end) })
+			if err != nil {
+				return err
+			}
+			s.dns.proxy.routes.Store(&routes)
+			s.dns.authority.Store(&m)
+			s.finishDNS(s.beginDNS(snapshot), false, nil)
+		}
+		return s.finishMapRefresh(ctx, m, sourceEpoch)
 	}
 	ipPlan, err := PrepareIPPlan(m, s.id, s.tunnel.Record().LUID, s.config.RouteMetric, s.config.MaxPeers)
 	if err != nil {
@@ -396,7 +407,7 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 		return err
 	}
 	defer clear(current.Keys.WireGuardPrivate)
-	if err := s.applyObservedPaths(ctx, m, current.Keys.WireGuardPrivate); err != nil {
+	if err := s.refreshObservedPaths(ctx, m, current.Keys.WireGuardPrivate, false); err != nil {
 		return err
 	}
 	// Keep withdrawn resource guards until the route deletion receipts and
@@ -419,7 +430,12 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	s.current, s.policy = m, plan
+	s.policy = plan
+	return s.finishMapRefresh(ctx, m, sourceEpoch)
+}
+
+func (s *WindowsSession) finishMapRefresh(ctx context.Context, m connectivity.Map, sourceEpoch uint64) error {
+	s.current = m
 	if err := s.scheduleGrantExpiry(ctx); err != nil {
 		return err
 	}
@@ -440,6 +456,25 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 	return connectivity.RecordAppliedMap(ctx, s.store, s.generation, m)
 }
 
+// Pair candidates can have advanced independently of the previous full map.
+func (s *WindowsSession) directAssignmentsCurrent(m connectivity.Map) bool {
+	if len(s.policy.direct) == 0 {
+		return true
+	}
+	sample, err := s.clock.Sample()
+	if err != nil {
+		return false
+	}
+	for _, direct := range s.policy.direct {
+		a := direct.assignment
+		next, err := newCandidateAssignment(m, s.lease, a.peer.ID, a.offer.Profile.ID, sample.Wall)
+		if err != nil || !next.keepPair(a.localEndpoint, a.peerEndpoint) || !a.sameProbe(next) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *WindowsSession) Offline(ctx context.Context) error {
 	if ctx == nil {
 		return ErrConfiguration
@@ -448,7 +483,7 @@ func (s *WindowsSession) Offline(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (s *WindowsSession) applyObservedPaths(ctx context.Context, m connectivity.Map, key []byte) error {
+func (s *WindowsSession) refreshObservedPaths(ctx context.Context, m connectivity.Map, key []byte, unchanged bool) error {
 	snapshot, err := m.Snapshot()
 	if err != nil {
 		return err
@@ -463,6 +498,9 @@ func (s *WindowsSession) applyObservedPaths(ctx context.Context, m connectivity.
 	}
 	if err := s.packets.updatePaths(m, paths); err != nil {
 		return err
+	}
+	if unchanged && s.engine.samePrimaryBindings(snapshot.Peers, paths) {
+		return nil
 	}
 	return s.engine.applyPaths(ctx, snapshot, key, paths)
 }

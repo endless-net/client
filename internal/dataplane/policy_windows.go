@@ -61,12 +61,11 @@ type FilterPlan struct {
 }
 
 type directPeerFilters struct {
-	adapter                     windows.GUID
-	peerID, profileID           string
-	localEndpoint, peerEndpoint string
-	peer                        netip.Addr
-	index                       uint32
-	rules                       map[wf.RuleID]bool
+	adapter    windows.GUID
+	assignment candidateAssignment
+	peer       netip.Addr
+	index      uint32
+	rules      map[wf.RuleID]bool
 }
 
 type ipGuardScope struct {
@@ -501,8 +500,7 @@ func (p FilterPlan) withConfirmedPeer(a candidateAssignment, candidate adapterId
 		return FilterPlan{}, err
 	}
 	filters := next.direct[candidate.LUID]
-	filters.peerID, filters.profileID = a.peer.ID, a.offer.Profile.ID
-	filters.localEndpoint, filters.peerEndpoint = a.localEndpoint, a.peerEndpoint
+	filters.assignment = a
 	filters.adapter = candidate.GUID
 	if !offline {
 		for _, layer := range []wf.LayerID{wf.LayerALEAuthConnectV4, wf.LayerALEAuthRecvAcceptV4} {

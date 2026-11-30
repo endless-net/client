@@ -80,3 +80,41 @@ func TestPublishAllSTUNMappingsFromMap(t *testing.T) {
 		t.Fatalf("unexpected published endpoints: %v", ad.Endpoints)
 	}
 }
+
+func TestDirectMappedSourceSurvivesSupervisorMapHandoff(t *testing.T) {
+	f := newCandidateFixture(t)
+	server := netip.MustParseAddrPort("192.0.2.1:3478")
+	public := netip.MustParseAddrPort("198.51.100.1:1297")
+	source := netip.MustParseAddr("192.0.2.9")
+	f.snapshot.STUNEndpoints = []coordinator.STUNEndpoint{{ID: "first", Addr: server.String()}}
+	cursor := f.verified.Cursor()
+	f.clock.advance(time.Millisecond, time.Millisecond)
+	f.refresh(t, &cursor)
+	socket := &sessionUDP{port: 58707, discoveries: map[netip.AddrPort]*stunObservation{
+		server: {public: public, mappedSource: source, requested: time.Now(), observed: time.Now()},
+	}}
+	channel := &sessionChannel{session: socket, port: socket.port}
+	g := transportSupervisor{config: supervisorConfig{sessionUDP: socket}, current: f.verified, applied: true, lease: f.lease}
+	cursor = f.verified.Cursor()
+	f.clock.advance(time.Millisecond, time.Millisecond)
+	f.refresh(t, &cursor)
+	g.discoverSTUN()
+	if channel.source(public) != source {
+		t.Fatal("confirmed NAT source lost before the supervisor adopted the next map")
+	}
+	g.current = f.verified
+	var err error
+	g.snapshot, err = g.current.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.discoverSTUN()
+	if channel.source(public) != source {
+		t.Fatal("unchanged STUN server lost its mapping")
+	}
+	g.snapshot.STUNEndpoints = nil
+	g.discoverSTUN()
+	if channel.source(public).IsValid() {
+		t.Fatal("withdrawn STUN server retained its mapping")
+	}
+}

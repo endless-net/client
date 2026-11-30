@@ -2,6 +2,7 @@ package dataplane
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/netip"
 	"time"
@@ -10,20 +11,31 @@ import (
 	"github.com/endless-net/client/internal/connectivity"
 )
 
+// Keep the admission category for callers and report which check failed.
+var errDirectSource = fmt.Errorf("selected UDP source unavailable: %w", ErrNoAuthority)
+var errDirectConfirmation = fmt.Errorf("transmit confirmation withdrawn: %w", ErrNoAuthority)
+
 // confirmedAdmission admits ciphertext/rekey responses for a qualified channel.
 // Application output additionally requires transmitConfirmed and its captured
 // epoch. Current map/profile/endpoint/lease always bound both directions.
 func (b *candidateBind) confirmedAdmission(endpoint netip.AddrPort, epoch uint64) (candidateSocket, time.Time, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.confirmedAdmissionLocked(endpoint, epoch)
+}
+
+func (b *candidateBind) confirmedAdmissionLocked(endpoint netip.AddrPort, epoch uint64) (candidateSocket, time.Time, error) {
 	if err := b.checkAdapterLocked(); err != nil {
 		return nil, time.Time{}, err
 	}
 	if b.closed || b.ctx.Err() != nil || b.socket == nil {
 		return nil, time.Time{}, net.ErrClosed
 	}
-	if !b.receiveConfirmed && !b.transmitConfirmed || b.confirmationEpoch != epoch || !b.endpointsReady() || endpoint.String() != b.assignment.peerEndpoint {
+	if !b.receiveConfirmed && !b.transmitConfirmed || b.confirmationEpoch != epoch || endpoint.String() != b.assignment.peerEndpoint {
 		return nil, time.Time{}, ErrNoAuthority
+	}
+	if !b.endpointsReady() {
+		return nil, time.Time{}, errDirectSource
 	}
 	sample, err := b.clock.Sample()
 	if err != nil {
@@ -88,16 +100,16 @@ func (b *candidateBind) sendConfirmed(raw []byte, endpoint netip.AddrPort, epoch
 
 func (b *candidateBind) transmitEpoch() (uint64, error) {
 	b.mu.Lock()
-	allowed, epoch, endpoint := b.transmitConfirmed, b.confirmationEpoch, b.assignment.peerEndpoint
-	b.mu.Unlock()
-	if !allowed {
-		return 0, ErrNoAuthority
+	defer b.mu.Unlock()
+	epoch := b.confirmationEpoch
+	if !b.transmitConfirmed {
+		return 0, errDirectConfirmation
 	}
-	address, err := netip.ParseAddrPort(endpoint)
+	address, err := netip.ParseAddrPort(b.assignment.peerEndpoint)
 	if err != nil {
 		return 0, ErrNoAuthority
 	}
-	if _, _, err := b.confirmedAdmission(address, epoch); err != nil {
+	if _, _, err := b.confirmedAdmissionLocked(address, epoch); err != nil {
 		return 0, err
 	}
 	return epoch, nil

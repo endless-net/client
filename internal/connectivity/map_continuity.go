@@ -20,6 +20,20 @@ func (m Map) continuesWith(next Map) bool {
 	return reflect.DeepEqual(transportConfiguration(a), transportConfiguration(b))
 }
 
+// SameTunnelConfiguration compares the effective data plane independently of
+// the renewed signature. Shortened deadlines still require reconciliation.
+func (m Map) SameTunnelConfiguration(next Map) bool {
+	if !m.continuesWith(next) || len(m.snapshot.Peers) != len(next.snapshot.Peers) {
+		return false
+	}
+	for i, peer := range m.snapshot.Peers {
+		if !samePeerPath(peer, next.snapshot.Peers[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 func samePeerPath(old, next coordinator.Peer) bool {
 	if deadlineShortened(old.EndpointExpiresAt, next.EndpointExpiresAt) || old.Transport != nil && next.Transport != nil && next.Transport.ExpiresAt.Before(old.Transport.ExpiresAt) {
 		return false

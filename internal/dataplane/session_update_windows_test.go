@@ -236,6 +236,31 @@ func TestSessionRefreshPreservesPeerObjectPermitIDsAndNativeAddress(t *testing.T
 	}
 }
 
+func TestRenewedMapUpdatesAuthorityWithoutReapplyingTunnel(t *testing.T) {
+	s, store, _, m, _, _, _, _, clock := wiredSessionFixture(t)
+	if err := startSessionFixture(t, s, m); err != nil {
+		t.Fatal(err)
+	}
+	s.planFilters = func(context.Context, connectivity.Map, string, uint64, uint32, int, int, bool) (FilterPlan, error) {
+		t.Fatal("unchanged map rebuilt native filters")
+		return FilterPlan{}, nil
+	}
+	clock.advance(time.Second)
+	next := nextSessionMap(t, s, m, clock, func(*coordinator.NetworkMapSnapshot) {})
+	if err := s.Refresh(t.Context(), next); err != nil {
+		t.Fatal(err)
+	}
+	v, err := store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clearSessionKeys(v)
+	applied := v.Profiles[s.profileID].Connection.LastAppliedMap
+	if applied == nil || *applied != next.Cursor() || !s.lease.MatchesMap(next) || s.packets.mapValue.Cursor() != next.Cursor() {
+		t.Fatal("renewal failed to advance authority and packet policy")
+	}
+}
+
 func TestEstablishedRouteRemainsUsableDuringEndpointRenewal(t *testing.T) {
 	s, _, _, m, _, _, _, _, clock := wiredSessionFixture(t)
 	if err := startSessionFixture(t, s, m); err != nil {
@@ -769,7 +794,7 @@ func TestSessionStopPreemptsInFlightRefreshWithoutLateResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	clock.advance(time.Second)
-	next := nextSessionMap(t, s, m, clock, func(*coordinator.NetworkMapSnapshot) {})
+	next := nextSessionMap(t, s, m, clock, func(snapshot *coordinator.NetworkMapSnapshot) { addedPeerSnapshot(t, snapshot) })
 	entered := make(chan struct{})
 	s.planFilters = func(ctx context.Context, _ connectivity.Map, _ string, _ uint64, _ uint32, _, _ int, _ bool) (FilterPlan, error) {
 		close(entered)
@@ -837,5 +862,85 @@ func TestRebuildUsesMapVerifiedDuringLiveSubscription(t *testing.T) {
 	}
 	if !s.lease.Permissions().NewFlows || s.current.Cursor() != queued.Cursor() {
 		t.Fatal("queued map was not activated")
+	}
+}
+
+func TestWindowsRetainsConfirmedPairFromStreamOnFullMap(t *testing.T) {
+	f := newCandidateFixture(t)
+	plan := f.snapshot.Peers[0].Transport
+	plan.LocalProbeIPv4, plan.PeerProbeIPv4 = "172.20.4.10", "172.20.4.11"
+	cursor := f.verified.Cursor()
+	f.snapshot.Network.Revision++
+	f.snapshot.Revision.Network++
+	f.clock.advance(time.Second, time.Second)
+	f.refresh(t, &cursor)
+	primary := adapterIdentity{LUID: 12345, Index: 17}
+	direct := adapterIdentity{LUID: 23456, Index: 18}
+	s := &WindowsSession{id: policySession, clock: f.clock, lease: f.lease, current: f.verified}
+	s.identity = func(luid uint64) (adapterIdentity, error) {
+		if luid == direct.LUID {
+			return direct, nil
+		}
+		return primary, nil
+	}
+	s.planFilters = func(_ context.Context, m connectivity.Map, id string, luid uint64, index uint32, _, _ int, offline bool) (FilterPlan, error) {
+		snap, err := m.Snapshot()
+		if err != nil {
+			return FilterPlan{}, err
+		}
+		return filterPlan(snap, id, luid, index, 8, 8, offline)
+	}
+	base, err := s.currentFilterPlan(t.Context(), s.current, primary.LUID, primary.Index, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const selected = "192.0.2.20:47994"
+	source := f.lease.PeerSignal("peer")
+	stop := errors.New("pair received")
+	err = streamCandidateChanges(t, f, selected, func(ctx context.Context, m connectivity.Map) error {
+		if m.CandidateSerial() == 0 {
+			return nil
+		}
+		a, err := newCandidateAssignment(m, f.lease, "peer", plan.Profiles[0].Profile.ID, f.snapshot.MapSignature.IssuedAt)
+		if err != nil {
+			return err
+		}
+		s.policy, err = base.withConfirmedPeer(a, direct, false)
+		if err != nil {
+			return err
+		}
+		supervisor := transportSupervisor{lease: f.lease, current: s.current, snapshot: f.snapshot, desired: m, applied: true}
+		supervisor.applyDesired()
+		return stop
+	})
+	if !errors.Is(err, stop) {
+		t.Fatal(err)
+	}
+	j := state.ResourceJournal{ID: policySession, Adapter: &state.AdapterRecord{ID: policySession, LUID: primary.LUID, Fingerprint: adapterProof(primary)}}
+	for _, endpoint := range []string{selected, "192.0.2.20:48000"} {
+		cursor := f.verified.Cursor()
+		f.clock.advance(time.Second, time.Second)
+		f.snapshot.Network.Revision++
+		f.snapshot.Revision.Network++
+		plan.Profiles[0].PeerEndpoints = []string{endpoint}
+		plan.PeerAdvertisement.Endpoints[0].Endpoint = endpoint
+		f.verify(t, &cursor)
+		f.lease.MapEpoch(f.verified)
+		if sameSignal := source == f.lease.PeerSignal("peer"); sameSignal != (endpoint == selected) {
+			t.Fatalf("endpoint %s, retained adapter signal = %t", endpoint, sameSignal)
+		}
+		f.lease.PauseForApply(f.verified)
+		if err := f.lease.Confirm(f.verified); err != nil {
+			t.Fatal(err)
+		}
+		next, err := s.retainedPlan(t.Context(), f.verified, j, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, retained := next.direct[direct.LUID]
+		if retained != (endpoint == selected) {
+			t.Fatalf("endpoint %s, retained Direct = %t", endpoint, retained)
+		}
+		s.current, s.policy = f.verified, next
 	}
 }

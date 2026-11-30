@@ -287,3 +287,31 @@ func TestActiveDirectHealthRetriesLostChallengeWithinOriginalAttempt(t *testing.
 		t.Fatal("retry did not confirm the selected path")
 	}
 }
+
+func TestDirectHealthRequiresTwoIndependentTimeouts(t *testing.T) {
+	route, n, f, _ := routedDirectFixture(t)
+	n.cycle.cancel()
+	cycle, err := newProbeCycle(t.Context(), f.clock, f.profile.ID, 1, "55667788990011223344556677889900")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cycle.cancel()
+	probe, err := n.direct.BeginProbe(cycle, cycle.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &supervisedRelay{route: route, direct: n.direct, directHealth: probe, directCycle: cycle}
+	g := &transportSupervisor{ctx: t.Context(), wake: make(chan struct{}, 1)}
+	f.clock.advance(3*time.Second, 3*time.Second)
+	now, _ := f.clock.Sample()
+	g.healthDirect(p, now)
+	if route.Current() != peerRouteDirect || p.directHealth == nil || p.directHealth == probe || p.directCycle != cycle || bytes.Equal(p.directHealth.request.Nonce, probe.request.Nonce) {
+		t.Fatal("first missed exchange did not start an independent check within its cycle")
+	}
+	f.clock.advance(3*time.Second, 3*time.Second)
+	now, _ = f.clock.Sample()
+	g.healthDirect(p, now)
+	if route.Current() == peerRouteDirect || p.directHealth != nil {
+		t.Fatal("unreachable Direct survived the second failed check")
+	}
+}

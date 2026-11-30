@@ -523,7 +523,7 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 	}
 	s.engine.reservation, s.primary = s.primary, nil
 	s.engine.direct.logger = s.resources.budget.logger
-	if err := s.applyObservedPaths(apply, m, current.Keys.WireGuardPrivate); err != nil {
+	if err := s.refreshObservedPaths(apply, m, current.Keys.WireGuardPrivate, false); err != nil {
 		return err
 	}
 	if _, err := s.engine.BoundPort(); err != nil {

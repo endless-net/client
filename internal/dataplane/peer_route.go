@@ -3,6 +3,7 @@ package dataplane
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -23,6 +24,7 @@ const (
 // that same packet to be replayed on another engine. Native stateful ACL remains
 // the owner of application grants; this layer enforces pair/path/epoch admission.
 type peerRoute struct {
+	logger         *slog.Logger
 	mu             sync.Mutex
 	relay          *relayCipher
 	direct         *assignedCipher
@@ -89,6 +91,8 @@ func (r *peerRoute) refreshLocked() {
 		if r.direct != nil {
 			if _, err := r.direct.bind.transmitEpoch(); err == nil {
 				return
+			} else {
+				r.logDirectLoss("transmit admission: " + directAttemptReason(err))
 			}
 			r.direct.stopRoutedAdapter()
 		}
@@ -210,12 +214,19 @@ func (r *peerRoute) selectDirect(token *directActivation, enable func() error) (
 	return previous, nil
 }
 
-func (r *peerRoute) FailDirect(channel *assignedCipher) {
+func (r *peerRoute) logDirectLoss(reason string) {
+	if r.kind == peerRouteDirect && r.direct != nil && r.logger != nil {
+		r.logger.Warn("client.transport.direct_lost", "peer_node_id", r.direct.peerID, "reason", reason)
+	}
+}
+
+func (r *peerRoute) FailDirect(channel *assignedCipher, reason string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closed || r.direct != channel {
 		return
 	}
+	r.logDirectLoss(reason)
 	channel.stopRoutedAdapter()
 	channel.bind.mu.Lock()
 	channel.bind.transmitConfirmed = false
@@ -329,6 +340,7 @@ func (r *peerRoute) Current() peerRouteKind {
 func (r *peerRoute) Invalidate() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.logDirectLoss("route invalidated")
 	r.closed = true
 	r.kind = peerRouteNone
 	r.epoch++

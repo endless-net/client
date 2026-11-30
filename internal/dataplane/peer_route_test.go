@@ -268,7 +268,7 @@ func TestPeerRouteHysteresisCountsOriginalReceiptAndFailureBypassesIt(t *testing
 	route, n, f, _ := routedDirectFixture(t)
 	f.clock.advance(time.Second, time.Second)
 	epoch := route.epoch
-	route.FailDirect(n.direct)
+	route.FailDirect(n.direct, "test")
 	if route.Current() != peerRouteRelay || route.guard(peerRouteDirect, epoch) {
 		t.Fatal("failed Direct blocked Relay fallback")
 	}
@@ -296,7 +296,7 @@ func TestPeerRouteRelayFailureDoesNotDestroyHealthyDirectAndNoProofResurrectsAft
 	if route.Current() != peerRouteDirect {
 		t.Fatal("backup Relay failure destroyed current Direct")
 	}
-	route.FailDirect(n.direct)
+	route.FailDirect(n.direct, "test")
 	if route.Current() != peerRouteNone {
 		t.Fatal("unconfirmed backup resurrected after both failures")
 	}
