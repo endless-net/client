@@ -25,7 +25,7 @@ func (s *socketListeners) serveUDP(parent context.Context, r *api.PublicationRou
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	defer cancel()
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	var mu sync.Mutex
 	sessions := make(map[string]chan []byte)
 	buffer := make([]byte, 65535)

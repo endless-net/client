@@ -112,7 +112,7 @@ func (s *socketListeners) sync(ctx context.Context, lease *api.GetPublicationRou
 func (s *socketListeners) acceptTCP(ctx context.Context, l net.Listener, r *api.PublicationRoute) {
 	stop := context.AfterFunc(ctx, func() { _ = l.Close() })
 	defer stop()
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	var workers sync.WaitGroup
 	run, cancel := context.WithCancel(ctx)
 	defer workers.Wait()
@@ -226,7 +226,7 @@ func (s *socketListeners) openBackend(ctx context.Context, network string, r *ap
 }
 
 func (s *socketListeners) forwardTCP(ctx context.Context, r *api.PublicationRoute, front net.Conn) {
-	defer front.Close()
+	defer func() { _ = front.Close() }()
 	source := s.identity(front)
 	backend := s.openBackend(ctx, "tcp", r, source)
 	if backend == nil {

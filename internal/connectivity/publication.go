@@ -3,12 +3,13 @@ package connectivity
 import (
 	"context"
 	"errors"
-	"github.com/endless-net/management/api/publication"
 	"net/netip"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/endless-net/management/api/publication"
 
 	contract "github.com/endless-net/coordinator/api/enrollment"
 	api "github.com/endless-net/management/api/v1"
