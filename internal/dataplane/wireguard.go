@@ -11,7 +11,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
-	"maps"
 	"net/netip"
 	"slices"
 	"sort"
@@ -69,13 +68,6 @@ func primaryPeerBindings(peers []coordinator.Peer, prefixes map[string][]string)
 		result[p.PublicKey] = binding
 	}
 	return result
-}
-
-func (e *Engine) samePrimaryBindings(peers []coordinator.Peer, paths []connectivity.ResourcePath) bool {
-	next := primaryPeerBindings(peers, prefixesForResourcePaths(paths))
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return !e.closed && maps.Equal(e.bindings, next)
 }
 
 func bindingForPrimaryPeer(p coordinator.Peer) primaryPeerBinding {

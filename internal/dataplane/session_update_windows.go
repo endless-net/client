@@ -5,6 +5,7 @@ package dataplane
 import (
 	"context"
 	"errors"
+	"maps"
 	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
@@ -503,4 +504,11 @@ func (s *WindowsSession) refreshObservedPaths(ctx context.Context, m connectivit
 		return nil
 	}
 	return s.engine.applyPaths(ctx, snapshot, key, paths)
+}
+
+func (e *Engine) samePrimaryBindings(peers []coordinator.Peer, paths []connectivity.ResourcePath) bool {
+	next := primaryPeerBindings(peers, prefixesForResourcePaths(paths))
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return !e.closed && maps.Equal(e.bindings, next)
 }
