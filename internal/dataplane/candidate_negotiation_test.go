@@ -300,6 +300,85 @@ func TestNegotiationFollowerWaitsForOwnQualificationAndCachesACKWithoutRenewal(t
 	}
 }
 
+func TestLostCommittedIsRetriedAfterResponderSelectsDirect(t *testing.T) {
+	n, f := negotiationFixture(t, true)
+	var replies []transport.Control
+	n.sendSignal = func(value transport.Control) error {
+		if value.Kind == transport.Committed {
+			replies = append(replies, value)
+		}
+		return nil
+	}
+	for trial := range 3 {
+		if trial > 0 {
+			f.clock.advance(stableProbeSpacing, stableProbeSpacing)
+		}
+		if err := n.Handle(followerPrepare(t, n, byte(11+trial))); err != nil {
+			t.Fatal(err)
+		}
+		completeNegotiatedProbe(t, n)
+	}
+	commit := *n.remotePrepare
+	commit.Kind = transport.Commit
+	commit.Nonce = bytes.Repeat([]byte{21}, 32)
+	if err := n.Handle(commit); err != nil {
+		t.Fatal(err)
+	}
+	token, err := n.TakeActivation()
+	if err != nil {
+		t.Fatal(err)
+	}
+	route, err := newPeerRoute(n.relay, f.clock, f.profile.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := route.SelectDirect(token); err != nil {
+		t.Fatal(err)
+	}
+	peer := &supervisedRelay{route: route, direct: n.direct, search: &directSearch{
+		parent: n.cycle, candidate: n.direct, negotiation: n.candidateNegotiation, finished: true, hintSaved: true,
+	}}
+	g := &transportSupervisor{}
+	if len(replies) != 1 {
+		t.Fatalf("want one initial ACK, got %d", len(replies))
+	}
+	// Drop the first ACK and deliver no duplicate COMMIT. The finished
+	// responder must still replay the exact ACK in its original search.
+	f.clock.advance(negotiationRetry, negotiationRetry)
+	g.tickSearch(peer)
+	g.tickSearch(peer)
+	if len(replies) != 2 || !sameControl(replies[0], replies[1]) || !transport.MatchesReply(commit, replies[1]) {
+		t.Fatal("responder did not replay the exact lost ACK once")
+	}
+	f.clock.advance(negotiationRetry, negotiationRetry)
+	g.tickSearch(peer)
+	if len(replies) != 2 {
+		t.Fatal("responder repeated the unsolicited retry")
+	}
+}
+
+func TestNegotiationDoesNotStartCommitTooCloseToSearchDeadline(t *testing.T) {
+	n, f := negotiationFixture(t, false)
+	if err := n.Tick(); err != nil {
+		t.Fatal(err)
+	}
+	for _, delay := range []time.Duration{0, stableProbeSpacing, 26 * time.Second} {
+		if delay != 0 {
+			f.clock.advance(delay, delay)
+			if err := n.Tick(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := n.Handle(replyControl(*n.prepare, transport.Prepared)); err != nil {
+			t.Fatal(err)
+		}
+		completeNegotiatedProbe(t, n)
+	}
+	if n.qualified == nil || n.commit != nil {
+		t.Fatal("started a COMMIT without time to retransmit despite valid UDP proof")
+	}
+}
+
 func TestNegotiationCommitBeforeLocalProofDoesNotSelectAndChangedScopeIsDenied(t *testing.T) {
 	n, f := negotiationFixture(t, true)
 	prepare := followerPrepare(t, n, 31)

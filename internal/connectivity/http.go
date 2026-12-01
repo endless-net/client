@@ -376,7 +376,11 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 	defer func() { _ = stream.Close() }()
 	signals := t.signalPath(session.binding)
 	signalCtx, stopSignals := context.WithCancel(ctx)
-	signalStream := &signalStream{ctx: signalCtx, cancel: stopSignals, incoming: make(chan transport.Control, 64), outgoing: make(chan transport.Control, 64)}
+	signalStream := &signalStream{
+		ctx: signalCtx, cancel: stopSignals,
+		incoming: make(chan transport.Control, 64), outgoing: make(chan transport.Control, 64),
+		committed: make(chan transport.Control, 64),
+	}
 	signalsDone := make(chan struct{})
 	signalsStarted := false
 	defer func() {

@@ -158,8 +158,8 @@ func TestLostACKRetainsQualifiedReceiverWithoutApplicationOutput(t *testing.T) {
 	value.Kind = transport.Challenge
 	value.CandidateID = "2233445566778899aabbccddeeff0011"
 	value.Nonce = bytes.Repeat([]byte{44}, 32)
-	if err := n.direct.echoConfirmed(value); err != nil {
-		t.Fatal("qualified receiver could not sustain fresh peer liveness", err)
+	if err := n.direct.echoConfirmed(value); !errors.Is(err, errDirectConfirmation) {
+		t.Fatal("receive-only candidate advertised itself as active Direct", err)
 	}
 	if _, err := n.probe.Evidence(); err == nil {
 		t.Fatal("receive eligibility revived expired own proof")

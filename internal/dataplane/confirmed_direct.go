@@ -310,13 +310,17 @@ func (b *candidateBind) controlBindingAllowed(value transport.Control, incoming 
 	return nil
 }
 
-// Echoing a fresh current peer challenge on an already qualified receive path
-// sustains peer liveness after the search attempt. It creates no local proof.
+// Only a transmit-confirmed path may advertise ongoing Direct liveness.
+// An isolated candidate still handles challenges through its active probe.
 func (c *assignedCipher) echoConfirmed(value transport.Control) error {
 	if value.Kind != transport.Challenge {
 		return ErrNoAuthority
 	}
 	if err := c.bind.controlAllowed(value, true); err != nil {
+		return err
+	}
+	epoch, err := c.bind.transmitEpoch()
+	if err != nil {
 		return err
 	}
 	reply := replyControl(value, transport.Echo)
@@ -331,8 +335,16 @@ func (c *assignedCipher) echoConfirmed(value transport.Control) error {
 	if err != nil {
 		return err
 	}
-	if err := c.cipher.Queue(raw, true); err != nil {
+	if err := c.cipher.queueChecked(raw, true, func() bool { return c.bind.transmitCurrent(epoch) }); err != nil {
 		return err
 	}
 	return c.bind.controlAllowed(reply, false)
+}
+
+func (c *assignedCipher) withdrawDirect() {
+	c.stopRoutedAdapter()
+	c.bind.mu.Lock()
+	c.bind.transmitConfirmed = false
+	c.bind.confirmationEpoch++
+	c.bind.mu.Unlock()
 }

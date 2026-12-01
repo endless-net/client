@@ -96,7 +96,7 @@ func (r *peerRoute) refreshLocked() {
 			} else {
 				r.logDirectLoss("transmit admission: " + directAttemptReason(err))
 			}
-			r.direct.stopRoutedAdapter()
+			r.direct.withdrawDirect()
 		}
 		r.kind = peerRouteNone
 		r.epoch++
@@ -225,11 +225,7 @@ func (r *peerRoute) FailDirect(channel *assignedCipher, reason string) {
 		return
 	}
 	r.logDirectLoss(reason)
-	channel.stopRoutedAdapter()
-	channel.bind.mu.Lock()
-	channel.bind.transmitConfirmed = false
-	channel.bind.confirmationEpoch++
-	channel.bind.mu.Unlock()
+	channel.withdrawDirect()
 	if r.kind == peerRouteDirect {
 		r.kind = peerRouteNone
 		r.epoch++

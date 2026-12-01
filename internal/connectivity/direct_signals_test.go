@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,14 +30,29 @@ func TestVerifiedMapSendsAndReceivesDirectSignalViaCoordinator(t *testing.T) {
 	key := func(b byte) string { return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{b}, 32)) }
 	peer := "z-" + v.node
 	value := transport.Control{Version: 1, Kind: transport.Prepare, AccountID: "account", NetworkID: v.network, SourceNodeID: v.node, DestinationNodeID: peer, SourcePublicKey: key(1), DestinationPublicKey: key(2), SourceGeneration: 1, DestinationGeneration: 1, NetworkRevision: 1, ProfileDigest: strings.Repeat("a", 64), CandidateID: strings.Repeat("1", 32), Nonce: bytes.Repeat([]byte{3}, 32)}
+	committed := value
+	committed.Kind = transport.Committed
+	committed.DestinationNodeID = "a-" + v.node
 	sent := make(chan struct{}, 1)
+	committedRetried := make(chan struct{})
+	var committedCalls atomic.Int32
 	unary := connect.NewUnaryHandler(rpc.ConnectivityServiceSendDirectSignalProcedure, func(ctx context.Context, req *connect.Request[wire.SendDirectSignalRequest]) (*connect.Response[wire.SendDirectSignalResponse], error) {
 		got, err := coordinator.DecodeDirectSignal(req.Msg.Signal.Control)
 		if err != nil || got.SourceNodeID != value.SourceNodeID || !bytes.Equal(got.Nonce, value.Nonce) {
 			t.Error("wrong outgoing signal", err)
 		}
+		if got.Kind == transport.Committed {
+			switch committedCalls.Add(1) {
+			case 1:
+				return nil, connect.NewError(connect.CodeUnavailable, nil)
+			case 2:
+				close(committedRetried)
+			}
+			return connect.NewResponse(&wire.SendDirectSignalResponse{}), nil
+		}
 		sent <- struct{}{}
-		return connect.NewResponse(&wire.SendDirectSignalResponse{}), nil
+		<-ctx.Done()
+		return nil, ctx.Err()
 	})
 	reader, writer := io.Pipe()
 	defer func() { _ = reader.Close() }()
@@ -72,6 +88,15 @@ func TestVerifiedMapSendsAndReceivesDirectSignalViaCoordinator(t *testing.T) {
 	case <-sent:
 	case <-time.After(time.Second):
 		t.Fatal("missing unary RPC")
+	}
+	if err := m.DirectSignals().Send(committed); err != nil {
+		t.Fatal(err)
+	}
+	// Both calls must arrive while PREPARE is still in flight.
+	select {
+	case <-committedRetried:
+	case <-time.After(time.Second):
+		t.Fatal("COMMITTED was blocked by PREPARE or was not retried")
 	}
 	reply := value
 	reply.Kind = transport.Prepared

@@ -1,6 +1,7 @@
 package dataplane
 
 import (
+	"bytes"
 	"errors"
 	"net"
 	"testing"
@@ -287,6 +288,25 @@ func TestPeerRouteHysteresisCountsOriginalReceiptAndFailureBypassesIt(t *testing
 	}
 	if err := route.Send(cipherIPv4(local.String(), peer.String(), 1)); err != nil {
 		t.Fatal("working Relay stopped after Direct failure", err)
+	}
+}
+
+func TestOneSidedDirectFallbackStopsKeepingOldPathAlive(t *testing.T) {
+	route, n, _, _ := routedDirectFixture(t)
+	n.cycle.cancel()
+	challenge := replyControl(n.probe.request, transport.Challenge)
+	challenge.CandidateID = "2233445566778899aabbccddeeff0011"
+	challenge.Nonce = bytes.Repeat([]byte{64}, 32)
+	if err := n.direct.echoConfirmed(challenge); err != nil {
+		t.Fatal("active path failed to answer the remote health check", err)
+	}
+	route.FailDirect(n.direct, "local Direct failure")
+	if route.Current() != peerRouteRelay {
+		t.Fatal("working Relay was not selected")
+	}
+	challenge.Nonce[0]++
+	if err := n.direct.echoConfirmed(challenge); !errors.Is(err, errDirectConfirmation) {
+		t.Fatal("remote health check could keep the abandoned Direct alive", err)
 	}
 }
 

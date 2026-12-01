@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"sync/atomic"
 	"time"
 
@@ -38,6 +39,7 @@ type candidateNegotiation struct {
 	qualified                               *directQualification
 	commit, pendingCommit                   *transport.Control
 	acknowledgedCommit, acknowledgement     *transport.Control
+	ackRetried                              bool
 	activation                              *directActivation
 	activationTaken                         bool
 	receiveGrant                            *directReceiveGrant
@@ -134,6 +136,7 @@ func (n *candidateNegotiation) refresh() error {
 	n.pendingCommit = nil
 	n.acknowledgedCommit = nil
 	n.acknowledgement = nil
+	n.ackRetried = false
 	n.activation = nil
 	n.receiveGrant = nil
 	n.receiveGrantTaken = false
@@ -292,6 +295,15 @@ func (n *candidateNegotiation) Tick() error {
 			return nil
 		}
 		if n.commit == nil {
+			// Leave room for a retransmission inside the original search.
+			// An ACK from a candidate that has already expired cannot select it.
+			remaining, err := n.cycle.remaining()
+			if err != nil {
+				return err
+			}
+			if remaining < 2*negotiationRetry {
+				return nil
+			}
 			value, err := n.newControl(transport.Commit)
 			if err != nil {
 				return err
@@ -302,6 +314,9 @@ func (n *candidateNegotiation) Tick() error {
 		if negotiationDue(now, n.lastAction, negotiationRetry) {
 			n.lastAction = now
 			if err := n.send(*n.commit); err != nil {
+				if errors.Is(err, connectivity.ErrUnavailable) {
+					return nil
+				}
 				return err
 			}
 			if n.receiveGrant == nil {
@@ -406,6 +421,7 @@ func (n *candidateNegotiation) Handle(value transport.Control) error {
 		n.pendingCommit = nil
 		n.acknowledgedCommit = nil
 		n.acknowledgement = nil
+		n.ackRetried = false
 		n.qualified = nil
 		n.recorded = false
 		n.probe = probe
@@ -487,12 +503,33 @@ func (n *candidateNegotiation) acknowledge() error {
 	}
 	ack := replyControl(*n.pendingCommit, transport.Committed)
 	if err := n.send(ack); err != nil {
+		if errors.Is(err, connectivity.ErrUnavailable) {
+			return nil
+		}
 		return err
 	}
+	n.lastAction, _ = n.cycle.clock.Sample()
 	n.acknowledgedCommit = n.pendingCommit
 	n.acknowledgement = &ack
 	n.activation = &directActivation{direct: n.direct, qualified: n.qualified, commit: *n.pendingCommit, acknowledgement: ack, received: *n.pendingCommit}
 	return nil
+}
+
+// A successful queue submission does not prove that the remote peer saw the
+// ACK. Replay the exact response once inside the original search shortly after
+// the first send. The initiator still needs its own fresh UDP proof.
+func (n *candidateNegotiation) retryCommitted() {
+	if n.initiator || n.acknowledgement == nil || n.ackRetried || n.lastAction.Epoch == "" {
+		return
+	}
+	now, err := n.cycle.clock.Sample()
+	if err != nil || !negotiationDue(now, n.lastAction, negotiationRetry) || negotiationDue(now, n.lastAction, 3*negotiationRetry) {
+		return
+	}
+	if n.refresh() == nil && n.acknowledgement != nil {
+		n.ackRetried = true
+		_ = n.send(*n.acknowledgement)
+	}
 }
 
 func (a *directActivation) check() error {

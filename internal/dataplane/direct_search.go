@@ -832,8 +832,11 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 		}
 	}
 	if s.finished {
-		if !s.hintSaved && p.direct == s.candidate && p.directHint == nil && p.route.Current() == peerRouteDirect {
-			p.directHint = g.recordCandidateHint(s, s.candidate)
+		if p.direct == s.candidate && p.route.Current() == peerRouteDirect {
+			s.negotiation.retryCommitted()
+			if !s.hintSaved && p.directHint == nil {
+				p.directHint = g.recordCandidateHint(s, s.candidate)
+			}
 		}
 		return
 	}
@@ -879,7 +882,13 @@ func (g *transportSupervisor) tickDirect(now connectivity.ClockSample) {
 		// Negotiation uses the Coordinator stream while Relay opens independently.
 		// The responder starts its bounded cycle on the first authenticated PREPARE.
 		// Starting it on a local tick would spend its window waiting for the initiator.
-		if p.scope.localID < p.scope.peerID && p.search == nil && g.signalPath() != nil && p.route.Current() != peerRouteDirect {
+		selected := p.route.Current()
+		if selected != peerRouteDirect && p.search != nil && p.search.finished && p.route.CanImprove() == nil {
+			// A lost route must not wait for the old commit replay window
+			// before starting (or accepting) a fresh candidate.
+			g.finishSearch(p, false, "")
+		}
+		if p.scope.localID < p.scope.peerID && p.search == nil && g.signalPath() != nil && selected != peerRouteDirect {
 			_ = g.startSearch(p)
 		}
 		hadCandidate := p.search != nil && p.search.candidate != nil

@@ -2,7 +2,9 @@ package connectivity
 
 import (
 	"context"
+	"errors"
 	"sync"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/endless-net/client/api/transport"
@@ -19,6 +21,7 @@ type signalStream struct {
 	ctx                context.Context
 	cancel             context.CancelFunc
 	incoming, outgoing chan transport.Control
+	committed          chan transport.Control
 }
 
 func (m Map) DirectSignals() *DirectSignals { return m.signals }
@@ -44,8 +47,12 @@ func (s *DirectSignals) Send(c transport.Control) error {
 	if s.stream == nil || s.stream.ctx.Err() != nil {
 		return ErrUnavailable
 	}
+	queue := s.stream.outgoing
+	if c.Kind == transport.Committed {
+		queue = s.stream.committed
+	}
 	select {
-	case s.stream.outgoing <- c:
+	case queue <- c:
 		return nil
 	default:
 		return ErrUnavailable
@@ -70,19 +77,41 @@ func (t *Transport) handleSignals(ctx context.Context, s *DirectSignals, session
 		}
 		s.mu.Unlock()
 	}()
+	// A stalled PREPARE/COMMIT RPC must not hold COMMITTED behind it while
+	// the peer's UDP proof expires. Both queues belong to this WatchMaps stream.
+	var workers sync.WaitGroup
+	workers.Go(func() { t.sendSignals(ctx, session, stream.outgoing) })
+	workers.Go(func() { t.sendSignals(ctx, session, stream.committed) })
+	workers.Wait()
+}
+
+func (t *Transport) sendSignals(ctx context.Context, session *deviceSession, queue <-chan transport.Control) {
 	client := t.client(t.calls, session.binding.origin)
-	for {
+	for ctx.Err() == nil {
 		select {
 		case <-ctx.Done():
 			return
-		case c := <-stream.outgoing:
+		case c := <-queue:
 			raw, err := transport.MarshalControl(c)
 			if err != nil {
 				continue
 			}
-			req := connect.NewRequest(&wire.SendDirectSignalRequest{Signal: &wire.DirectSignal{Control: raw}})
-			req.Header().Set("Authorization", "Bearer "+session.bearer)
-			_, _ = client.SendDirectSignal(ctx, req)
+			send := func() error {
+				req := connect.NewRequest(&wire.SendDirectSignalRequest{Signal: &wire.DirectSignal{Control: raw}})
+				req.Header().Set("Authorization", "Bearer "+session.bearer)
+				callCtx := ctx
+				if c.Kind == transport.Committed {
+					var cancel context.CancelFunc
+					callCtx, cancel = context.WithTimeout(ctx, time.Second)
+					defer cancel()
+				}
+				_, err := client.SendDirectSignal(callCtx, req)
+				return err
+			}
+			if err := send(); c.Kind == transport.Committed && ctx.Err() == nil &&
+				(errors.Is(err, context.DeadlineExceeded) || connect.CodeOf(err) == connect.CodeUnavailable || connect.CodeOf(err) == connect.CodeDeadlineExceeded) {
+				_ = send()
+			}
 		}
 	}
 }

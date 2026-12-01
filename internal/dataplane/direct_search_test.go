@@ -173,17 +173,49 @@ func (s testSignalPath) Send(c transport.Control) error {
 	}
 }
 
+type testDropFirstCommitted struct {
+	negotiationSignals
+	dropped *atomic.Bool
+}
+
+func (s testDropFirstCommitted) Send(c transport.Control) error {
+	if c.Kind == transport.Committed && s.dropped.CompareAndSwap(false, true) {
+		return nil // The Coordinator call appeared successful to the sender.
+	}
+	return s.negotiationSignals.Send(c)
+}
+
 func TestDirectConnectsWithRelayUnavailable(t *testing.T) {
 	backend := searchTestBackend{newTransportBudget, (*peerCipher)(nil)}
-	exerciseDirectSelection(t, false, false, 0, backend, backend, false, nil, false, nil, true)
+	exerciseDirectSelection(t, false, false, 0, backend, backend, false, nil, false, nil, directTestRelayUnavailable)
+}
+
+func TestTwoSupervisorsSelectDirectAfterLostCommitted(t *testing.T) {
+	backend := searchTestBackend{newTransportBudget, (*peerCipher)(nil)}
+	exerciseDirectSelection(t, false, false, 0, backend, backend, false, nil, false, nil, directTestLostCommitted)
+}
+
+func TestTwoSupervisorsRecoverAfterOnlyResponderLeavesDirect(t *testing.T) {
+	backend := searchTestBackend{newTransportBudget, (*peerCipher)(nil)}
+	exerciseDirectSelection(t, false, false, 0, backend, backend, false, nil, false, nil, directTestOneSidedLoss)
 }
 
 func testDirectSelectionNetwork(t *testing.T, filterWG, preferAWG bool, revisionInterval time.Duration, firstBackend, secondBackend searchTestBackend, rejectRoute bool, setupRoute func(*testing.T, *candidateFixture, *supervisorConfig) searchRouteFixture, multipleLAN bool, nat *fi2TestNAT) {
-	exerciseDirectSelection(t, filterWG, preferAWG, revisionInterval, firstBackend, secondBackend, rejectRoute, setupRoute, multipleLAN, nat, false)
+	exerciseDirectSelection(t, filterWG, preferAWG, revisionInterval, firstBackend, secondBackend, rejectRoute, setupRoute, multipleLAN, nat, directTestDefault)
 }
 
-func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInterval time.Duration, firstBackend, secondBackend searchTestBackend, rejectRoute bool, setupRoute func(*testing.T, *candidateFixture, *supervisorConfig) searchRouteFixture, multipleLAN bool, nat *fi2TestNAT, relayOffline bool) {
+type directTestScenario uint8
+
+const (
+	directTestDefault directTestScenario = iota
+	directTestRelayUnavailable
+	directTestOneSidedLoss
+	directTestLostCommitted
+)
+
+func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInterval time.Duration, firstBackend, secondBackend searchTestBackend, rejectRoute bool, setupRoute func(*testing.T, *candidateFixture, *supervisorConfig) searchRouteFixture, multipleLAN bool, nat *fi2TestNAT, scenario directTestScenario) {
 	t.Helper()
+	relayOffline := scenario == directTestRelayUnavailable || scenario == directTestLostCommitted
 	qualified := make(chan string, 2)
 	a := newCandidateFixture(t)
 	var hostRoute searchRouteFixture
@@ -347,6 +379,7 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 	inboxes := map[netip.AddrPort]chan peerDatagram{windowsAddr: make(chan peerDatagram, 64), serverAddr: make(chan peerDatagram, 64)}
 	signalA, signalB := make(chan transport.Control, 64), make(chan transport.Control, 64)
 	var failedA, failedB atomic.Bool
+	var droppedCommitted atomic.Bool
 	start := func(f *candidateFixture, connection *RelayTransport, backend searchTestBackend) (*transportSupervisor, *packetSwitch, *switchTUN) {
 		store, _ := hintStoreFixture(t, f)
 		stores[f.snapshot.Node.ID] = store
@@ -446,6 +479,9 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 		config.signals = testSignalPath{signalA, signalB}
 		if f == b {
 			config.signals = testSignalPath{signalB, signalA}
+		}
+		if scenario == directTestLostCommitted {
+			config.signals = testDropFirstCommitted{config.signals, &droppedCommitted}
 		}
 		if nat != nil {
 			config.listenCandidate = nil
@@ -768,6 +804,9 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 		if !failedA.Load() || !failedB.Load() {
 			t.Fatal("expected parallel Relay dial attempts on both peers")
 		}
+		if scenario == directTestLostCommitted && !droppedCommitted.Load() {
+			t.Fatal("test did not lose the first COMMITTED")
+		}
 		return
 	}
 	if nat != nil && nat.reflexive {
@@ -778,11 +817,22 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 			t.Fatalf("selected wire address %v", wire)
 		}
 	}
-	// Drop both directions at the simulated network boundary, including
-	// delayed datagrams and every candidate socket opened during recovery.
-	networkMu.Lock()
-	blockDirect = true
-	networkMu.Unlock()
+	if scenario == directTestOneSidedLoss {
+		// The larger node cannot initiate. Leave UDP intact so the old
+		// path would look healthy indefinitely if its receiver still echoed.
+		pb.mu.Lock()
+		route := pb.routes[a.snapshot.Node.ID]
+		pb.mu.Unlock()
+		route.FailDirect(remoteSelected, "simulated responder route loss")
+		if route.Current() != peerRouteRelay || ga.outputChoices()["peer"] != peerRouteDirect {
+			t.Fatal("expected one-sided fallback before health checks")
+		}
+	} else {
+		// Drop both directions at the simulated network boundary.
+		networkMu.Lock()
+		blockDirect = true
+		networkMu.Unlock()
+	}
 	withdrawnLAN = multipleLAN
 	lastAdvance = time.Now()
 	until := lastAdvance.Add(15 * time.Second)
@@ -826,7 +876,7 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 			t.Fatal("Relay did not carry new application traffic after Direct loss")
 		}
 	}
-	if multipleLAN {
+	if multipleLAN || scenario == directTestOneSidedLoss {
 		withdrawnLAN = false
 		networkMu.Lock()
 		blockDirect = false
