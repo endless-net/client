@@ -9,8 +9,8 @@ require (
 	github.com/caarlos0/env/v11 v11.4.1
 	github.com/cilium/ebpf v0.22.0
 	github.com/endless-net/billing/api v0.30.0
-	github.com/endless-net/client/api v0.15.0
-	github.com/endless-net/coordinator/api v0.66.0
+	github.com/endless-net/client/api v0.16.0
+	github.com/endless-net/coordinator/api v0.67.0
 	github.com/endless-net/identity/api v0.17.0
 	github.com/endless-net/management/api v0.36.1
 	github.com/endless-net/relay/api v0.6.1
@@ -23,6 +23,7 @@ require (
 	github.com/spiffe/go-spiffe/v2 v2.8.2
 	github.com/tailscale/wf v0.0.0-20240214030419-6fbb0a674ee6
 	github.com/tailscale/wireguard-go v0.0.0-20261028173945-db3888e688e9
+	go.etcd.io/bbolt v1.5.0
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.47.0
 	go.opentelemetry.io/otel/metric v1.47.0

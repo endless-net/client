@@ -171,6 +171,25 @@ func (p *PublicationRoutes) ProbeTarget(host string) (PublicationTarget, error) 
 	return p.resolve(host, nil, nil, true)
 }
 
+// WarmPeers returns the currently authorized forwarding backends, keyed by
+// node ID and pinned to the corresponding public key.
+func (p *PublicationRoutes) WarmPeers() map[string]string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	var peers map[string]string
+	for host := range p.routes {
+		target, err := p.resolveLocked(host, nil, true)
+		if err != nil {
+			continue
+		}
+		if peers == nil {
+			peers = make(map[string]string)
+		}
+		peers[target.Peer.NodeID] = target.Peer.PublicKey
+	}
+	return peers
+}
+
 // ResolveSocket admits a connection only for the exact installed listener.
 func (p *PublicationRoutes) ResolveSocket(host string, socket *api.PublicationSocket, source *api.PublicationPeer) (PublicationTarget, error) {
 	if socket == nil {

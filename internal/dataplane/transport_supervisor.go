@@ -57,6 +57,7 @@ type supervisedRelay struct {
 	relayRTT, directRTT         time.Duration
 	directHint                  *state.TransportHintKey
 	pendingPrepare              *pendingDirectPrepare
+	nextWake                    time.Time
 }
 
 // transportSupervisor owns runtime transports, not the native adapter or WFP.
@@ -66,6 +67,7 @@ type transportSupervisor struct {
 	directCursor       string
 	lastSignalInbox    <-chan transport.Control
 	mu                 sync.Mutex
+	publicationPeers   func() map[string]string
 	ctx                context.Context
 	cancel             context.CancelFunc
 	done               chan struct{}
@@ -142,6 +144,7 @@ func newTransportSupervisor(parent context.Context, value connectivity.Map, leas
 	g.openRelay = open
 	packets.mu.Lock()
 	packets.notifyDemand = g.notify
+	packets.primaryReady = func(b packetBinding) bool { return primary.direct.authenticatedPeer(b.peerID, b.peerKey) }
 	packets.mu.Unlock()
 	if config.hintStore != nil && config.networkContext != nil {
 		g.hints = newTransportHintRuntime(ctx, config.hintStore, clock, lease, profile, generation, g.private, config.networkContext, g.notify)
@@ -160,6 +163,13 @@ func (g *transportSupervisor) notify() {
 func (g *transportSupervisor) Update(value connectivity.Map) {
 	g.mu.Lock()
 	g.desired = value
+	g.mu.Unlock()
+	g.notify()
+}
+
+func (g *transportSupervisor) setPublicationPeers(peers func() map[string]string) {
+	g.mu.Lock()
+	g.publicationPeers = peers
 	g.mu.Unlock()
 	g.notify()
 }
@@ -376,9 +386,17 @@ func (g *transportSupervisor) ensurePeers() {
 	}
 	lazy := g.snapshot.Network.ClientSettings != nil && g.snapshot.Network.ClientSettings.LazyConnectionsEnabled
 	now := time.Now()
+	var warm map[string]string
+	active := func(id, key string) bool { return warm[id] != "" && warm[id] == key || g.packets.peerActive(id, now) }
 	if lazy {
-		for id := range g.peers {
-			if !g.packets.peerActive(id, now) {
+		g.mu.Lock()
+		publicationPeers := g.publicationPeers
+		g.mu.Unlock()
+		if publicationPeers != nil {
+			warm = publicationPeers()
+		}
+		for id, peer := range g.peers {
+			if !active(id, peer.scope.peerKey) {
 				_ = g.packets.SetRoute(id, nil)
 				g.dropPeer(id)
 			}
@@ -392,7 +410,7 @@ func (g *transportSupervisor) ensurePeers() {
 	for i := range g.snapshot.Peers {
 		index := (start + i) % len(g.snapshot.Peers)
 		peer := g.snapshot.Peers[index]
-		if lazy && !g.packets.peerActive(peer.ID, now) {
+		if lazy && !active(peer.ID, peer.PublicKey) {
 			continue
 		}
 		if g.peers[peer.ID] != nil && g.peers[peer.ID].channel != nil || peer.Transport == nil || peer.Transport.LocalIntentGeneration != g.generation {
@@ -616,6 +634,9 @@ func (g *transportSupervisor) step(first *transport.Control) {
 	g.discoverSTUN()
 	now, err := g.clock.Sample()
 	if err != nil {
+		g.packets.mu.Lock()
+		g.packets.clearWakePacketsLocked()
+		g.packets.mu.Unlock()
 		g.publishListeners()
 		return
 	}
@@ -638,12 +659,13 @@ func (g *transportSupervisor) step(first *transport.Control) {
 		}
 	}
 	for _, c := range pending {
-		if c.Kind == transport.Prepare {
-			g.packets.remoteDemand(c.SourceNodeID)
-		}
+		g.admitSignalDemand(c)
 	}
 	g.ensurePeers()
 	for _, c := range pending {
+		if c.Kind == transport.Wake {
+			continue
+		}
 		if p := g.peers[c.SourceNodeID]; p != nil {
 			g.acceptPeerControl(p, c, now)
 		}
@@ -656,6 +678,7 @@ func (g *transportSupervisor) step(first *transport.Control) {
 	}
 	g.collectHealth(now, legacy)
 	g.tickDirect(now)
+	g.packets.flushWakePackets(time.Now())
 	g.startHealth(now)
 	g.publishListeners()
 	g.publishTransportStatus(now)

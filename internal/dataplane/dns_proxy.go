@@ -26,6 +26,7 @@ type sessionDNSProxy struct {
 	udp     *net.UDPConn
 	tcp     *net.TCPListener
 	routes  atomic.Pointer[connectivity.DNSRoutes]
+	packets atomic.Pointer[packetSwitch]
 	timeout time.Duration
 	active  func() bool
 	wg      sync.WaitGroup
@@ -97,6 +98,11 @@ func (p *sessionDNSProxy) reply(packet []byte) []byte {
 		routes := p.routes.Load()
 		response, err := routes.Exchange(ctx, packet, p)
 		diagnostics.Report(p.ctx, "dns.exchange", err)
+		if err == nil && p.active() && routes == p.routes.Load() {
+			if packets := p.packets.Load(); packets != nil && routes.AnswersLocally(packet) {
+				packets.warmDNS(ctx, dnsAnswerAddresses(response))
+			}
+		}
 		cancel()
 		if err == nil && p.active() && p.ctx.Err() == nil && routes == p.routes.Load() {
 			return response
@@ -114,6 +120,23 @@ func (p *sessionDNSProxy) reply(packet []byte) []byte {
 	failure := dnsmessage.Message{Header: dnsmessage.Header{ID: h.ID, Response: true, RecursionDesired: h.RecursionDesired, RecursionAvailable: true, RCode: dnsmessage.RCodeServerFailure}, Questions: []dnsmessage.Question{q}}
 	wire, _ := failure.Pack()
 	return wire
+}
+
+func dnsAnswerAddresses(packet []byte) []netip.Addr {
+	var answer dnsmessage.Message
+	if answer.Unpack(packet) != nil || !answer.Response || answer.RCode != dnsmessage.RCodeSuccess {
+		return nil
+	}
+	var addresses []netip.Addr
+	for _, rr := range answer.Answers {
+		switch body := rr.Body.(type) {
+		case *dnsmessage.AResource:
+			addresses = append(addresses, netip.AddrFrom4(body.A))
+		case *dnsmessage.AAAAResource:
+			addresses = append(addresses, netip.AddrFrom16(body.AAAA))
+		}
+	}
+	return addresses
 }
 func (p *sessionDNSProxy) serveUDP() {
 	defer p.wg.Done()

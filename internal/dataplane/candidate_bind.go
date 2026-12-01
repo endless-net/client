@@ -365,7 +365,12 @@ func (b *candidateBind) write(p *probeAttempt, endpoint netip.AddrPort, raw []by
 	if _, _, err := b.admit(p, endpoint); err != nil {
 		return err
 	}
-	count, err := socket.WriteToUDPAddrPort(raw, endpoint)
+	var count int
+	if channel, ok := socket.(*sessionChannel); ok {
+		count, err = channel.writeCandidate(raw, endpoint, p.cycle)
+	} else {
+		count, err = socket.WriteToUDPAddrPort(raw, endpoint)
+	}
 	if err != nil || count != len(raw) {
 		return ErrPacketIO
 	}

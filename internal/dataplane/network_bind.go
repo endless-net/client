@@ -79,23 +79,24 @@ func (b *networkBind) Send(bufs [][]byte, ep conn.Endpoint, offset int) error {
 	if err != nil {
 		return err
 	}
-	return b.writeFrom(bufs[0][offset:], peer, ep.SrcIP(), b.ifindex.Load(), time.Now().Add(3*time.Second))
+	_, err = b.writeFrom(bufs[0][offset:], peer, ep.SrcIP(), b.ifindex.Load(), time.Now().Add(3*time.Second))
+	return err
 }
-func (b *networkBind) writeFrom(raw []byte, peer netip.AddrPort, source netip.Addr, index uint32, deadline time.Time) error {
+func (b *networkBind) writeFrom(raw []byte, peer netip.AddrPort, source netip.Addr, index uint32, deadline time.Time) (uint32, error) {
 	b.mu.RLock()
 	c := b.socket
 	b.mu.RUnlock()
 	if c == nil {
-		return net.ErrClosed
+		return index, net.ErrClosed
 	}
 	b.sendMu.Lock()
 	defer b.sendMu.Unlock()
 	if err := c.SetWriteDeadline(deadline); err != nil {
-		return err
+		return index, err
 	}
 	n, err := writeNetworkUDP(c, raw, peer, source, index)
 	if err == nil && n != len(raw) {
-		return ErrPacketIO
+		return index, ErrPacketIO
 	}
-	return err
+	return index, err
 }

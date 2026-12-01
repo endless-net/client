@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -190,6 +191,28 @@ func TestDirectConnectsWithRelayUnavailable(t *testing.T) {
 	exerciseDirectSelection(t, false, false, 0, backend, backend, false, nil, false, nil, directTestRelayUnavailable)
 }
 
+func TestLazyDirectWakesInitiatorAndDeliversSingleDatagram(t *testing.T) {
+	backend := searchTestBackend{newTransportBudget, (*peerCipher)(nil)}
+	t.Run("larger node starts after lost Wake", func(t *testing.T) {
+		exerciseDirectSelection(t, false, false, 0, backend, backend, false, nil, false, nil, directTestLazyResponder)
+	})
+	t.Run("smaller node starts with Prepare", func(t *testing.T) {
+		exerciseDirectSelection(t, false, false, 0, backend, backend, false, nil, false, nil, directTestLazyInitiator)
+	})
+}
+
+type testLoseFirstWake struct {
+	negotiationSignals
+	lost *atomic.Bool
+}
+
+func (s testLoseFirstWake) Send(c transport.Control) error {
+	if c.Kind == transport.Wake && s.lost.CompareAndSwap(false, true) {
+		return connectivity.ErrUnavailable
+	}
+	return s.negotiationSignals.Send(c)
+}
+
 func TestTwoSupervisorsSelectDirectAfterLostCommitted(t *testing.T) {
 	backend := searchTestBackend{newTransportBudget, (*peerCipher)(nil)}
 	exerciseDirectSelection(t, false, false, 0, backend, backend, false, nil, false, nil, directTestLostCommitted)
@@ -211,11 +234,16 @@ const (
 	directTestRelayUnavailable
 	directTestOneSidedLoss
 	directTestLostCommitted
+	directTestLazyResponder
+	directTestLazyInitiator
 )
 
 func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInterval time.Duration, firstBackend, secondBackend searchTestBackend, rejectRoute bool, setupRoute func(*testing.T, *candidateFixture, *supervisorConfig) searchRouteFixture, multipleLAN bool, nat *fi2TestNAT, scenario directTestScenario) {
 	t.Helper()
-	relayOffline := scenario == directTestRelayUnavailable || scenario == directTestLostCommitted
+	followerStarts := scenario == directTestLazyResponder
+	lazy := followerStarts || scenario == directTestLazyInitiator
+	relayOffline := scenario == directTestRelayUnavailable || scenario == directTestLostCommitted || lazy
+	var wakeLost atomic.Bool
 	qualified := make(chan string, 2)
 	a := newCandidateFixture(t)
 	var hostRoute searchRouteFixture
@@ -256,6 +284,9 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 	const transportPlanTTL = 2 * time.Minute
 	const discoveryTTL = transportPlanTTL + time.Minute
 	for _, f := range []*candidateFixture{a, b} {
+		if lazy {
+			f.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 1, LazyConnectionsEnabled: true}
+		}
 		f.planTTL = transportPlanTTL
 		sample, _ := f.clock.Sample()
 		discoveryExpiry := sample.Wall.Add(discoveryTTL)
@@ -479,6 +510,9 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 		config.signals = testSignalPath{signalA, signalB}
 		if f == b {
 			config.signals = testSignalPath{signalB, signalA}
+			if followerStarts {
+				config.signals = testLoseFirstWake{config.signals, &wakeLost}
+			}
 		}
 		if scenario == directTestLostCommitted {
 			config.signals = testDropFirstCommitted{config.signals, &droppedCommitted}
@@ -652,6 +686,13 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 		selectionWait = 90 * time.Second
 	} // Includes bounded cooldown between discovery cycles.
 	selectionDeadline := time.Now().Add(selectionWait)
+	sender, receiver := na, nb
+	trigger := cipherIPv4("100.70.0.1", "100.70.0.2", 42)
+	if followerStarts {
+		sender, receiver = nb, na
+		trigger = cipherIPv4("100.70.0.2", "100.70.0.1", 42)
+	}
+	triggerSent := false
 	for time.Now().Before(selectionDeadline) {
 		now := time.Now()
 		elapsed := now.Sub(lastAdvance)
@@ -660,6 +701,13 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 			a.clock.advance(elapsed, elapsed)
 		}
 		update()
+		if lazy && !triggerSent && slices.ContainsFunc(b.snapshot.Peers[0].Transport.Profiles, hasEndpointPair) {
+			if a.snapshot.Node.ID >= b.snapshot.Node.ID || len(ga.outputChoices()) != 0 || len(gb.outputChoices()) != 0 {
+				t.Fatal("expected dormant pair with distinct initiator and responder roles")
+			}
+			sender.input <- trigger
+			triggerSent = true
+		}
 		if time.Since(lastProgress) >= 5*time.Second {
 			t.Logf("waiting for Direct: connected=%v/%v status=%v/%v", first.connected(), second.connected(), ga.transportStatuses(a.verified), gb.transportStatuses(b.verified))
 			ea, pra := resources(ga)
@@ -699,6 +747,19 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 			t.Fatalf("validated route commits from %d/2 expected engines, A=%v B=%v", len(qualified), ga.transportStatuses(a.verified), gb.transportStatuses(b.verified))
 		}
 		t.Fatalf("Direct recovery did not finish: choices A=%v B=%v", ga.outputChoices(), gb.outputChoices())
+	}
+	if lazy {
+		if !triggerSent || followerStarts != wakeLost.Load() {
+			t.Fatal("fixture did not exercise the expected signaling and single application send")
+		}
+		select {
+		case got := <-receiver.output:
+			if !bytes.Equal(got, trigger) {
+				t.Fatal("trigger datagram changed")
+			}
+		case <-time.After(time.Second):
+			t.Fatal("direct path did not deliver the original datagram")
+		}
 	}
 	if rejectRoute {
 		t.Fatal("Direct was selected despite route rejection")

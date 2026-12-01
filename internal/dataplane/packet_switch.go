@@ -41,6 +41,8 @@ type packetSwitch struct {
 	maxPeers     int
 	activity     map[string]time.Time
 	notifyDemand func()
+	primaryReady func(packetBinding) bool
+	wakePackets  map[string]wakePacket
 	mapValue     connectivity.Map
 	packetPolicy
 	fragments          tcpFragments
@@ -307,11 +309,14 @@ func recipientRulesForPaths(m coordinator.NetworkMapSnapshot, paths []connectivi
 }
 
 type packetPolicy struct {
-	transit   routerPacketRules
-	resources resourcePacketRules
-	pairs     map[string]packetBinding
-	byIP      map[netip.Addr]string
-	grants    map[string]packetGrants
+	lazy       bool
+	transit    routerPacketRules
+	resources  resourcePacketRules
+	wakeRoutes resourcePacketRules
+	standby    map[string][]resourceWakeGroup
+	pairs      map[string]packetBinding
+	byIP       map[netip.Addr]string
+	grants     map[string]packetGrants
 }
 
 func packetBindings(value connectivity.Map, maxPeers int) (packetPolicy, error) {
@@ -357,7 +362,13 @@ func packetBindings(value connectivity.Map, maxPeers int) (packetPolicy, error) 
 		}
 		grants[peer.ID] = windowsForPeer(peer)
 	}
-	return packetPolicy{transit: transit, resources: resources, pairs: pairs, byIP: byIP, grants: grants}, nil
+	policy := packetPolicy{transit: transit, resources: resources, pairs: pairs, byIP: byIP, grants: grants}
+	if m.Network.ClientSettings != nil && m.Network.ClientSettings.LazyConnectionsEnabled {
+		policy.lazy = true
+		policy.wakeRoutes = resources
+		policy.standby, err = resourceWakeGroups(m)
+	}
+	return policy, err
 }
 
 // Update is called while the native source/lease pause is held. No old accepted
@@ -428,6 +439,14 @@ func (s *packetSwitch) updatePolicy(value connectivity.Map, paths []connectivity
 			delete(s.activity, id)
 		}
 	}
+	for id, pending := range s.wakePackets {
+		if policy.pairs[id] != pending.binding || !s.lease.PeerAccessCurrent(s.mapValue.Cursor(), id) ||
+			!reflect.DeepEqual(s.grants[id], policy.grants[id]) ||
+			pending.resourceTraffic && epochs[id] != s.routeEpoch[id] ||
+			pending.resource.IsValid() && !reflect.DeepEqual(s.wakeRoutes.lookup(pending.resource), policy.wakeRoutes.lookup(pending.resource)) {
+			s.removeWakePacketLocked(id)
+		}
+	}
 	s.mapValue, s.packetPolicy, s.routeEpoch = value, policy, epochs
 	s.mu.Unlock()
 	for _, route := range removed {
@@ -455,14 +474,6 @@ func (s *packetSwitch) noteActivityLocked(id string, now time.Time) {
 	}
 }
 
-func (s *packetSwitch) notePeerActivity(binding packetBinding, observed connectivity.Map, now time.Time) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.mapValue.Cursor() == observed.Cursor() && s.pairs[binding.peerID] == binding && s.admittedLocked() {
-		s.noteActivityLocked(binding.peerID, now)
-	}
-}
-
 func (s *packetSwitch) remoteDemand(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -474,8 +485,30 @@ func (s *packetSwitch) remoteDemand(id string) {
 func (s *packetSwitch) peerActive(id string, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	last := s.activity[id]
-	return !last.IsZero() && now.Sub(last) < peerIdleInterval
+	return s.recentDemandLocked(id, now, peerIdleInterval)
+}
+
+func (s *packetSwitch) recentDemandLocked(id string, now time.Time, interval time.Duration) bool {
+	if last := s.activity[id]; !last.IsZero() && now.Sub(last) < interval {
+		return true
+	}
+	for _, group := range s.standby[id] {
+		if !s.lease.GrantDeadlineCurrent(s.mapValue, group[id]) {
+			continue
+		}
+		for peer, until := range group {
+			if last := s.activity[peer]; peer != id && !last.IsZero() && now.Sub(last) < interval && s.lease.GrantDeadlineCurrent(s.mapValue, until) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *packetSwitch) hasRecentWakeDemand(id string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lazy && s.admittedLocked() && s.recentDemandLocked(id, now, wakePacketLifetime)
 }
 
 // SetRoute transfers only output choice, never resource ownership. The peer
@@ -560,13 +593,21 @@ func (s *packetSwitch) send(raw []byte) error {
 	s.mu.Lock()
 	b, exists := s.pairs[s.byIP[destination]]
 	rule := s.resources.lookup(destination)
+	waitingForResource := s.lazy && !exists && rule.peer == ""
+	if waitingForResource {
+		rule = s.wakeRoutes.lookup(destination)
+	}
 	resource := !exists && rule.permits(raw, true)
+	var routedDestination netip.Addr
 	if resource {
 		b, exists = s.pairs[rule.peer]
+		routedDestination = destination
 	}
 	sourceExpected := b.local
 	if transit := s.transit.lookup(source, destination); transit.permits(raw, false) {
 		rule, resource = transit, true
+		routedDestination = netip.Addr{}
+		waitingForResource = false
 		b, exists = s.pairs[transit.peer]
 		exists = exists && b.peer == destination
 		sourceExpected = source
@@ -581,21 +622,27 @@ func (s *packetSwitch) send(raw []byte) error {
 	if !resource {
 		end, allowed = s.fragmentWindow(b.peerID, raw, true)
 	}
-	s.mu.Unlock()
-	if !allowed {
-		return ErrNoAuthority
-	}
 	withinDeadline := func() bool { return end.IsZero() || s.lease.GrantDeadlineCurrent(observedMap, end) }
-	if !withinDeadline() {
+	if !allowed || !withinDeadline() {
+		s.mu.Unlock()
 		return ErrNoAuthority
 	}
-	s.notePeerActivity(b, observedMap, time.Now())
+	now := time.Now()
+	s.noteActivityLocked(b.peerID, now)
+	waiting := waitingForResource || s.lazy && b.peerGeneration != 0 && !s.pathReadyLocked(b, route)
+	if waiting {
+		err = s.holdWakePacketLocked(b, raw, routedDestination, resource, now, withinDeadline)
+	}
+	s.mu.Unlock()
 	current := func() bool { return s.routeCurrent(b, route, epoch) && withinDeadline() }
 	// The native interface delivered this outbound application packet after OS
 	// filtering. This observation says nothing about remote delivery.
 	if monitor := s.flows.Load(); !resource && monitor != nil && monitor.Collecting() {
 		protocol, port, _ := outboundFlowPort(raw)
 		monitor.ObserveEgress(observedMap, b.local, b.peer, protocol, port, uint64(len(raw)))
+	}
+	if waiting {
+		return err
 	}
 	if route != nil {
 		// No fallback/retry of this same packet, including when the route has
@@ -761,6 +808,7 @@ func (s *packetSwitch) Close() error {
 	s.closeOnce.Do(func() {
 		s.mu.Lock()
 		s.closed = true
+		s.clearWakePacketsLocked()
 		s.mu.Unlock()
 		s.cancel()
 		_ = s.primary.Close()

@@ -217,6 +217,17 @@ func (t *directTracker) authenticated(key [32]byte, endpoint netip.AddrPort, cap
 	}
 }
 
+func (t *directTracker) authenticatedPeer(id, public string) bool {
+	raw, err := base64.StdEncoding.Strict().DecodeString(public)
+	if err != nil || len(raw) != 32 {
+		return false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	p := t.peers[[32]byte(raw)]
+	return p.peer.id == id && p.session == device.PeerSessionEstablished && !p.confirmed.IsZero()
+}
+
 func (t *directTracker) snapshot() ([]DirectPath, <-chan struct{}, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

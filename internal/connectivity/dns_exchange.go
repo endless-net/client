@@ -33,6 +33,17 @@ func dnsQuestion(packet []byte) (dnsmessage.Header, dnsmessage.Question, error) 
 	return h, q, err
 }
 
+// AnswersLocally reports whether the question is answered from the signed
+// local directory rather than by a DNS upstream.
+func (r DNSRoutes) AnswersLocally(packet []byte) bool {
+	h, q, err := dnsQuestion(packet)
+	if err != nil || h.Response {
+		return false
+	}
+	name := q.Name.String()
+	return r.local[r.match(name)] != nil || r.hasService(name)
+}
+
 // Exchange forwards one wire-format query under a caller-supplied deadline.
 // Only ErrDNSUnmanaged permits handing the question to the system resolver.
 func (r DNSRoutes) Exchange(ctx context.Context, packet []byte, dialer dnsDialer) ([]byte, error) {

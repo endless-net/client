@@ -66,8 +66,12 @@ func directRetryDelay(failures uint32) time.Duration {
 }
 
 func (g *transportSupervisor) peerPlan(p *supervisedRelay) *coordinator.PeerTransportPlan {
+	return g.peerPlanByID(p.scope.peerID)
+}
+
+func (g *transportSupervisor) peerPlanByID(id string) *coordinator.PeerTransportPlan {
 	for _, peer := range g.snapshot.Peers {
-		if peer.ID == p.scope.peerID {
+		if peer.ID == id {
 			return peer.Transport
 		}
 	}
@@ -263,6 +267,7 @@ func (g *transportSupervisor) endDirectAttempt(p *supervisedRelay, reason string
 			"initiator_opens_first", n.initiatorOpensFirst(), "pair_ordinal", n.assignment.index,
 			"local_candidates", len(n.assignment.offer.LocalEndpoints), "peer_candidates", len(n.assignment.offer.PeerEndpoints),
 			"udp_proof", negotiationHasProof(n), "peer_reflexive_verified", reflexive)
+		logger = n.cycle.udp.withFields(logger)
 		logDirectResult(logger, p.scope.peerID, s.attemptID, "candidate", reason)
 	} else {
 		g.logDirectAttempt(p, s.attemptID, reason)
@@ -898,6 +903,9 @@ func (g *transportSupervisor) tickDirect(now connectivity.ClockSample) {
 		// The responder starts its bounded cycle on the first authenticated PREPARE.
 		// Starting it on a local tick would spend its window waiting for the initiator.
 		selected := p.route.Current()
+		if selected == peerRouteNone {
+			g.wakeDirectInitiator(p, time.Now())
+		}
 		if selected != peerRouteDirect && p.search != nil && p.search.finished && p.route.CanImprove() == nil {
 			// A lost route must not wait for the old commit replay window
 			// before starting (or accepting) a fresh candidate.

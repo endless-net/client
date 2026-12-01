@@ -60,6 +60,12 @@ func wireNetwork(n contract.Network) *wire.MapNetwork {
 	if p := n.ClientPolicy; p != nil {
 		response.ClientPolicy = wireClientPolicy(p)
 	}
+	if settings := n.ClientSettings; settings != nil {
+		response.ClientSettings = &wire.MapClientSettings{
+			SourceRevision: settings.SourceRevision, LazyConnectionsEnabled: settings.LazyConnectionsEnabled,
+			MetricsPushEnabled: settings.MetricsPushEnabled,
+		}
+	}
 	return response
 }
 

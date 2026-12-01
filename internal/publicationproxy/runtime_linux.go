@@ -34,9 +34,18 @@ type LinuxRuntime struct {
 type LinuxWorker struct {
 	done    chan struct{}
 	err     error
+	ctx     context.Context
 	cancel  context.CancelFunc
 	address string
 	peers   map[string]*api.PublicationPeer
+	routes  *connectivity.PublicationRoutes
+}
+
+func (w *LinuxWorker) WarmPeers() map[string]string {
+	if w.ctx.Err() != nil {
+		return nil
+	}
+	return w.routes.WarmPeers()
 }
 
 // Before replacing the native map, discard queued TCP handshakes and open
@@ -194,7 +203,7 @@ func (p *LinuxRuntime) Start(ctx context.Context, lease *connectivity.Lease, ind
 		},
 	}
 	run, cancel := context.WithCancel(ctx)
-	worker := &LinuxWorker{done: make(chan struct{}), cancel: cancel, address: address.String(), peers: peers}
+	worker := &LinuxWorker{done: make(chan struct{}), ctx: run, cancel: cancel, address: address.String(), peers: peers, routes: routes}
 	p.worker = worker
 	go func() {
 		defer close(worker.done)

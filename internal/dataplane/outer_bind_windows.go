@@ -60,24 +60,24 @@ func (b *windowsOuterBind) Send(bufs [][]byte, peer conn.Endpoint, offset int) e
 	return b.Bind.Send(bufs, peer, offset)
 }
 
-func (b *windowsOuterBind) writeFrom(buf []byte, peer netip.AddrPort, source netip.Addr, _ uint32, deadline time.Time) error {
+func (b *windowsOuterBind) writeFrom(buf []byte, peer netip.AddrPort, source netip.Addr, _ uint32, deadline time.Time) (uint32, error) {
 	w, ok := b.Bind.(sourceWriter)
 	if !ok {
-		return ErrConfiguration
+		return 0, ErrConfiguration
 	}
 	b.mu.Lock()
 	if time.Since(b.checked) >= 3*time.Second || b.interfaces == nil {
 		interfaces, err := LANIPv4Interfaces()
 		if err != nil {
 			b.mu.Unlock()
-			return err
+			return 0, err
 		}
 		b.interfaces, b.checked = interfaces, time.Now()
 	}
 	index := b.interfaces[source]
 	b.mu.Unlock()
 	if index == 0 {
-		return ErrNoAuthority
+		return 0, ErrNoAuthority
 	}
 	return w.writeFrom(buf, peer, source, index, deadline)
 }

@@ -192,6 +192,21 @@ func TestLazyPeerAdmissionUsesAuthorizedPacketsAndReleasesIdleCipher(t *testing.
 	if len(g.peers) != 0 {
 		t.Fatal("idle map opened relay channel")
 	}
+	g.setPublicationPeers(func() map[string]string { return map[string]string{"peer": "wrong key"} })
+	g.ensurePeers()
+	if len(g.peers) != 0 {
+		t.Fatal("forwarding target with wrong public key opened relay channel")
+	}
+	g.setPublicationPeers(func() map[string]string { return map[string]string{"peer": f.snapshot.Peers[0].PublicKey} })
+	g.ensurePeers()
+	if g.peers["peer"] == nil {
+		t.Fatal("authorized forwarding backend remained idle")
+	}
+	g.setPublicationPeers(nil)
+	g.ensurePeers()
+	if len(g.peers) != 0 {
+		t.Fatal("withdrawn forwarding target remained active")
+	}
 	raw := switchPacket(t, packets, false, 1)
 	foreign := slices.Clone(raw)
 	foreign[19] ^= 0xff
@@ -229,6 +244,15 @@ func TestLazyPeerAdmissionUsesAuthorizedPacketsAndReleasesIdleCipher(t *testing.
 }
 
 func TestSupervisorSelectsActualEncryptedRelayAfterOwnProofAndRoutesNativePackets(t *testing.T) {
+	testSupervisorEncryptedRelay(t, false)
+}
+
+func TestLazySupervisorDeliversTriggerPacketThroughEncryptedRelay(t *testing.T) {
+	testSupervisorEncryptedRelay(t, true)
+}
+
+func testSupervisorEncryptedRelay(t *testing.T, lazy bool) {
+	t.Helper()
 	f := newCandidateFixture(t)
 	a := f.assignment(t)
 	// This peer tests Relay health without negotiating a concurrent Direct path.
@@ -236,6 +260,9 @@ func TestSupervisorSelectsActualEncryptedRelayAfterOwnProofAndRoutesNativePacket
 	plan.Availability = coordinator.TransportUnconfigured
 	plan.Profiles = []coordinator.TransportProfileOffer{}
 	plan.PeerAdvertisement.Endpoints = []coordinator.TransportEndpoint{}
+	if lazy {
+		f.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 1, LazyConnectionsEnabled: true}
+	}
 	f.withRelay(t)
 	connection, _, sent, inject := relayPipeFixtureFor(t, f)
 	packets, native := switchFixture(t, f)
@@ -341,6 +368,10 @@ func TestSupervisorSelectsActualEncryptedRelayAfterOwnProofAndRoutesNativePacket
 	}
 	defer g.Close()
 	defer unblock() // release a blocked peer writer before closing its engine
+	raw := cipherIPv4(local.String(), peer.String(), 7)
+	if lazy {
+		native.input <- raw
+	}
 	select {
 	case <-seen:
 	case <-time.After(time.Second):
@@ -366,8 +397,9 @@ func TestSupervisorSelectsActualEncryptedRelayAfterOwnProofAndRoutesNativePacket
 		case <-tick.C:
 		}
 	}
-	raw := cipherIPv4(local.String(), peer.String(), 7)
-	native.input <- raw
+	if !lazy {
+		native.input <- raw
+	}
 	select {
 	case got := <-applications:
 		if !bytes.Equal(got, raw) || len(packets.primary.queue) != 0 {

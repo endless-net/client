@@ -341,6 +341,7 @@ func (s *LinuxSession) applyDNS(ctx context.Context, m connectivity.Map, snapsho
 			return err
 		}
 		var oldPort uint16
+		p.packets.Store(s.packets)
 		if d.proxy != nil {
 			oldPort = d.proxy.addr.Port()
 		}

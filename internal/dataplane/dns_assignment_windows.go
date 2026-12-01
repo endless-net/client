@@ -178,6 +178,7 @@ func (s *WindowsSession) applyDNS(ctx context.Context, m connectivity.Map) (err 
 	if next != nil {
 		newSearch = next.search
 		next.authority = authority
+		next.proxy.packets.Store(s.packets)
 		server = next.proxy.addr.Addr()
 		namespaces = next.namespaces
 	}

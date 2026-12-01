@@ -281,6 +281,7 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 		if err != nil {
 			return err
 		}
+		s.supervisor.setPublicationPeers(s.publication.WarmPeers)
 	}
 	return connectivity.RecordAppliedMap(ctx, s.store, s.generation, value)
 }

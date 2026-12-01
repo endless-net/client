@@ -100,10 +100,14 @@ func (c *sessionChannel) source(local netip.AddrPort) netip.Addr {
 }
 
 type sourceWriter interface {
-	writeFrom([]byte, netip.AddrPort, netip.Addr, uint32, time.Time) error
+	writeFrom([]byte, netip.AddrPort, netip.Addr, uint32, time.Time) (uint32, error)
 }
 
 func (c *sessionChannel) WriteToUDPAddrPort(buf []byte, peer netip.AddrPort) (int, error) {
+	return c.writeCandidate(buf, peer, nil)
+}
+
+func (c *sessionChannel) writeCandidate(buf []byte, peer netip.AddrPort, cycle *probeCycle) (int, error) {
 	b := c.bind.Load()
 	if b == nil {
 		return 0, net.ErrClosed
@@ -121,14 +125,18 @@ func (c *sessionChannel) WriteToUDPAddrPort(buf []byte, peer netip.AddrPort) (in
 	c.mu.Lock()
 	deadline := c.deadline
 	c.mu.Unlock()
-	if err := c.writeFrom(local, peer, buf, deadline); err != nil {
+	if err := c.writeFrom(local, peer, buf, deadline, cycle); err != nil {
 		return 0, err
 	}
 	return len(buf), nil
 }
 
-func (c *sessionChannel) writeFrom(local, peer netip.AddrPort, buf []byte, deadline time.Time) error {
+func (c *sessionChannel) writeFrom(local, peer netip.AddrPort, buf []byte, deadline time.Time, cycle *probeCycle) (err error) {
+	var index uint32
 	src := c.source(local)
+	if cycle != nil {
+		defer func() { cycle.udp.sent(src, peer, index, err) }()
+	}
 	if !src.Is4() {
 		return ErrNoAuthority
 	}
@@ -141,7 +149,8 @@ func (c *sessionChannel) writeFrom(local, peer netip.AddrPort, buf []byte, deadl
 		return net.ErrClosed
 	default:
 	}
-	return w.writeFrom(buf, peer, src, 0, deadline)
+	index, err = w.writeFrom(buf, peer, src, 0, deadline)
+	return err
 }
 
 // Route by the negotiated local and remote endpoints. A match only selects

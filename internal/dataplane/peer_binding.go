@@ -109,7 +109,7 @@ func (c *sessionChannel) writeBinding(check *peerBinding, dest netip.AddrPort, r
 	if err := check.attempt.chargeDatagram(len(raw)); err != nil {
 		return err
 	}
-	return c.writeFrom(local, dest, raw, deadline)
+	return c.writeFrom(local, dest, raw, deadline, check.attempt.cycle)
 }
 
 // A request authenticates the peer but its UDP source can be spoofed. Probe
@@ -139,6 +139,7 @@ func (c *sessionChannel) handleBinding(msg *stun.Message, from netip.AddrPort, d
 	if check.key.Check(msg) != nil {
 		return true
 	}
+	check.attempt.cycle.udp.received(from, dst)
 	if _, _, err := b.admit(check.attempt, peer); err != nil {
 		return true
 	}

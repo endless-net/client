@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net"
 	"net/netip"
+	"syscall"
 	"testing"
 	"time"
 
@@ -55,10 +56,16 @@ func TestPeerBindingRequiresFreshAuthenticatedReturnPath(t *testing.T) {
 	ch.handleBinding(request(bytes.Repeat([]byte{9}, 32), "candidate/r"), wire, local)
 	ch.handleBinding(request(secret, "candidate/i"), wire, local)
 	ch.handleBinding(request(secret, "previous/r"), wire, local)
+	if cycle.udp.writes != 1 || cycle.udp.source != local || cycle.udp.authenticatedReads != 0 {
+		t.Fatal("incorrect observations before authenticated reply")
+	}
 	if len(sent) != 1 || b.reflexive.wire.IsValid() {
 		t.Fatal("invalid peer check caused a response or changed the path")
 	}
 	ch.handleBinding(request(secret, "candidate/r"), wire, local)
+	if cycle.udp.authenticatedReads != 1 || cycle.udp.from != wire || cycle.udp.receivedOn != local {
+		t.Fatal("authenticated binding source not recorded")
+	}
 	if len(sent) != 3 || b.reflexive.wire.IsValid() || sent[2].Type != stun.BindingRequest {
 		t.Fatal("unverified source must receive a challenge before selection")
 	}
@@ -99,9 +106,9 @@ type translatedBind struct {
 	send func([]byte, netip.AddrPort, netip.Addr)
 }
 
-func (b *translatedBind) writeFrom(raw []byte, to netip.AddrPort, source netip.Addr, _ uint32, _ time.Time) error {
+func (b *translatedBind) writeFrom(raw []byte, to netip.AddrPort, source netip.Addr, index uint32, _ time.Time) (uint32, error) {
 	b.send(raw, to, source)
-	return nil
+	return index, nil
 }
 
 func (nat *fi2TestNAT) route(from, to netip.AddrPort, windows, server netip.AddrPort) (netip.AddrPort, bool) {
@@ -147,4 +154,16 @@ func TestFI2ReverseOpeningRecoversDirect(t *testing.T) {
 func TestFI2ResponderBehindNATUsesFirstOpeningOrder(t *testing.T) {
 	backend := searchTestBackend{newTransportBudget, (*peerCipher)(nil)}
 	testDirectSelectionNetwork(t, false, false, 0, backend, backend, false, nil, false, &fi2TestNAT{responderBehindNAT: true})
+}
+
+func TestProbeWriteDiagnosticRetainsNativeError(t *testing.T) {
+	var obs attemptUDP
+	source := netip.MustParseAddr("192.0.2.1")
+	peer := netip.MustParseAddrPort("192.0.2.3:1234")
+	obs.sent(source, peer, 3, &net.OpError{Op: "write", Net: "udp", Err: syscall.EACCES})
+	obs.sent(source, peer, 3, nil)
+	if obs.failures != 1 || obs.writes != 1 || obs.errno != syscall.EACCES ||
+		obs.index != 3 || obs.source != source || obs.destination != peer {
+		t.Fatal("missing failed write metadata after retry")
+	}
 }

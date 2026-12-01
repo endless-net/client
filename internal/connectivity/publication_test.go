@@ -124,6 +124,9 @@ func TestPublicationRequiresLiveLeaseAndSignedTargetPort(t *testing.T) {
 
 	})
 	install()
+	if warm := routes.WarmPeers(); len(warm) != 1 || warm[peer.ID] != peer.PublicKey {
+		t.Fatal("authorized forwarding backend missing from warm set")
+	}
 	resolve(nil, false)
 	spoof := proto.CloneOf(who)
 	spoof.PublicKey = f.value.Node.PublicKey
@@ -174,6 +177,9 @@ func TestPublicationRequiresLiveLeaseAndSignedTargetPort(t *testing.T) {
 	now = cutoff
 	clock.advance(8*time.Second, 8*time.Second)
 	resolve(who, false)
+	if len(routes.WarmPeers()) != 0 {
+		t.Fatal("expired forwarding grant still requests a warm connection")
+	}
 	r.TargetPort = 8443
 	r.Access = api.PublicationAccess_PUBLICATION_ACCESS_PUBLIC
 	r.AllowedSources = nil

@@ -109,6 +109,109 @@ func nextSwitchPrimary(t *testing.T, s *packetSwitch) portPacket {
 	}
 }
 
+func TestLazyPacketSwitchClearsTriggerOnExpiryOrRevocation(t *testing.T) {
+	for _, revoked := range []bool{false, true} {
+		name := "expiry"
+		if revoked {
+			name = "revocation"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newCandidateFixture(t)
+			f.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 1, LazyConnectionsEnabled: true}
+			f.withRelay(t)
+			s, _ := switchFixture(t, f)
+			if err := s.send(switchPacket(t, s, false, 1)); err != nil {
+				t.Fatal(err)
+			}
+			s.mu.Lock()
+			pending := s.wakePackets["peer"]
+			s.primaryReady = func(packetBinding) bool { return true }
+			s.mu.Unlock()
+			if len(pending.raw) == 0 || len(s.primary.queue) != 0 {
+				t.Fatal("trigger packet did not wait for a route")
+			}
+			now := pending.expires
+			if revoked {
+				f.lease.Revoke()
+				now = time.Now()
+			}
+			s.flushWakePackets(now)
+			s.mu.Lock()
+			retained := len(s.wakePackets)
+			s.mu.Unlock()
+			if retained != 0 || len(s.primary.queue) != 0 || !bytes.Equal(pending.raw, make([]byte, len(pending.raw))) {
+				t.Fatal("invalid trigger packet survived or reached the transport")
+			}
+		})
+	}
+}
+
+func TestLazyPacketSwitchWakesSignedResourceBeforePathSelection(t *testing.T) {
+	f := threeSearchFixtures(t, true)[0]
+	f.resourceRoutes = true
+	f.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 1, LazyConnectionsEnabled: true}
+	peer := &f.snapshot.Peers[0]
+	backup := &f.snapshot.Peers[1]
+	peer.ACLGrants = nil
+	backup.ACLGrants = nil
+	router := coordinator.ServiceHost{NodeID: peer.ID, PublicKey: peer.PublicKey}
+	reserve := coordinator.ServiceHost{NodeID: backup.ID, PublicKey: backup.PublicKey}
+	const network = "10.31.0.0/24"
+	f.snapshot.Network.Applications = []coordinator.Application{{
+		ID: "lan", TargetType: "cidr", Target: network,
+		AllowedPorts: []coordinator.ServicePort{{Protocol: "udp", Port: 443}},
+		Connectors:   []coordinator.ServiceHost{router, reserve},
+		Routes: []coordinator.ApplicationRoute{
+			{Connector: router, CIDRs: []string{network}, ExpiresAt: *peer.EndpointExpiresAt, Metric: 1},
+			{Connector: reserve, CIDRs: []string{network}, ExpiresAt: *backup.EndpointExpiresAt, Metric: 2},
+		},
+	}}
+	f.snapshot.Revision.Network++
+	f.snapshot.Network.Revision++
+	f.withRelay(t)
+	s, _ := switchFixture(t, f)
+	if err := s.updatePaths(f.verified, nil); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	s.primaryReady = func(b packetBinding) bool { return b.peerID == backup.ID }
+	s.mu.Unlock()
+	raw := cipherIPv4(f.snapshot.Node.AssignedIP, "10.31.0.7", 42)
+	denied := bytes.Clone(raw)
+	binary.BigEndian.PutUint16(denied[22:24], 444)
+	if err := s.send(denied); !errors.Is(err, ErrNoAuthority) || s.peerActive(peer.ID, time.Now()) {
+		t.Fatal("forbidden resource port triggered connection", err)
+	}
+	if err := s.send(raw); err != nil || !s.peerActive(peer.ID, time.Now()) || !s.peerActive(backup.ID, time.Now()) {
+		t.Fatal("authorized resource did not wake its primary and standby routers", err)
+	}
+	if s.peerActive(peer.ID, time.Now().Add(peerIdleInterval)) || s.peerActive(backup.ID, time.Now().Add(peerIdleInterval)) {
+		t.Fatal("standby demand extended the idle threshold")
+	}
+	s.flushWakePackets(time.Now())
+	if len(s.primary.queue) != 0 {
+		t.Fatal("packet reached transport without an installed resource path")
+	}
+	selected, _, err := recipientRulesWithHealth(f.snapshot, func(h coordinator.ServiceHost) bool { return h == reserve })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.replaceResourceRules(f.verified, selected, func() error {
+		s.flushWakePackets(time.Now())
+		if len(s.primary.queue) != 0 {
+			t.Fatal("packet reached transport while resource path was changing")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.flushWakePackets(time.Now())
+	got := nextSwitchPrimary(t, s)
+	if !bytes.Equal(got.data, raw) {
+		t.Fatal("original resource datagram was not delivered to the installed path")
+	}
+}
+
 func TestPacketSwitchOwnsOneNativeReaderAndPrimaryCannotCloseIt(t *testing.T) {
 	f := newCandidateFixture(t)
 	s, native := switchFixture(t, f)
