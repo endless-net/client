@@ -24,6 +24,15 @@ type RelayConfig struct {
 	DialTimeout, IOTimeout, HeartbeatInterval time.Duration
 	Now                                       func() time.Time
 	Roots                                     *x509.CertPool
+	// UnderlayDialer supplies a platform-protected dialer for both measurement and TLS.
+	UnderlayDialer func(time.Duration) *net.Dialer
+}
+
+func (c RelayConfig) underlayDialer(timeout time.Duration) *net.Dialer {
+	if c.UnderlayDialer != nil {
+		return c.UnderlayDialer(timeout)
+	}
+	return underlay.Dialer(timeout)
 }
 
 func (c RelayConfig) Validate() error {
@@ -149,7 +158,11 @@ func newRelayTransport(parent context.Context, snapshot coordinator.NetworkMapSn
 	t := &RelayTransport{grant: grant, config: c, edge: edge, credential: token, network: snapshot.Network.ID, node: snapshot.Node.ID,
 		peers: peers, permission: permissions, lifetime: lifetime, cancel: cancel, done: make(chan struct{}), writeGate: make(chan struct{}, 1), readGate: make(chan struct{}, 1)}
 	t.dial = func(ctx context.Context, address string, config *tls.Config) (relaySocket, error) {
-		dialer := tls.Dialer{NetDialer: underlay.Dialer(c.DialTimeout), Config: config}
+		network := c.underlayDialer(c.DialTimeout)
+		if network == nil {
+			return nil, ErrRelay
+		}
+		dialer := tls.Dialer{NetDialer: network, Config: config}
 		connection, err := dialer.DialContext(ctx, "tcp", address)
 		if err != nil {
 			return nil, ErrRelay

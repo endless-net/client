@@ -2,8 +2,11 @@ package dataplane
 
 import (
 	"context"
+	"errors"
+	"net"
 	"slices"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -41,5 +44,16 @@ func TestRelaySelectionMeasuresOnlyWithoutAReachableSelection(t *testing.T) {
 				t.Fatalf("dials=%v probes=%d err=%v", dials, probes.Load(), err)
 			}
 		})
+	}
+}
+
+func TestRelayMeasurementUsesConfiguredUnderlay(t *testing.T) {
+	blocked := errors.New("socket rejected by underlay")
+	config := RelayConfig{UnderlayDialer: func(time.Duration) *net.Dialer {
+		return &net.Dialer{Control: func(string, string, syscall.RawConn) error { return blocked }}
+	}}
+	_, err := config.relayConnectTime(t.Context(), "127.0.0.1:1")
+	if !errors.Is(err, blocked) {
+		t.Fatalf("measurement bypassed configured underlay: %v", err)
 	}
 }

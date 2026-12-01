@@ -8,15 +8,18 @@ import (
 	"sync"
 	"time"
 
-	"github.com/endless-net/client/internal/underlay"
 	relay "github.com/endless-net/relay/api/wire"
 )
 
 // Measure TCP setup on the same underlay used by the TLS transport. No relay
 // credentials are sent until a candidate is selected for an authenticated dial.
-func relayConnectTime(ctx context.Context, address string) (time.Duration, error) {
+func (c RelayConfig) relayConnectTime(ctx context.Context, address string) (time.Duration, error) {
 	started := time.Now()
-	conn, err := underlay.Dialer(0).DialContext(ctx, "tcp", address)
+	dialer := c.underlayDialer(0)
+	if dialer == nil {
+		return 0, ErrRelay
+	}
+	conn, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
 		return 0, err
 	}

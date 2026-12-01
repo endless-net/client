@@ -42,6 +42,17 @@ func PrepareDefaultTarget(p state.Profile) ([]byte, error) {
 	return json.Marshal(r)
 }
 
+const maxEnrollmentServerLead = 10 * time.Second
+
+// Allow a small server lead when checking the resolver receipt. Never extend its
+// expiration or admit a request that is not yet valid on the client clock.
+func defaultTargetCheckTime(request coordinator.EnsureDefaultEnrollmentTargetRequest, receipt coordinator.DefaultEnrollmentTarget, now time.Time) time.Time {
+	if receipt.ResolvedAt.After(now) && receipt.ResolvedAt.Sub(now) <= maxEnrollmentServerLead && request.ValidateAt(now) == nil {
+		return receipt.ResolvedAt
+	}
+	return now
+}
+
 type DefaultTarget struct{ registration *Registration }
 
 func NewDefaultTarget(client *http.Client, announcements Announcements, config RegistrationConfig) (*DefaultTarget, error) {
@@ -103,7 +114,7 @@ func (d *DefaultTarget) Resolve(ctx context.Context, p state.Profile, original [
 		SchemaVersion: 1, RequestID: m.RequestId, RequestSHA256: m.RequestSha256, AccountID: m.AccountId,
 		NetworkID: m.NetworkId, Revision: m.Revision, ResolvedAt: m.ResolvedAt.AsTime(), ExpiresAt: m.ExpiresAt.AsTime(),
 	}
-	if result.Match(r, d.registration.config.Now()) != nil {
+	if result.Match(r, defaultTargetCheckTime(r, result, d.registration.config.Now())) != nil {
 		return zero, ErrDefaultTargetProtocol
 	}
 	if ctx.Err() != nil {

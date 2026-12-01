@@ -174,7 +174,7 @@ func (e *DefaultTargetExecutor) apply(p state.Profile, result coordinator.Defaul
 		return p, nil
 	}
 	r, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest([]byte(progress.Request), coordinator.DefaultTargetMaxBytes)
-	if err != nil || result.Match(r, now) != nil {
+	if err != nil || result.Match(r, defaultTargetCheckTime(r, result, now)) != nil {
 		return p, ErrDefaultTargetProtocol
 	}
 	a, err = a.Select(result.AccountID, result.NetworkID, now)

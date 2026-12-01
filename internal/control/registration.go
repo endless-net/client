@@ -191,7 +191,7 @@ func (r *Registration) Register(ctx context.Context, p state.Profile, original [
 	if p.DefaultTarget != nil {
 		resolver, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest([]byte(p.DefaultTarget.Request), coordinator.DefaultTargetMaxBytes)
 		receipt, receiptErr := coordinator.DecodeDefaultEnrollmentTarget([]byte(p.DefaultTarget.Receipt), coordinator.DefaultTargetMaxBytes)
-		if err != nil || receiptErr != nil || receipt.MatchRegistration(resolver, request, r.config.Now()) != nil {
+		if err != nil || receiptErr != nil || receipt.MatchRegistration(resolver, request, defaultTargetCheckTime(resolver, receipt, r.config.Now())) != nil {
 			return RegisteredResult{}, ErrRegistrationProtocol
 		}
 	}
@@ -312,7 +312,14 @@ func (r *Registration) verifyResult(p state.Profile, request coordinator.Registe
 		return RegisteredResult{}, err
 	}
 
-	err = coordinator.VerifyRegistrationResult(request, result, public, now)
+	// The server may sign just ahead of the device clock. Verify at the
+	// signed issuance time only within the enrollment clock tolerance.
+	checkTime := now
+	issued := result.MapSignature.IssuedAt
+	if issued.After(now) && issued.Sub(now) <= maxEnrollmentServerLead {
+		checkTime = issued
+	}
+	err = coordinator.VerifyRegistrationResult(request, result, public, checkTime)
 	if err != nil || !targetID(result.Node.ID) {
 		return RegisteredResult{}, ErrRegistrationProtocol
 	}

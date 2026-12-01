@@ -139,6 +139,29 @@ func TestDirectRegistrationOriginalRequestAndVerifiedDisconnectedResult(t *testi
 	}
 }
 
+func TestDirectRegistrationServerClockLead(t *testing.T) {
+	for _, lead := range []time.Duration{2 * time.Second, maxEnrollmentServerLead, maxEnrollmentServerLead + time.Nanosecond} {
+		t.Run(lead.String(), func(t *testing.T) {
+			f := newRegistrationFixture(t)
+			clientTime := f.now
+			f.now = clientTime.Add(lead + time.Second)
+			f.sign(t, f.result.MapSignature.KeyID, clientTime.Add(time.Minute))
+			f.now = clientTime
+			r := f.adapter(t, func(req *http.Request) (*http.Response, error) {
+				return rpcResponse(t, req, registrationMessage(f.result)), nil
+			})
+			got, err := r.Register(t.Context(), f.p, f.original)
+			if lead <= maxEnrollmentServerLead {
+				if err != nil || got.NodeID != f.result.Node.ID {
+					t.Fatalf("valid registration rejected: %v", err)
+				}
+			} else if !errors.Is(err, ErrRegistrationProtocol) {
+				t.Fatalf("registration outside clock tolerance returned %v", err)
+			}
+		})
+	}
+}
+
 func TestDirectRegistrationRejectsForeignOrInvalidCredential(t *testing.T) {
 	for _, name := range []string{"account", "network", "node", "operation", "proof", "device", "signature", "purpose", "expiry", "unknown"} {
 		t.Run(name, func(t *testing.T) {

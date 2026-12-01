@@ -349,3 +349,17 @@ func TestDefaultTargetBootstrapOutageIsVisibleBeforeDispatch(t *testing.T) {
 		t.Fatal("bootstrap outage was misclassified", err)
 	}
 }
+
+func TestDefaultResolverServerClockLead(t *testing.T) {
+	for _, lead := range []time.Duration{2 * time.Second, 10 * time.Second, 10*time.Second + time.Nanosecond} {
+		t.Run(lead.String(), func(t *testing.T) {
+			f := defaultTargetFixture(t)
+			f.beforeSend = func(*http.Request) { f.result.ResolvedAt = f.clock.Add(lead) }
+			_, err := f.e.Reconcile(t.Context(), loginProfile, loginAttempt)
+			progressed := f.profile(t).Attempt.Phase == enrollment.Registering
+			if err != nil || progressed != (lead <= 10*time.Second) {
+				t.Fatalf("lead %v: registration=%v, err=%v", lead, progressed, err)
+			}
+		})
+	}
+}

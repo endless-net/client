@@ -350,7 +350,7 @@ func (g *transportSupervisor) ensureMux(now connectivity.ClockSample) {
 	g.waiters.Add(1)
 	go func() {
 		defer g.waiters.Done()
-		t, err := chooseRelay(ctx, edges, selected, g.config.relay.DialTimeout, relayConnectTime, func(attempt context.Context, id string) (*RelayTransport, error) {
+		t, err := chooseRelay(ctx, edges, selected, g.config.relay.DialTimeout, g.config.relay.relayConnectTime, func(attempt context.Context, id string) (*RelayTransport, error) {
 			if !g.mapAvailable(value) {
 				return nil, ErrNoAuthority
 			}

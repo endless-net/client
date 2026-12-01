@@ -1,0 +1,130 @@
+package androidvpn
+
+import (
+	"net/netip"
+	"time"
+
+	"github.com/endless-net/client/internal/connectivity"
+	coordinator "github.com/endless-net/coordinator/api/enrollment"
+)
+
+const maxDatagramFlows = 256
+const datagramFlowLifetime = 15 * time.Second
+
+type peerGrants struct {
+	id              string
+	ingress, egress []coordinator.ACLGrant
+}
+
+// DatagramFilter is owned by a serialized packet loop for one verified map.
+// A new map creates a new filter, so earlier reply state cannot create grants.
+type DatagramFilter struct {
+	value   connectivity.Map
+	lease   *connectivity.Lease
+	local   netip.Addr
+	peers   map[netip.Addr]peerGrants
+	replies map[datagram]time.Time
+}
+
+func NewDatagramFilter(value connectivity.Map, lease *connectivity.Lease) (*DatagramFilter, error) {
+	if lease == nil || !lease.MatchesMap(value) {
+		return nil, connectivity.ErrDenied
+	}
+	snapshot, err := value.Snapshot()
+	if err != nil {
+		return nil, err
+	}
+	local, err := netip.ParseAddr(snapshot.Node.AssignedIP)
+	if err != nil || !local.Is4() {
+		return nil, connectivity.ErrDenied
+	}
+	filter := &DatagramFilter{value: value, lease: lease, local: local,
+		peers: make(map[netip.Addr]peerGrants), replies: make(map[datagram]time.Time)}
+	for _, peer := range snapshot.Peers {
+		if len(peer.AllowedIPs) != 1 {
+			return nil, connectivity.ErrDenied
+		}
+		prefix, err := netip.ParsePrefix(peer.AllowedIPs[0])
+		if err != nil || prefix.Bits() != 32 || !prefix.Addr().Is4() || prefix.Addr() == local {
+			return nil, connectivity.ErrDenied
+		}
+		if _, exists := filter.peers[prefix.Addr()]; exists {
+			return nil, connectivity.ErrDenied
+		}
+		filter.peers[prefix.Addr()] = peerGrants{id: peer.ID, ingress: peer.IngressACLGrants, egress: peer.ACLGrants}
+	}
+	return filter, nil
+}
+
+func (f *DatagramFilter) Allow(packet []byte, outbound bool, now time.Time) bool {
+	permission := f.lease.Permissions()
+	if now.IsZero() || !permission.ExistingFlows || !f.lease.AllowsPathMap(f.value) {
+		return false
+	}
+	d, ok := parseDatagram(packet)
+	if !ok {
+		return false
+	}
+	local, remote := d.destination, d.source
+	if outbound {
+		local, remote = d.source, d.destination
+	}
+	peer, known := f.peers[remote]
+	if local != f.local || !known || !f.lease.AllowsPeerPath(f.value, peer.id) {
+		return false
+	}
+	if ends, exists := f.replies[d]; exists && now.Before(ends) && f.lease.GrantDeadlineCurrent(f.value, ends) {
+		if d.protocol == 1 {
+			delete(f.replies, d)
+		}
+		return true
+	}
+	if !permission.NewFlows || d.protocol == 1 && d.icmpType != 8 {
+		return false
+	}
+
+	grants := peer.ingress
+	if outbound {
+		grants = peer.egress
+	}
+	for _, grant := range grants {
+		ends := now.Add(datagramFlowLifetime)
+		if grant.ValidUntil != nil && grant.ValidUntil.Before(ends) {
+			ends = *grant.ValidUntil
+		}
+		if !now.Before(ends) || !f.lease.GrantDeadlineCurrent(f.value, ends) {
+			continue
+		}
+		if !allowsDatagram(grant, d) {
+			continue
+		}
+		for key, until := range f.replies {
+			if !now.Before(until) {
+				delete(f.replies, key)
+			}
+		}
+		reply := d.reply()
+		if _, exists := f.replies[reply]; !exists && len(f.replies) >= maxDatagramFlows {
+			return false
+		}
+		f.replies[reply] = ends
+		return true
+	}
+	return false
+}
+
+func allowsDatagram(grant coordinator.ACLGrant, packet datagram) bool {
+	destination := netip.PrefixFrom(packet.destination, 32).String()
+	for _, cidr := range grant.DestinationCIDRs {
+		if cidr != destination {
+			continue
+		}
+		for _, port := range grant.AllowedPorts {
+			if port == (coordinator.ACLPort{Protocol: coordinator.ProtocolAll}) ||
+				packet.protocol == 17 && port == (coordinator.ACLPort{Protocol: "udp", Port: int(packet.destPort)}) {
+				return true
+			}
+		}
+	}
+	return false
+}
