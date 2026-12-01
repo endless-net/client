@@ -1,0 +1,246 @@
+package main
+
+import (
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"syscall"
+	"time"
+
+	v "github.com/endless-net/client/api/client/v0"
+	"github.com/endless-net/client/internal/androidvpn"
+	"github.com/endless-net/client/internal/app"
+	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/control"
+	"github.com/endless-net/client/internal/dataplane"
+	"github.com/endless-net/client/internal/enrollment"
+	"github.com/endless-net/client/internal/localapi"
+	"github.com/endless-net/client/internal/localipc"
+	"github.com/endless-net/client/internal/state"
+	"github.com/google/uuid"
+	"go.opentelemetry.io/otel"
+)
+
+var version = "development"
+var commit = "development"
+var contractDigest string
+
+func main() {
+	if err := run(); err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stdout, "ERROR", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	if len(os.Args) != 4 || (os.Args[3] != "enroll" && os.Args[3] != "connect") {
+		return errors.New("expected state directory, installation ID and Android operation")
+	}
+	mode := os.Args[3]
+	dir, id := os.Args[1], os.Args[2]
+	k := make([]byte, 32)
+	if _, e := io.ReadFull(os.Stdin, k); e != nil {
+		return e
+	}
+	block, e := aes.NewCipher(k)
+	clear(k)
+	if e != nil {
+		return e
+	}
+	g, e := cipher.NewGCMWithRandomNonce(block)
+	if e != nil {
+		return e
+	}
+	disk := &vault{dir: dir, id: id, aead: g}
+	store, e := state.New(disk, disk, id, state.MaxPlainBytes, state.MaxCipherBytes)
+	if e != nil {
+		return e
+	}
+	lifetime, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx := localipc.AndroidAppContext(lifetime)
+	if e = store.Initialize(ctx); e != nil && !errors.Is(e, state.ErrStale) {
+		return e
+	}
+	h := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	boot, e := control.NewVerifiedBootstrap(h, 65536, time.Now, control.EmbeddedBootstrapRoots(), store)
+	if e != nil {
+		return e
+	}
+	rc := control.RegistrationConfig{MaxRequestBytes: 65536, MaxResponseBytes: 65536, Now: time.Now}
+	ex := control.RegistrationExecutorConfig{MaxCommitRetries: 3, RetryInterval: time.Second, WriteBudget: time.Second, Now: time.Now}
+	nat, e := control.NewNative(h, boot, 65536, time.Now)
+	if e != nil {
+		return e
+	}
+	login, e := control.NewLoginExecutor(store, nat, control.LoginConfig{MaxPending: 4, MaxCommitRetries: 3, RetryInterval: time.Second, WriteBudget: time.Second, Now: time.Now})
+	if e != nil {
+		return e
+	}
+	reg, e := control.NewRegistration(h, boot, rc)
+	if e != nil {
+		return e
+	}
+	rr, e := control.NewRegistrationExecutor(store, reg, ex)
+	if e != nil {
+		return e
+	}
+	ap, e := control.NewApproval(h, boot, control.ApprovalConfig{RegistrationConfig: rc, ApprovalBase: "https://admin.endlessnet.ru"})
+	if e != nil {
+		return e
+	}
+	ar, e := control.NewApprovalExecutor(store, ap, control.ApprovalExecutorConfig(ex))
+	if e != nil {
+		return e
+	}
+	tg, e := control.NewDefaultTarget(h, boot, rc)
+	if e != nil {
+		return e
+	}
+	tr, e := control.NewDefaultTargetExecutor(store, tg, ex)
+	if e != nil {
+		return e
+	}
+	worker, e := control.NewDefaultEnrollmentWorker(login, rr, ar, tr, otel.Tracer("mobile"), otel.Meter("mobile"), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if e != nil {
+		return e
+	}
+	var digest [32]byte
+	raw, err := hex.DecodeString(contractDigest)
+	if err != nil || len(raw) != len(digest) {
+		return errors.New("invalid Android runtime contract identity")
+	}
+	copy(digest[:], raw)
+	if mode == "connect" {
+		return connectAndroid(ctx, store, h, boot, dir, worker, digest)
+	}
+	c, e := localapi.New(store, worker, localapi.Config{WatchInterval: 100 * time.Millisecond, Announcements: boot, RuntimeID: uuid.NewString(), DefaultControlOrigin: "https://api.endlessnet.ru", DefaultProfileDisplayName: "EndlessNet", ContractDigest: digest, Build: &v.BuildIdentity{Version: version, Commit: commit, Platform: v.Platform_PLATFORM_ANDROID, Architecture: runtime.GOARCH}, MaxRegistrationBytes: 65536, MaxDisplayNameBytes: 128, MaxHostnameBytes: 128, Now: time.Now})
+	if e != nil {
+		return e
+	}
+	go func() {
+		if err := worker.Run(ctx); err != nil {
+			fmt.Fprintln(os.Stderr, "ENROLL_DIAG worker", err)
+		}
+	}()
+	s, e := c.GetStatus(ctx, &v.GetStatusRequest{})
+	if e != nil {
+		return e
+	}
+	current := s.GetStatus()
+	query := &v.GetEnrollmentAttemptRequest{Selector: &v.GetEnrollmentAttemptRequest_Current{Current: true}}
+	if current.ActiveProfileId == "" {
+		_, e = c.Enroll(ctx, &v.EnrollRequest{Mutation: &v.MutationContext{ExpectedInstanceId: current.Metadata.InstanceId, ExpectedRevision: current.Metadata.Revision}, RequestId: uuid.NewString(), Hostname: "EndlessNet-Android-Emulator", Mode: v.EnrollmentMode_ENROLLMENT_MODE_WORKSTATION})
+		if e != nil {
+			return e
+		}
+	}
+	last := ""
+	for {
+		a, e := c.GetEnrollmentAttempt(ctx, query)
+		if e != nil {
+			return e
+		}
+		attempt := a.GetAttempt()
+		msg := attempt.Phase.String()
+		if action := attempt.BrowserAction; action != nil {
+			msg += " " + action.VerificationUrl
+		}
+		if r := attempt.Restriction; r != nil {
+			msg += " " + r.ReasonKey
+		}
+		if attempt.GetNodeId() != "" {
+			msg += " " + attempt.GetNodeId()
+		}
+		if msg != last {
+			fmt.Println(msg)
+			last = msg
+		}
+		if attempt.Phase == v.EnrollmentPhase_ENROLLMENT_PHASE_REGISTERED {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
+func connectAndroid(ctx context.Context, store *state.Store, h *http.Client, boot *control.Bootstrap, dir string, worker *control.LoginWorker, digest [32]byte) error {
+	snapshot, err := store.Load(ctx)
+	if err != nil {
+		return err
+	}
+	profile := snapshot.Profiles[snapshot.ActiveProfileID]
+	registered := profile.Attempt != nil && profile.Attempt.Phase == enrollment.Registered && !profile.Attempt.Uncertain
+	for _, p := range snapshot.Profiles {
+		clear(p.Keys.IdentityPrivate)
+		clear(p.Keys.WireGuardPrivate)
+	}
+	if !registered {
+		fmt.Println("VPN_REGISTRATION_REQUIRED")
+		return nil
+	}
+	clock, err := requestAndroidIntent(ctx, store, boot, worker, digest, snapshot.Revision, profile)
+	if err != nil {
+		return err
+	}
+	fmt.Println("VPN_CONNECTING")
+	tr, err := connectivity.NewTransport(h, connectivity.HTTPConfig{
+		CallTimeout: 15 * time.Second, StreamDuration: time.Minute, ReadIdleTimeout: 15 * time.Second,
+		MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 128, MaxCalls: 2, MaxStreams: 1,
+	})
+	if err != nil {
+		return err
+	}
+	const maxPeers = 16
+	resources, err := dataplane.NewTransportResources(maxPeers, nil)
+	if err != nil {
+		return err
+	}
+	vc := connectivity.VerifierConfig{Announcements: boot, Clock: clock, Now: time.Now, CallTimeout: 15 * time.Second,
+		MaxBytes: 65536, MaxPeers: maxPeers, MaxRules: 32, MaxCredentialBytes: 16384}
+	rc := dataplane.AndroidRelayConfig{MTU: 1280, Clock: clock, ProbeInterval: time.Second, RetryInterval: time.Second,
+		Relay: dataplane.RelayConfig{DialTimeout: 3 * time.Second, IOTimeout: 5 * time.Second, HeartbeatInterval: time.Second, Now: time.Now}}
+	return app.RunAndroidVPN(ctx, store, tr, vc, rc, resources, func(call context.Context, routes app.AndroidVPNRoutes) (*androidvpn.Tunnel, *androidvpn.Bridge, error) {
+		path := filepath.Join(dir, "v-"+uuid.NewString()[:8]+".sock")
+		socket, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+		if err != nil {
+			return nil, nil, err
+		}
+		defer socket.Close()
+		defer context.AfterFunc(call, func() { _ = socket.Close() })()
+		encoded, err := json.Marshal(struct {
+			Path   string
+			Routes app.AndroidVPNRoutes
+		}{path, routes})
+		if err != nil {
+			return nil, nil, err
+		}
+		fmt.Println("VPN_OPEN " + string(encoded))
+		bridge, file, err := androidvpn.Accept(socket)
+		if err != nil {
+			return nil, nil, err
+		}
+		device, err := androidvpn.NewTunnel(file, routes.MTU)
+		if err != nil {
+			_ = file.Close()
+			_ = bridge.Close()
+			return nil, nil, err
+		}
+		fmt.Println("VPN_INTERFACE_READY")
+		return device, bridge, nil
+	})
+}

@@ -69,6 +69,28 @@
       }
     },
     {
+      "release": "runtime",
+      "kind": "go",
+      "name": "client",
+      "module": ".",
+      "package": "./cmd/endlessnet-android",
+      "target": {
+        "os": "android",
+        "arch": "amd64"
+      }
+    },
+    {
+      "release": "runtime",
+      "kind": "go",
+      "name": "client",
+      "module": ".",
+      "package": "./cmd/endlessnet-android",
+      "target": {
+        "os": "android",
+        "arch": "arm64"
+      }
+    },
+    {
       "release": "api",
       "kind": "source",
       "name": "client-api",

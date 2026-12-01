@@ -237,7 +237,7 @@ func (a artifact) validate(root string, modules map[string]module) error {
 		return err
 	case "go":
 		if a.Path != "" || !goPackage.MatchString(a.Package) ||
-			!slices.Contains([]string{"linux", "windows", "darwin"}, a.Target.OS) ||
+			!slices.Contains([]string{"linux", "windows", "darwin", "android"}, a.Target.OS) ||
 			!slices.Contains([]string{"amd64", "arm64"}, a.Target.Arch) {
 			return errors.New("invalid Go target/package")
 		}

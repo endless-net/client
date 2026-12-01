@@ -242,6 +242,28 @@ func (r runner) build(ctx context.Context, p profile, output, tag string) error 
 	return os.WriteFile(filepath.Join(output, identityFile), append(data, '\n'), 0o644)
 }
 
+func androidCompiler(arch string) (string, error) {
+	ndk := os.Getenv("ANDROID_NDK_HOME")
+	if ndk == "" {
+		return "", errors.New("ANDROID_NDK_HOME must point to the Android NDK")
+	}
+	host, extension := "linux-x86_64", ""
+	if runtime.GOOS == "windows" {
+		host, extension = "windows-x86_64", ".cmd"
+	} else if runtime.GOOS != "linux" {
+		return "", errors.New("Android native build requires a Linux or Windows host")
+	}
+	triples := map[string]string{"amd64": "x86_64-linux-android", "arm64": "aarch64-linux-android"}
+	if triples[arch] == "" {
+		return "", errors.New("unsupported Android ABI")
+	}
+	path := filepath.Join(ndk, "toolchains", "llvm", "prebuilt", host, "bin", triples[arch]+"28-clang"+extension)
+	if _, err := os.Stat(path); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
 func (r runner) buildEntries(ctx context.Context, a artifact, sha, version string) ([]archiveEntry, error) {
 	if a.Kind == "source" {
 		return r.committedEntries(ctx, a.Path, sha)
@@ -269,6 +291,25 @@ func (r runner) buildEntries(ctx context.Context, a artifact, sha, version strin
 			return nil, err
 		}
 		args = append(args, "-ldflags", "-X main.version="+version+" -X main.commit="+sha+" -X main.buildDate="+date)
+	}
+	if a.Target.OS == "android" {
+		if a.Package != "./cmd/endlessnet-android" {
+			return nil, errors.New("unexpected Android Client entry point")
+		}
+		if err := r.verifyClientContract(ctx); err != nil {
+			return nil, err
+		}
+		digest, err := extractConstant(filepath.Join(r.root, "cmd/client/main.go"), "clientContractSHA256", 64)
+		if err != nil {
+			return nil, err
+		}
+		compiler, err := androidCompiler(a.Target.Arch)
+		if err != nil {
+			return nil, err
+		}
+		env = goEnvironment("GOOS=android", "GOARCH="+a.Target.Arch, "CGO_ENABLED=1", "CC="+compiler)
+		// Pion's Android interface enumeration depends on anet's documented linker flag.
+		args = append(args, "-ldflags", "-checklinkname=0 -s -w -X main.version="+version+" -X main.commit="+sha+" -X main.contractDigest="+digest)
 	}
 	if _, err := r.run(ctx, filepath.Join(r.root, a.Module), env, append(args, "-o", binary, a.Package)...); err != nil {
 		return nil, err
