@@ -177,10 +177,10 @@ func (m *FlowMonitor) mapRemainingLocked(value Map, now ClockSample) time.Durati
 	}
 	upper, err := m.policy.opening.upper(now)
 	lower := m.policy.opening.serverTime.Add(now.Uptime - m.policy.openingReceipt.UpperUptime)
-	if err != nil || now.Wall.Before(m.policy.start) || lower.Before(m.policy.start) || !upper.Before(m.policy.end) || !upper.Before(value.ExpiresAt()) {
+	if err != nil || now.Wall.Before(m.policy.start) || lower.Before(m.policy.start) || !upper.Before(m.policy.end) {
 		return 0
 	}
-	return max(0, min(value.ExpiresAt().Sub(upper), value.ExpiresAt().Sub(now.Wall)))
+	return max(0, min(m.policy.end.Sub(upper), m.policy.end.Sub(now.Wall)))
 }
 
 // FilterCounter contains a delta between two native filter counter snapshots.

@@ -85,12 +85,9 @@ func (t *Transport) discoverDomain(ctx context.Context, v *Verifier, m Map, app 
 		if err != nil {
 			return errors.Join(ErrMap, ErrClock, err)
 		}
-		margin, err := m.WallDeadlineAdvance(now)
+		_, err = m.WallDeadlineAdvance(now)
 		if err != nil {
 			return errors.Join(ErrMap, err)
-		}
-		if m.ExpiresAt().Sub(now.Wall.Add(margin)) < time.Second {
-			return errors.Join(ErrMap, ErrExpired)
 		}
 		return nil
 	}
@@ -151,9 +148,11 @@ func (t *Transport) discoverDomain(ctx context.Context, v *Verifier, m Map, app 
 		return ErrMap
 	}
 	req := connect.NewRequest(&wire.ReportApplicationDiscoveryRequest{NodeId: v.node, ApplicationId: app.ID, PolicyHash: app.PolicyHash, Addresses: addresses, TtlSeconds: uint32(ttl)})
-	req.Header().Set("Authorization", "Bearer "+session.bearer)
 	client := publicv1connect.NewConnectorServiceClient(t.calls, v.origin, control.RPCDiagnostics(t.calls), connect.WithReadMaxBytes(t.config.MaxResponseBytes), connect.WithSendMaxBytes(t.config.MaxRequestBytes))
 	operation = "discovery.report"
+	if err := t.authorizeDeviceRequest(ctx, session, publicv1connect.ConnectorServiceReportApplicationDiscoveryProcedure, req.Msg, req.Header()); err != nil {
+		return err
+	}
 	reply, err := client.ReportApplicationDiscovery(ctx, req)
 	if err != nil {
 		return errors.Join(connectivityCallError(err, false), err)

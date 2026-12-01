@@ -35,7 +35,7 @@ func TestSignedDomainDiscoveryBindsOnlyLocalRouter(t *testing.T) {
 			a.Sources = []coordinator.ServiceHost{local}
 		}
 		f.value.Network.Applications = []coordinator.Application{a}
-		raw := f.sign(t, nil, f.now, f.now.Add(time.Minute))
+		raw := f.sign(t, nil, f.now)
 		got, err := v.Verify(t.Context(), raw, nil)
 		if tc != "assigned" {
 			if !errors.Is(err, ErrMap) {
@@ -60,7 +60,7 @@ func TestSignedDomainDiscoveryBindsOnlyLocalRouter(t *testing.T) {
 func TestVerifiedUnavailableResourceRequiresNativeGuard(t *testing.T) {
 	f := newMapFixture(t)
 	f.value.Network.Applications = []coordinator.Application{{ID: "printer", Name: "Printer", TargetType: "cidr", Target: "192.168.23.0/24"}}
-	raw := f.sign(t, nil, f.now, f.now.Add(time.Minute))
+	raw := f.sign(t, nil, f.now)
 	for _, enabled := range []bool{false, true} {
 		config := f.config
 		config.UnavailableResourceGuards = enabled
@@ -126,7 +126,7 @@ func TestDomainRecipientVerifiedMapAnswersUntilLeaseEnds(t *testing.T) {
 			app.Connectors = nil
 		}
 		f.value.Network.Applications = []coordinator.Application{app}
-		m, err := v.Verify(t.Context(), f.sign(t, nil, f.now, end), nil)
+		m, err := v.Verify(t.Context(), f.sign(t, nil, f.now), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -176,7 +176,7 @@ func TestUnavailableRouterAssignmentBindsSignedLocalIdentity(t *testing.T) {
 		case "route":
 			own.Routes = []coordinator.ApplicationRoute{{Connector: local}}
 		}
-		raw := f.sign(t, nil, f.now, f.now.Add(time.Minute))
+		raw := f.sign(t, nil, f.now)
 		m, err := v.Verify(t.Context(), raw, nil)
 		if tc != "local" {
 			if !errors.Is(err, ErrMap) {
@@ -239,8 +239,8 @@ func TestVerifierAdmitsActiveIPv4RoutesOnlyWithScopedNativeSupport(t *testing.T)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = v.Verify(t.Context(), f.sign(t, nil, f.now, end), nil)
-		if tc == "recipient" || tc == "router" || tc == "exit-router" || c.IPv4ExitRouting {
+		_, err = v.Verify(t.Context(), f.sign(t, nil, f.now), nil)
+		if tc == "short-path" || tc == "recipient" || tc == "router" || tc == "exit-router" || c.IPv4ExitRouting {
 			if err != nil {
 				t.Fatal(tc, err)
 			}

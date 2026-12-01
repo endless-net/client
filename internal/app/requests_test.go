@@ -142,7 +142,7 @@ func TestDeviceLoginHTTPDenialLogsExactRPCAndStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://control.invalid"+publicqueryv1connect.ConnectivityServiceCompleteDeviceLoginProcedure, nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://control.invalid"+publicqueryv1connect.ConnectivityServiceGetDeviceRelayAccessProcedure, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestDeviceLoginHTTPDenialLogsExactRPCAndStatus(t *testing.T) {
 	if err := resp.Body.Close(); err != nil {
 		t.Fatal(err)
 	}
-	for _, field := range []string{`"http_status":403`, `"operation":"complete_device_login"`, publicqueryv1connect.ConnectivityServiceCompleteDeviceLoginProcedure, `"outcome":"denied"`} {
+	for _, field := range []string{`"http_status":403`, `"operation":"get_device_relay_access"`, publicqueryv1connect.ConnectivityServiceGetDeviceRelayAccessProcedure, `"outcome":"denied"`} {
 		if !strings.Contains(logs.String(), field) {
 			t.Errorf("missing %s in %s", field, logs.String())
 		}
@@ -253,7 +253,7 @@ func TestRequestAndResponseReachJournalAtErrorLogLevel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://control.invalid"+publicqueryv1connect.ConnectivityServiceBeginDeviceLoginProcedure, nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://control.invalid"+publicqueryv1connect.ConnectivityServiceGetDeviceChallengeProcedure, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

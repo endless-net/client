@@ -350,8 +350,8 @@ func TestWindowsAssemblyRecoversOriginalLoginAndRegistrationAfterLostReply(t *te
 }
 
 func signRecoveryMap(r *coordinator.RegisterNodeResponse, id string, key ed25519.PrivateKey, at time.Time) error {
-	sig := &coordinator.MapSignature{Version: 9, Algorithm: "ed25519-network-map-v9", KeyID: id, IssuedAt: at, ExpiresAt: at.Add(time.Minute)}
-	raw, err := coordinator.NetworkMapSigningPayload(r.Snapshot(), id, at, sig.ExpiresAt)
+	sig := &coordinator.MapSignature{Version: 10, Algorithm: "ed25519-network-map-v10", KeyID: id, IssuedAt: at, ExpiresAt: at.Add(time.Minute)}
+	raw, err := coordinator.NetworkMapSigningPayload(r.Snapshot(), id, at)
 	if err != nil {
 		return err
 	}

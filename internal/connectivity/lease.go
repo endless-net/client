@@ -5,6 +5,9 @@ import (
 	"errors"
 	"sync"
 	"time"
+	"weak"
+
+	coordinator "github.com/endless-net/coordinator/api/enrollment"
 
 	"github.com/endless-net/client/internal/state"
 )
@@ -31,13 +34,11 @@ type Lease struct {
 	last                           ClockSample
 	cursor                         *state.MapCursor
 	current                        Map
-	deadline                       time.Duration
-	expires                        time.Time
 	active, online, revoked, fault bool
 	paused                         bool
 	operation                      *OperationBudget
 	continuingApply                *state.MapCursor
-	prior                          map[state.MapCursor]pathDeadline
+	prior                          map[weak.Pointer[coordinator.MapSignature]]struct{}
 	sourceEpoch                    uint64
 	sourceBlocked                  bool
 	sourceChanged                  chan struct{}
@@ -126,39 +127,27 @@ func (l *Lease) Confirm(m Map) error {
 		l.online = false
 		return ErrClock
 	}
-	upper, err := m.timeProof.upper(m.verified)
+	_, err = m.timeProof.upper(m.verified)
 	if err != nil {
 		return err
 	}
-	remaining := m.ExpiresAt().Sub(upper)
-	if remaining > 300*time.Second {
-		remaining = 300 * time.Second
-	}
-	if remaining <= 0 || m.verified.Uptime > time.Duration(1<<63-1)-remaining {
-		return ErrExpired
-	}
-	deadline := m.verified.Uptime + remaining
-	// The verifier admitted this delivery during its signed window. Queuing or
-	// native apply latency does not shorten the applied peer policy.
 	l.observePeers(m)
 	if l.continuingApply != nil && *l.continuingApply == cursor && l.canContinue(m) {
 		if l.prior == nil {
-			l.prior = make(map[state.MapCursor]pathDeadline)
+			l.prior = make(map[weak.Pointer[coordinator.MapSignature]]struct{})
 		}
-		for prior, d := range l.prior {
-			if !d.current(now) {
+		for prior := range l.prior {
+			if prior.Value() == nil {
 				delete(l.prior, prior)
 			}
 		}
-		l.prior[*l.cursor] = pathDeadline{l.deadline, l.expires}
+		l.prior[weak.Make(l.current.snapshot.MapSignature)] = struct{}{}
 	} else {
 		clear(l.prior)
 	}
 	l.continuingApply = nil
 	l.cursor = &cursor
 	l.current = m
-	l.deadline = deadline
-	l.expires = m.ExpiresAt()
 	l.active = true
 	l.online = true
 	l.revoked = false
@@ -325,7 +314,7 @@ func (l *Lease) MatchesMap(m Map) bool {
 	return l.cursor != nil && l.profileID == m.profileID && l.generation == m.generation && *l.cursor == m.Cursor()
 }
 
-// AllowsPathMap checks shared authority until the original receipt deadline.
+// AllowsPathMap recognizes the current map and compatible earlier maps.
 // A peer operation must also pass its individual grant fence.
 func (l *Lease) AllowsPathMap(m Map) bool {
 	l.mu.Lock()
@@ -341,12 +330,8 @@ func (l *Lease) matchesMap(m Map) bool {
 	if *l.cursor == cursor {
 		return true
 	}
-	d, ok := l.prior[cursor]
-	if !ok {
-		return false
-	}
-	now, err := l.sample()
-	return err == nil && d.current(now)
+	_, ok := l.prior[weak.Make(m.snapshot.MapSignature)]
+	return ok
 }
 
 // WindowCurrent checks an interval carried by the current map. The opening

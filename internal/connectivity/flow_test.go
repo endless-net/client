@@ -20,7 +20,7 @@ func TestNodeReadsBoundedFlowConsent(t *testing.T) {
 		name string
 		want error
 	}{
-		{"active", nil}, {"disabled", nil}, {"unscoped", ErrDenied}, {"missing-start", ErrProtocol}, {"no-version", ErrProtocol}, {"expired", ErrExpired}, {"future", ErrExpired}, {"beyond-credential", ErrProtocol},
+		{"active", nil}, {"disabled", nil}, {"unscoped", ErrDenied}, {"missing-start", ErrProtocol}, {"no-version", ErrProtocol}, {"expired", ErrExpired}, {"future", ErrExpired}, {"independent-consent", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newMapFixture(t)
@@ -41,7 +41,7 @@ func TestNodeReadsBoundedFlowConsent(t *testing.T) {
 				p.CollectionExpiresAt = timestamppb.New(f.now)
 			case "future":
 				p.CollectionNotBefore = timestamppb.New(f.now.Add(time.Second))
-			case "beyond-credential":
+			case "independent-consent":
 				p.CollectionExpiresAt = timestamppb.New(f.now.Add(time.Hour + time.Nanosecond))
 			}
 			calls := 0

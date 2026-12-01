@@ -34,7 +34,7 @@ func MapSnapshot(m *wire.NetworkMapSnapshot) (coordinator.NetworkMapSnapshot, er
 		}),
 	}
 	if s := m.MapSignature; s != nil {
-		value.MapSignature = &coordinator.MapSignature{Version: int(s.Version), KeyID: s.KeyId, Algorithm: s.Algorithm, PayloadHash: s.PayloadHash, IssuedAt: d.timestamp(s.IssuedAt), ExpiresAt: d.timestamp(s.ExpiresAt), Signature: s.Signature}
+		value.MapSignature = &coordinator.MapSignature{Version: int(s.Version), KeyID: s.KeyId, Algorithm: s.Algorithm, PayloadHash: s.PayloadHash, IssuedAt: d.timestamp(s.IssuedAt), Signature: s.Signature}
 	}
 	return value, d.err
 }

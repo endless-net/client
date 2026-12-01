@@ -50,10 +50,10 @@ func httpOperation(r *http.Request) string {
 		return "unsupported"
 	}
 	switch r.URL.Path {
-	case publicqueryv1connect.ConnectivityServiceBeginDeviceLoginProcedure:
-		return "begin_device_login"
-	case publicqueryv1connect.ConnectivityServiceCompleteDeviceLoginProcedure:
-		return "complete_device_login"
+	case publicqueryv1connect.ConnectivityServiceGetDeviceChallengeProcedure:
+		return "get_device_challenge"
+	case publicqueryv1connect.ConnectivityServiceGetDeviceRelayAccessProcedure:
+		return "get_device_relay_access"
 	case publicqueryv1connect.ConnectivityServiceGetDirectStopChallengeProcedure:
 		return "get_direct_stop_challenge"
 	case publicqueryv1connect.ConnectivityServiceReportDirectStopProcedure:

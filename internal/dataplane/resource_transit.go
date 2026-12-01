@@ -17,12 +17,11 @@ func visitRouterGrants(snapshot coordinator.NetworkMapSnapshot, app coordinator.
 	if snapshot.MapSignature == nil {
 		return ErrConfiguration
 	}
-	until := snapshot.MapSignature.ExpiresAt
 	for _, route := range app.Routes {
 		if route.Connector != local {
 			continue
 		}
-		if route.ExpiresAt.Before(until) || snapshot.Node.EndpointExpiresAt == nil || snapshot.Node.EndpointExpiresAt.Before(route.ExpiresAt) {
+		if snapshot.Node.EndpointExpiresAt == nil || snapshot.Node.EndpointExpiresAt.Before(route.ExpiresAt) {
 			return ErrConfiguration
 		}
 		overlay, _ := netip.ParsePrefix(snapshot.Network.CIDR)
@@ -33,8 +32,12 @@ func visitRouterGrants(snapshot coordinator.NetworkMapSnapshot, app coordinator.
 		seen := make(map[string]bool, len(app.Sources))
 		for _, source := range app.Sources {
 			peer, ok := peers[source.NodeID]
-			if !ok || source.NodeID == local.NodeID || source.PublicKey != peer.PublicKey || seen[source.NodeID] || len(peer.AllowedIPs) != 1 || peer.EndpointExpiresAt == nil || peer.EndpointExpiresAt.Before(until) {
+			if !ok || source.NodeID == local.NodeID || source.PublicKey != peer.PublicKey || seen[source.NodeID] || len(peer.AllowedIPs) != 1 || peer.EndpointExpiresAt == nil {
 				return ErrConfiguration
+			}
+			until := route.ExpiresAt
+			if peer.EndpointExpiresAt.Before(until) {
+				until = *peer.EndpointExpiresAt
 			}
 			seen[source.NodeID] = true
 			address, err := netip.ParsePrefix(peer.AllowedIPs[0])

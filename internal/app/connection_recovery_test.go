@@ -112,7 +112,7 @@ func (s *recoveryLostSession) Serve(ctx context.Context) error {
 }
 
 func TestRecoveryAutomaticallyHandlesPathLossButNotSafetyFailures(t *testing.T) {
-	for _, failure := range []error{connectivity.FailurePath, connectivity.FailureControl, connectivity.FailureAccess, connectivity.ErrTrust, connectivity.ErrCredentialExpired, connectivity.ErrClock, connectivity.FailureConflict} {
+	for _, failure := range []error{connectivity.FailurePath, connectivity.FailureControl, connectivity.FailureAccess, connectivity.ErrTrust, connectivity.ErrClock, connectivity.FailureConflict} {
 		t.Run(failure.Error(), func(t *testing.T) {
 			s, _ := workerStore(t)
 			if err := workerIntent(t, s, state.IntentConnected, time.Now(), workerRuntime); err != nil {

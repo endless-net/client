@@ -13,7 +13,7 @@ func (m Map) continuesWith(next Map) bool {
 	a, b := m.snapshot, next.snapshot
 	if m.denied || next.denied || m.profileID != next.profileID || m.generation != next.generation || m.anchorID != next.anchorID ||
 		a.MapSignature == nil || b.MapSignature == nil || a.MapSignature.KeyID != b.MapSignature.KeyID ||
-		b.MapSignature.ExpiresAt.Before(a.MapSignature.ExpiresAt) || deadlineShortened(a.Node.EndpointExpiresAt, b.Node.EndpointExpiresAt) {
+		deadlineShortened(a.Node.EndpointExpiresAt, b.Node.EndpointExpiresAt) {
 		return false
 	}
 	a.Peers, b.Peers = nil, nil

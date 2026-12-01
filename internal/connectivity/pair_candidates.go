@@ -91,8 +91,8 @@ func (v *Verifier) pairUpdate(ctx context.Context, base Map, frame *wire.SignedP
 		return empty, ErrClock
 	}
 	upper, err := base.timeProof.upper(now)
-	if err != nil || !upper.Before(base.ExpiresAt()) || !now.Wall.Before(base.ExpiresAt()) {
-		return empty, ErrExpired
+	if err != nil {
+		return empty, err
 	}
 	key, err := signing.ResolveBootstrapKey(trust.TrustBundle, s.MapSignature.KeyID, now.Wall)
 	if err != nil || !keyCurrentAt(key, upper) || trust.announcement.Validate(upper) != nil ||
@@ -116,7 +116,7 @@ func (v *Verifier) pairUpdate(ctx context.Context, base Map, frame *wire.SignedP
 			continue
 		}
 		if peer.Transport == nil || !sameCandidateBasis(*peer.Transport, *p) || !upper.Before(p.ExpiresAt) || !now.Wall.Before(p.ExpiresAt) ||
-			api.ValidatePeerTransportPlan(*p, s.Network, nodeForPair(s.Node, p), peer, s.Revision, s.MapSignature.IssuedAt, base.ExpiresAt()) != nil {
+			api.ValidatePeerTransportPlan(*p, s.Network, nodeForPair(s.Node, p), peer, s.Revision, s.MapSignature.IssuedAt) != nil {
 			return empty, ErrMapEvent
 		}
 		if update.Sequence <= base.candidates[peer.ID].sequence {

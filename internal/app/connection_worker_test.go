@@ -830,7 +830,7 @@ func TestPermanentConnectionFailuresSurviveWorkerWithoutRetry(t *testing.T) {
 		{connectivity.ErrMapIssueRollback, connectivity.FailureMapIssueRollback},
 		{connectivity.ErrMapContentConflict, connectivity.FailureMapContentConflict},
 		{connectivity.ErrControlConflict, connectivity.FailureControlConflict},
-		{connectivity.ErrExpired, connectivity.FailureMapExpired},
+		{connectivity.ErrExpired, connectivity.FailureAccess},
 		{connectivity.ErrDenied, connectivity.FailureAccess},
 		{state.ErrCapacity, connectivity.FailureStateCapacity},
 		{state.ErrCorrupt, connectivity.FailureStateUnavailable},
@@ -854,14 +854,11 @@ func TestPermanentConnectionFailuresSurviveWorkerWithoutRetry(t *testing.T) {
 
 func TestMapFailureDiagnosticsKeepTerminalDisposition(t *testing.T) {
 	for err, code := range map[error]string{
-		connectivity.ErrMap:                "map_rejected",
-		connectivity.ErrStale:              "map_stale",
-		connectivity.ErrMapEvent:           "map_event_invalid",
-		connectivity.ErrMapEnvelope:        "map_envelope_invalid",
-		connectivity.ErrMapNotYetValid:     "map_issue_time_future",
-		connectivity.ErrMapAlreadyExpired:  "map_expired_at_verification",
-		connectivity.ErrMapCredentialBound: "map_exceeds_credential",
-		connectivity.ErrMapTTL:             "map_ttl_exceeded",
+		connectivity.ErrMap:            "map_rejected",
+		connectivity.ErrStale:          "map_stale",
+		connectivity.ErrMapEvent:       "map_event_invalid",
+		connectivity.ErrMapEnvelope:    "map_envelope_invalid",
+		connectivity.ErrMapNotYetValid: "map_issue_time_future",
 
 		connectivity.ErrMapRelay:   "map_relay_invalid",
 		connectivity.ErrMapProfile: "map_profile_invalid",

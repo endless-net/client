@@ -293,7 +293,7 @@ func (r *Registration) mapKey(p state.Profile, signature *coordinator.MapSignatu
 	if err != nil {
 		return nil, ErrRegistrationProtocol
 	}
-	if key.NotBefore == nil || key.NotAfter == nil || signature.IssuedAt.Before(*key.NotBefore) || signature.ExpiresAt.After(*key.NotAfter) {
+	if key.NotBefore == nil || key.NotAfter == nil || signature.IssuedAt.Before(*key.NotBefore) || !signature.IssuedAt.Before(*key.NotAfter) {
 		return nil, ErrRegistrationProtocol
 	}
 	public, err := base64.RawURLEncoding.Strict().DecodeString(key.PublicKey)

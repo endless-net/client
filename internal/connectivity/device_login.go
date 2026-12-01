@@ -4,18 +4,20 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
-	"strings"
+	"net/http"
+
+	"google.golang.org/protobuf/proto"
+
 	"sync"
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/endless-net/client/internal/control"
+	"github.com/endless-net/coordinator/api/publicquery/v1/publicqueryv1connect"
+
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	wire "github.com/endless-net/coordinator/api/publicquery/v1"
 	relay "github.com/endless-net/relay/api/wire"
@@ -44,73 +46,83 @@ type deviceSession struct {
 	blocked                 bool
 	key                     ed25519.PrivateKey
 	binding                 deviceBinding
-	bearer, id              string
-	expires, refreshAt      time.Time
+	id                      string
+	now                     func() time.Time
 	relay                   relay.Credential
 }
 
 func (t *Transport) deviceSession(ctx context.Context, v *Verifier) (*deviceSession, error) {
-	trust, err := v.currentTrust(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if len(v.identityPrivate) != ed25519.PrivateKeySize {
 		return nil, ErrConfig
 	}
 	b := deviceBinding{origin: v.origin, network: v.network, node: v.node, wireGuard: v.public, identity: coordinator.IdentityPublicKeyPrefix + base64.RawURLEncoding.EncodeToString(v.identityPrivate[ed25519.SeedSize:]), profile: v.profileID, generation: v.generation}
-	// Endpoint announcements and WatchMaps can start concurrently. Only one
-	// caller may consume a given Coordinator challenge.
 	select {
 	case t.deviceLogin <- struct{}{}:
 		defer func() { <-t.deviceLogin }()
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	if s := t.session; s != nil && s.binding == b && v.config.Now().Before(s.expires) {
-		s.mu.RLock()
-		blocked := s.blocked
-		s.mu.RUnlock()
-		if blocked {
-			return nil, ErrRevoked
-		}
-		if v.config.Now().Before(s.refreshAt) {
-			return s, nil
-		}
+	if t.session == nil || t.session.binding != b {
+		t.session = &deviceSession{binding: b, key: v.identityPrivate, now: v.config.Now}
 	}
-	ctx, cancel := context.WithTimeout(ctx, t.config.CallTimeout)
+	t.session.mu.RLock()
+	defer t.session.mu.RUnlock()
+	if t.session.blocked {
+		return nil, ErrRevoked
+	}
+	return t.session, nil
+}
+
+func (t *Transport) authorizeDeviceRequest(parent context.Context, s *deviceSession, procedure string, req proto.Message, header http.Header) error {
+	ctx, cancel := context.WithTimeout(parent, t.config.CallTimeout)
 	defer cancel()
-	api := t.client(t.calls, b.origin)
-	challenge, err := api.BeginDeviceLogin(ctx, connect.NewRequest(&wire.BeginDeviceLoginRequest{NetworkId: b.network, NodeId: b.node}))
+	b := s.binding
+	client := t.client(t.calls, b.origin)
+	challenge, err := client.GetDeviceChallenge(ctx, connect.NewRequest(&wire.GetDeviceChallengeRequest{NetworkId: b.network, NodeId: b.node}))
 	if err != nil {
-		return nil, &DeviceLoginFailure{RPC: "BeginDeviceLogin", Step: "call", RPCCode: connect.CodeOf(err).String(), cause: connectivityCallError(err, false)}
+		return &DeviceLoginFailure{RPC: "GetDeviceChallenge", Step: "call", RPCCode: connect.CodeOf(err).String(), cause: connectivityCallError(err, false)}
+	}
+	if challenge == nil || challenge.Msg == nil {
+		return ErrProtocol
 	}
 	ch := challenge.Msg
-	if ch.ExpiresAt.CheckValid() != nil || !v.config.Now().Before(ch.ExpiresAt.AsTime()) {
-		return nil, &DeviceLoginFailure{RPC: "BeginDeviceLogin", Step: "validate_challenge", cause: ErrProtocol}
+	if !pathID(ch.RegistrationId) || ch.ExpiresAt.CheckValid() != nil {
+		return ErrProtocol
 	}
-	payload, err := coordinator.DeviceLoginPayload(b.origin, b.network, b.node, b.wireGuard, b.identity, ch.Challenge)
+	reg := coordinator.DeviceRegistration{Origin: b.origin, Network: b.network, Node: b.node, WireGuardKey: b.wireGuard, IdentityKey: b.identity, RegistrationID: ch.RegistrationId}
+	auth, err := reg.Authorization(s.key, procedure, ch.Challenge, req)
 	if err != nil {
-		return nil, &DeviceLoginFailure{RPC: "CompleteDeviceLogin", Step: "validate_session", cause: ErrProtocol}
+		return ErrProtocol
 	}
-	reply, err := api.CompleteDeviceLogin(ctx, connect.NewRequest(&wire.CompleteDeviceLoginRequest{NetworkId: b.network, NodeId: b.node, Challenge: ch.Challenge, Signature: ed25519.Sign(v.identityPrivate, payload)}))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.blocked || s.id != "" && s.id != ch.RegistrationId {
+		return ErrRevoked
+	}
+	if s.id == "" {
+		s.id = ch.RegistrationId
+	}
+	header.Set("Authorization", auth)
+	return nil
+}
+
+func (t *Transport) getDeviceRelayAccess(parent context.Context, v *Verifier, s *deviceSession) (relay.Credential, error) {
+	var empty relay.Credential
+	ctx, cancel := context.WithTimeout(parent, t.config.CallTimeout)
+	defer cancel()
+	req := connect.NewRequest(&wire.GetDeviceRelayAccessRequest{NetworkId: s.binding.network, NodeId: s.binding.node})
+	if err := t.authorizeDeviceRequest(ctx, s, publicqueryv1connect.ConnectivityServiceGetDeviceRelayAccessProcedure, req.Msg, req.Header()); err != nil {
+		return empty, err
+	}
+	resp, err := t.client(t.calls, s.binding.origin).GetDeviceRelayAccess(ctx, req)
 	if err != nil {
-		return nil, &DeviceLoginFailure{RPC: "CompleteDeviceLogin", Step: "call", RPCCode: connect.CodeOf(err).String(), cause: connectivityCallError(err, false)}
+		return empty, connectivityCallError(err, false)
 	}
-	msg := reply.Msg
-	raw, ok := strings.CutPrefix(msg.ControlSession, "encs_")
-	secret, err := base64.RawURLEncoding.Strict().DecodeString(raw)
-	if !ok || err != nil || len(secret) != 32 || base64.RawURLEncoding.EncodeToString(secret) != raw || msg.ControlExpiresAt.CheckValid() != nil || !v.config.Now().Before(msg.ControlExpiresAt.AsTime()) {
-		return nil, ErrProtocol
-	}
-	digest := sha256.Sum256([]byte(msg.ControlSession))
-	s := &deviceSession{key: v.identityPrivate, binding: b, bearer: msg.ControlSession, id: hex.EncodeToString(digest[:]), expires: msg.ControlExpiresAt.AsTime()}
-	s.refreshAt = control.CredentialRefreshAt(s.expires, v.config.Now())
-	s.relay, err = s.verifyRelay(msg.RelayAccess, trust.ServerKeyResponse, v.config.Now())
+	trust, err := v.currentTrust(ctx)
 	if err != nil {
-		return nil, &DeviceLoginFailure{RPC: "CompleteDeviceLogin", Step: "verify_relay_grant", cause: err}
+		return empty, err
 	}
-	t.session = s
-	return s, nil
+	return s.verifyRelay(resp.Msg.GetRelayAccess(), trust.ServerKeyResponse, v.config.Now())
 }
 
 func (s *deviceSession) verifyRelay(access *wire.DeviceRelayAccess, trust signing.ServerKeyResponse, now time.Time) (relay.Credential, error) {
@@ -124,7 +136,7 @@ func (s *deviceSession) verifyRelay(access *wire.DeviceRelayAccess, trust signin
 		return empty, ErrProtocol
 	}
 	b := s.binding
-	if token.SessionID != s.id || token.AccessRevision != access.Revision || token.NetworkID != b.network || token.NodeID != b.node || token.IdentityPublicKey != b.identity || token.WireGuardPublicKey != b.wireGuard || token.ExpiresAt.After(s.expires) {
+	if token.SessionID != s.id || token.AccessRevision != access.Revision || token.NetworkID != b.network || token.NodeID != b.node || token.IdentityPublicKey != b.identity || token.WireGuardPublicKey != b.wireGuard {
 		return empty, ErrDenied
 	}
 	key, err := signing.ResolveBootstrapKey(trust.RelayTrustBundle, token.KeyID, now)
@@ -209,5 +221,5 @@ func (m Map) CurrentRelayCredential() (relay.Credential, bool) {
 	s := m.access
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.relay, !s.blocked
+	return s.relay, !s.blocked && s.now().Before(s.relay.ExpiresAt)
 }

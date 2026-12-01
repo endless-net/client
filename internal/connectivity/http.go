@@ -185,7 +185,7 @@ func EndpointCallGeneration(ctx context.Context) (uint64, bool) {
 	return generation, ok
 }
 
-// UpdateEndpoint replays only an explicit denial crossing the session expiry.
+// UpdateEndpoint signs and sends one attempt for the persisted announcement.
 // The caller must first persist the exact generation
 // and request. Lost/malformed replies remain uncertain; the ACK grants no traffic
 // authority. A disconnected intent can publish only an offline announcement.
@@ -219,32 +219,21 @@ func (t *Transport) updateEndpoint(parent context.Context, p state.Profile, c Ve
 	ctx, cancel := context.WithTimeout(parent, t.config.CallTimeout)
 	defer cancel()
 	ctx = context.WithValue(ctx, endpointGenerationKey{}, input.Generation)
-	var session *deviceSession
-	var response *connect.Response[wire.UpdateNodeEndpointResponse]
-	for attempt := 0; ; attempt++ {
-		session, err = t.deviceSession(ctx, binding)
-		if err != nil {
+	session, err := t.deviceSession(ctx, binding)
+	if err != nil {
+		return empty, err
+	}
+	request := connect.NewRequest(control.EndpointRequest(binding.node, input))
+	if err := t.authorizeDeviceRequest(ctx, session, publicqueryv1connect.ConnectivityServiceUpdateNodeEndpointProcedure, request.Msg, request.Header()); err != nil {
+		return empty, err
+	}
+	if dispatch != nil {
+		if err := dispatch(ctx); err != nil {
 			return empty, err
 		}
-		if err := ctx.Err(); err != nil {
-			return empty, err
-		}
-		request := connect.NewRequest(control.EndpointRequest(binding.node, input))
-		request.Header().Set("Authorization", "Bearer "+session.bearer)
-		if dispatch != nil {
-			if err := dispatch(ctx); err != nil {
-				return empty, err
-			}
-		}
-		sentAt := c.Now()
-		response, err = t.client(t.calls, binding.origin).UpdateNodeEndpoint(ctx, request)
-		if err == nil {
-			break
-		}
-		if attempt == 0 && connect.IsWireError(err) && connect.CodeOf(err) == connect.CodePermissionDenied &&
-			sentAt.Before(session.expires) && !c.Now().Before(session.expires) && ctx.Err() == nil {
-			continue
-		}
+	}
+	response, err := t.client(t.calls, binding.origin).UpdateNodeEndpoint(ctx, request)
+	if err != nil {
 		return empty, &EndpointFailure{cause: connectivityCallError(err, true), Step: "call", RPCCode: connect.CodeOf(err).String(), Generation: input.Generation}
 	}
 	uncertain := func(step string) error {
@@ -259,9 +248,6 @@ func (t *Transport) updateEndpoint(parent context.Context, p state.Profile, c Ve
 	}
 	if coordinator.ValidateEndpointReceipt(input, result, binding.node, binding.network) != nil {
 		return empty, uncertain("receipt_mismatch")
-	}
-	if result.ExpiresAt.After(session.expires) {
-		return empty, uncertain("receipt_exceeds_credential")
 	}
 	return result, nil
 }
@@ -323,22 +309,8 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		return err
 	}
 	relayStream := session.beginRelayStream()
-	bound := *v
-	bound.sessionEnds = session.expires
-	v = &bound
-	detail.Step = "credential_window"
 	duration := t.config.StreamDuration
-	deadlineCause := ErrStreamRotation
-	now := v.config.Now()
-	duration = min(duration, max(time.Millisecond, session.refreshAt.Sub(now)))
-	if remaining := session.expires.Sub(now); remaining <= duration {
-		duration = remaining
-		deadlineCause = context.DeadlineExceeded
-	}
-	if duration < time.Millisecond {
-		return ErrDenied
-	}
-	timed, stop := context.WithTimeoutCause(parent, duration, deadlineCause)
+	timed, stop := context.WithTimeoutCause(parent, duration, ErrStreamRotation)
 	defer stop()
 	ctx, abort := context.WithCancelCause(timed)
 	defer abort(nil)
@@ -356,7 +328,9 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		message.Cursor = &wire.MapCursor{Revision: &wire.MapRevision{Network: cursor.Revision.Network}, MapHash: cursor.PayloadHash}
 	}
 	request := connect.NewRequest(message)
-	request.Header().Set("Authorization", "Bearer "+session.bearer)
+	if err := t.authorizeDeviceRequest(ctx, session, publicqueryv1connect.ConnectivityServiceWatchMapsProcedure, message, request.Header()); err != nil {
+		return err
+	}
 	challenge.sent, err = v.config.Clock.Sample()
 	if err != nil || !challenge.sent.valid() {
 		return ErrClock
@@ -488,8 +462,22 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		if ctx.Err() != nil {
 			return streamContextError(ctx)
 		}
-		if v.config.OnStreamResponse != nil && (err == nil || (count == 0 && errors.Is(err, ErrReplay)) || (receivedMap && errors.Is(err, ErrNoMap) && event.Type == "heartbeat")) {
-			v.config.OnStreamResponse(v.config.Now(), t.config.ReadIdleTimeout)
+		if err == nil || (count == 0 && errors.Is(err, ErrReplay)) || (receivedMap && errors.Is(err, ErrNoMap) && event.Type == "heartbeat") {
+			now := v.config.Now()
+			if v.config.OnStreamResponse != nil {
+				v.config.OnStreamResponse(now, t.config.ReadIdleTimeout)
+			}
+			if notify := v.config.OnMetricsConsent; notify != nil {
+				confirmed := m
+				if errors.Is(err, ErrNoMap) {
+					confirmed = candidateBase
+				}
+				cursor := confirmed.Cursor()
+				if confirmed.Denied() {
+					cursor = state.MapCursor{}
+				}
+				notify(ctx, v.profileID, v.generation, cursor, now.Add(t.config.ReadIdleTimeout))
+			}
 		}
 		if count == 0 && (err == nil || errors.Is(err, ErrReplay)) && !m.Denied() {
 			signals.mu.Lock()
@@ -525,6 +513,20 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		}
 		if ctx.Err() != nil {
 			return streamContextError(ctx)
+		}
+		if count == 0 && !m.Denied() && len(m.snapshot.Relays) > 0 {
+			if _, available := m.CurrentRelayCredential(); !available {
+				// Relay credentials are independent of Direct authority. WatchMaps can
+				// also deliver a grant later when Relay issuance is temporarily unavailable.
+				if token, grantErr := t.getDeviceRelayAccess(ctx, v, session); grantErr == nil {
+					session.mu.Lock()
+					if !session.blocked && relayStream >= session.relayStream && token.AccessRevision >= session.relay.AccessRevision {
+						session.relayStream = relayStream
+						session.relay = token
+					}
+					session.mu.Unlock()
+				}
+			}
 		}
 		detail.Step = "apply_event"
 		finish := performance.Begin(ctx, v.profileID, performance.Sync)

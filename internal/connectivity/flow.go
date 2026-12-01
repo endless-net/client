@@ -53,7 +53,9 @@ func (t *Transport) ReadFlowPolicy(parent context.Context, v *Verifier) (*FlowPo
 	var policy *FlowPolicy
 	err := t.flowRPC(parent, v, func(ctx context.Context, sdk publicv1connect.FlowLogServiceClient, session *deviceSession) error {
 		req := connect.NewRequest(&wire.GetFlowLogPolicyRequest{NodeId: v.node})
-		req.Header().Set("Authorization", "Bearer "+session.bearer)
+		if err := t.authorizeDeviceRequest(ctx, session, publicv1connect.FlowLogServiceGetFlowLogPolicyProcedure, req.Msg, req.Header()); err != nil {
+			return err
+		}
 		response, err := sdk.GetFlowLogPolicy(ctx, req)
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -81,7 +83,7 @@ func (t *Transport) ReadFlowPolicy(parent context.Context, v *Verifier) (*FlowPo
 		}
 		now := sample.Wall
 		start, end := p.CollectionNotBefore.AsTime(), p.CollectionExpiresAt.AsTime()
-		if !end.After(start) || end.After(session.expires) {
+		if !end.After(start) {
 			return ErrProtocol
 		}
 		if now.Before(start) || !now.Before(end) {
@@ -104,7 +106,12 @@ func (t *Transport) ReportFlowWindow(parent context.Context, v *Verifier, p *Flo
 	}
 	return t.reportObservation(parent, v, p, w.WindowEnd.AsTime(), func(ctx context.Context, sdk publicv1connect.FlowLogServiceClient, session *deviceSession) (bool, error) {
 		req := connect.NewRequest(&wire.ReportFlowLogRequest{NodeId: v.node, ConsentVersion: p.version, Window: w})
-		req.Header().Set("Authorization", "Bearer "+session.bearer)
+		if err := t.authorizeDeviceRequest(ctx, session, publicv1connect.FlowLogServiceReportFlowLogProcedure, req.Msg, req.Header()); err != nil {
+			return false, err
+		}
+		if p.sessionID != session.id {
+			return false, ErrDenied
+		}
 		ack, err := sdk.ReportFlowLog(ctx, req)
 		return ack != nil && ack.Msg != nil && len(ack.Msg.ProtoReflect().GetUnknown()) == 0 && ack.Msg.WindowId == w.WindowId, err
 	})
@@ -119,7 +126,12 @@ func (t *Transport) reportCoverage(parent context.Context, v *Verifier, p *FlowP
 	}
 	return t.reportObservation(parent, v, p, report.EndExclusive.AsTime(), func(ctx context.Context, sdk publicv1connect.FlowLogServiceClient, session *deviceSession) (bool, error) {
 		req := connect.NewRequest(report)
-		req.Header().Set("Authorization", "Bearer "+session.bearer)
+		if err := t.authorizeDeviceRequest(ctx, session, publicv1connect.FlowLogServiceReportFlowCoverageProcedure, req.Msg, req.Header()); err != nil {
+			return false, err
+		}
+		if p.sessionID != session.id {
+			return false, ErrDenied
+		}
 		ack, err := sdk.ReportFlowCoverage(ctx, req)
 		return ack != nil && ack.Msg != nil && len(ack.Msg.ProtoReflect().GetUnknown()) == 0 && ack.Msg.ReportId == report.ReportId, err
 	})
@@ -127,9 +139,7 @@ func (t *Transport) reportCoverage(parent context.Context, v *Verifier, p *FlowP
 
 func (t *Transport) reportObservation(parent context.Context, v *Verifier, p *FlowPolicy, end time.Time, send func(context.Context, publicv1connect.FlowLogServiceClient, *deviceSession) (bool, error)) error {
 	return t.flowRPC(parent, v, func(ctx context.Context, sdk publicv1connect.FlowLogServiceClient, session *deviceSession) error {
-		if p.sessionID != session.id {
-			return ErrDenied
-		}
+
 		sample, err := v.config.Clock.Sample()
 		if err != nil {
 			return ErrClock
@@ -142,6 +152,9 @@ func (t *Transport) reportObservation(parent context.Context, v *Verifier, p *Fl
 		defer cancel()
 		accepted, err := send(ctx, sdk, session)
 		if err != nil {
+			if errors.Is(err, ErrDenied) || errors.Is(err, ErrRevoked) {
+				return err
+			}
 			if connect.IsWireError(err) {
 				switch connect.CodeOf(err) {
 				case connect.CodePermissionDenied, connect.CodeUnauthenticated, connect.CodeFailedPrecondition:

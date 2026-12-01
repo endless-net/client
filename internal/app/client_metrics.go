@@ -43,11 +43,18 @@ type metricWindow struct {
 	seconds float64
 }
 type clientMetricsPush struct {
-	logger            *slog.Logger
-	mu                sync.Mutex
-	scope             metricsScope
-	epoch             uint64
-	refreshRequest    chan struct{}
+	logger         *slog.Logger
+	mu             sync.Mutex
+	scope          metricsScope
+	epoch          uint64
+	refreshRequest chan struct{}
+	live           struct {
+		ctx        context.Context
+		profile    string
+		generation uint64
+		cursor     state.MapCursor
+		until      time.Time
+	}
 	until             time.Time
 	windows           map[performance.Stage]metricWindow
 	read              func(context.Context) (metricsScope, time.Time)
@@ -55,7 +62,7 @@ type clientMetricsPush struct {
 	interval, timeout time.Duration
 }
 
-func metricConsent(s state.State, now time.Time) (metricsScope, time.Time) {
+func metricConsent(s state.State, now, heartbeatEnd time.Time) (metricsScope, time.Time) {
 	p := s.Profiles[s.ActiveProfileID]
 	a, c := p.Attempt, p.Connection
 	if p.ID == "" || s.OwnerSID == "" || a == nil || a.Phase != enrollment.Registered || a.Uncertain || c == nil || c.Intent != state.IntentConnected || c.MapCursor == nil || c.LastAppliedMap == nil {
@@ -64,14 +71,31 @@ func metricConsent(s state.State, now time.Time) (metricsScope, time.Time) {
 	cursor := c.MapCursor
 	applied := c.LastAppliedMap
 	settings := cursor.ClientSettings
-	if a.AccountID == "" || a.NodeID == "" || settings.SourceRevision == 0 || !settings.MetricsPushEnabled || applied.ClientSettings != settings || !now.Before(cursor.MetricsUntil) || !now.Before(applied.MetricsUntil) || now.Before(cursor.IssuedAt) {
+	if a.AccountID == "" || a.NodeID == "" || settings.SourceRevision == 0 || !settings.MetricsPushEnabled || applied.ClientSettings != settings || !now.Before(heartbeatEnd) || !cursor.MetricsUntil.IsZero() && !now.Before(cursor.MetricsUntil) || !applied.MetricsUntil.IsZero() && !now.Before(applied.MetricsUntil) || now.Before(cursor.IssuedAt) {
 		return metricsScope{}, time.Time{}
 	}
-	until := cursor.MetricsUntil
-	if applied.MetricsUntil.Before(until) {
-		until = applied.MetricsUntil
+	until := heartbeatEnd
+	for _, end := range []time.Time{cursor.MetricsUntil, applied.MetricsUntil} {
+		if !end.IsZero() && end.Before(until) {
+			until = end
+		}
 	}
 	return metricsScope{p.ID, a.AccountID, a.NodeID, c.Generation, settings.SourceRevision}, until
+}
+
+func (s *Signals) observeMetricsConsent(ctx context.Context, profile string, generation uint64, cursor state.MapCursor, until time.Time) {
+	if s == nil || s.push == nil {
+		return
+	}
+	p := s.push
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.live.ctx, p.live.profile, p.live.generation, p.live.cursor, p.live.until = ctx, profile, generation, cursor, until
+	if !cursor.ClientSettings.MetricsPushEnabled || p.scope.profile != profile || p.scope.generation != generation || p.scope.revision != cursor.ClientSettings.SourceRevision {
+		clear(p.windows)
+		p.scope = metricsScope{}
+		p.epoch++
+	}
 }
 
 func (s *Signals) Start(profile string, stage performance.Stage) func(time.Duration) {
@@ -210,7 +234,14 @@ func (t *Telemetry) bindClientMetrics(lc fx.Lifecycle, c TelemetryConfig, store 
 			diagnostics.Report(reporter.Context(ctx), "metrics.read_consent", err)
 			return metricsScope{}, time.Time{}
 		}
-		return metricConsent(s, time.Now())
+		p.mu.Lock()
+		live := p.live
+		p.mu.Unlock()
+		profile := s.Profiles[s.ActiveProfileID]
+		if live.ctx == nil || live.ctx.Err() != nil || live.profile != profile.ID || profile.Connection == nil || profile.Connection.Generation != live.generation || profile.Connection.MapCursor == nil || live.cursor.PayloadHash != profile.Connection.MapCursor.PayloadHash {
+			return metricsScope{}, time.Time{}
+		}
+		return metricConsent(s, time.Now(), live.until)
 	}
 	p.export = func(ctx context.Context, data *metricdata.ResourceMetrics) error { return exporter.Export(ctx, data) }
 	t.signals.push = p

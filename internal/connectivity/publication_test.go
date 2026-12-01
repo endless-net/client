@@ -34,7 +34,7 @@ func TestPublicationRequiresLiveLeaseAndSignedTargetPort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := v.Verify(t.Context(), f.sign(t, nil, f.now, f.now.Add(time.Minute)), nil)
+	m, err := v.Verify(t.Context(), f.sign(t, nil, f.now), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

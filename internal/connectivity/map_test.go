@@ -34,7 +34,11 @@ func TestRegisteredDeviceCanLoginWithItsKey(t *testing.T) {
 	}
 	tr := transportFixture(t, f, nil)
 	session, err := tr.deviceSession(t.Context(), v)
-	if err != nil || !session.expires.After(f.now) {
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant, err := tr.getDeviceRelayAccess(t.Context(), v, session)
+	if err != nil || !grant.ExpiresAt.After(f.now) {
 		t.Fatal("device login after sleep", err)
 	}
 }
@@ -122,15 +126,15 @@ func newMapFixture(t *testing.T) *mapFixture {
 	return f
 }
 
-func (f *mapFixture) sign(t *testing.T, previous *state.MapCursor, issued, expires time.Time) []byte {
+func (f *mapFixture) sign(t *testing.T, previous *state.MapCursor, issued time.Time) []byte {
 	t.Helper()
 	key := f.trust.KeyID
-	payload, err := coordinator.NetworkMapSigningPayload(f.value, key, issued, expires)
+	payload, err := coordinator.NetworkMapSigningPayload(f.value, key, issued)
 	if err != nil {
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256(payload)
-	f.value.MapSignature = &coordinator.MapSignature{Version: 9, Algorithm: "ed25519-network-map-v9", KeyID: key, IssuedAt: issued, ExpiresAt: expires, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapPrivate, payload))}
+	f.value.MapSignature = &coordinator.MapSignature{Version: 10, Algorithm: "ed25519-network-map-v10", KeyID: key, IssuedAt: issued, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapPrivate, payload))}
 	event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + f.value.MapSignature.PayloadHash, To: f.value.Revision, Snapshot: &f.value, ResultSignature: f.value.MapSignature}
 	if previous != nil {
 		event.Type = "resync"
@@ -169,7 +173,7 @@ func TestVerifierAuthenticatesSubjectDirectionExpiryAndProtectsSnapshot(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := f.sign(t, nil, f.now, f.now.Add(time.Minute))
+	raw := f.sign(t, nil, f.now)
 	m, err := v.Verify(context.Background(), raw, nil)
 	if err != nil || m.Denied() || m.Cursor().Revision.Network != 9007199254740993 {
 		t.Fatal("valid current map failed", err)
@@ -190,17 +194,56 @@ func TestVerifierAuthenticatesSubjectDirectionExpiryAndProtectsSnapshot(t *testi
 	f.now = f.now.Add(time.Second)
 	end := f.now.Add(time.Minute)
 	f.value.Peers[0].EndpointExpiresAt = &end
-	next, err := v.Verify(context.Background(), f.sign(t, &cursor, f.now, end), &cursor)
+	next, err := v.Verify(context.Background(), f.sign(t, &cursor, f.now), &cursor)
 	if err != nil || next.Cursor().Revision != cursor.Revision || !next.Cursor().IssuedAt.After(cursor.IssuedAt) {
 		t.Fatal("fresh current same-revision map rejected", err)
 	}
 }
 
+func TestResyncAcceptsOtherPeerWhileEndpointExpiresDuringTrustFetch(t *testing.T) {
+	f := newMapFixture(t)
+	v, err := NewVerifier(f.profile, f.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	value, err := v.Verify(ctx, f.sign(t, nil, f.now), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cursor := value.Cursor()
+	f.now = f.now.Add(time.Second)
+	expiry := f.now.Add(35 * time.Millisecond)
+	third := f.value.Peers[0]
+	third.ID = "third"
+	key, err := ecdh.X25519().NewPrivateKey(bytes.Repeat([]byte{80}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	third.PublicKey = base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
+	third.AllowedIPs = []string{"100.70.0.3/32"}
+	third.ACLGrants = nil
+	third.EndpointExpiresAt = &expiry
+	f.value.Peers = append(f.value.Peers, third)
+	raw := f.sign(t, &cursor, f.now)
+	v.config.Announcements = announcementsFunc(func(context.Context, string) (control.Announcement, error) {
+		f.now = f.now.Add(44 * time.Millisecond)
+		return f.trust, nil
+	})
+	next, err := v.Verify(ctx, raw, &cursor)
+	if err != nil || !f.now.After(expiry) || next.Cursor().PayloadHash == cursor.PayloadHash {
+		t.Fatalf("delayed resync failed to advance the verified map: %v", err)
+	}
+	if !samePeerPath(value.snapshot.Peers[0], next.snapshot.Peers[0]) {
+		t.Fatal("resync changed an independent peer path")
+	}
+}
+
 func TestVerifierRejectsSignedButUnsafeDeviceProfiles(t *testing.T) {
-	for _, name := range []string{"foreign-account", "foreign-network", "foreign-node", "foreign-key", "ipv6", "dns", "subnet", "default", "fallback-ports", "unrestricted", "foreign-peer", "self-peer", "duplicate-peer", "duplicate-ip", "ingress-target", "egress-target", "wildcard-port", "protocol", "endpoint-expired", "endpoint-loopback", "endpoint-candidates", "key-expired", "unapproved", "future-issued", "already-expired", "ttl", "credential-bound", "peer-limit", "rule-limit", "denial-with-peers"} {
+	for _, name := range []string{"foreign-account", "foreign-network", "foreign-node", "foreign-key", "ipv6", "dns", "subnet", "default", "fallback-ports", "unrestricted", "foreign-peer", "self-peer", "duplicate-peer", "duplicate-ip", "ingress-target", "egress-target", "wildcard-port", "protocol", "endpoint-loopback", "endpoint-candidates", "key-expired", "unapproved", "future-issued", "peer-limit", "rule-limit", "denial-with-peers"} {
 		t.Run(name, func(t *testing.T) {
 			f := newMapFixture(t)
-			issued, expires := f.now, f.now.Add(time.Minute)
+			issued := f.now
 			switch name {
 			case "foreign-account":
 				f.value.Network.AccountID = "foreign"
@@ -238,9 +281,6 @@ func TestVerifierRejectsSignedButUnsafeDeviceProfiles(t *testing.T) {
 				f.value.Peers[0].ACLGrants[0].AllowedPorts = nil
 			case "protocol":
 				f.value.Peers[0].ACLGrants[0].AllowedPorts[0].Protocol = "icmp"
-			case "endpoint-expired":
-				end := f.now
-				f.value.Peers[0].EndpointExpiresAt = &end
 			case "endpoint-loopback":
 				f.value.Peers[0].Endpoint = "127.0.0.1:51820"
 			case "endpoint-candidates":
@@ -253,13 +293,6 @@ func TestVerifierRejectsSignedButUnsafeDeviceProfiles(t *testing.T) {
 				f.value.Node.ApprovalState = "pending"
 			case "future-issued":
 				issued = f.now.Add(time.Second)
-			case "already-expired":
-				issued = f.now.Add(-time.Minute)
-				expires = f.now
-			case "ttl":
-				expires = f.now.Add(301 * time.Second)
-			case "credential-bound":
-				expires = f.now.Add(time.Hour + time.Second)
 			case "peer-limit":
 				f.config.MaxPeers = 1
 				f.value.Peers = append(f.value.Peers, f.value.Peers[0])
@@ -272,20 +305,17 @@ func TestVerifierRejectsSignedButUnsafeDeviceProfiles(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if name == "credential-bound" {
-				v.sessionEnds = f.now.Add(time.Hour)
-			}
-			m, err := v.Verify(context.Background(), f.sign(t, nil, issued, expires), nil)
-			if err == nil || !m.ExpiresAt().IsZero() {
+			m, err := v.Verify(context.Background(), f.sign(t, nil, issued), nil)
+			if err == nil || m.snapshot.MapSignature != nil {
 				t.Fatal("signed unsafe map accepted")
 			}
 			switch name {
-			case "ttl", "credential-bound", "future-issued", "already-expired":
-				want := map[string]error{"ttl": ErrMapTTL, "credential-bound": ErrMapCredentialBound, "future-issued": ErrMapNotYetValid, "already-expired": ErrMapAlreadyExpired}[name]
+			case "future-issued":
+				want := ErrMapNotYetValid
 				if !errors.Is(err, want) || !errors.Is(err, ErrMapEnvelope) {
 					t.Fatalf("expected envelope rejection, got %v", err)
 				}
-			case "endpoint-loopback", "endpoint-expired":
+			case "endpoint-loopback":
 				if !errors.Is(err, ErrMapProfile) {
 					t.Fatalf("expected peer configuration rejection, got %v", err)
 				}
@@ -307,7 +337,7 @@ func TestVerifierDenialAndDenyAllAreDifferentFromUnavailableAuthority(t *testing
 				f.value.Node.Status = "revoked"
 				f.value.Node.ApprovalState = "pending"
 			}
-			raw := f.sign(t, nil, f.now, f.now.Add(time.Minute))
+			raw := f.sign(t, nil, f.now)
 			switch name {
 			case "outage":
 				v.config.Announcements = announcementsFunc(func(context.Context, string) (control.Announcement, error) {
@@ -319,7 +349,7 @@ func TestVerifierDenialAndDenyAllAreDifferentFromUnavailableAuthority(t *testing
 				var trust signing.ServerKeyResponse
 				_ = json.Unmarshal(f.trust.Bundle, &trust)
 				key := trust.RelayTrustBundle.ActiveKeyID
-				payload, err := coordinator.NetworkMapSigningPayload(f.value, key, f.now, f.now.Add(time.Minute))
+				payload, err := coordinator.NetworkMapSigningPayload(f.value, key, f.now)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -348,11 +378,11 @@ func TestVerifierDenialAndDenyAllAreDifferentFromUnavailableAuthority(t *testing
 				f.now = f.now.Add(-time.Second)
 			}
 			m, err := v.Verify(context.Background(), raw, nil)
-			if name == "denial" || name == "deny-all" {
+			if name == "denial" || name == "deny-all" || name == "expired" {
 				if err != nil || m.Denied() != (name == "denial") {
 					t.Fatal("denial/deny-all semantics lost", err)
 				}
-			} else if err == nil || !m.ExpiresAt().IsZero() || strings.Contains(err.Error(), "secret") {
+			} else if err == nil || m.snapshot.MapSignature != nil || strings.Contains(err.Error(), "secret") {
 				t.Fatal("unsafe authority became new map or leaked diagnostics", err)
 			}
 		})
@@ -365,20 +395,21 @@ func TestVerifierRejectsRollbackAndDoesNotPromoteControlEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := v.Verify(context.Background(), f.sign(t, nil, f.now, f.now.Add(time.Minute)), nil)
+	first, err := v.Verify(context.Background(), f.sign(t, nil, f.now), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cursor := first.Cursor()
-	if _, err := v.Verify(t.Context(), f.sign(t, &cursor, f.now.Add(-time.Second), f.now.Add(time.Minute)), &cursor); !errors.Is(err, ErrMapIssueRollback) {
+	if _, err := v.Verify(t.Context(), f.sign(t, &cursor, f.now.Add(-time.Second)), &cursor); !errors.Is(err, ErrMapIssueRollback) {
 		t.Fatal("older signed issue time lost its reason", err)
 	}
-	if _, err := v.Verify(t.Context(), f.sign(t, &cursor, f.now, f.now.Add(2*time.Minute)), &cursor); !errors.Is(err, ErrMapContentConflict) {
+	f.value.Peers[0].EndpointGeneration++
+	if _, err := v.Verify(t.Context(), f.sign(t, &cursor, f.now), &cursor); !errors.Is(err, ErrMapContentConflict) {
 		t.Fatal("conflicting signed payload at identical revision and issue time lost its reason", err)
 	}
 	f.value.Revision.Network--
 	f.value.Network.Revision = f.value.Revision.Network
-	if _, err := v.Verify(context.Background(), f.sign(t, &cursor, f.now, f.now.Add(time.Minute)), &cursor); !errors.Is(err, ErrMapRevisionRollback) {
+	if _, err := v.Verify(context.Background(), f.sign(t, &cursor, f.now), &cursor); !errors.Is(err, ErrMapRevisionRollback) {
 		t.Fatal("network rollback accepted", err)
 	}
 	for _, kind := range []string{"heartbeat", "checkpoint"} {
@@ -401,7 +432,7 @@ func TestVerifierCancellationProtocolRecoveryAndSafeDiagnostics(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := v.Verify(ctx, f.sign(t, nil, f.now, f.now.Add(time.Minute)), nil); !errors.Is(err, context.Canceled) {
+	if _, err := v.Verify(ctx, f.sign(t, nil, f.now), nil); !errors.Is(err, context.Canceled) {
 		t.Fatal("cancelled map accepted", err)
 	}
 	event := coordinator.MapStreamEvent{Type: "delta", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "delta", BaseHash: strings.Repeat("a", 64), Delta: &coordinator.MapDelta{}, ResultSignature: &coordinator.MapSignature{}}
@@ -485,7 +516,7 @@ func TestSignedDirectoryRequiresMatchingOutboundGrant(t *testing.T) {
 	f.value.Network.Services = []coordinator.AdvertisedService{{ID: "docs", Name: "Docs", DNSName: "docs.internal", Ports: []coordinator.ServicePort{{Protocol: "tcp", Port: 443}}, Hosts: []coordinator.ServiceHost{{NodeID: p.ID, PublicKey: p.PublicKey}}}}
 	check := func(valid bool) {
 		t.Helper()
-		raw := f.sign(t, nil, f.now, f.now.Add(time.Minute))
+		raw := f.sign(t, nil, f.now)
 		_, err := v.Verify(t.Context(), raw, nil)
 		if valid && err != nil || !valid && !errors.Is(err, ErrMap) {
 			t.Fatal("directory verification", valid, err)
@@ -527,12 +558,17 @@ func TestDeviceLoginAfterFortyHoursDiscardsCachedControlAndRelay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	grant, err := tr.getDeviceRelayAccess(t.Context(), v, old)
+	if err != nil {
+		t.Fatal(err)
+	}
 	f.now = f.now.Add(40 * time.Hour)
-	if old.expires.After(f.now) || old.relay.ExpiresAt.After(f.now) {
-		t.Fatal("fixture retained expired credentials")
+	if grant.ExpiresAt.After(f.now) {
+		t.Fatal("fixture grant still valid")
 	}
-	fresh, err := tr.deviceSession(t.Context(), v)
-	if err != nil || fresh == old || !fresh.expires.After(f.now) || !fresh.relay.ExpiresAt.After(f.now) || fresh.binding != old.binding {
-		t.Fatal("wake did not reauthenticate the same registered device", err)
+	fresh, err := tr.getDeviceRelayAccess(t.Context(), v, old)
+	if err != nil || fresh.SessionID != grant.SessionID || !fresh.ExpiresAt.After(f.now) {
+		t.Fatal("registered device could not renew its relay grant", err)
 	}
+
 }

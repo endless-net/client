@@ -26,7 +26,7 @@ func TestVerifiedMapSendsAndReceivesDirectSignalViaCoordinator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot := f.sign(t, nil, f.now, f.now.Add(time.Minute))
+	snapshot := f.sign(t, nil, f.now)
 	key := func(b byte) string { return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{b}, 32)) }
 	peer := "z-" + v.node
 	value := transport.Control{Version: 1, Kind: transport.Prepare, AccountID: "account", NetworkID: v.network, SourceNodeID: v.node, DestinationNodeID: peer, SourcePublicKey: key(1), DestinationPublicKey: key(2), SourceGeneration: 1, DestinationGeneration: 1, NetworkRevision: 1, ProfileDigest: strings.Repeat("a", 64), CandidateID: strings.Repeat("1", 32), Nonce: bytes.Repeat([]byte{3}, 32)}

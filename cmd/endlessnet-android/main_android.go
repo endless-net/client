@@ -210,7 +210,7 @@ func connectAndroid(ctx context.Context, store *state.Store, h *http.Client, boo
 	if err != nil {
 		return err
 	}
-	vc := connectivity.VerifierConfig{Announcements: boot, Clock: clock, Now: time.Now, CallTimeout: 15 * time.Second,
+	vc := connectivity.VerifierConfig{IndependentGrantExpiry: true, Announcements: boot, Clock: clock, Now: time.Now, CallTimeout: 15 * time.Second,
 		MaxBytes: 65536, MaxPeers: maxPeers, MaxRules: 32, MaxCredentialBytes: 16384}
 	rc := dataplane.AndroidRelayConfig{MTU: 1280, Clock: clock, ProbeInterval: time.Second, RetryInterval: time.Second,
 		Relay: dataplane.RelayConfig{DialTimeout: 3 * time.Second, IOTimeout: 5 * time.Second, HeartbeatInterval: time.Second, Now: time.Now}}

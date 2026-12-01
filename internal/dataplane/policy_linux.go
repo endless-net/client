@@ -157,10 +157,6 @@ func (p *linuxFilterPlan) recipientResources(snapshot coordinator.NetworkMapSnap
 			continue
 		}
 
-		until := snapshot.MapSignature.ExpiresAt
-		if !until.After(snapshot.MapSignature.IssuedAt) || until.Unix() <= 0 || uint64(until.Unix()) > ^uint64(0)/1_000_000_000 {
-			return ErrConfiguration
-		}
 		if slices.Contains(app.Connectors, local) {
 			if err := p.addTransit(snapshot, app, local, peers, maxGrants); err != nil {
 				return err
@@ -171,6 +167,10 @@ func (p *linuxFilterPlan) recipientResources(snapshot coordinator.NetworkMapSnap
 			return ErrConfiguration
 		}
 		for _, path := range selected[app.ID] {
+			until := path.Route.ExpiresAt
+			if !until.After(snapshot.MapSignature.IssuedAt) || until.Unix() <= 0 || uint64(until.Unix()) > ^uint64(0)/1_000_000_000 {
+				return ErrConfiguration
+			}
 			p.activeResources = append(p.activeResources, path.Prefix)
 			for _, port := range app.AllowedPorts {
 				if len(p.grants)+p.transitCount >= maxGrants {

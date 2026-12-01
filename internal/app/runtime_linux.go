@@ -286,7 +286,7 @@ func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock
 		cleanup:  func(ctx context.Context, _ string) error { return dataplane.CleanLinuxNetwork(ctx, ledger) },
 		endpoint: linuxUnderlayEndpoint,
 		config: connectionConfig{ClientVersion: clientVersion,
-			Verifier:    connectivity.VerifierConfig{IndependentGrantExpiry: true, UnavailableResourceGuards: true, IPv4ResourceRoutes: true, IPv4ResourceForwarding: true, IPv4ExitRouting: true, ResolverDNS: true, Announcements: bootstrap, Clock: clock, Now: time.Now, CallTimeout: linuxCallTimeout, MaxBytes: linuxMessageBytes, MaxPeers: linuxMaxPeers, MaxRules: linuxMaxGrants, MaxCredentialBytes: linuxCredentialBytes},
+			Verifier:    connectivity.VerifierConfig{OnMetricsConsent: signals.observeMetricsConsent, IndependentGrantExpiry: true, UnavailableResourceGuards: true, IPv4ResourceRoutes: true, IPv4ResourceForwarding: true, IPv4ExitRouting: true, ResolverDNS: true, Announcements: bootstrap, Clock: clock, Now: time.Now, CallTimeout: linuxCallTimeout, MaxBytes: linuxMessageBytes, MaxPeers: linuxMaxPeers, MaxRules: linuxMaxGrants, MaxCredentialBytes: linuxCredentialBytes},
 			EndpointTTL: 120 * time.Second, RenewalInterval: 30 * time.Second, RetryInterval: time.Second,
 			ProbeInterval: time.Second, WriteBudget: linuxWriteBudget, MaxQueuedMaps: 8,
 			ApplyTimeout: 20 * time.Second,

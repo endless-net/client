@@ -432,12 +432,12 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 			version := revision.Add(1)
 			m := coordinator.NetworkMapSnapshot{Revision: coordinator.MapRevision{Network: version}, Network: coordinator.Network{ID: "network", AccountID: "account", CIDR: "100.64.0.0/24", Revision: version}, Node: coordinator.Node{ID: "node", NetworkID: "network", PublicKey: base64.StdEncoding.EncodeToString(private.PublicKey().Bytes()), AssignedIP: "100.64.0.1", ApprovalState: "approved", Status: "online"}, Peers: []coordinator.Peer{{ID: "peer", NetworkID: "network", PublicKey: base64.StdEncoding.EncodeToString(peer.PublicKey().Bytes()), Endpoint: "192.0.2.2:51820", EndpointGeneration: 1, EndpointExpiresAt: &expires, AllowedIPs: []string{"100.64.0.2/32"}, ACLRestricted: true, ACLGrants: []coordinator.ACLGrant{{DestinationCIDRs: []string{"100.64.0.2/32"}, AllowedPorts: []coordinator.ACLPort{{Protocol: "tcp", Port: 443}}}}}}}
 			m.Network.DNSConfig = fixture.dnsConfig
-			payload, err := coordinator.NetworkMapSigningPayload(m, mapBundle.ActiveKeyID, issued, expires)
+			payload, err := coordinator.NetworkMapSigningPayload(m, mapBundle.ActiveKeyID, issued)
 			if err != nil {
 				return nil, err
 			}
 			hash := sha256.Sum256(payload)
-			m.MapSignature = &coordinator.MapSignature{Version: 9, Algorithm: "ed25519-network-map-v9", KeyID: mapBundle.ActiveKeyID, IssuedAt: issued, ExpiresAt: expires, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, payload))}
+			m.MapSignature = &coordinator.MapSignature{Version: 10, Algorithm: "ed25519-network-map-v10", KeyID: mapBundle.ActiveKeyID, IssuedAt: issued, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, payload))}
 			event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + m.MapSignature.PayloadHash, To: m.Revision, Snapshot: &m, ResultSignature: m.MapSignature}
 			if opening {
 				proof := coordinator.MapTimeProof{Nonce: watch.Nonce, MapHash: m.MapSignature.PayloadHash, ServerTime: issued}

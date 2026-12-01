@@ -5,7 +5,6 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
-	"time"
 
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 )
@@ -71,7 +70,7 @@ func TestVerifierClassifiesDNSOnlyForCurrentSignedMap(t *testing.T) {
 	f.value.Network.DNSConfig = d
 	check := func(want error) {
 		t.Helper()
-		m, err := v.Verify(t.Context(), f.sign(t, nil, f.now, f.now.Add(time.Minute)), nil)
+		m, err := v.Verify(t.Context(), f.sign(t, nil, f.now), nil)
 		if !errors.Is(err, want) || !errors.Is(err, ErrMap) || m.Cursor().Revision.Network != 0 {
 			t.Fatalf("got %v, want %v and no map", err, want)
 		}
@@ -83,7 +82,7 @@ func TestVerifierClassifiesDNSOnlyForCurrentSignedMap(t *testing.T) {
 	d.SearchDomains = []string{"invalid..example"}
 	check(ErrDNSAssignment)
 	f.value.Network.AccountID = "another-account"
-	if _, err := v.Verify(t.Context(), f.sign(t, nil, f.now, f.now.Add(time.Minute)), nil); !errors.Is(err, ErrMap) || errors.Is(err, ErrDNSAssignment) || errors.Is(err, ErrDNSUnsupported) {
+	if _, err := v.Verify(t.Context(), f.sign(t, nil, f.now), nil); !errors.Is(err, ErrMap) || errors.Is(err, ErrDNSAssignment) || errors.Is(err, ErrDNSUnsupported) {
 		t.Fatal("foreign map classified as local DNS", err)
 	}
 }
@@ -98,7 +97,7 @@ func TestVerifierAcceptsManagedPeerNamesOnlyWithSignedResolverZone(t *testing.T)
 	d := &coordinator.DNSConfig{MagicDNSEnabled: true, Suffix: "lab.example", SearchDomains: []string{"lab.example"}}
 	f.value.Network.DNSConfig = d
 	verify := func() error {
-		_, err := v.Verify(t.Context(), f.sign(t, nil, f.now, f.now.Add(time.Minute)), nil)
+		_, err := v.Verify(t.Context(), f.sign(t, nil, f.now), nil)
 		return err
 	}
 	if err := verify(); !errors.Is(err, ErrDNSUnsupported) {

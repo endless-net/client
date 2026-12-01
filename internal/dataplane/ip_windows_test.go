@@ -680,7 +680,7 @@ func TestWindowsExitIPWithdrawalKeepsPhysicalDefaultAndAssignedSubnet(t *testing
 	m, _ := engineMap(t)
 	now := time.Unix(1800000000, 0).UTC()
 	end := now.Add(time.Minute)
-	m.MapSignature = &coordinator.MapSignature{IssuedAt: now, ExpiresAt: end}
+	m.MapSignature = &coordinator.MapSignature{IssuedAt: now}
 	m.Node.ID, m.Network.CIDR = "recipient", "100.64.0.0/24"
 	peer := &m.Peers[0]
 	peer.ID, peer.Endpoint, peer.EndpointExpiresAt = "router", "203.0.113.8:51820", &end
@@ -744,7 +744,7 @@ func TestWindowsManagedSubnetRouteConflictReceiptAndCleanup(t *testing.T) {
 	m, _ := engineMap(t)
 	now := time.Unix(1800000000, 0)
 	end := now.Add(time.Minute)
-	m.MapSignature = &coordinator.MapSignature{IssuedAt: now, ExpiresAt: end}
+	m.MapSignature = &coordinator.MapSignature{IssuedAt: now}
 	m.Network.CIDR = "100.64.0.0/24"
 	m.Node.ID = "source"
 	m.Peers[0].ID = "router"

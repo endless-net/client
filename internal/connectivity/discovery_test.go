@@ -33,7 +33,7 @@ func TestDomainDiscoveryReportsFreshAnswersAndWithdrawals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := v.Verify(t.Context(), f.sign(t, nil, f.now, f.now.Add(20*time.Second)), nil)
+	m, err := v.Verify(t.Context(), f.sign(t, nil, f.now), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestDomainDiscoveryReportsFreshAnswersAndWithdrawals(t *testing.T) {
 		}
 		return "dns_timeout"
 	}).Context(t.Context())
-	for _, outcome := range []string{"resolved", "timeout", "not found", "map expired during lookup"} {
+	for _, outcome := range []string{"resolved", "timeout", "not found", "slow lookup"} {
 		count := len(reports)
 		logs.Reset()
 		err := transport.discoverDomain(ctx, v, m, app, 15*time.Second, func(_ context.Context, network, name string) ([]netip.Addr, error) {
@@ -67,13 +67,13 @@ func TestDomainDiscoveryReportsFreshAnswersAndWithdrawals(t *testing.T) {
 				return nil, &net.DNSError{IsTimeout: true}
 			case "not found":
 				return nil, &net.DNSError{IsNotFound: true}
-			case "map expired during lookup":
+			case "slow lookup":
 				clock.advance(0, 20*time.Second)
 			}
 			return []netip.Addr{netip.MustParseAddr("10.2.0.2"), netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("10.2.0.2"), netip.MustParseAddr("10.2.0.1")}, nil
 		})
 		switch outcome {
-		case "resolved":
+		case "resolved", "slow lookup":
 			if err != nil || len(reports) != count+1 || !slices.Equal(reports[count].Addresses, []string{"10.2.0.1", "10.2.0.2"}) {
 				t.Fatal(outcome, reports, err)
 			}
@@ -85,20 +85,16 @@ func TestDomainDiscoveryReportsFreshAnswersAndWithdrawals(t *testing.T) {
 			if !strings.Contains(logs.String(), `"operation":"discovery.lookup"`) || strings.Contains(logs.String(), app.Target) || err == nil || len(reports) != count {
 				t.Fatal(outcome, reports, err)
 			}
-		default:
-			if !strings.Contains(logs.String(), `"operation":"discovery.check_lease"`) || !errors.Is(err, ErrMap) || len(reports) != count {
-				t.Fatal(outcome, reports, err)
-			}
 		}
 	}
 	t.Run("map renewals do not trigger a reporting loop", func(t *testing.T) {
-		// Use a new verified assignment after the previous lease expired.
+		// Start an independent assignment for the renewal sequence.
 		f.config.Clock = &leaseClock{sample: ClockSample{Wall: f.now, Uptime: time.Hour, UpperUptime: time.Hour, Epoch: "boot"}}
 		v, err := NewVerifier(f.profile, f.config)
 		if err != nil {
 			t.Fatal(err)
 		}
-		m, err := v.Verify(t.Context(), f.sign(t, nil, f.now, f.now.Add(time.Minute)), nil)
+		m, err := v.Verify(t.Context(), f.sign(t, nil, f.now), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

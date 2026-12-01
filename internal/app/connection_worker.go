@@ -394,8 +394,6 @@ func connectionOperationError(err error) error {
 		return connectivity.ErrClock
 	case errors.Is(err, connectivity.ErrTrust):
 		return connectivity.FailureTrust
-	case errors.Is(err, connectivity.ErrCredentialExpired):
-		return connectivity.FailureCredential
 	default:
 		return ErrConnectionOperation
 	}

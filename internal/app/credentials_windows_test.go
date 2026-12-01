@@ -104,7 +104,7 @@ func newOnlineRenewalBackend(t *testing.T, mode string) *onlineRenewalFixture {
 	f.f.checkRequest = func(r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		if r.Header.Get("X-EndlessNet-Node-Credential") != "" || r.Header.Get("Authorization") != "Bearer "+testwire.DeviceControlSession() {
+		if r.Header.Get("X-EndlessNet-Node-Credential") != "" || !testwire.HasDeviceProof(r.Header) {
 			t.Error("map/endpoint did not use the device control session")
 		}
 	}

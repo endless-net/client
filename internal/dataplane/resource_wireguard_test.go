@@ -19,7 +19,7 @@ func TestRecipientExitKeyAndIndependentSubnet(t *testing.T) {
 	m, private := engineMap(t)
 	now := time.Unix(1800000000, 0).UTC()
 	end := now.Add(time.Minute)
-	m.MapSignature = &coordinator.MapSignature{IssuedAt: now, ExpiresAt: end}
+	m.MapSignature = &coordinator.MapSignature{IssuedAt: now}
 	m.Network.CIDR = "100.64.0.0/24"
 	m.Node.ID = "recipient"
 	peer := &m.Peers[0]
@@ -61,7 +61,7 @@ func TestResourcePathSelectionAndWireGuardReplacement(t *testing.T) {
 	m, private := engineMap(t)
 	now := time.Unix(1800000000, 0).UTC()
 	end := now.Add(time.Minute)
-	m.MapSignature = &coordinator.MapSignature{IssuedAt: now, ExpiresAt: end}
+	m.MapSignature = &coordinator.MapSignature{IssuedAt: now}
 	m.Node.ID = "source"
 	m.Network.CIDR = "100.64.0.0/24"
 	m.Peers[0].ID = "r1"
@@ -189,12 +189,11 @@ func TestResourcePathSelectionAndWireGuardReplacement(t *testing.T) {
 	if initial != apply() {
 		t.Fatal("identical assignment reset peer")
 	}
-	// A UAPI entry cannot survive the underlying path lease. Refuse to
-	// apply a map that would leave a longer-lived native assignment.
+	// Native assignment accepts independently expiring paths. At the route deadline the alternate router takes over.
 	short := now.Add(time.Second)
 	m.Network.Applications[0].Routes[1].ExpiresAt = short
-	if _, _, _, err := configuration(m, private, pub, peers, 4, 51820); err == nil {
-		t.Fatal("short path installed for full map lease")
+	if _, _, _, err := configuration(m, private, pub, peers, 4, 51820); err != nil {
+		t.Fatal("valid short route rejected", err)
 	}
 	read(short, "", "r1")
 	m.Network.Applications[0].Routes[1].ExpiresAt = end

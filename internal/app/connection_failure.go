@@ -54,12 +54,10 @@ func nativeConnectionFailure(err error, fallback connectivity.FailureKind) error
 		return connectivity.FailureTrust
 	case errors.Is(err, connectivity.ErrCredentialInvalid):
 		return connectivity.FailureCredentialInvalid
-	case errors.Is(err, connectivity.ErrCredentialExpired):
-		return connectivity.FailureCredential
 	case errors.Is(err, connectivity.ErrRevoked):
 		return connectivity.FailureRevoked
 	case errors.Is(err, connectivity.ErrExpired):
-		return connectivity.FailureMapExpired
+		return connectivity.FailureAccess
 	case errors.Is(err, connectivity.ErrDenied):
 		return connectivity.FailureAccess
 	case errors.Is(err, state.ErrStale):
@@ -80,7 +78,7 @@ func nativeConnectionFailure(err error, fallback connectivity.FailureKind) error
 func connectionFailureCode(err error) string {
 	switch {
 	case errors.Is(err, connectivity.ErrExpired):
-		return "signed_map_expired"
+		return "authority_expired"
 	case errors.Is(err, connectivity.ErrDenied):
 		return "access_denied"
 	case errors.Is(err, connectivity.ErrRevoked):
@@ -99,12 +97,6 @@ func connectionFailureCode(err error) string {
 		return "map_event_invalid"
 	case errors.Is(err, connectivity.ErrMapNotYetValid):
 		return "map_issue_time_future"
-	case errors.Is(err, connectivity.ErrMapAlreadyExpired):
-		return "map_expired_at_verification"
-	case errors.Is(err, connectivity.ErrMapCredentialBound):
-		return "map_exceeds_credential"
-	case errors.Is(err, connectivity.ErrMapTTL):
-		return "map_ttl_exceeded"
 	case errors.Is(err, connectivity.ErrMapEnvelope):
 		return "map_envelope_invalid"
 	case errors.Is(err, connectivity.ErrMapRelay):

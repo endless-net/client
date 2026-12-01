@@ -98,14 +98,14 @@ func testThreeSearchPeers(t *testing.T, hubWG searchTestBackend, hubAWG directPe
 		// Churn snapshots renew their transport plans while the test waits
 		// for packet loss detection. Keep endpoint grants valid across every
 		// such renewal, on both the userspace and native backends.
-		f.mapTTL = 2 * time.Minute
+		f.planTTL = 2 * time.Minute
 		now, _ := f.clock.Sample()
 		expires := now.Wall.Add(3 * time.Minute)
 		f.snapshot.Node.EndpointExpiresAt = &expires
 		for j := range f.snapshot.Peers {
 			f.snapshot.Peers[j].EndpointExpiresAt = &expires
 		}
-		f.withRelayLifetime(t, "relay.example:443", f.mapTTL)
+		f.withRelayLifetime(t, "relay.example:443", f.planTTL)
 		config := supervisorConfig{signals: testNetworkSignals{node: f.snapshot.Node.ID, peers: signals}, probeInterval: 500 * time.Millisecond, retry: time.Second, mtu: 576, maxPeers: 3}
 		if i == 0 && links.setupHub != nil {
 			hostRoute = links.setupHub(t, f, &config)
@@ -265,6 +265,9 @@ func testThreeSearchPeers(t *testing.T, hubWG searchTestBackend, hubAWG directPe
 		for step := 0; step < 3; step++ {
 			switch step {
 			case 0:
+				sample, _ := f.clock.Sample()
+				end := sample.Wall.Add(35 * time.Millisecond)
+				observer.EndpointExpiresAt = &end
 				f.snapshot.Peers = append(f.snapshot.Peers, observer)
 			case 1:
 				f.snapshot.Peers[2].Endpoint = "192.0.2.78:51820"
@@ -277,6 +280,10 @@ func testThreeSearchPeers(t *testing.T, hubWG searchTestBackend, hubAWG directPe
 			f.snapshot.Network.Revision++
 			f.clock.advance(time.Millisecond, time.Millisecond)
 			f.verify(t, &old)
+			if step == 0 {
+				// The observer lease lapses between map verification and native apply.
+				f.clock.advance(44*time.Millisecond, 44*time.Millisecond)
+			}
 			epoch := f.lease.MapEpoch(f.verified)
 			probe()
 			f.lease.PauseForApply(f.verified)

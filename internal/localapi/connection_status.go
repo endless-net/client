@@ -49,8 +49,6 @@ func connectionDetails(err error) *clientv0.Failure {
 		f.Code, f.ReasonKey = clientv0.ErrorCode_ERROR_CODE_UNAVAILABLE, "client.connection.state_unavailable"
 	case connectivity.FailureStateWrite:
 		f.Code, f.ReasonKey = clientv0.ErrorCode_ERROR_CODE_UNAVAILABLE, "client.connection.state_write_unconfirmed"
-	case connectivity.FailureMapExpired:
-		f.Code, f.ReasonKey, f.ActionOwner, f.Retryable = clientv0.ErrorCode_ERROR_CODE_POLICY_BLOCKED, "client.connection.signed_map_expired", clientv0.ActionOwner_ACTION_OWNER_USER, false
 	case connectivity.FailurePermissionRevoked:
 		f.Code, f.ReasonKey, f.ActionOwner, f.Retryable = clientv0.ErrorCode_ERROR_CODE_POLICY_BLOCKED, "client.connection.permission_revoked", clientv0.ActionOwner_ACTION_OWNER_ACCESS_ADMINISTRATOR, false
 	case connectivity.FailureAccess:

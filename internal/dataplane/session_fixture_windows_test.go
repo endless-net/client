@@ -87,12 +87,12 @@ func sessionSignedFixtureAt(t *testing.T, now time.Time) (*state.Store, *cleanup
 	}
 	expires := now.Add(time.Minute)
 	snapshot := coordinator.NetworkMapSnapshot{Revision: coordinator.MapRevision{Network: 1}, Network: coordinator.Network{ID: "network", AccountID: "account", CIDR: "100.70.0.0/24", Revision: 1}, Node: coordinator.Node{ID: "node", NetworkID: "network", PublicKey: base64.StdEncoding.EncodeToString(private.PublicKey().Bytes()), AssignedIP: "100.70.0.1", ApprovalState: "approved", Status: "online"}, Peers: []coordinator.Peer{{ID: "peer", NetworkID: "network", PublicKey: base64.StdEncoding.EncodeToString(peerKey.PublicKey().Bytes()), Endpoint: "192.0.2.1:51820", EndpointGeneration: 1, EndpointExpiresAt: &expires, AllowedIPs: []string{"100.70.0.2/32"}, ACLRestricted: true, ACLGrants: []coordinator.ACLGrant{{DestinationCIDRs: []string{"100.70.0.2/32"}, AllowedPorts: []coordinator.ACLPort{{Protocol: "tcp", Port: 443}}}}}}}
-	payload, err := coordinator.NetworkMapSigningPayload(snapshot, trust.KeyID, now, expires)
+	payload, err := coordinator.NetworkMapSigningPayload(snapshot, trust.KeyID, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256(payload)
-	snapshot.MapSignature = &coordinator.MapSignature{Version: 9, Algorithm: "ed25519-network-map-v9", KeyID: trust.KeyID, IssuedAt: now, ExpiresAt: expires, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, payload))}
+	snapshot.MapSignature = &coordinator.MapSignature{Version: 10, Algorithm: "ed25519-network-map-v10", KeyID: trust.KeyID, IssuedAt: now, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, payload))}
 	event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + snapshot.MapSignature.PayloadHash, To: snapshot.Revision, Snapshot: &snapshot, ResultSignature: snapshot.MapSignature}
 	raw, err = json.Marshal(event)
 	if err != nil {

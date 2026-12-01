@@ -222,7 +222,7 @@ func TestRelayCipherControlScopeQueueAndRevocation(t *testing.T) {
 func TestResourceRelayQueueAndReturnUseSignedPeerScope(t *testing.T) {
 	f := newCandidateFixture(t)
 	m := f.snapshot
-	end := m.MapSignature.ExpiresAt
+	end := *m.Peers[0].EndpointExpiresAt
 	peer := m.Peers[0]
 	peer.ACLGrants = nil
 	peer.IngressACLGrants = nil

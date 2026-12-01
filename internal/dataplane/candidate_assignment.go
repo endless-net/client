@@ -53,7 +53,7 @@ func signedPeerAssignment(m connectivity.Map, lease *connectivity.Lease, snapsho
 	}
 	plan := *peer.Transport
 	snapshot.Node = m.LocalCandidateNode(snapshot.Node, peer.ID)
-	if plan.LocalIntentGeneration != m.IntentGeneration() || coordinator.ValidatePeerTransportPlan(plan, snapshot.Network, snapshot.Node, peer, snapshot.Revision, snapshot.MapSignature.IssuedAt, snapshot.MapSignature.ExpiresAt) != nil || !lease.AllowsPeerPath(m, peer.ID) || !lease.WindowCurrent(m, plan.IssuedAt, plan.ExpiresAt, now) {
+	if plan.LocalIntentGeneration != m.IntentGeneration() || coordinator.ValidatePeerTransportPlan(plan, snapshot.Network, snapshot.Node, peer, snapshot.Revision, snapshot.MapSignature.IssuedAt) != nil || !lease.AllowsPeerPath(m, peer.ID) || !lease.WindowCurrent(m, plan.IssuedAt, plan.ExpiresAt, now) {
 		return candidateAssignment{}, ErrNoAuthority
 	}
 	// Bidirectional cryptographic transport is needed even for a one-way app

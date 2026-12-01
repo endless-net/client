@@ -341,14 +341,14 @@ func TestLinuxResourcePortDirectionExpiryAndPhysicalFallback(t *testing.T) {
 	now := time.Unix(1800000000, 0)
 	deadline := now.Add(30 * time.Second)
 	endpoint := deadline.Add(time.Minute)
-	m.MapSignature = &coordinator.MapSignature{IssuedAt: now, ExpiresAt: deadline}
+	m.MapSignature = &coordinator.MapSignature{IssuedAt: now}
 	m.Network.CIDR = "100.64.0.0/24"
 	m.Node.ID = "source"
 	m.Peers[0].ID = "router"
 	m.Peers[0].EndpointExpiresAt = &endpoint
 	host := coordinator.ServiceHost{NodeID: "router", PublicKey: m.Peers[0].PublicKey}
 	const subnet = "10.71.0.0/24"
-	m.Network.Applications = []coordinator.Application{{ID: "db", TargetType: "cidr", Target: subnet, Connectors: []coordinator.ServiceHost{host}, AllowedPorts: []coordinator.ServicePort{{Protocol: "tcp", Port: 443}}, Routes: []coordinator.ApplicationRoute{{Connector: host, Metric: 10, CIDRs: []string{subnet}, ExpiresAt: endpoint}}}}
+	m.Network.Applications = []coordinator.Application{{ID: "db", TargetType: "cidr", Target: subnet, Connectors: []coordinator.ServiceHost{host}, AllowedPorts: []coordinator.ServicePort{{Protocol: "tcp", Port: 443}}, Routes: []coordinator.ApplicationRoute{{Connector: host, Metric: 10, CIDRs: []string{subnet}, ExpiresAt: deadline}}}}
 	plan, err := prepareLinuxFilter(m, 4, 4)
 	if err != nil {
 		t.Fatal(err)
@@ -429,7 +429,7 @@ func TestLinuxRouterTransitBindsSourceRouteAndMasquerade(t *testing.T) {
 	m, _ := engineMap(t)
 	now := time.Unix(1800000000, 0)
 	end := now.Add(30 * time.Second)
-	m.MapSignature = &coordinator.MapSignature{IssuedAt: now, ExpiresAt: end}
+	m.MapSignature = &coordinator.MapSignature{IssuedAt: now}
 	m.Network.CIDR = "100.64.0.0/24"
 	m.Node.ID = "router"
 	m.Node.EndpointExpiresAt = &end
@@ -484,14 +484,21 @@ func TestLinuxRouterTransitBindsSourceRouteAndMasquerade(t *testing.T) {
 	m.Network.Applications[0].Sources[0] = source
 	short := end.Add(-time.Second)
 	m.Peers[0].EndpointExpiresAt = &short
-	if _, err := prepareLinuxFilter(m, 4, 5); err == nil {
-		t.Fatal("source lease shorter than map")
+	checkEnd := func() {
+		t.Helper()
+		plan, err := prepareLinuxFilter(m, 4, 5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		grants := plan.transit[netip.MustParsePrefix(target)]
+		if len(grants) != 1 || !grants[0].validUntil.Equal(short) {
+			t.Fatal("transit outlived its source or route", grants)
+		}
 	}
+	checkEnd()
 	m.Peers[0].EndpointExpiresAt = &end
 	m.Network.Applications[0].Routes[0].ExpiresAt = short
-	if _, err := prepareLinuxFilter(m, 4, 5); err == nil {
-		t.Fatal("router lease shorter than map")
-	}
+	checkEnd()
 }
 
 func TestLinuxExitRecipientFiltersOnlyInternetAndRetainsSubnet(t *testing.T) {
@@ -582,7 +589,7 @@ func TestLinuxExitRouterKeepsSubnetGrantIndependent(t *testing.T) {
 	m, _ := engineMap(t)
 	now := time.Unix(1800000000, 0)
 	end := now.Add(time.Minute)
-	m.MapSignature = &coordinator.MapSignature{IssuedAt: now, ExpiresAt: end}
+	m.MapSignature = &coordinator.MapSignature{IssuedAt: now}
 	m.Network.CIDR = "100.64.0.0/24"
 	m.Node.ID = "router"
 	m.Node.EndpointExpiresAt = &end

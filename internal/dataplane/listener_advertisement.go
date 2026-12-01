@@ -27,7 +27,7 @@ func (g *transportSupervisor) preparedListeners() []preparedListener {
 	port := socket.port
 	socket.mu.Unlock()
 	now, err := g.clock.Sample()
-	if err != nil || port == 0 || g.snapshot.MapSignature == nil || !g.lease.OriginalExpiryCurrent(g.current, g.snapshot.MapSignature.ExpiresAt, now.Wall) {
+	if err != nil || port == 0 || g.snapshot.MapSignature == nil {
 		return nil
 	}
 	mapping := socket.mappings()

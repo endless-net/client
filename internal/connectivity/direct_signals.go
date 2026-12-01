@@ -6,6 +6,8 @@ import (
 	"sync"
 	"time"
 
+	publicv1connect "github.com/endless-net/coordinator/api/publicquery/v1/publicqueryv1connect"
+
 	"connectrpc.com/connect"
 	"github.com/endless-net/client/api/transport"
 	wire "github.com/endless-net/coordinator/api/publicquery/v1"
@@ -98,12 +100,14 @@ func (t *Transport) sendSignals(ctx context.Context, session *deviceSession, que
 			}
 			send := func() error {
 				req := connect.NewRequest(&wire.SendDirectSignalRequest{Signal: &wire.DirectSignal{Control: raw}})
-				req.Header().Set("Authorization", "Bearer "+session.bearer)
 				callCtx := ctx
 				if c.Kind == transport.Committed {
 					var cancel context.CancelFunc
 					callCtx, cancel = context.WithTimeout(ctx, time.Second)
 					defer cancel()
+				}
+				if err := t.authorizeDeviceRequest(callCtx, session, publicv1connect.ConnectivityServiceSendDirectSignalProcedure, req.Msg, req.Header()); err != nil {
+					return err
 				}
 				_, err := client.SendDirectSignal(callCtx, req)
 				return err

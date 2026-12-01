@@ -2,20 +2,10 @@ package connectivity
 
 import (
 	"reflect"
-	"time"
 
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 )
-
-type pathDeadline struct {
-	uptime time.Duration
-	wall   time.Time
-}
-
-func (d pathDeadline) current(now ClockSample) bool {
-	return now.UpperUptime < d.uptime && now.Wall.Before(d.wall)
-}
 
 // since is the first cursor of this uninterrupted grant. Removing and
 // regranting a peer creates a new signal and cannot revive an old handler.

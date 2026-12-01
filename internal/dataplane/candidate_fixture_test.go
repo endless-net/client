@@ -43,8 +43,8 @@ type candidateFixture struct {
 	trust                  control.Announcement
 	lease                  *connectivity.Lease
 	verified               connectivity.Map
-	mapTTL                 time.Duration
-	planTTL                time.Duration
+
+	planTTL time.Duration
 }
 
 func newCandidateFixture(t *testing.T) *candidateFixture {
@@ -158,8 +158,8 @@ func (f *candidateFixture) verifyResult(t *testing.T, previous *state.MapCursor)
 	sample, _ := f.clock.Sample()
 	now := sample.Wall
 	expires := now.Add(45 * time.Second)
-	if f.mapTTL > 0 {
-		expires = now.Add(f.mapTTL)
+	if f.planTTL > 0 {
+		expires = now.Add(f.planTTL)
 	}
 	for i := range f.snapshot.Peers {
 		if f.snapshot.Peers[i].Transport == nil {
@@ -167,17 +167,15 @@ func (f *candidateFixture) verifyResult(t *testing.T, previous *state.MapCursor)
 		}
 		f.snapshot.Peers[i].Transport.IssuedAt = now
 		f.snapshot.Peers[i].Transport.ExpiresAt = expires
-		if f.planTTL > 0 {
-			f.snapshot.Peers[i].Transport.ExpiresAt = minTime(expires, now.Add(f.planTTL))
-		}
+
 		f.snapshot.Peers[i].Transport.Revision = f.snapshot.Revision
 	}
-	payload, err := coordinator.NetworkMapSigningPayload(f.snapshot, f.trust.KeyID, now, expires)
+	payload, err := coordinator.NetworkMapSigningPayload(f.snapshot, f.trust.KeyID, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256(payload)
-	signature := &coordinator.MapSignature{Version: 9, Algorithm: "ed25519-network-map-v9", KeyID: f.trust.KeyID, IssuedAt: now, ExpiresAt: expires, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapKey, payload))}
+	signature := &coordinator.MapSignature{Version: 10, Algorithm: "ed25519-network-map-v10", KeyID: f.trust.KeyID, IssuedAt: now, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapKey, payload))}
 	f.snapshot.MapSignature = signature
 	event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + signature.PayloadHash, To: f.snapshot.Revision, Snapshot: &f.snapshot, ResultSignature: signature}
 	raw, err := json.Marshal(event)

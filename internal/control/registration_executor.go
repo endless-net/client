@@ -185,7 +185,7 @@ func (e *RegistrationExecutor) apply(p state.Profile, result RegisteredResult, c
 		p.Registration.NextCallAt = registrationNextCall(a, now.Add(e.config.RetryInterval))
 		return p, nil
 	}
-	if result.AccountID != a.AccountID || result.NetworkID != a.NetworkID || result.NodeID == "" || result.response == nil || result.response.MapSignature == nil || !result.response.MapSignature.ExpiresAt.After(now) {
+	if result.AccountID != a.AccountID || result.NetworkID != a.NetworkID || result.NodeID == "" || result.response == nil || result.response.MapSignature == nil {
 		return p, ErrRegistrationProtocol
 	}
 	// A fresh verified result is the only path to Registered. The projection

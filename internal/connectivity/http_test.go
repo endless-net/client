@@ -79,7 +79,7 @@ func fixtureFrames(t *testing.T, records ...[]byte) []byte {
 }
 func assertNodeRequest(t *testing.T, r *http.Request, f *mapFixture) {
 	t.Helper()
-	if r.URL.Scheme != "https" || r.URL.Host != "control.example" || r.Header.Get("X-EndlessNet-Node-Credential") != "" || r.Header.Get("Authorization") != "Bearer "+testwire.DeviceControlSession() || r.Header.Get("Cookie") != "" {
+	if r.URL.Scheme != "https" || r.URL.Host != "control.example" || r.Header.Get("X-EndlessNet-Node-Credential") != "" || !testwire.HasDeviceProof(r.Header) || r.Header.Get("Cookie") != "" {
 		t.Fatal("node request changed origin/credential class")
 	}
 	if _, ok := r.Context().Deadline(); !ok {
@@ -100,14 +100,14 @@ func TestTransportStreamsMapsWithoutPromotingReplayAndPreservesRevocation(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := f.sign(t, nil, f.now, f.now.Add(time.Minute))
+	first := f.sign(t, nil, f.now)
 	cursor := state.MapCursor{Revision: f.value.Revision, PayloadHash: f.value.MapSignature.PayloadHash, IssuedAt: f.now}
 	f.now = f.now.Add(time.Second)
 	f.value.Revision.Network++
 	f.value.Network.Revision = f.value.Revision.Network
 	f.value.Node.Status = "revoked"
 	f.value.Peers = []coordinator.Peer{}
-	last := f.sign(t, &cursor, f.now, f.now.Add(time.Minute))
+	last := f.sign(t, &cursor, f.now)
 	calls := 0
 	transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 		calls++
@@ -146,7 +146,7 @@ func TestFullStreamReplayWaitsForNewMapWithoutRenewing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := f.sign(t, nil, f.now, f.now.Add(time.Minute))
+	raw := f.sign(t, nil, f.now)
 	first, err := v.Verify(t.Context(), raw, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -154,7 +154,7 @@ func TestFullStreamReplayWaitsForNewMapWithoutRenewing(t *testing.T) {
 	cursor := first.Cursor()
 	f.value.Network.Revision++
 	f.value.Revision.Network++
-	next := f.sign(t, &cursor, f.now, f.now.Add(time.Minute))
+	next := f.sign(t, &cursor, f.now)
 	tr := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 		opening := f.openingRecord(t, raw, watchRequest(t, r).Nonce)
 		return testwire.StreamResponse(r, io.NopCloser(bytes.NewReader(fixtureFrames(t, opening, next)))), nil
@@ -177,7 +177,7 @@ func TestTransportResumesExactUint64CursorAndClosesOnCancellation(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = v.Verify(context.Background(), f.sign(t, nil, f.now, f.now.Add(time.Minute)), nil)
+	_, err = v.Verify(context.Background(), f.sign(t, nil, f.now), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestTransportResumesExactUint64CursorAndClosesOnCancellation(t *testing.T) 
 	f.now = f.now.Add(time.Second)
 	end := f.now.Add(time.Minute)
 	f.value.Peers[0].EndpointExpiresAt = &end
-	raw := append(f.sign(t, &cursor, f.now, end), '\n')
+	raw := append(f.sign(t, &cursor, f.now), '\n')
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	closed := false
@@ -220,12 +220,12 @@ func (r streamDeadlineReader) Read([]byte) (int, error) {
 }
 
 func TestStreamRotationRequiresOwnDeadlineAndVerifiedMap(t *testing.T) {
-	for _, name := range []string{"scheduled", "parent-deadline", "credential-deadline", "early-eof", "idle", "empty-update", "partial-record"} {
+	for _, name := range []string{"scheduled", "parent-deadline", "peer-endpoint-deadline", "early-eof", "idle", "empty-update", "partial-record"} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f := newMapFixture(t)
 				expiry := f.now.Add(time.Minute)
-				if name == "credential-deadline" {
+				if name == "peer-endpoint-deadline" {
 					expiry = f.now.Add(time.Hour)
 					f.now = expiry.Add(-500 * time.Millisecond)
 					f.value.Peers[0].EndpointExpiresAt = &expiry
@@ -234,7 +234,7 @@ func TestStreamRotationRequiresOwnDeadlineAndVerifiedMap(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				raw := append(f.sign(t, nil, f.now, expiry), '\n')
+				raw := append(f.sign(t, nil, f.now), '\n')
 				transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 					opening := f.openingRecord(t, raw, watchRequest(t, r).Nonce)
 					body := io.MultiReader(bytes.NewReader(fixtureFrames(t, opening)), streamDeadlineReader{ctx: r.Context()})
@@ -254,24 +254,17 @@ func TestStreamRotationRequiresOwnDeadlineAndVerifiedMap(t *testing.T) {
 					}
 					return testwire.StreamResponse(r, io.NopCloser(body)), nil
 				})
-				if name == "credential-deadline" {
-					session, err := transport.deviceSession(t.Context(), v)
-					if err != nil {
-						t.Fatal(err)
-					}
-					session.expires = expiry
-				}
 				ctx := context.Background()
 				want := ErrUnavailable
 				switch name {
-				case "scheduled":
+				case "scheduled", "peer-endpoint-deadline":
 					want = ErrStreamRotation
 				case "parent-deadline":
 					parent, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 					defer cancel()
 					ctx = parent
 					want = context.DeadlineExceeded
-				case "credential-deadline", "partial-record":
+				case "partial-record":
 					want = context.DeadlineExceeded
 				case "idle":
 					transport.config.ReadIdleTimeout = 500 * time.Millisecond
@@ -300,7 +293,7 @@ func TestTransportRejectsBadStreamsAndBoundsIdleRecordsAndCapacity(t *testing.T)
 			if err != nil {
 				t.Fatal(err)
 			}
-			raw := append(f.sign(t, nil, f.now, f.now.Add(time.Minute)), '\n')
+			raw := append(f.sign(t, nil, f.now), '\n')
 			calls, received := 0, 0
 			transport := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
 				calls++
@@ -370,90 +363,29 @@ func TestTransportRejectsBadStreamsAndBoundsIdleRecordsAndCapacity(t *testing.T)
 	}
 }
 
-func TestDeviceSessionRefreshDeadline(t *testing.T) {
+func TestDeviceProofChangesForIdenticalRequestsAfterSleep(t *testing.T) {
 	f := newMapFixture(t)
 	v, err := NewVerifier(f.profile, f.config)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tr := transportFixture(t, f, nil)
-	first, err := tr.deviceSession(t.Context(), v)
+	session, err := tr.deviceSession(t.Context(), v)
 	if err != nil {
 		t.Fatal(err)
 	}
-	deadline := f.now.Add(55 * time.Minute)
-	f.now = deadline.Add(-time.Nanosecond)
-	cached, err := tr.deviceSession(t.Context(), v)
-	if err != nil || cached != first {
-		t.Fatal("session replaced before deadline", err)
-	}
-	f.now = deadline
-	renewed, err := tr.deviceSession(t.Context(), v)
-	if err != nil || renewed == first || !renewed.expires.After(first.expires) {
-		t.Fatal("session not renewed at fixed deadline", err)
-	}
-}
-
-func TestEndpointSessionExpiryReplay(t *testing.T) {
-	for _, tc := range []struct {
-		name                         string
-		expireDuringCall, denyReplay bool
-		wantCalls                    int
-	}{
-		{"policy denial", false, false, 1},
-		{"expires during call", true, false, 2},
-		{"second denial is final", true, true, 2},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newMapFixture(t)
-			input := coordinator.UpdateNodeEndpointRequest{Endpoint: "192.0.2.1:51820", Generation: 7, Status: "online", TTL: "30s"}
-			raw, err := json.Marshal(input)
-			if err != nil {
-				t.Fatal(err)
-			}
-			f.profile.Connection.EndpointGeneration = input.Generation
-			f.profile.Connection.EndpointRequest = &state.EndpointRequest{IntentGeneration: f.profile.Connection.Generation, Request: raw, Sent: true}
-			var calls, logins, dispatches int
-			var firstBody []byte
-			tr := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
-				calls++
-				body, err := io.ReadAll(r.Body)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if calls == 1 {
-					firstBody = body
-				} else if !bytes.Equal(firstBody, body) {
-					t.Fatal("replay changed endpoint request")
-				}
-				if calls == 1 || tc.denyReplay {
-					if tc.expireDuringCall {
-						f.now = f.now.Add(time.Hour)
-					}
-					return &http.Response{StatusCode: 403, Request: r, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"code":"permission_denied"}`))}, nil
-				}
-				receipt := coordinator.UpdateNodeEndpointResponse{SchemaVersion: 2, NodeID: "node", NetworkID: "network", Endpoint: input.Endpoint, Generation: input.Generation, Online: true, UpdatedAt: f.now, ExpiresAt: f.now.Add(30 * time.Second), Revision: coordinator.MapRevision{Network: 1}}
-				return testwire.UnaryResponse(r, testwire.EndpointReceipt(receipt))
-			})
-			rt := tr.calls.Transport
-			tr.calls.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
-				if r.URL.Path == publicqueryv1connect.ConnectivityServiceCompleteDeviceLoginProcedure {
-					logins++
-				}
-				return rt.RoundTrip(r)
-			})
-			result, err := tr.updateEndpoint(t.Context(), f.profile, f.config, func(context.Context) error { dispatches++; return nil })
-			if tc.expireDuringCall && !tc.denyReplay {
-				if err != nil || result.Generation != input.Generation {
-					t.Fatal("failed to recover", err)
-				}
-			} else if !errors.Is(err, ErrDenied) {
-				t.Fatal("lost access denial", err)
-			}
-			if calls != tc.wantCalls || logins != tc.wantCalls || dispatches != tc.wantCalls {
-				t.Fatalf("calls=%d logins=%d dispatches=%d, want %d", calls, logins, dispatches, tc.wantCalls)
-			}
-		})
+	req := &wire.WatchMapsRequest{NodeId: v.node}
+	var previous string
+	for i := 0; i < 2; i++ {
+		h := make(http.Header)
+		if err := tr.authorizeDeviceRequest(t.Context(), session, publicqueryv1connect.ConnectivityServiceWatchMapsProcedure, req, h); err != nil {
+			t.Fatal(err)
+		}
+		if !testwire.HasDeviceProof(h) || h.Get("Authorization") == previous {
+			t.Fatal("missing or reused proof")
+		}
+		previous = h.Get("Authorization")
+		f.now = f.now.Add(24 * time.Hour)
 	}
 }
 
@@ -573,7 +505,7 @@ func TestTransportRequiresBoundedPublicHTTPPolicy(t *testing.T) {
 }
 
 func TestOpeningMapUsesSignedTimeAndRejectsInvalidAuthority(t *testing.T) {
-	for _, name := range []string{"ahead", "behind", "resync", "missing", "nonce", "hash", "proof-signature", "map-signature", "rollback", "delayed-expiry", "cancel"} {
+	for _, name := range []string{"ahead", "behind", "resync", "missing", "nonce", "hash", "proof-signature", "map-signature", "rollback", "delivery-delay", "cancel"} {
 		t.Run(name, func(t *testing.T) {
 			f := newMapFixture(t)
 			clock := &leaseClock{sample: ClockSample{Wall: f.now, Uptime: time.Hour, UpperUptime: time.Hour, Epoch: "fixture-runtime"}}
@@ -582,8 +514,8 @@ func TestOpeningMapUsesSignedTimeAndRejectsInvalidAuthority(t *testing.T) {
 			if name == "behind" {
 				issued = f.now.Add(-1200 * time.Millisecond)
 			}
-			expires := issued.Add(30 * time.Second)
-			raw := f.sign(t, nil, issued, expires)
+
+			raw := f.sign(t, nil, issued)
 			if name == "rollback" {
 				f.profile.Connection.MapCursor = &state.MapCursor{
 					Revision: coordinator.MapRevision{Network: f.value.Revision.Network + 1}, PayloadHash: strings.Repeat("a", 64), IssuedAt: issued,
@@ -622,7 +554,7 @@ func TestOpeningMapUsesSignedTimeAndRejectsInvalidAuthority(t *testing.T) {
 					opening = bytes.Replace(opening, []byte(event.TimeProof.Signature), []byte(strings.Repeat("A", 86)), 1)
 				case "map-signature":
 					opening = bytes.ReplaceAll(opening, []byte(f.value.MapSignature.Signature), []byte(strings.Repeat("A", 86)))
-				case "delayed-expiry":
+				case "delivery-delay":
 					clock.advance(0, 30*time.Second)
 				case "cancel":
 					cancel()
@@ -639,12 +571,10 @@ func TestOpeningMapUsesSignedTimeAndRejectsInvalidAuthority(t *testing.T) {
 			})
 			want, wantReceived := ErrMap, 0
 			switch name {
-			case "ahead", "behind", "resync":
+			case "ahead", "behind", "resync", "delivery-delay":
 				want, wantReceived = done, 1
 			case "rollback":
 				want = ErrStale
-			case "delayed-expiry":
-				want = ErrExpired
 			case "cancel":
 				want = context.Canceled
 			}
@@ -668,8 +598,8 @@ func TestOpeningMapLeaseCountsRoundTripSleepAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	issued := f.now.Add(1200 * time.Millisecond)
-	expires := issued.Add(30 * time.Second)
-	raw := f.sign(t, nil, issued, expires)
+
+	raw := f.sign(t, nil, issued)
 	var firstNonce string
 	var first []byte
 	var received int
@@ -716,7 +646,7 @@ func TestOpeningMapLeaseCountsRoundTripSleepAndRestart(t *testing.T) {
 	f.now = f.now.Add(2 * time.Second)
 	clock.advance(2*time.Second, 0)
 	cursor := accepted.Cursor()
-	updated, err := v.Verify(t.Context(), f.sign(t, &cursor, f.now, f.now.Add(20*time.Second)), &cursor)
+	updated, err := v.Verify(t.Context(), f.sign(t, &cursor, f.now), &cursor)
 	if err != nil || lease.Confirm(updated) != nil || !lease.Permit(true) || lease.OriginalExpiryCurrent(accepted, nestedEnd, f.now) {
 		t.Fatal("map refresh renewed the original Relay credential", err)
 	}
@@ -748,10 +678,10 @@ func TestOpeningTimeProofCannotAuthorizeLaterStreamRecords(t *testing.T) {
 					uptime := time.Hour + time.Since(started)
 					return ClockSample{Wall: f.config.Now(), Uptime: uptime, UpperUptime: uptime, Epoch: "fixture-runtime"}, nil
 				})
-				first := f.sign(t, nil, f.now, f.now.Add(time.Minute))
+				first := f.sign(t, nil, f.now)
 				cursor := state.MapCursor{Revision: f.value.Revision, PayloadHash: f.value.MapSignature.PayloadHash, IssuedAt: f.now}
 				issued := f.now.Add(50 * time.Millisecond)
-				later := f.sign(t, &cursor, issued, f.now.Add(time.Minute))
+				later := f.sign(t, &cursor, issued)
 				v, err := NewVerifier(f.profile, f.config)
 				if err != nil {
 					t.Fatal(err)
@@ -815,7 +745,7 @@ func TestDeviceStreamRotatesAndBlocksWithoutMovingMapCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := f.sign(t, nil, f.now, f.now.Add(time.Minute))
+	raw := f.sign(t, nil, f.now)
 	var access *deviceSession
 	var before state.MapCursor
 	var mapped Map
@@ -848,6 +778,10 @@ func TestDeviceStreamRotatesAndBlocksWithoutMovingMapCursor(t *testing.T) {
 		return testwire.StreamResponse(r, io.NopCloser(bytes.NewReader(frames))), nil
 	})
 	access, err = tr.deviceSession(t.Context(), v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	access.relay, err = tr.getDeviceRelayAccess(t.Context(), v, access)
 	if err != nil {
 		t.Fatal(err)
 	}

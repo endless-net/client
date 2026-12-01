@@ -6,6 +6,8 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 
+	publicv1connect "github.com/endless-net/coordinator/api/publicquery/v1/publicqueryv1connect"
+
 	"connectrpc.com/connect"
 	"github.com/endless-net/client/internal/state"
 	contract "github.com/endless-net/coordinator/api/enrollment"
@@ -33,7 +35,7 @@ func CaptureDirectStop(ctx context.Context, p state.Profile, c VerifierConfig, r
 		return nil, err
 	}
 	if end := c.Now(); end.Before(at) {
-		return nil, ErrCredentialExpired
+		return nil, ErrClock
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -53,7 +55,7 @@ func observeDirectStop(ctx context.Context, p state.Profile, v *Verifier, ch *wi
 	}
 	now := v.config.Now()
 	if readback.VerifiedAt.After(now) {
-		return nil, empty, ErrCredentialExpired
+		return nil, empty, ErrClock
 	}
 	obs := &wire.DirectStopObservation{Challenge: ch, VerifiedAt: timestamppb.New(readback.VerifiedAt), PacketSwitchDrained: true, NativePeerAbsent: true}
 	payload, err := contract.DirectStopPayload(obs)
@@ -87,8 +89,11 @@ func (t *Transport) ReportStoppedDirectPaths(parent context.Context, p state.Pro
 			return err
 		}
 		get := connect.NewRequest(&wire.GetDirectStopChallengeRequest{NodeId: v.node})
-		get.Header().Set("Authorization", "Bearer "+session.bearer)
 		call, cancel := context.WithTimeout(parent, t.config.CallTimeout)
+		if err := t.authorizeDeviceRequest(call, session, publicv1connect.ConnectivityServiceGetDirectStopChallengeProcedure, get.Msg, get.Header()); err != nil {
+			cancel()
+			return err
+		}
 		reply, err := client.GetDirectStopChallenge(call, get)
 		cancel()
 		if err != nil {
@@ -105,13 +110,16 @@ func (t *Transport) ReportStoppedDirectPaths(parent context.Context, p state.Pro
 			return err
 		}
 		req := connect.NewRequest(report)
-		req.Header().Set("Authorization", "Bearer "+session.bearer)
 		// A lost response may follow a committed observation. Retry only the same signed bytes.
 		for attempt := 0; attempt < 2; attempt++ {
 			if parent.Err() != nil {
 				return parent.Err()
 			}
 			call, cancel = context.WithTimeout(parent, t.config.CallTimeout)
+			if err := t.authorizeDeviceRequest(call, session, publicv1connect.ConnectivityServiceReportDirectStopProcedure, req.Msg, req.Header()); err != nil {
+				cancel()
+				return err
+			}
 			accepted, reportErr := client.ReportDirectStop(call, req)
 			cancel()
 			if reportErr != nil {

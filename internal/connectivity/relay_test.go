@@ -37,7 +37,7 @@ func TestMapRelayEndpoints(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			raw := f.sign(t, nil, f.now.Add(-time.Second), f.now.Add(time.Minute))
+			raw := f.sign(t, nil, f.now.Add(-time.Second))
 			value, err := verifier.Verify(t.Context(), raw, nil)
 			if name == "valid" {
 				if err != nil {
@@ -64,9 +64,9 @@ func TestDeviceGrantRequiresSignatureAndDeviceSessionBinding(t *testing.T) {
 	}
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{63}, 32))
 	b := deviceBinding{origin: f.trust.Origin, network: f.value.Network.ID, node: f.value.Node.ID, wireGuard: f.value.Node.PublicKey, identity: "enp_" + base64.RawURLEncoding.EncodeToString(f.profile.Keys.IdentityPrivate[32:])}
-	s := deviceSession{binding: b, id: "session-A", expires: f.now.Add(time.Hour), key: f.profile.Keys.IdentityPrivate}
+	s := deviceSession{binding: b, id: "session-A", now: f.config.Now, key: f.profile.Keys.IdentityPrivate}
 	base := relay.DeviceClaims{Algorithm: relay.CredentialAlgorithm, KeyID: trust.RelayTrustBundle.ActiveKeyID, Issuer: b.origin, Audience: relay.RelayAudience, Scope: relay.RelayConnectScope, WireGuardPublicKey: b.wireGuard, IdentityPublicKey: b.identity, NetworkID: b.network, NodeID: b.node, SessionID: s.id, AccessRevision: 3, ExpiresAt: f.now.Add(time.Minute)}
-	for _, name := range []string{"valid", "issuer", "network", "node", "identity", "wg", "session", "revision", "expired", "after-session", "signature", "wrong-key"} {
+	for _, name := range []string{"valid", "issuer", "network", "node", "identity", "wg", "session", "revision", "expired", "signature", "wrong-key"} {
 		t.Run(name, func(t *testing.T) {
 			c := base
 			switch name {
@@ -86,8 +86,6 @@ func TestDeviceGrantRequiresSignatureAndDeviceSessionBinding(t *testing.T) {
 				c.AccessRevision++
 			case "expired":
 				c.ExpiresAt = f.now
-			case "after-session":
-				c.ExpiresAt = s.expires.Add(time.Second)
 			case "wrong-key":
 				c.KeyID = trust.TrustBundle.ActiveKeyID
 			}

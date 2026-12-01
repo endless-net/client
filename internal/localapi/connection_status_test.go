@@ -110,7 +110,6 @@ func TestRecoveryFailuresRemainDistinctAndSafe(t *testing.T) {
 		connectivity.FailureStateWrite:           "client.connection.state_write_unconfirmed",
 		connectivity.FailureTrust:                "client.connection.trust_required",
 		connectivity.FailureCredential:           "client.connection.credential_expired",
-		connectivity.FailureMapExpired:           "client.connection.signed_map_expired",
 		connectivity.FailurePermissionRevoked:    "client.connection.permission_revoked",
 		connectivity.FailureAccess:               "client.connection.access_denied",
 		connectivity.FailureRevoked:              "client.connection.registration_revoked",

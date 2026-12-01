@@ -32,7 +32,7 @@ func TestServiceDNSUsesCurrentHostGrantsAndNeverForwardsExpiredName(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := f.sign(t, nil, f.now, f.now.Add(time.Minute))
+	raw := f.sign(t, nil, f.now)
 	verified, err := v.Verify(t.Context(), raw, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestServiceDNSExpiresEachApprovedHostIndependently(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := verifier.Verify(t.Context(), f.sign(t, nil, f.now, f.now.Add(time.Minute)), nil)
+	m, err := verifier.Verify(t.Context(), f.sign(t, nil, f.now), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestServiceDNSExpiresEachApprovedHostIndependently(t *testing.T) {
 	if !ok || len(rr) != 1 || rr[0].Body.(*dnsmessage.AResource).A != [4]byte{100, 70, 0, 77} {
 		t.Fatal("independent host expiry", rr)
 	}
-	now = f.value.MapSignature.ExpiresAt
+	now = *second.EndpointExpiresAt
 	if _, ok := routes.serviceRecords("build.internal"); ok {
 		t.Fatal("all-protocol grant outlived map")
 	}

@@ -46,7 +46,7 @@ type servicePeerAuthority struct {
 func servicePeerAuthorities(m contract.NetworkMapSnapshot) map[contract.ServiceHost]servicePeerAuthority {
 	peers := map[contract.ServiceHost]servicePeerAuthority{}
 	for _, p := range m.Peers {
-		if !p.ACLRestricted || p.NetworkID != m.Network.ID || len(p.AllowedIPs) != 1 {
+		if p.EndpointExpiresAt == nil || !p.ACLRestricted || p.NetworkID != m.Network.ID || len(p.AllowedIPs) != 1 {
 			continue
 		}
 		prefix, err := netip.ParsePrefix(p.AllowedIPs[0])
@@ -58,7 +58,7 @@ func servicePeerAuthorities(m contract.NetworkMapSnapshot) map[contract.ServiceH
 			if len(g.DestinationCIDRs) != 1 || g.DestinationCIDRs[0] != p.AllowedIPs[0] {
 				continue
 			}
-			end := m.MapSignature.ExpiresAt
+			end := *p.EndpointExpiresAt
 			if g.ValidUntil != nil && g.ValidUntil.Before(end) {
 				end = *g.ValidUntil
 			}
@@ -159,9 +159,15 @@ func CompileMapDNS(m contract.NetworkMapSnapshot, current func(time.Time) bool) 
 		if err != nil {
 			return DNSRoutes{}, err
 		}
+		var latest time.Time
+		for _, route := range app.Routes {
+			if route.ExpiresAt.After(latest) {
+				latest = route.ExpiresAt
+			}
+		}
 		for _, p := range prefixes {
 			rr := dnsmessage.Resource{Header: dnsmessage.ResourceHeader{Name: owner, Class: dnsmessage.ClassINET, Type: dnsmessage.TypeA}, Body: &dnsmessage.AResource{A: p.Addr().As4()}}
-			r.services[name] = append(r.services[name], serviceAddress{rr, m.MapSignature.ExpiresAt})
+			r.services[name] = append(r.services[name], serviceAddress{rr, latest})
 		}
 	}
 	return r, nil

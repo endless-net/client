@@ -266,7 +266,7 @@ func recipientRulesForPaths(m coordinator.NetworkMapSnapshot, paths []connectivi
 			}
 			if !slices.Contains(app.Connectors, local) {
 				for _, route := range app.Routes {
-					if !route.ExpiresAt.Before(m.MapSignature.ExpiresAt) {
+					if route.ExpiresAt.After(m.MapSignature.IssuedAt) {
 						routers[route.Connector.NodeID] = true
 					}
 				}
@@ -281,10 +281,13 @@ func recipientRulesForPaths(m coordinator.NetworkMapSnapshot, paths []connectivi
 		id := path.Route.Connector.NodeID
 		r := rules[path.Prefix]
 		if r.ports == nil {
-			r = resourcePacketRule{end: m.MapSignature.ExpiresAt, peer: id, ports: make(map[coordinator.ACLPort]bool)}
+			r = resourcePacketRule{end: path.Route.ExpiresAt, peer: id, ports: make(map[coordinator.ACLPort]bool)}
 			if path.Prefix.Bits() == 0 {
 				r.exitOverlay = overlay
 			}
+		}
+		if path.Route.ExpiresAt.Before(r.end) {
+			r.end = path.Route.ExpiresAt
 		}
 		for _, port := range apps[path.ApplicationID].AllowedPorts {
 			r.ports[coordinator.ACLPort{Protocol: port.Protocol, Port: int(port.Port)}] = true

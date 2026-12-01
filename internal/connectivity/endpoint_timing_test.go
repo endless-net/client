@@ -2,7 +2,7 @@ package connectivity
 
 import (
 	"encoding/json"
-	"errors"
+
 	"net/http"
 	"testing"
 	"time"
@@ -13,7 +13,7 @@ import (
 )
 
 func TestEndpointTransportAcceptsBoundReceiptWithServerClockAhead(t *testing.T) {
-	for _, beyondCredential := range []bool{false, true} {
+	for _, skew := range []time.Duration{1200 * time.Millisecond, time.Hour - time.Second} {
 		f := newMapFixture(t)
 		input := coordinator.UpdateNodeEndpointRequest{
 			Endpoint: "192.0.2.1:51820", Generation: 1, Status: "online", TTL: "30s",
@@ -26,10 +26,7 @@ func TestEndpointTransportAcceptsBoundReceiptWithServerClockAhead(t *testing.T) 
 		f.profile.Connection.EndpointRequest = &state.EndpointRequest{
 			IntentGeneration: f.profile.Connection.Generation, Request: command, Sent: true,
 		}
-		updatedAt := f.now.Add(1200 * time.Millisecond)
-		if beyondCredential {
-			updatedAt = f.now.Add(time.Hour - time.Second)
-		}
+		updatedAt := f.now.Add(skew)
 		ack := coordinator.UpdateNodeEndpointResponse{
 			SchemaVersion: 2, NodeID: "node", NetworkID: "network", Endpoint: input.Endpoint,
 			Generation: input.Generation, Online: true, UpdatedAt: updatedAt,
@@ -44,11 +41,7 @@ func TestEndpointTransportAcceptsBoundReceiptWithServerClockAhead(t *testing.T) 
 		if calls != 1 {
 			t.Fatal("endpoint acknowledgement changed dispatch count", calls)
 		}
-		if beyondCredential {
-			if !errors.Is(err, ErrEndpointUncertain) || result.Generation != 0 {
-				t.Fatal("acknowledgement exceeded credential expiry", err)
-			}
-		} else if err != nil || !result.UpdatedAt.Equal(updatedAt) || !result.UpdatedAt.After(f.config.Now()) {
+		if err != nil || !result.UpdatedAt.Equal(updatedAt) || !result.UpdatedAt.After(f.config.Now()) {
 			t.Fatal("matching acknowledgement was rejected because the server clock is ahead", err)
 		}
 	}

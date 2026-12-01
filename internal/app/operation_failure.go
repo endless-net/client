@@ -111,8 +111,6 @@ func operationFailureCode(err error) string {
 		return "state_write_uncertain"
 	case errors.Is(err, state.ErrCapacity):
 		return "state_capacity"
-	case errors.Is(err, connectivity.ErrCredentialExpired):
-		return "credential_expired"
 	default:
 		if rpcStatus, ok := status.FromError(err); ok {
 			return "grpc_" + rpcStatus.Code().String()

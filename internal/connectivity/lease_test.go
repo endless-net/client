@@ -42,7 +42,7 @@ func leaseFixture(t *testing.T, ttl time.Duration) (*mapFixture, Map, *leaseCloc
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := v.Verify(context.Background(), f.sign(t, nil, f.now, end), nil)
+	m, err := v.Verify(context.Background(), f.sign(t, nil, f.now), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestNativeWallDeadlineAccountsForSkewAndElapsedUptime(t *testing.T) {
 func TestLeaseCurrentMapExposesOnlyAcceptedImmutableResultAndDoesNotGrantTraffic(t *testing.T) {
 	_, m, _, l, cancel := leaseFixture(t, 30*time.Second)
 	defer cancel()
-	if !l.CurrentMap().ExpiresAt().IsZero() {
+	if l.CurrentMap().Cursor().PayloadHash != "" {
 		t.Fatal("new lease exposed unconfirmed input")
 	}
 	if err := l.Confirm(m); err != nil {
@@ -140,7 +140,7 @@ func TestEndpointRenewalKeepsEstablishedPathUntilOriginalDeadline(t *testing.T) 
 		t.Fatal(err)
 	}
 	cursor := old.Cursor()
-	next, err := v.Verify(t.Context(), f.sign(t, &cursor, f.now.Add(time.Second), end), &cursor)
+	next, err := v.Verify(t.Context(), f.sign(t, &cursor, f.now.Add(time.Second)), &cursor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestEndpointRenewalKeepsEstablishedPathUntilOriginalDeadline(t *testing.T) 
 		t.Fatal("path continuity lost or stale map became current")
 	}
 	clock.advance(30*time.Second, 30*time.Second)
-	if lease.AllowsPathMap(old) || !lease.Permit(true) {
+	if lease.WindowCurrent(old, time.Time{}, *old.snapshot.Peers[0].EndpointExpiresAt, clock.sample.Wall) || !lease.Permit(true) {
 		t.Fatal("old and new path deadlines conflated")
 	}
 	peer := next.snapshot.Peers[0].ID
@@ -175,7 +175,7 @@ func TestEndpointRenewalKeepsEstablishedPathUntilOriginalDeadline(t *testing.T) 
 	f.value.Network.Revision++
 	f.value.Revision.Network++
 	cursor = next.Cursor()
-	restricted, err := v.Verify(t.Context(), f.sign(t, &cursor, f.now.Add(31*time.Second), end), &cursor)
+	restricted, err := v.Verify(t.Context(), f.sign(t, &cursor, f.now.Add(31*time.Second)), &cursor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +305,7 @@ func TestLeaseRevocationAndIntentCancellationHaveNoGrace(t *testing.T) {
 					t.Fatal(err)
 				}
 				cursor := m.Cursor()
-				denial, err := v.Verify(context.Background(), f.sign(t, &cursor, f.now, f.now.Add(time.Minute)), &cursor)
+				denial, err := v.Verify(context.Background(), f.sign(t, &cursor, f.now), &cursor)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -356,7 +356,7 @@ func TestLeaseRequiresExactIntentAndReceiptClockAndNeverRestoresFromCursor(t *te
 
 func TestVerifierRetainsDurableCursorFloorWhenCallerOmitsOrLowersIt(t *testing.T) {
 	f := newMapFixture(t)
-	raw := f.sign(t, nil, f.now, f.now.Add(time.Minute))
+	raw := f.sign(t, nil, f.now)
 	f.profile.Connection.MapCursor = &state.MapCursor{Revision: f.value.Revision, PayloadHash: f.value.MapSignature.PayloadHash, IssuedAt: f.now}
 	v, err := NewVerifier(f.profile, f.config)
 	if err != nil {
@@ -391,7 +391,7 @@ func TestLeaseOnlyFreshConfirmationReenablesNewFlows(t *testing.T) {
 		t.Fatal(err)
 	}
 	cursor := m.Cursor()
-	fresh, err := v.Verify(context.Background(), f.sign(t, &cursor, f.now, end), &cursor)
+	fresh, err := v.Verify(context.Background(), f.sign(t, &cursor, f.now), &cursor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +403,7 @@ func TestLeaseOnlyFreshConfirmationReenablesNewFlows(t *testing.T) {
 func TestLeaseSamplingUncertaintyCanOnlyShortenDeadline(t *testing.T) {
 	f, m, clock, _, cancel := leaseFixture(t, 30*time.Second)
 	defer cancel()
-	end := m.ExpiresAt()
+	end := m.verified.Wall.Add(30 * time.Second)
 	m.snapshot.Node.KeyExpiryEnabled, m.snapshot.Node.KeyExpiresAt = true, &end
 	clock.mu.Lock()
 	clock.sample.Uptime += time.Millisecond

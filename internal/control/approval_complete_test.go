@@ -28,7 +28,7 @@ func (f *approvalFixture) enrolled(t *testing.T) {
 	f.result = coordinator.RegisterNodeResponse{SchemaVersion: coordinator.SchemaVersion, IdempotencyID: f.request.IdempotencyID, RegistrationBinding: coordinator.RegistrationIdentityProofBinding(f.request),
 		Network: coordinator.Network{ID: f.view.NetworkID, AccountID: f.view.AccountID},
 		Node:    coordinator.Node{ID: "node", NetworkID: f.view.NetworkID, Hostname: f.request.Hostname, IdentityPublicKey: f.request.IdentityPublicKey, PublicKey: f.request.PublicKey, DeviceFingerprint: f.request.DeviceFingerprint}}
-	f.sign(t, keyID, f.now.Add(time.Hour))
+	f.sign(t, keyID, f.now.Add(-time.Second))
 }
 
 func TestApprovalCompleteVerifiesOriginalDeviceReceiptAndPurposeCredential(t *testing.T) {
@@ -69,7 +69,7 @@ func TestApprovalCompleteVerifiesOriginalDeviceReceiptAndPurposeCredential(t *te
 }
 
 func TestApprovalCompleteRejectsUnboundUnsignedOrPartialRegistration(t *testing.T) {
-	for _, name := range []string{"missing", "approved-with-credential", "account", "network", "node", "node-network", "operation", "binding", "wg", "identity", "fingerprint", "hostname", "signature", "purpose", "expired", "owner", "receipt", "completed", "duplicate", "created-status"} {
+	for _, name := range []string{"missing", "approved-with-credential", "account", "network", "node", "node-network", "operation", "binding", "wg", "identity", "fingerprint", "hostname", "signature", "purpose", "future-issue", "owner", "receipt", "completed", "duplicate", "created-status"} {
 		t.Run(name, func(t *testing.T) {
 			f := newApprovalFixture(t, false)
 			f.approve()
@@ -106,15 +106,15 @@ func TestApprovalCompleteRejectsUnboundUnsignedOrPartialRegistration(t *testing.
 				f.result.Node.Hostname = "foreign"
 			case "signature":
 				f.key = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{12}, 32))
-				f.sign(t, keyID, f.now.Add(time.Hour))
+				f.sign(t, keyID, f.now.Add(-time.Second))
 			case "purpose":
 				var bundles signing.ServerKeyResponse
 				if json.Unmarshal(f.announcement.Bundle, &bundles) != nil {
 					t.Fatal("trust fixture invalid")
 				}
-				f.sign(t, bundles.RelayTrustBundle.ActiveKeyID, f.now.Add(time.Hour))
-			case "expired":
-				f.sign(t, keyID, f.now)
+				f.sign(t, bundles.RelayTrustBundle.ActiveKeyID, f.now.Add(-time.Second))
+			case "future-issue":
+				f.sign(t, keyID, f.now.Add(maxEnrollmentServerLead+time.Second))
 			case "owner":
 				f.view.ApprovedByUserID = "other-owner"
 			case "receipt":
@@ -208,7 +208,7 @@ func TestApprovalCompleteNeverDispatchesPendingOrExpiredNormalWaiting(t *testing
 }
 
 func TestDirectRegistrationRetainsNativeSessionGateAfterSharedCredentialVerification(t *testing.T) {
-	for _, expiry := range []string{"missing", "expired"} {
+	for _, expiry := range []string{"missing", "future-issue"} {
 		t.Run(expiry, func(t *testing.T) {
 			f := newRegistrationFixture(t)
 			if expiry == "missing" {

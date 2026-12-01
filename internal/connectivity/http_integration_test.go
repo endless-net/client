@@ -34,13 +34,13 @@ func TestPublicTLSMapTransportReceivesBeforeEOFAndThenSignedRevoke(t *testing.T)
 	}
 	f := newMapFixture(t)
 	firstIssued := f.now.Add(1200 * time.Millisecond)
-	first := f.sign(t, nil, firstIssued, f.now.Add(time.Minute))
+	first := f.sign(t, nil, firstIssued)
 	cursor := state.MapCursor{Revision: f.value.Revision, PayloadHash: f.value.MapSignature.PayloadHash, IssuedAt: firstIssued}
 	issued := firstIssued.Add(time.Second)
 	f.value.Node.Status = "revoked"
 	f.value.Peers = []coordinator.Peer{}
 	// Billing can suspend membership while Coordinator's network revision stays fixed.
-	last := append(f.sign(t, &cursor, issued, issued.Add(time.Minute)), '\n')
+	last := append(f.sign(t, &cursor, issued), '\n')
 	firstReceived := make(chan struct{})
 	var keyCredentialLeak atomic.Bool
 	var mapCalls atomic.Int32
@@ -58,7 +58,7 @@ func TestPublicTLSMapTransportReceivesBeforeEOFAndThenSignedRevoke(t *testing.T)
 	}})
 	mux.Handle(signingapiconnect.BootstrapServiceGetBootstrapProcedure, bootstrapHandler)
 	_, mapsHandler := publicqueryv1connect.NewConnectivityServiceHandler(mapOwner{watch: func(ctx context.Context, r *connect.Request[wire.WatchMapsRequest], stream *connect.ServerStream[wire.WatchMapsResponse]) error {
-		if r.Msg.NodeId != "node" || r.Header().Get("X-EndlessNet-Node-Credential") != "" || r.Header().Get("Authorization") != "Bearer "+testwire.DeviceControlSession() {
+		if r.Msg.NodeId != "node" || r.Header().Get("X-EndlessNet-Node-Credential") != "" || !testwire.HasDeviceProof(r.Header()) {
 			return connect.NewError(connect.CodePermissionDenied, errors.New("denied"))
 		}
 		mapCalls.Add(1)
@@ -190,12 +190,12 @@ func TestPublicTLSMapTransportReceivesBeforeEOFAndThenSignedRevoke(t *testing.T)
 	f.value.Node.Status = "online"
 	f.value.Revision.Network++
 	f.value.Network.Revision = f.value.Revision.Network
-	fresh := f.sign(t, nil, f.now, f.now.Add(time.Minute))
-	if got, err := v.VerifySnapshot(ctx, fresh, nil); err != nil || got.Denied() || got.ExpiresAt().IsZero() {
+	fresh := f.sign(t, nil, f.now)
+	if got, err := v.VerifySnapshot(ctx, fresh, nil); err != nil || got.Denied() || got.Cursor().PayloadHash == "" {
 		t.Fatalf("authorized map-key rotation did not accept the fresh map: %v", err)
 	}
 	bootstrapResponse.Store(original)
-	if got, err := v.VerifySnapshot(ctx, fresh, nil); !errors.Is(err, ErrTrust) || !got.ExpiresAt().IsZero() {
+	if got, err := v.VerifySnapshot(ctx, fresh, nil); !errors.Is(err, ErrTrust) || got.Cursor().PayloadHash != "" {
 		t.Fatalf("rollback after rotation did not fail closed: %v", err)
 	}
 }

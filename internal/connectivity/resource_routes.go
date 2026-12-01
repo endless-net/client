@@ -320,7 +320,7 @@ func validateIPv4ResourceRoutes(m coordinator.NetworkMapSnapshot, limit int, for
 		}
 		own := false
 		for _, route := range app.Routes {
-			if route.ExpiresAt.Before(m.MapSignature.ExpiresAt) {
+			if !route.ExpiresAt.After(m.MapSignature.IssuedAt) {
 				return ErrMap
 			}
 			if route.Connector == local {
@@ -336,7 +336,7 @@ func validateIPv4ResourceRoutes(m coordinator.NetworkMapSnapshot, limit int, for
 		seen := make(map[string]bool, len(app.Sources))
 		for _, source := range app.Sources {
 			peer, ok := peers[source.NodeID]
-			if !ok || source.NodeID == local.NodeID || source.PublicKey != peer.PublicKey || seen[source.NodeID] || peer.EndpointExpiresAt == nil || peer.EndpointExpiresAt.Before(m.MapSignature.ExpiresAt) {
+			if !ok || source.NodeID == local.NodeID || source.PublicKey != peer.PublicKey || seen[source.NodeID] || peer.EndpointExpiresAt == nil {
 				return ErrMap
 			}
 			seen[source.NodeID] = true

@@ -86,15 +86,15 @@ func newRegistrationFixture(t *testing.T) registrationFixture {
 	f := registrationFixture{store: e.store, memory: server.memory, p: p, request: request, original: original, announcement: announcement, key: key, now: *clock}
 	f.result = coordinator.RegisterNodeResponse{SchemaVersion: 2, IdempotencyID: request.IdempotencyID, RegistrationBinding: coordinator.RegistrationIdentityProofBinding(request),
 		Network: coordinator.Network{ID: request.NetworkID, AccountID: request.AccountID}, Node: coordinator.Node{ID: "node", NetworkID: request.NetworkID, IdentityPublicKey: request.IdentityPublicKey, PublicKey: request.PublicKey, DeviceFingerprint: request.DeviceFingerprint}}
-	f.sign(t, bundles.TrustBundle.ActiveKeyID, f.now.Add(time.Hour))
+	f.sign(t, bundles.TrustBundle.ActiveKeyID, f.now.Add(-time.Second))
 	return f
 }
 
-func (f *registrationFixture) sign(t *testing.T, keyID string, expires time.Time) {
+func (f *registrationFixture) sign(t *testing.T, keyID string, issued time.Time) {
 	t.Helper()
-	issued := f.now.Add(-time.Second)
-	sig := &coordinator.MapSignature{Version: 9, Algorithm: "ed25519-network-map-v9", KeyID: keyID, IssuedAt: issued, ExpiresAt: expires}
-	payload, err := coordinator.NetworkMapSigningPayload(f.result.Snapshot(), keyID, issued, expires)
+
+	sig := &coordinator.MapSignature{Version: 10, Algorithm: "ed25519-network-map-v10", KeyID: keyID, IssuedAt: issued}
+	payload, err := coordinator.NetworkMapSigningPayload(f.result.Snapshot(), keyID, issued)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestDirectRegistrationServerClockLead(t *testing.T) {
 			f := newRegistrationFixture(t)
 			clientTime := f.now
 			f.now = clientTime.Add(lead + time.Second)
-			f.sign(t, f.result.MapSignature.KeyID, clientTime.Add(time.Minute))
+			f.sign(t, f.result.MapSignature.KeyID, f.now.Add(-time.Second))
 			f.now = clientTime
 			r := f.adapter(t, func(req *http.Request) (*http.Response, error) {
 				return rpcResponse(t, req, registrationMessage(f.result)), nil
@@ -163,7 +163,7 @@ func TestDirectRegistrationServerClockLead(t *testing.T) {
 }
 
 func TestDirectRegistrationRejectsForeignOrInvalidCredential(t *testing.T) {
-	for _, name := range []string{"account", "network", "node", "operation", "proof", "device", "signature", "purpose", "expiry", "unknown"} {
+	for _, name := range []string{"account", "network", "node", "operation", "proof", "device", "signature", "purpose", "future-issue", "unknown"} {
 		t.Run(name, func(t *testing.T) {
 			f := newRegistrationFixture(t)
 			switch name {
@@ -182,16 +182,16 @@ func TestDirectRegistrationRejectsForeignOrInvalidCredential(t *testing.T) {
 			case "signature":
 
 				f.key = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{8}, 32))
-				f.sign(t, f.result.MapSignature.KeyID, f.now.Add(time.Hour))
+				f.sign(t, f.result.MapSignature.KeyID, f.now.Add(-time.Second))
 			case "purpose":
 				var bundle signing.ServerKeyResponse
 				if json.Unmarshal(f.announcement.Bundle, &bundle) != nil {
 					t.Fatal("bundle")
 				}
-				f.sign(t, bundle.RelayTrustBundle.ActiveKeyID, f.now.Add(time.Hour))
-			case "expiry":
+				f.sign(t, bundle.RelayTrustBundle.ActiveKeyID, f.now.Add(-time.Second))
+			case "future-issue":
 
-				f.sign(t, f.result.MapSignature.KeyID, f.now)
+				f.sign(t, f.result.MapSignature.KeyID, f.now.Add(maxEnrollmentServerLead+time.Second))
 			}
 			r := f.adapter(t, func(req *http.Request) (*http.Response, error) {
 				response := registrationMessage(f.result)
@@ -224,7 +224,7 @@ func TestJoinRegistrationReplaysFrozenProofWithoutSession(t *testing.T) {
 		t.Fatal("invalid join proof", err)
 	}
 	f.result.RegistrationBinding = coordinator.RegistrationIdentityProofBinding(request)
-	f.sign(t, f.result.MapSignature.KeyID, f.now.Add(time.Hour))
+	f.sign(t, f.result.MapSignature.KeyID, f.now.Add(-time.Second))
 	var first []byte
 	calls := 0
 	r := f.adapter(t, func(req *http.Request) (*http.Response, error) {

@@ -44,7 +44,6 @@ const (
 	FailureStateCapacity
 	FailureStateUnavailable
 	FailureStateWrite
-	FailureMapExpired
 	_
 	FailurePermissionRevoked
 )

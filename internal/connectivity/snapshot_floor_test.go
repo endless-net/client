@@ -15,7 +15,7 @@ func TestRequestedFullSnapshotKeepsDurableAntiRollbackFloor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := v.Verify(context.Background(), f.sign(t, nil, f.now, f.now.Add(30*time.Second)), nil)
+	first, err := v.Verify(context.Background(), f.sign(t, nil, f.now), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func TestRequestedFullSnapshotKeepsDurableAntiRollbackFloor(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.now = f.now.Add(time.Second)
-	raw := f.sign(t, nil, f.now, f.now.Add(30*time.Second))
+	raw := f.sign(t, nil, f.now)
 	if _, err := v.Verify(context.Background(), raw, nil); !errors.Is(err, ErrResync) {
 		t.Fatal("ordinary stream silently accepted From=0 after cursor", err)
 	}
@@ -37,7 +37,7 @@ func TestRequestedFullSnapshotKeepsDurableAntiRollbackFloor(t *testing.T) {
 	f.value.Revision.Network = 1
 	f.value.Network.Revision = 1
 	f.now = f.now.Add(time.Second)
-	if _, err := v.VerifySnapshot(context.Background(), f.sign(t, nil, f.now, f.now.Add(30*time.Second)), nil); !errors.Is(err, ErrMapRevisionRollback) {
+	if _, err := v.VerifySnapshot(context.Background(), f.sign(t, nil, f.now), nil); !errors.Is(err, ErrMapRevisionRollback) {
 		t.Fatal("full snapshot bypassed rollback floor", err)
 	}
 }

@@ -31,9 +31,6 @@ var (
 	ErrMapEvent            = fmt.Errorf("%w: stream event", ErrMap)
 	ErrMapEnvelope         = fmt.Errorf("%w: signed envelope", ErrMap)
 	ErrMapNotYetValid      = fmt.Errorf("%w: future issue time", ErrMapEnvelope)
-	ErrMapAlreadyExpired   = fmt.Errorf("%w: expired at verification time", ErrMapEnvelope)
-	ErrMapCredentialBound  = fmt.Errorf("%w: exceeds credential lifetime", ErrMapEnvelope)
-	ErrMapTTL              = fmt.Errorf("%w: exceeds maximum map lifetime", ErrMapEnvelope)
 	ErrMapRelay            = fmt.Errorf("%w: relay configuration", ErrMap)
 	ErrMapProfile          = fmt.Errorf("%w: network or peer configuration", ErrMap)
 	ErrTrust               = errors.New("current connectivity trust unavailable")
@@ -45,12 +42,13 @@ var (
 	ErrStale               = errors.New("network map rollback")
 	ErrNoMap               = errors.New("event is not a new authoritative map")
 	ErrResync              = errors.New("network map resynchronization required")
-	ErrCredentialExpired   = errors.New("node credential expired or unknown")
-	ErrCredentialInvalid   = errors.New("node credential verification failed")
+
+	ErrCredentialInvalid = errors.New("node credential verification failed")
 )
 
 type VerifierConfig struct {
 	// OnStreamResponse observes liveness only after receipt of a verified control record.
+	OnMetricsConsent                                 func(context.Context, string, uint64, state.MapCursor, time.Time)
 	OnStreamResponse                                 func(received time.Time, idleTimeout time.Duration)
 	IndependentGrantExpiry                           bool
 	UnavailableResourceGuards                        bool
@@ -72,7 +70,6 @@ type Verifier struct {
 	anchorID                                          string
 	generation                                        uint64
 	floor                                             *state.MapCursor
-	sessionEnds                                       time.Time
 }
 
 func (*Verifier) String() string   { return "[private connectivity verifier]" }
@@ -137,9 +134,6 @@ type mapTrust struct {
 
 func (v *Verifier) currentTrust(parent context.Context) (mapTrust, error) {
 	var empty mapTrust
-	if !v.sessionEnds.IsZero() && !v.sessionEnds.After(v.config.Now()) {
-		return empty, ErrCredentialExpired
-	}
 	if parent.Err() != nil {
 		return empty, parent.Err()
 	}
@@ -212,12 +206,6 @@ func (m Map) CheckBinding(p state.Profile, generation uint64) error {
 func (m Map) FreshSince(sample ClockSample) bool {
 	return m.snapshot.MapSignature != nil && sample.valid() && m.verified.valid() && m.verified.Epoch == sample.Epoch && m.verified.Uptime > sample.UpperUptime && !m.verified.Wall.Before(sample.Wall)
 }
-func (m Map) ExpiresAt() time.Time {
-	if m.snapshot.MapSignature == nil {
-		return time.Time{}
-	}
-	return m.snapshot.MapSignature.ExpiresAt
-}
 func (m Map) Cursor() state.MapCursor {
 	if m.snapshot.MapSignature == nil {
 		return state.MapCursor{}
@@ -225,9 +213,6 @@ func (m Map) Cursor() state.MapCursor {
 	cursor := state.MapCursor{Revision: m.snapshot.Revision, PayloadHash: m.snapshot.MapSignature.PayloadHash, IssuedAt: m.snapshot.MapSignature.IssuedAt}
 	if settings := m.snapshot.Network.ClientSettings; settings != nil {
 		cursor.ClientSettings = *settings
-		if settings.MetricsPushEnabled && !m.denied {
-			cursor.MetricsUntil = m.snapshot.MapSignature.ExpiresAt
-		}
 	}
 	if p := m.snapshot.Network.WindowsUpdatePolicy; p != nil {
 		cursor.WindowsUpdatePolicy = *p
@@ -315,7 +300,7 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 	now := sample.Wall
 	sig := value.MapSignature
 	key, err := signing.ResolveBootstrapKey(trust.TrustBundle, sig.KeyID, now)
-	if err != nil || key.NotBefore != nil && sig.IssuedAt.Before(*key.NotBefore) || key.NotAfter != nil && sig.ExpiresAt.After(*key.NotAfter) {
+	if err != nil || key.NotBefore != nil && sig.IssuedAt.Before(*key.NotBefore) || key.NotAfter != nil && !sig.IssuedAt.Before(*key.NotAfter) {
 		return empty, ErrTrust
 	}
 	public, err := base64.RawURLEncoding.Strict().DecodeString(key.PublicKey)
@@ -338,20 +323,8 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 	if sig.IssuedAt.After(start) {
 		return empty, ErrMapNotYetValid
 	}
-	if !start.Before(sig.ExpiresAt) {
-		return empty, ErrMapAlreadyExpired
-	}
-	if !v.sessionEnds.IsZero() && sig.ExpiresAt.After(v.sessionEnds) {
-		return empty, ErrMapCredentialBound
-	}
-	if sig.ExpiresAt.Sub(sig.IssuedAt) > 300*time.Second {
-		return empty, ErrMapTTL
-	}
 	if coordinator.VerifyNetworkMap(*value, ed25519.PublicKey(public), v.account, v.network, v.node, v.public, start) != nil {
 		return empty, ErrMapEnvelope
-	}
-	if !end.Before(sig.ExpiresAt) || !now.Before(sig.ExpiresAt) {
-		return empty, ErrExpired
 	}
 	if previous != nil {
 		hash, hashErr := hex.DecodeString(previous.PayloadHash)
@@ -399,9 +372,6 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 		if err != nil {
 			return empty, err
 		}
-		if !end.Before(sig.ExpiresAt) || !sample.Wall.Before(sig.ExpiresAt) {
-			return empty, ErrExpired
-		}
 		if trust.rootVerified && !trust.announcement.VerifiedAt(end) ||
 			!keyCurrentAt(key, end) {
 			return empty, ErrTrust
@@ -433,7 +403,7 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 }
 
 func sameSignature(a, b *coordinator.MapSignature) bool {
-	return a.Version == b.Version && a.KeyID == b.KeyID && a.Algorithm == b.Algorithm && a.PayloadHash == b.PayloadHash && a.Signature == b.Signature && a.IssuedAt.Equal(b.IssuedAt) && a.ExpiresAt.Equal(b.ExpiresAt)
+	return a.Version == b.Version && a.KeyID == b.KeyID && a.Algorithm == b.Algorithm && a.PayloadHash == b.PayloadHash && a.Signature == b.Signature && a.IssuedAt.Equal(b.IssuedAt)
 }
 
 func identifier(value string) bool {
@@ -483,7 +453,7 @@ func (v *Verifier) profile(value coordinator.NetworkMapSnapshot, now time.Time, 
 		}
 		return nil
 	}
-	if value.Node.ApprovalState != "approved" || value.Node.KeyExpiryEnabled && (value.Node.KeyExpiresAt == nil || value.Node.KeyExpiresAt.Before(value.MapSignature.ExpiresAt)) {
+	if value.Node.ApprovalState != "approved" || value.Node.KeyExpiryEnabled && (value.Node.KeyExpiresAt == nil || !now.Before(*value.Node.KeyExpiresAt)) {
 		return ErrMap
 	}
 	ids, keys, ips := map[string]bool{v.node: true}, map[string]bool{v.public: true}, map[string]bool{local.String(): true}
@@ -501,7 +471,7 @@ func (v *Verifier) profile(value coordinator.NetworkMapSnapshot, now time.Time, 
 			return ErrMap
 		}
 		endpoint, err := netip.ParseAddrPort(peer.Endpoint)
-		if err != nil || !endpoint.Addr().Is4() || endpoint.Addr().IsUnspecified() || endpoint.Addr().IsLoopback() || endpoint.Addr().IsMulticast() || endpoint.Port() == 0 || endpoint.String() != peer.Endpoint || peer.EndpointGeneration == 0 || peer.EndpointExpiresAt == nil || !now.Before(*peer.EndpointExpiresAt) || peer.EndpointExpiresAt.Before(value.MapSignature.ExpiresAt) {
+		if err != nil || !endpoint.Addr().Is4() || endpoint.Addr().IsUnspecified() || endpoint.Addr().IsLoopback() || endpoint.Addr().IsMulticast() || endpoint.Port() == 0 || endpoint.String() != peer.Endpoint || peer.EndpointGeneration == 0 || peer.EndpointExpiresAt == nil || peer.EndpointExpiresAt.IsZero() {
 			return ErrMap
 		}
 		for _, direction := range []struct {
@@ -510,8 +480,7 @@ func (v *Verifier) profile(value coordinator.NetworkMapSnapshot, now time.Time, 
 		}{{peer.ACLGrants, peerAddress.String() + "/32"}, {peer.IngressACLGrants, local.String() + "/32"}} {
 			for _, grant := range direction.grants {
 				if end := grant.ValidUntil; end != nil {
-					if value.MapSignature == nil || !end.After(value.MapSignature.IssuedAt) ||
-						!v.config.IndependentGrantExpiry && value.MapSignature.ExpiresAt.After(*end) {
+					if !v.config.IndependentGrantExpiry || value.MapSignature == nil || !end.After(value.MapSignature.IssuedAt) {
 						return ErrMap
 					}
 				}

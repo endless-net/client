@@ -253,15 +253,15 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 	b := reverseSearchFixture(t, a)
 	// Relay remains authorized throughout initial qualification, Direct recovery
 	// and fallback. Credential expiry is a separate failure mode.
-	const transportMapTTL = 2 * time.Minute
-	const discoveryTTL = transportMapTTL + time.Minute
+	const transportPlanTTL = 2 * time.Minute
+	const discoveryTTL = transportPlanTTL + time.Minute
 	for _, f := range []*candidateFixture{a, b} {
-		f.mapTTL = transportMapTTL
+		f.planTTL = transportPlanTTL
 		sample, _ := f.clock.Sample()
 		discoveryExpiry := sample.Wall.Add(discoveryTTL)
 		f.snapshot.Node.EndpointExpiresAt = &discoveryExpiry
 		f.snapshot.Peers[0].EndpointExpiresAt = &discoveryExpiry
-		f.withRelayLifetime(t, "relay.example:443", transportMapTTL)
+		f.withRelayLifetime(t, "relay.example:443", transportPlanTTL)
 	}
 	// Open the Relay transports only after Wintun DAD and initial WFP setup.
 	// Their heartbeat and socket deadlines start as soon as Open returns.

@@ -24,7 +24,7 @@ func Map(m contract.NetworkMapSnapshot) *wire.NetworkMapSnapshot {
 	if s := m.MapSignature; s != nil {
 		response.MapSignature = &wire.MapSignature{
 			Version: uint32(s.Version), KeyId: s.KeyID, Algorithm: s.Algorithm, PayloadHash: s.PayloadHash,
-			IssuedAt: timestamppb.New(s.IssuedAt), ExpiresAt: timestamppb.New(s.ExpiresAt), Signature: s.Signature,
+			IssuedAt: timestamppb.New(s.IssuedAt), Signature: s.Signature,
 		}
 	}
 	return response

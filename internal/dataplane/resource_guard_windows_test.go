@@ -18,7 +18,7 @@ func TestWindowsExitFilterPublicScopeAndRecovery(t *testing.T) {
 	m, _ := engineMap(t)
 	now := time.Unix(1800000000, 0)
 	end := now.Add(time.Minute)
-	m.MapSignature = &coordinator.MapSignature{IssuedAt: now, ExpiresAt: end}
+	m.MapSignature = &coordinator.MapSignature{IssuedAt: now}
 	m.Network.CIDR = "100.64.0.0/24"
 	m.Node.ID, m.Peers[0].ID = "recipient", "router"
 	m.Peers[0].EndpointExpiresAt = &end
@@ -152,7 +152,7 @@ func TestWindowsResourcePermitsRespectNestedTargetsAndExpiry(t *testing.T) {
 	m, _ := engineMap(t)
 	now := time.Unix(1800000000, 0)
 	end := now.Add(time.Minute)
-	m.MapSignature = &coordinator.MapSignature{IssuedAt: now, ExpiresAt: end}
+	m.MapSignature = &coordinator.MapSignature{IssuedAt: now}
 	m.Network.CIDR = "100.64.0.0/24"
 	m.Node.ID, m.Peers[0].ID = "source", "router"
 	m.Peers[0].EndpointExpiresAt = &end

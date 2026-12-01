@@ -1,16 +1,17 @@
 package testwire
 
 import (
-	"bytes"
+	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
+	"crypto/rand"
 	"encoding/base64"
-	"encoding/hex"
+
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"sync"
+
 	"time"
 
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
@@ -21,13 +22,11 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func DeviceControlSession() string {
-	return "encs_" + base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{87}, 32))
-}
+const RegistrationID = "registration-fixture"
 
-func DeviceControlSessionID() string {
-	id := sha256.Sum256([]byte(DeviceControlSession()))
-	return hex.EncodeToString(id[:])
+func HasDeviceProof(h http.Header) bool {
+	_, err := coordinator.DeviceProofChallenge(h.Get("Authorization"))
+	return err == nil
 }
 
 type DeviceLogin struct {
@@ -43,44 +42,60 @@ func (f loginTransport) RoundTrip(r *http.Request) (*http.Response, error) { ret
 
 func DeviceLoginTransport(f DeviceLogin, next func(*http.Request) (*http.Response, error)) http.RoundTripper {
 	var mu sync.Mutex
-	var pending bool
+	pending := make(map[string]time.Time)
 	return loginTransport(func(r *http.Request) (*http.Response, error) {
-		begin := r.URL.Path == publicqueryv1connect.ConnectivityServiceBeginDeviceLoginProcedure
-		complete := r.URL.Path == publicqueryv1connect.ConnectivityServiceCompleteDeviceLoginProcedure
-		if !begin && !complete {
+		path := r.URL.Path
+		challenge := path == publicqueryv1connect.ConnectivityServiceGetDeviceChallengeProcedure
+		access := path == publicqueryv1connect.ConnectivityServiceGetDeviceRelayAccessProcedure
+		if !challenge && !access {
 			return next(r)
 		}
-		if r.URL.Scheme+"://"+r.URL.Host != f.Origin || r.Header.Get("Authorization") != "" || r.Header.Get("X-EndlessNet-Node-Credential") != "" {
-			return nil, errors.New("unexpected origin or credential on device login")
+		if r.URL.Scheme+"://"+r.URL.Host != f.Origin || r.Header.Get("X-EndlessNet-Node-Credential") != "" {
+			return nil, errors.New("unexpected origin or credential")
 		}
-		mu.Lock()
-		defer mu.Unlock()
 		raw, err := io.ReadAll(r.Body)
 		if err != nil {
 			return nil, err
 		}
-		nonce := bytes.Repeat([]byte{91}, 32)
-		if begin {
-			req := new(wire.BeginDeviceLoginRequest)
-			if proto.Unmarshal(raw, req) != nil || req.NodeId != f.Node || req.NetworkId != f.Network {
+		mu.Lock()
+		defer mu.Unlock()
+		now := f.Now()
+		for k, due := range pending {
+			if !now.Before(due) {
+				delete(pending, k)
+			}
+		}
+		if challenge {
+			req := new(wire.GetDeviceChallengeRequest)
+			if r.Header.Get("Authorization") != "" || proto.Unmarshal(raw, req) != nil || req.NodeId != f.Node || req.NetworkId != f.Network {
 				return nil, errors.New("invalid challenge request")
 			}
-			pending = true
-			return UnaryResponse(r, &wire.BeginDeviceLoginResponse{Challenge: nonce, ExpiresAt: timestamppb.New(f.Now().Add(time.Minute))})
+			nonce := make([]byte, 32)
+			if _, err := rand.Read(nonce); err != nil {
+				return nil, err
+			}
+			due := now.Add(time.Minute)
+			pending[string(nonce)] = due
+			return UnaryResponse(r, &wire.GetDeviceChallengeResponse{Challenge: nonce, RegistrationId: RegistrationID, ExpiresAt: timestamppb.New(due)})
 		}
-		req := new(wire.CompleteDeviceLoginRequest)
-		if !pending || proto.Unmarshal(raw, req) != nil || !bytes.Equal(nonce, req.Challenge) || req.NodeId != f.Node || req.NetworkId != f.Network {
-			return nil, errors.New("invalid device login")
+		req := new(wire.GetDeviceRelayAccessRequest)
+		if proto.Unmarshal(raw, req) != nil || req.NodeId != f.Node || req.NetworkId != f.Network {
+			return nil, errors.New("invalid relay access request")
 		}
-		pending = false
-		identity := f.Identity
-		identityID := coordinator.IdentityPublicKeyPrefix + base64.RawURLEncoding.EncodeToString(identity)
-		payload, err := coordinator.DeviceLoginPayload(f.Origin, req.NetworkId, req.NodeId, f.WireGuard, identityID, nonce)
-		if err != nil || !ed25519.Verify(identity, payload, req.Signature) {
-			return nil, errors.New("device signature rejected")
+		identityID := coordinator.IdentityPublicKeyPrefix + base64.RawURLEncoding.EncodeToString(f.Identity)
+		reg := coordinator.DeviceRegistration{Origin: f.Origin, Network: f.Network, Node: f.Node, WireGuardKey: f.WireGuard, IdentityKey: identityID, RegistrationID: RegistrationID}
+		err = reg.VerifyAndConsume(r.Context(), r.Header.Get("Authorization"), path, req, func(_ context.Context, _ coordinator.DeviceRegistration, nonce []byte) error {
+			if _, ok := pending[string(nonce)]; !ok {
+				return errors.New("unknown challenge")
+			}
+			delete(pending, string(nonce))
+			return nil
+		})
+		if err != nil {
+			return nil, err
 		}
-		token := relay.Credential{DeviceClaims: relay.DeviceClaims{Algorithm: relay.CredentialAlgorithm, KeyID: f.RelayKeyID, Issuer: f.Origin, Audience: relay.RelayAudience, Scope: relay.RelayConnectScope, NetworkID: req.NetworkId, NodeID: req.NodeId, WireGuardPublicKey: f.WireGuard, IdentityPublicKey: identityID, SessionID: DeviceControlSessionID(), AccessRevision: 1, ExpiresAt: f.Now().Add(time.Minute)}}
-		payload, err = relay.CredentialSigningPayload(token.DeviceClaims)
+		token := relay.Credential{DeviceClaims: relay.DeviceClaims{Algorithm: relay.CredentialAlgorithm, KeyID: f.RelayKeyID, Issuer: f.Origin, Audience: relay.RelayAudience, Scope: relay.RelayConnectScope, NetworkID: req.NetworkId, NodeID: req.NodeId, WireGuardPublicKey: f.WireGuard, IdentityPublicKey: identityID, SessionID: RegistrationID, AccessRevision: 1, ExpiresAt: f.Now().Add(time.Minute)}}
+		payload, err := relay.CredentialSigningPayload(token.DeviceClaims)
 		if err != nil {
 			return nil, err
 		}
@@ -89,7 +104,7 @@ func DeviceLoginTransport(f DeviceLogin, next func(*http.Request) (*http.Respons
 		if err != nil {
 			return nil, err
 		}
-		return UnaryResponse(r, &wire.CompleteDeviceLoginResponse{ControlSession: DeviceControlSession(), ControlExpiresAt: timestamppb.New(f.Now().Add(time.Hour)), RelayAccess: &wire.DeviceRelayAccess{Revision: 1, SignedCredentialJson: raw}})
+		return UnaryResponse(r, &wire.GetDeviceRelayAccessResponse{RelayAccess: &wire.DeviceRelayAccess{Revision: 1, SignedCredentialJson: raw}})
 	})
 }
 func (f DeviceLogin) Mount(mux *http.ServeMux) {
@@ -110,6 +125,6 @@ func (f DeviceLogin) Mount(mux *http.ServeMux) {
 		w.WriteHeader(resp.StatusCode)
 		_, _ = io.Copy(w, resp.Body)
 	}
-	mux.HandleFunc(publicqueryv1connect.ConnectivityServiceBeginDeviceLoginProcedure, handle)
-	mux.HandleFunc(publicqueryv1connect.ConnectivityServiceCompleteDeviceLoginProcedure, handle)
+	mux.HandleFunc(publicqueryv1connect.ConnectivityServiceGetDeviceChallengeProcedure, handle)
+	mux.HandleFunc(publicqueryv1connect.ConnectivityServiceGetDeviceRelayAccessProcedure, handle)
 }

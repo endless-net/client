@@ -643,7 +643,7 @@ func TestRouterPacketsReachTUNAndReturnToAuthorizedSource(t *testing.T) {
 	src := m.Peers[0]
 	host := coordinator.ServiceHost{NodeID: m.Node.ID, PublicKey: m.Node.PublicKey}
 	subject := coordinator.ServiceHost{NodeID: src.ID, PublicKey: src.PublicKey}
-	end := m.MapSignature.ExpiresAt
+	end := *m.Peers[0].EndpointExpiresAt
 	m.Node.EndpointExpiresAt = &end
 	m.Peers[0].EndpointExpiresAt = &end
 	target := "10.17.5.0/24"

@@ -315,7 +315,7 @@ func eligibleResourcePaths(m coordinator.NetworkMapSnapshot, reachable func(coor
 		return nil, ErrConfiguration
 	}
 	for _, p := range paths {
-		if m.MapSignature == nil || m.MapSignature.ExpiresAt.After(p.Route.ExpiresAt) {
+		if m.MapSignature == nil || !p.Route.ExpiresAt.After(issued) {
 			return nil, ErrConfiguration
 		}
 	}

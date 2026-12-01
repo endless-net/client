@@ -457,7 +457,7 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 			cancelFlows()
 			<-flowDone
 		}
-		retryStream := transientMapError(err) || d.recovering.Load() && (errors.Is(err, connectivity.ErrExpired) || errors.Is(err, connectivity.ErrMapAlreadyExpired))
+		retryStream := transientMapError(err) || d.recovering.Load() && errors.Is(err, connectivity.ErrExpired)
 		if flows != nil && !errors.Is(err, connectivity.ErrStreamRotation) && !retryStream {
 			flows.Reset()
 		}

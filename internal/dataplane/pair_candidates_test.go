@@ -95,7 +95,7 @@ func TestWatchPairCandidatesKeepMapAuthority(t *testing.T) {
 		if count == 1 {
 			return nil
 		}
-		if m.Cursor() != f.verified.Cursor() || !m.ExpiresAt().Equal(f.verified.ExpiresAt()) || m.CandidateSerial() != uint64(count-1) {
+		if m.Cursor() != f.verified.Cursor() || m.CandidateSerial() != uint64(count-1) {
 			t.Fatal("signal changed map authority")
 		}
 		base, err := m.Snapshot()
@@ -131,16 +131,16 @@ func TestWatchPairCandidatesKeepMapAuthority(t *testing.T) {
 	}
 }
 
-func TestExpiredMapRejectsSignedPairCandidates(t *testing.T) {
+func TestExpiredPlanRejectsSignedPairCandidates(t *testing.T) {
 	f := newCandidateFixture(t)
 	received := 0
 	err := streamCandidateChanges(t, f, "192.0.2.20:47994", func(_ context.Context, m connectivity.Map) error {
 		received++
-		elapsed := m.ExpiresAt().Sub(f.snapshot.MapSignature.IssuedAt)
+		elapsed := f.snapshot.Peers[0].Transport.ExpiresAt.Sub(f.snapshot.MapSignature.IssuedAt)
 		f.clock.advance(elapsed, elapsed)
 		return nil
 	})
-	if received != 1 || !errors.Is(err, connectivity.ErrExpired) {
+	if received != 1 || !errors.Is(err, connectivity.ErrMapEvent) {
 		t.Fatalf("received %d callbacks, error %v", received, err)
 	}
 }

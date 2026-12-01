@@ -109,7 +109,7 @@ func TestPersistedMapCursorSurvivesLostACKAndCannotBecomeAccessOnRestart(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := f.sign(t, nil, f.now, f.now.Add(time.Minute))
+	raw := f.sign(t, nil, f.now)
 	m, err := v.Verify(context.Background(), raw, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +178,7 @@ func TestMapPersistenceFencesDisconnectAndConcurrentIntent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			m, err := v.Verify(context.Background(), f.sign(t, nil, f.now, f.now.Add(time.Minute)), nil)
+			m, err := v.Verify(context.Background(), f.sign(t, nil, f.now), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -227,7 +227,7 @@ func TestMapPersistenceRejectsChangedTrustAndRetainsCursorOnDisconnect(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := v.Verify(context.Background(), f.sign(t, nil, f.now, f.now.Add(time.Minute)), nil)
+	m, err := v.Verify(context.Background(), f.sign(t, nil, f.now), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

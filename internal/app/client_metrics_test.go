@@ -135,11 +135,11 @@ func TestClientMetricsRequireCurrentAcceptedAndAppliedConsent(t *testing.T) {
 	s := state.State{OwnerSID: "owner", ActiveProfileID: "p", Profiles: map[string]state.Profile{"p": {ID: "p", Attempt: attempt, Connection: conn}}}
 	checkDenied := func(at time.Time) {
 		t.Helper()
-		if got, _ := metricConsent(s, at); got != (metricsScope{}) {
+		if got, _ := metricConsent(s, at, now.Add(time.Hour)); got != (metricsScope{}) {
 			t.Fatalf("unexpected consent: %+v", got)
 		}
 	}
-	got, until := metricConsent(s, now)
+	got, until := metricConsent(s, now, now.Add(time.Hour))
 	if got != (metricsScope{"p", "account", "node", 4, 3}) || !until.Equal(applied.MetricsUntil) {
 		t.Fatalf("consent %+v expires %v", got, until)
 	}
