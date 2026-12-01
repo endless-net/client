@@ -174,8 +174,8 @@ func (n *candidateNegotiation) send(value transport.Control) error {
 	return n.sendSignal(value)
 }
 
-// The cursor covers every signed pair before repeating them in the other
-// opening order. Both orders share the session socket and the profile budget.
+// The ordinal encodes the endpoint pair and opening order. Both orders share
+// the session socket and the profile budget.
 func (n *candidateNegotiation) initiatorOpensFirst() bool {
 	a := n.assignment
 	pairs := uint64(len(a.offer.LocalEndpoints)) * uint64(len(a.offer.PeerEndpoints))
@@ -264,7 +264,9 @@ func (n *candidateNegotiation) Tick() error {
 	n.history.mu.Lock()
 	unproven := len(n.history.seen) == 0
 	n.history.mu.Unlock()
-	if unproven && n.discoveryBudget != nil {
+	// PREPARE/PREPARED consumes the discovery window. Once the peer has
+	// agreed, the actual UDP check keeps its own deadline within the cycle.
+	if unproven && n.probe == nil && n.discoveryBudget != nil {
 		if err := n.discoveryBudget.check(); err != nil {
 			return err
 		}

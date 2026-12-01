@@ -136,6 +136,10 @@ func (a candidateAssignment) sameProbe(b candidateAssignment) bool {
 	return a.lease == b.lease && a.sameChannel(b) && a.localEndpoint == b.localEndpoint && a.peerEndpoint == b.peerEndpoint && a.local.Status == b.local.Status && a.local.ApprovalState == b.local.ApprovalState && a.peer.Status == b.peer.Status && a.peer.ACLRestricted == b.peer.ACLRestricted && reflect.DeepEqual(a.peer.ACLGrants, b.peer.ACLGrants) && reflect.DeepEqual(a.peer.IngressACLGrants, b.peer.IngressACLGrants)
 }
 
+func hasEndpointPair(offer coordinator.TransportProfileOffer) bool {
+	return len(offer.LocalEndpoints) != 0 && len(offer.PeerEndpoints) != 0
+}
+
 // selectPair uses the same initiator-major product on both peers, without allocating it.
 func (a *candidateAssignment) selectPair(index uint32) {
 	a.index = index
@@ -152,6 +156,37 @@ func (a *candidateAssignment) selectPair(index uint32) {
 		a.localEndpoint = local[i%uint64(len(local))]
 		a.peerEndpoint = remote[(i/uint64(len(local)))%uint64(len(remote))]
 	}
+}
+
+// Prefer public endpoints and try both opening orders for each pair before
+// moving on. The responder still interprets the ordinal against the signed lists.
+func preferredPairOrdinal(offer coordinator.TransportProfileOffer, cursor uint32) uint32 {
+	local, peer := offer.LocalEndpoints, offer.PeerEndpoints
+	pairs := uint64(len(local)) * uint64(len(peer))
+	if pairs == 0 {
+		return cursor
+	}
+	position := uint64(cursor) % (2 * pairs)
+	i := position / 2
+	a := preferredEndpointIndex(local, i/uint64(len(peer)))
+	b := preferredEndpointIndex(peer, i%uint64(len(peer)))
+	return uint32(uint64(cursor) - position + (position%2)*pairs + a*uint64(len(peer)) + b)
+}
+
+func preferredEndpointIndex(endpoints []string, rank uint64) uint64 {
+	for _, public := range []bool{true, false} {
+		for i, value := range endpoints {
+			ep, err := netip.ParseAddrPort(value)
+			if (err == nil && ep.Addr().IsGlobalUnicast() && !ep.Addr().IsPrivate()) != public {
+				continue
+			}
+			if rank == 0 {
+				return uint64(i)
+			}
+			rank--
+		}
+	}
+	return 0
 }
 
 // keepPair retains a qualified path across unrelated additions or withdrawals.

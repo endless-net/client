@@ -22,6 +22,8 @@ import (
 
 type directSearch struct {
 	attemptID         string
+	pairCursor        uint32
+	lastPairFailure   connectivity.ClockSample
 	activationFailure string
 	parent            *probeCycle
 	child             *probeCycle
@@ -85,7 +87,10 @@ func (g *transportSupervisor) startSearch(p *supervisedRelay) error {
 	if p.retryBlocked {
 		return connectivity.ErrClock
 	}
-	if !g.lease.Permissions().NewFlows || g.signalPath() == nil || !g.lease.MatchesMap(g.current) || len(g.offers(p)) == 0 {
+	if !g.lease.Permissions().NewFlows || g.signalPath() == nil || !g.lease.MatchesMap(g.current) {
+		return ErrNoAuthority
+	}
+	if !slices.ContainsFunc(g.offers(p), hasEndpointPair) {
 		return ErrNoAuthority
 	}
 	g.refreshProfileSet(p)
@@ -224,7 +229,29 @@ func (g *transportSupervisor) endDirectAttempt(p *supervisedRelay, reason string
 	if reason != "" && s.activationFailure != "" {
 		reason = s.activationFailure
 	}
-	g.logDirectAttempt(p, s.attemptID, reason)
+	if n := s.negotiation; n != nil && g.budget.logger != nil {
+		stage := "awaiting_prepare"
+		switch {
+		case n.acknowledgedCommit != nil:
+			stage = "committed"
+		case n.commit != nil || n.pendingCommit != nil:
+			stage = "awaiting_commit_confirmation"
+		case n.probe != nil:
+			stage = "udp_probe"
+		case n.prepare != nil:
+			stage = "awaiting_prepared"
+		}
+		n.direct.bind.mu.Lock()
+		reflexive := n.direct.bind.reflexive.wire.IsValid()
+		n.direct.bind.mu.Unlock()
+		logger := g.budget.logger.With("stage", stage, "initiator", n.initiator,
+			"initiator_opens_first", n.initiatorOpensFirst(), "pair_ordinal", n.assignment.index,
+			"local_candidates", len(n.assignment.offer.LocalEndpoints), "peer_candidates", len(n.assignment.offer.PeerEndpoints),
+			"udp_proof", negotiationHasProof(n), "peer_reflexive_verified", reflexive)
+		logDirectResult(logger, p.scope.peerID, s.attemptID, "candidate", reason)
+	} else {
+		g.logDirectAttempt(p, s.attemptID, reason)
+	}
 	s.attemptID, s.activationFailure = "", ""
 }
 
@@ -286,6 +313,7 @@ func (g *transportSupervisor) releaseCandidate(p *supervisedRelay, failed bool, 
 	}
 	if c := s.candidate; c != nil {
 		if failed {
+			s.lastPairFailure, _ = g.clock.Sample()
 			c.bind.mu.Lock()
 			offer := c.bind.assignment.offer
 			c.bind.mu.Unlock()
@@ -293,7 +321,7 @@ func (g *transportSupervisor) releaseCandidate(p *supervisedRelay, failed bool, 
 				s.pairFailures = make(map[string]uint64)
 			}
 			s.pairFailures[c.profileID]++
-			if s.pairFailures[c.profileID] < uint64(len(offer.LocalEndpoints))*uint64(len(offer.PeerEndpoints)) {
+			if s.pairFailures[c.profileID] < 2*uint64(len(offer.LocalEndpoints))*uint64(len(offer.PeerEndpoints)) {
 				delete(s.tried, c.profileID)
 				// Give other mutual profiles a turn before retrying this one.
 				if i := slices.Index(s.order, c.profileID); i >= 0 {
@@ -350,12 +378,12 @@ func (relay *RelayTransport) bindKernelPreparer(prepare kernelPreparer) kernelPr
 
 func (g *transportSupervisor) prepareCandidate(p *supervisedRelay, offer coordinator.TransportProfileOffer, id string) (result error) {
 	defer func() {
-		if result != nil {
+		if result != nil && !errors.Is(result, ErrTransportCapacity) {
 			g.logDirectAttempt(p, id, "prepare: "+directAttemptReason(result))
 		}
 	}()
 	path := g.signalPath()
-	if path == nil {
+	if path == nil || !hasEndpointPair(offer) {
 		return ErrNoAuthority
 	}
 	sourceSignal := g.lease.PeerSignal(p.scope.peerID)
@@ -520,25 +548,27 @@ func (g *transportSupervisor) updateDirect(p *supervisedRelay, value connectivit
 	return true
 }
 
-func (g *transportSupervisor) handlePeerControl(p *supervisedRelay, value transport.Control) {
+// A true result asks the supervisor to retry an authenticated PREPARE when
+// local capacity becomes available.
+func (g *transportSupervisor) handlePeerControl(p *supervisedRelay, value transport.Control) bool {
 	plan := g.peerPlan(p)
 	if plan == nil || !g.lease.AllowsPeerPath(g.current, p.scope.peerID) || !signalMatchesPlan(*plan, value, true) || value.NetworkRevision > plan.Revision.Network {
-		return
+		return false
 	}
 	if value.Kind == transport.Prepare {
 		if p.scope.localID < p.scope.peerID {
-			return
+			return false
 		}
 		if g.startSearch(p) != nil {
-			return
+			return false
 		}
 		s := p.search
 		if raw, err := transport.MarshalControl(value); err != nil || s.parent.charge(len(raw)) != nil {
-			return
+			return false
 		}
 		if s.negotiation == nil || s.child.id != value.CandidateID || s.candidate.profileID != profileForDigest(g.offers(p), value.ProfileDigest) {
 			if s.seen[value.CandidateID] {
-				return
+				return false
 			}
 			var offer *coordinator.TransportProfileOffer
 			for _, candidate := range g.offers(p) {
@@ -549,7 +579,7 @@ func (g *transportSupervisor) handlePeerControl(p *supervisedRelay, value transp
 				}
 			}
 			if offer == nil {
-				return
+				return false
 			}
 			// The peer may already be in its next cycle while our original
 			// parent is still active. A new CID gets fresh proofs, but shares
@@ -557,25 +587,70 @@ func (g *transportSupervisor) handlePeerControl(p *supervisedRelay, value transp
 			// A new authenticated prepare abandons only an unqualified candidate.
 			// A receive-qualified uncertainty is retained by finishSearch.
 			if s.rx && s.candidate != p.direct && s.candidate != p.spare {
-				return
+				return false
 			}
 			if s.candidate != nil && !s.rx {
 				g.forgetCandidateHint(s, s.candidate)
 			}
 			g.releaseCandidate(p, false, "superseded by peer")
-			if g.prepareCandidate(p, *offer, value.CandidateID) != nil {
-				return
+			if err := g.prepareCandidate(p, *offer, value.CandidateID); err != nil {
+				return errors.Is(err, ErrTransportCapacity)
 			}
 		}
 	}
 	if p.search == nil || p.search.negotiation == nil {
-		return
+		return false
 	}
-	if err := p.search.negotiation.Handle(value); errors.Is(err, ErrProbeBudget) && !p.search.finished {
-		g.finishBudgetLimitedTrial(p)
-		return
+	if err := p.search.negotiation.Handle(value); err != nil {
+		if errors.Is(err, ErrProbeBudget) && !p.search.finished {
+			g.finishBudgetLimitedTrial(p)
+			return false
+		}
+		if value.Kind == transport.Prepare && errors.Is(err, ErrTransportCapacity) {
+			return true
+		}
 	}
 	g.collectNegotiation(p)
+	return false
+}
+
+type pendingDirectPrepare struct {
+	value              transport.Control
+	epoch              string
+	expiresAt, retryAt time.Duration
+}
+
+func (g *transportSupervisor) acceptPeerControl(p *supervisedRelay, value transport.Control, now connectivity.ClockSample) {
+	retry := g.handlePeerControl(p, value)
+	if value.Kind != transport.Prepare {
+		return
+	}
+	if !retry {
+		p.pendingPrepare = nil
+		return
+	}
+	if p.pendingPrepare == nil || !sameControl(p.pendingPrepare.value, value) {
+		p.pendingPrepare = &pendingDirectPrepare{
+			value: value, epoch: now.Epoch, expiresAt: now.Uptime + 3*time.Second, retryAt: now.UpperUptime + 250*time.Millisecond,
+		}
+	}
+}
+
+func (g *transportSupervisor) retryDirectPrepares(now connectivity.ClockSample) {
+	for _, p := range g.peers {
+		pending := p.pendingPrepare
+		if pending == nil {
+			continue
+		}
+		if now.Epoch != pending.epoch || now.UpperUptime >= pending.expiresAt {
+			p.pendingPrepare = nil
+		} else if now.Uptime >= pending.retryAt {
+			pending.retryAt = now.UpperUptime + 250*time.Millisecond
+			if !g.handlePeerControl(p, pending.value) {
+				p.pendingPrepare = nil
+			}
+		}
+	}
 }
 
 func profileForDigest(offers []coordinator.TransportProfileOffer, digest string) string {
@@ -646,9 +721,10 @@ func (g *transportSupervisor) collectNegotiation(p *supervisedRelay) {
 // A local quota is inconclusive. The initiator already advanced its cursor
 // when opening this candidate; retry the same ordinal under the next ledger.
 func (g *transportSupervisor) finishBudgetLimitedTrial(p *supervisedRelay) {
-	n := p.search.negotiation
+	s := p.search
+	n := s.negotiation
 	if n.initiator {
-		p.nextPair[n.direct.profileID] = n.assignment.index
+		p.nextPair[n.direct.profileID] = s.pairCursor
 	}
 	g.finishSearch(p, true, "probe budget exhausted")
 }
@@ -699,7 +775,7 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 				continue
 			}
 			for _, offer := range g.offers(p) {
-				if offer.Profile.ID != id {
+				if offer.Profile.ID != id || !hasEndpointPair(offer) {
 					continue
 				}
 				candidate, err := randomCandidateID()
@@ -709,7 +785,16 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 				if p.nextPair == nil {
 					p.nextPair = make(map[string]uint32)
 				}
-				ordinal := p.nextPair[id]
+				cursor := p.nextPair[id]
+				// A failed opening can leave a short-lived NAT mapping for
+				// this tuple. Let it go quiet before reversing the order.
+				if cursor%2 == 1 && !s.lastPairFailure.Wall.IsZero() {
+					sample, err := g.clock.Sample()
+					if err != nil || !negotiationDue(sample, s.lastPairFailure, 3*time.Second) {
+						return
+					}
+				}
+				ordinal := preferredPairOrdinal(offer, cursor)
 				var prefix [4]byte
 				binary.BigEndian.PutUint32(prefix[:], ordinal)
 				candidate = hex.EncodeToString(prefix[:]) + candidate[8:]
@@ -732,6 +817,7 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 					s.tried[id] = true
 					continue
 				}
+				s.pairCursor = cursor
 				p.nextPair[id]++
 				break
 			}
@@ -782,7 +868,9 @@ func (g *transportSupervisor) tickDirect(now connectivity.ClockSample) {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	for _, id := range ids {
+	start := sort.Search(len(ids), func(i int) bool { return ids[i] > g.directCursor })
+	for i := range ids {
+		id := ids[(start+i)%len(ids)]
 		p := g.peers[id]
 		if !g.lease.Permissions().NewFlows || !g.lease.MatchesMap(g.current) {
 			continue
@@ -794,7 +882,11 @@ func (g *transportSupervisor) tickDirect(now connectivity.ClockSample) {
 		if p.scope.localID < p.scope.peerID && p.search == nil && g.signalPath() != nil && p.route.Current() != peerRouteDirect {
 			_ = g.startSearch(p)
 		}
+		hadCandidate := p.search != nil && p.search.candidate != nil
 		g.tickSearch(p)
+		if !hadCandidate && p.search != nil && p.search.candidate != nil {
+			g.directCursor = id
+		}
 	}
 }
 

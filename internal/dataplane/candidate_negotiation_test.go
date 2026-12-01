@@ -496,6 +496,21 @@ func TestNegotiationSilentProfileCannotRenewDiscoveryWithGlobalRevisions(t *test
 	}
 }
 
+func TestNegotiationUDPProbeKeepsItsDeadlineAfterLatePrepared(t *testing.T) {
+	n, f := negotiationFixture(t, false)
+	if err := n.Tick(); err != nil {
+		t.Fatal(err)
+	}
+	f.clock.advance(2*time.Second, 2*time.Second)
+	if err := n.Handle(replyControl(*n.prepare, transport.Prepared)); err != nil || n.probe == nil {
+		t.Fatalf("prepared did not start a UDP probe: %v", err)
+	}
+	f.clock.advance(1500*time.Millisecond, 1500*time.Millisecond)
+	if err := n.Tick(); err != nil {
+		t.Fatalf("discovery deadline interrupted the admitted probe: %v", err)
+	}
+}
+
 func TestNegotiationGrantChangeWithoutRevisionStillInvalidatesProof(t *testing.T) {
 	n, f := negotiationFixture(t, false)
 	if err := n.Tick(); err != nil {

@@ -270,12 +270,18 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 	blockDirect := false
 	stores := make(map[string]*state.Store)
 	contextDigest := strings.Repeat("9", 64)
+	windowsAddr := netip.MustParseAddrPort("192.0.2.10:20001")
+	serverAddr := netip.MustParseAddrPort("192.0.2.20:21001")
+	if multipleLAN {
+		windowsAddr = netip.MustParseAddrPort("10.1.0.10:20001")
+		serverAddr = netip.MustParseAddrPort("10.1.0.20:21001")
+	}
 	listen := func(node string) func(string, string, uint16) (candidateSocket, error) {
 		return func(_, profile string, _ uint16) (candidateSocket, error) {
-			address := netip.MustParseAddrPort("192.0.2.10:20001")
+			address := windowsAddr
 			other := "peer"
 			if node == "peer" {
-				address = netip.MustParseAddrPort("192.0.2.20:21001")
+				address = serverAddr
 				other = "node"
 			}
 			networkMu.Lock()
@@ -338,8 +344,6 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 			return socket, nil
 		}
 	}
-	windowsAddr := netip.MustParseAddrPort("192.0.2.10:20001")
-	serverAddr := netip.MustParseAddrPort("192.0.2.20:21001")
 	inboxes := map[netip.AddrPort]chan peerDatagram{windowsAddr: make(chan peerDatagram, 64), serverAddr: make(chan peerDatagram, 64)}
 	signalA, signalB := make(chan transport.Control, 64), make(chan transport.Control, 64)
 	var failedA, failedB atomic.Bool
@@ -488,13 +492,13 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 	var lastMapAt time.Duration
 	globalChanges := 0
 	update := func() {
-		adA := ga.advertisement(netip.MustParseAddr("192.0.2.10"))
-		adB := gb.advertisement(netip.MustParseAddr("192.0.2.20"))
+		adA := ga.advertisement(windowsAddr.Addr())
+		adB := gb.advertisement(serverAddr.Addr())
 		if multipleLAN {
 			if withdrawnLAN {
 				adB = gb.advertisement(netip.MustParseAddr("10.0.0.20"))
 			} else {
-				adB = gb.advertisement(netip.MustParseAddr("10.0.0.20"), netip.MustParseAddr("192.0.2.20"))
+				adB = gb.advertisement(netip.MustParseAddr("10.0.0.20"), serverAddr.Addr())
 			}
 		}
 		raw, _ := json.Marshal([]coordinator.TransportAdvertisement{adA, adB})
@@ -627,7 +631,7 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 			networkMu.Lock()
 			t.Logf("Direct engines/probes=%d/%d %d/%d writes=%d/%d", ea, pra, eb, prb, plainWrites, obfuscatedWrites)
 			networkMu.Unlock()
-			t.Logf("listeners=%d/%d", len(ga.advertisement(netip.MustParseAddr("192.0.2.10")).Endpoints), len(gb.advertisement(netip.MustParseAddr("192.0.2.20")).Endpoints))
+			t.Logf("listeners=%d/%d", len(ga.advertisement(windowsAddr.Addr()).Endpoints), len(gb.advertisement(serverAddr.Addr()).Endpoints))
 			lastProgress = time.Now()
 		}
 		ga.notify()
@@ -1206,6 +1210,59 @@ func TestSearchResumesUnfinishedLastProfileBeforeRepeatingFailedProfiles(t *test
 	}
 }
 
+func TestDeferredPrepareUsesReleasedCapacityWithoutRenewingDeadline(t *testing.T) {
+	n, f := negotiationFixture(t, true)
+	route, err := newPeerRoute(n.relay, f.clock, f.profile.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	route.relayConfirmed = true
+	packets, _ := switchFixture(t, f)
+	budget, err := newTransportBudget(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, peer := range []string{"busy-a", "busy-b"} {
+		slot, err := budget.reserve(f.lease, peer, engineTransient)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(slot.release)
+	}
+	p := &supervisedRelay{route: route, scope: packetBinding{localID: "node", peerID: "aaa-peer"}}
+	g := &transportSupervisor{
+		ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease,
+		clock: f.clock, profile: f.profile.ID, generation: 1, private: f.profile.Keys.WireGuardPrivate,
+		packets: packets, budget: budget, peers: map[string]*supervisedRelay{p.scope.peerID: p},
+		config: supervisorConfig{signals: testSignalPath{remote: make(chan transport.Control, 1)}, mtu: 576, listenCandidate: func(string, string, uint16) (candidateSocket, error) {
+			return newCandidateSocketFixture(), nil
+		}},
+	}
+	t.Cleanup(func() { g.finishSearch(p, false, "fixture cleanup") })
+	prepare := followerPrepare(t, n, 89)
+	prepare.CandidateID = strings.Repeat("b", 32)
+	now, _ := f.clock.Sample()
+	g.acceptPeerControl(p, prepare, now)
+	pending := p.pendingPrepare
+	if pending == nil || p.search.candidate != nil {
+		t.Fatal("PREPARE should wait for a transient slot")
+	}
+	f.clock.advance(time.Second, time.Second)
+	now, _ = f.clock.Sample()
+	g.acceptPeerControl(p, prepare, now)
+	if p.pendingPrepare != pending {
+		t.Fatal("duplicate PREPARE renewed the queued receipt")
+	}
+	for slot := range budget.engines {
+		slot.release()
+		break
+	}
+	g.retryDirectPrepares(now)
+	if p.pendingPrepare != nil || p.search.child == nil || p.search.child.id != prepare.CandidateID || p.search.negotiation.remotePrepare == nil {
+		t.Fatalf("queued PREPARE did not use the released slot: pending=%t child=%t engines=%d", p.pendingPrepare != nil, p.search.child != nil, len(budget.engines))
+	}
+}
+
 func TestEndpointPairOrderAndRetention(t *testing.T) {
 	f := newCandidateFixture(t)
 	offer := f.snapshot.Peers[0].Transport.Profiles[0]
@@ -1242,6 +1299,21 @@ func TestDirectOverSecondLANAddress(t *testing.T) {
 	testTwoSupervisorsThroughSelection(t, false, false, 0, backend, backend, false, nil, true)
 }
 
+func TestPreferredEndpointPairsPreserveSignedOrdinalsAndOpeningOrder(t *testing.T) {
+	a := candidateAssignment{}
+	a.offer.LocalEndpoints = []string{"172.16.0.1:2", "185.1.1.1:2", "192.168.0.1:2"}
+	a.offer.PeerEndpoints = []string{"185.1.1.2:3", "192.168.0.2:3", "66.1.1.2:3"}
+	a.plan.LocalNodeID, a.plan.PeerNodeID = "a", "b"
+	want := []uint32{3, 12, 5, 14, 4, 13, 0, 9, 2, 11, 1, 10, 6, 15, 8, 17, 7, 16}
+	for cursor := uint32(0); cursor < 2*uint32(len(want)); cursor++ {
+		pass, offset := cursor/uint32(len(want)), cursor%uint32(len(want))
+		got := preferredPairOrdinal(a.offer, cursor)
+		if got != pass*uint32(len(want))+want[offset] {
+			t.Fatalf("cursor %d picked wire ordinal %d", cursor, got)
+		}
+	}
+}
+
 func TestNextCycleRetriesBudgetLimitedEndpointPair(t *testing.T) {
 	for _, remaining := range []int{0, 1} {
 		t.Run(fmt.Sprintf("remaining_%d", remaining), func(t *testing.T) {
@@ -1275,10 +1347,10 @@ func TestNextCycleRetriesBudgetLimitedEndpointPair(t *testing.T) {
 				t.Fatal(err)
 			}
 			profile := offer.Profile.ID
-			p.nextPair = map[string]uint32{profile: 1}
+			p.nextPair = map[string]uint32{profile: 2}
 			p.search.traffic[profile] = &probeWireBudget{used: maxProbeTrafficBytes - remaining}
 			g.tickSearch(p)
-			if p.search != nil || p.nextPair[profile] != 1 || p.resumeProfile != profile {
+			if p.search != nil || p.nextPair[profile] != 2 || p.resumeProfile != profile {
 				t.Fatalf("lost unfinished pair: cursor=%d resume=%q", p.nextPair[profile], p.resumeProfile)
 			}
 			f.clock.advance(15*time.Second, 15*time.Second)
@@ -1326,17 +1398,19 @@ func TestDirectAttemptJournal(t *testing.T) {
 				g.collectNegotiation(p)
 			}
 			g.finishSearch(p, false, "relay retired")
-			var event map[string]string
+			var event map[string]any
 			if err := json.Unmarshal(logs.Bytes(), &event); err != nil {
 				t.Fatalf("expected one record: %v, %s", err, &logs)
 			}
-			if _, err := time.Parse(time.RFC3339Nano, event["time"]); err != nil {
+			stamp, _ := event["time"].(string)
+			if _, err := time.Parse(time.RFC3339Nano, stamp); err != nil {
 				t.Fatal(err)
 			}
 			if event["msg"] != "client.transport.direct_attempt" || event["attempt_id"] != n.cycle.id || event["peer_node_id"] != "peer" {
 				t.Fatal(event)
 			}
-			if confirmed && (event["outcome"] != "success" || event["reason"] != "") || !confirmed && (event["outcome"] != "failure" || event["reason"] != "relay retired") {
+			if confirmed && (event["outcome"] != "success" || event["reason"] != nil || event["stage"] != "committed") ||
+				!confirmed && (event["outcome"] != "failure" || event["reason"] != "relay retired" || event["stage"] != "awaiting_commit_confirmation") {
 				t.Fatal(event)
 			}
 		})

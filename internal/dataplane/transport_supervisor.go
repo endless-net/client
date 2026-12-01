@@ -54,12 +54,14 @@ type supervisedRelay struct {
 	checkedRelay, checkedDirect connectivity.ClockSample
 	relayRTT, directRTT         time.Duration
 	directHint                  *state.TransportHintKey
+	pendingPrepare              *pendingDirectPrepare
 }
 
 // transportSupervisor owns runtime transports, not the native adapter or WFP.
 // Updates coalesce without resurrecting an old lease/map. One actor owns all
 // ciphers; its public snapshot contains output choices, never credentials/keys.
 type transportSupervisor struct {
+	directCursor       string
 	mu                 sync.Mutex
 	ctx                context.Context
 	cancel             context.CancelFunc
@@ -584,7 +586,7 @@ func (g *transportSupervisor) discoverSTUN() {
 	socket.discover(servers...)
 }
 
-func (g *transportSupervisor) step() {
+func (g *transportSupervisor) step(first *transport.Control) {
 	g.applyDesired()
 	g.discoverSTUN()
 	now, err := g.clock.Sample()
@@ -594,27 +596,33 @@ func (g *transportSupervisor) step() {
 	}
 	g.ensureMux(now)
 	var pending []transport.Control
+	if first != nil {
+		pending = append(pending, *first)
+	}
 	if path := g.signalPath(); path != nil {
 		inbox := path.Receive()
 	drainSignals:
-		for range portQueueFrames {
+		for len(pending) < portQueueFrames {
 			select {
 			case c := <-inbox:
-				if c.Kind == transport.Prepare {
-					g.packets.remoteDemand(c.SourceNodeID)
-				}
 				pending = append(pending, c)
 			default:
 				break drainSignals
 			}
 		}
 	}
+	for _, c := range pending {
+		if c.Kind == transport.Prepare {
+			g.packets.remoteDemand(c.SourceNodeID)
+		}
+	}
 	g.ensurePeers()
 	for _, c := range pending {
 		if p := g.peers[c.SourceNodeID]; p != nil {
-			g.handlePeerControl(p, c)
+			g.acceptPeerControl(p, c, now)
 		}
 	}
+	g.retryDirectPrepares(now)
 	legacy := make(map[string]bool)
 	paths, _, _ := g.primary.direct.snapshot()
 	for _, p := range paths {
@@ -657,13 +665,21 @@ func (g *transportSupervisor) run() {
 	}()
 	tick := time.NewTicker(min(g.config.probeInterval, negotiationRetry))
 	defer tick.Stop()
+	var first *transport.Control
 	for g.ctx.Err() == nil {
-		g.step()
+		g.step(first)
+		first = nil
+		var inbox <-chan transport.Control
+		if path := g.signalPath(); path != nil {
+			inbox = path.Receive()
+		}
 		select {
 		case <-g.ctx.Done():
 			return
 		case <-g.wake:
 		case <-tick.C:
+		case c := <-inbox:
+			first = &c
 		}
 	}
 }
