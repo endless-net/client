@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/endless-net/client/internal/clientapp"
+	"github.com/endless-net/client/internal/app"
 	"github.com/endless-net/client/internal/dataplane"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -23,26 +23,25 @@ import (
 func installedEnvironment() (map[string]string, error) {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil || user.User.Sid.String() != "S-1-5-18" {
-		return nil, clientapp.ErrConfig
+		return nil, app.ErrConfig
 	}
 	var token windows.Token
 	if err := windows.OpenThreadToken(windows.CurrentThread(), windows.TOKEN_QUERY, true, &token); err == nil {
 		_ = token.Close()
-		return nil, clientapp.ErrConfig
+		return nil, app.ErrConfig
 	} else if !errors.Is(err, windows.ERROR_NO_TOKEN) {
-		return nil, clientapp.ErrConfig
+		return nil, app.ErrConfig
 	}
 	key, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\EndlessNet\Client`, registry.QUERY_VALUE|registry.WOW64_64KEY)
 	if err != nil {
 		return nil, err
 	}
-	defer key.Close()
 	id, _, err := key.GetStringValue("InstallationId")
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, key.Close())
 	}
 	owner, _, err := key.GetStringValue("OwnerSid")
-	if err != nil {
+	if err := errors.Join(err, key.Close()); err != nil {
 		return nil, err
 	}
 	common, err := windows.KnownFolderPath(windows.FOLDERID_ProgramData, 0)
@@ -76,7 +75,7 @@ func installedProfile(path string) (publicProfile, error) {
 		return publicProfile{Origin: "https://api.endlessnet.ru"}, nil
 	}
 	if err != nil || p.Origin == "" {
-		return publicProfile{}, clientapp.ErrConfig
+		return publicProfile{}, app.ErrConfig
 	}
 	return p, nil
 }
@@ -86,11 +85,10 @@ func readInstalledJSON(path string, target any) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 	const limit = 65536
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil || len(data) > limit || json.Unmarshal(data, target) != nil {
-		return clientapp.ErrConfig
+	if closeErr := f.Close(); err != nil || closeErr != nil || len(data) > limit || json.Unmarshal(data, target) != nil {
+		return app.ErrConfig
 	}
 	return nil
 }
@@ -102,11 +100,11 @@ func readOverrides(path string) (map[string]string, error) {
 		return settings, nil
 	}
 	if err != nil || settings == nil {
-		return nil, clientapp.ErrConfig
+		return nil, app.ErrConfig
 	}
 	for name, value := range settings {
 		if !strings.HasPrefix(name, "ENDLESSNET_CLIENT_") || name != strings.ToUpper(name) || strings.ContainsAny(name, " =\r\n\x00") || value == "" {
-			return nil, clientapp.ErrConfig
+			return nil, app.ErrConfig
 		}
 	}
 	return settings, nil
@@ -123,7 +121,7 @@ func installedSettings(settings map[string]string, directory, id, owner, origin 
 	setDefault("ALLOWED_SIDS", owner)
 	setDefault("SERVICE_SID", "S-1-5-18")
 	if settings[prefix+"SERVICE_SID"] != "S-1-5-18" {
-		return nil, clientapp.ErrConfig
+		return nil, app.ErrConfig
 	}
 	setDefault("STATE_DIRECTORY", filepath.Join(directory, "state"))
 	setDefault("RUNTIME_INSTANCE_FILE", filepath.Join(directory, "runtime-instance"))
@@ -138,7 +136,7 @@ func installedSettings(settings map[string]string, directory, id, owner, origin 
 		setDefault("CONNECTION_LISTEN_PORT", "51820")
 		port, err := strconv.ParseUint(settings[prefix+"CONNECTION_LISTEN_PORT"], 10, 16)
 		if err != nil || port == 0 {
-			return nil, clientapp.ErrConfig
+			return nil, app.ErrConfig
 		}
 		ip, err := address()
 		if err != nil {
@@ -173,7 +171,7 @@ func localIPv4() (netip.Addr, error) {
 		}
 	}
 	if !best.IsValid() {
-		return best, clientapp.ErrConfig
+		return best, app.ErrConfig
 	}
 	return best, nil
 }

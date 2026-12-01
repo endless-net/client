@@ -342,7 +342,7 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 		}
 		removing := old
 		removing.Phase = state.EffectRemoving
-		j, err = s.change(ctx, m, func(j *state.ResourceJournal) error {
+		_, err = s.change(ctx, m, func(j *state.ResourceJournal) error {
 			for i, r := range j.Routes {
 				if r.Destination == old.Destination {
 					j.Routes[i] = removing

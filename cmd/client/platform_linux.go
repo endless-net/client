@@ -8,20 +8,20 @@ import (
 	"time"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
-	"github.com/endless-net/client/internal/clientapp"
+	"github.com/endless-net/client/internal/app"
 	"github.com/endless-net/client/internal/publicationproxy"
 )
 
 func runPlatform(logger *slog.Logger, mode string, digest [32]byte) bool {
 	switch mode {
 	case "init-state", "installed-init":
-		if clientapp.InitializeLinuxState(context.Background()) != nil {
+		if app.InitializeLinuxState(context.Background()) != nil {
 			logger.Error("client state initialization rejected")
 			return false
 		}
 		logger.Info("client state ready")
 	case "validate-config":
-		if clientapp.ValidateLinuxState(context.Background()) != nil {
+		if app.ValidateLinuxState(context.Background()) != nil {
 			logger.Error("client state unavailable")
 			return false
 		}
@@ -41,7 +41,7 @@ func runPlatform(logger *slog.Logger, mode string, digest [32]byte) bool {
 			}
 			defer closeProxy()
 		}
-		if clientapp.RunLinuxWithPublications(build, digest, os.Stderr, proxy) != nil {
+		if app.RunLinuxWithPublications(build, digest, os.Stderr, proxy) != nil {
 			logger.Error("client application stopped", "outcome", "failed")
 			return false
 		}

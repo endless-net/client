@@ -221,7 +221,7 @@ map receipt после создания session в том же clock epoch. Ст
 deadline не переносится и не переписывается; cached map/cursor не восстанавливает
 authority. Factory связывает cleanup, fresh full fetch и Restore.
 
-`internal/clientapp.ConnectionWorker` реализует daemon lifetime для одного active
+`internal/app.ConnectionWorker` реализует daemon lifetime для одного active
 profile: последний durable target, join повторов, cancellation прежнего поколения
 и bounded startup/Connect/Disconnect. Polling перечитывает intent после потерянного
 commit ACK/wake, но не повторяет terminal generation. Следующий owner ждёт старого

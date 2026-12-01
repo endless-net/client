@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/endless-net/client/internal/clientapp"
+	"github.com/endless-net/client/internal/app"
 
 	"golang.org/x/sys/windows"
 )
@@ -26,7 +26,7 @@ func TestInstalledSettingsWithAndWithoutOverrideFile(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c, err := clientapp.ParseWindows(settings)
+		c, err := app.ParseWindows(settings)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -52,7 +52,7 @@ func TestExistingPublicProfileAndExplicitEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := clientapp.ParseWindows(settings)
+	c, err := app.ParseWindows(settings)
 	if err != nil || c.Endpoint != "192.0.2.5:52000" {
 		t.Fatal(c.Endpoint, err)
 	}

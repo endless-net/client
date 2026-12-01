@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
+	"io"
 	"net"
 	"net/netip"
 	"os"
@@ -95,6 +96,13 @@ func TestWindowsProbeCiphertextSize(t *testing.T) {
 	}
 }
 
+func closePeerTestResource(t *testing.T, resource io.Closer) {
+	t.Helper()
+	if err := resource.Close(); err != nil {
+		t.Errorf("close peer test resource: %v", err)
+	}
+}
+
 func TestWindowsPeerSocketOwnsEndpointAndFiltersDriverSource(t *testing.T) {
 	open := func() *net.UDPConn {
 		t.Helper()
@@ -102,7 +110,7 @@ func TestWindowsPeerSocketOwnsEndpointAndFiltersDriverSource(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { s.Close() })
+		t.Cleanup(func() { closePeerTestResource(t, s) })
 		if err := s.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +127,7 @@ func TestWindowsPeerSocketOwnsEndpointAndFiltersDriverSource(t *testing.T) {
 	}}
 	other, err := lc.ListenPacket(t.Context(), "udp4", serviceEndpoint.String())
 	if err == nil {
-		other.Close()
+		closePeerTestResource(t, other)
 		t.Fatal("reused an owned candidate socket")
 	}
 	if !errors.Is(err, windows.WSAEACCES) && !errors.Is(err, windows.WSAEADDRINUSE) {
@@ -164,7 +172,7 @@ func TestWindowsDirectWithoutBundledWireGuardNT(t *testing.T) {
 	cfg := directCipherConfig{assignment: a, private: f.profile.Keys.WireGuardPrivate, clock: f.clock}
 	peer, err := openWindowsPeerDevice(t.Context(), cfg)
 	if peer != nil {
-		defer peer.Close()
+		defer closePeerTestResource(t, peer)
 	}
 	if err != errKernelUnavailable || peer != nil {
 		t.Fatalf("unexpected kernel preparation with absent SDK: %v", err)
@@ -199,7 +207,7 @@ func TestWindowsPeerActivationRequiresOriginalSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer socket.Close()
+	defer closePeerTestResource(t, socket)
 	d := windowsPeerDevice{Adapter: &driver.Adapter{}, socket: socket, guard: &nativeFilterAPI{}, assignment: a, sourceChanged: changed}
 	epoch := a.lease.BlockSource()
 	if err := a.lease.EndSourceTransition(epoch); err != nil {
