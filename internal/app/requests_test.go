@@ -17,6 +17,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/endless-net/client/internal/control"
+	"github.com/endless-net/client/internal/localapi"
 	identityapi "github.com/endless-net/identity/api/v1"
 	"github.com/endless-net/identity/api/v1/identityapiconnect"
 	"google.golang.org/protobuf/proto"
@@ -247,6 +248,9 @@ func TestRequestAndResponseReachJournalAtErrorLogLevel(t *testing.T) {
 			t.Error(err)
 		}
 	}()
+	if err := tel.logs.journal.open(t.TempDir(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	transport, err := tel.Signals().HTTPTransport(roundTrip(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 201, Body: http.NoBody}, nil
 	}))
@@ -261,11 +265,27 @@ func TestRequestAndResponseReachJournalAtErrorLogLevel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	beforeClose := tel.RecentLogs()
+	waitLogs := func(count int) []localapi.RecentLog {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			logs, err := tel.RecentLogs(0, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(logs) >= count {
+				return logs
+			}
+			time.Sleep(time.Millisecond)
+		}
+		t.Fatalf("journal did not reach %d entries", count)
+		return nil
+	}
+	beforeClose := waitLogs(2)
 	if err := resp.Body.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if len(beforeClose) != 2 || !strings.Contains(beforeClose[0].Message, "request_started") || !strings.Contains(beforeClose[1].Message, `"http_status":201`) || len(tel.RecentLogs()) != 3 {
+	if len(beforeClose) != 2 || !strings.Contains(beforeClose[1].Message, "request_started") || !strings.Contains(beforeClose[0].Message, `"http_status":201`) || len(waitLogs(3)) != 3 {
 		t.Fatal("HTTP lifecycle missing from journal")
 	}
 }

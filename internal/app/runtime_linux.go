@@ -163,6 +163,7 @@ func newLinuxApp(build *clientv0.BuildIdentity, digest [32]byte, output io.Write
 			}
 			t, err := NewTelemetry(lc, config, output)
 			if err == nil {
+				t.bindJournal(lc, stateDir)
 				err = t.bindClientMetrics(lc, config, store)
 			}
 			telemetry = t

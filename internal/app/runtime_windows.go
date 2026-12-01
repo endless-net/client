@@ -80,6 +80,7 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 			if err != nil {
 				return err
 			}
+			t.bindJournal(lc, c.StateDirectory)
 			if err := t.bindClientMetrics(lc, c.TelemetryConfig, r.state.Store()); err != nil {
 				return err
 			}

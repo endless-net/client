@@ -60,27 +60,24 @@ func (c *Controller) listRecentLogs(ctx context.Context, caller localipc.Princip
 	}
 	sign := func(payload []byte) []byte {
 		mac := hmac.New(sha256.New, c.config.LogPageKey[:])
-		_, _ = fmt.Fprintf(mac, "client-log-page/v1 %q %q %q %d %d ", c.config.RuntimeID, caller.SID, id, s.Revision, size)
+		_, _ = fmt.Fprintf(mac, "client-log-page/v2 %q %q %q %d ", c.config.RuntimeID, caller.SID, id, size)
 		_, _ = mac.Write(payload)
 		return mac.Sum(nil)
 	}
-	logs := c.config.RecentLogs()
-	var after, end uint64
-	if len(logs) != 0 {
-		end = logs[len(logs)-1].Sequence
-	}
+	var before uint64
 	if token := page.GetPageToken(); token != "" {
-		if len(token) != 64 {
+		if len(token) != base64.RawURLEncoding.EncodedLen(8+sha256.Size) {
 			return nil, rpcError(state.ErrStale)
 		}
 		data, err := base64.RawURLEncoding.Strict().DecodeString(token)
-		if err != nil || len(data) != 48 || !hmac.Equal(sign(data[:16]), data[16:]) {
+		if err != nil || len(data) != 8+sha256.Size || !hmac.Equal(sign(data[:8]), data[8:]) {
 			return nil, rpcError(state.ErrStale)
 		}
-		after, end = binary.BigEndian.Uint64(data[:8]), binary.BigEndian.Uint64(data[8:16])
-		if len(logs) == 0 || after < logs[0].Sequence-1 || end > logs[len(logs)-1].Sequence {
-			return nil, rpcError(state.ErrStale)
-		}
+		before = binary.BigEndian.Uint64(data[:8])
+	}
+	logs, err := c.config.RecentLogs(before, int(size)+1)
+	if err != nil {
+		return nil, rpcError(err)
 	}
 
 	result := &clientv0.ListRecentLogsResponse{Page: &clientv0.PageResponse{
@@ -89,24 +86,20 @@ func (c *Controller) listRecentLogs(ctx context.Context, caller localipc.Princip
 	// Reserve space for the cursor and cap wire size independently of page size.
 	remaining := min(c.config.LogResponseBytes, 32<<10) - proto.Size(result) - 70
 	for _, log := range logs {
-		if log.Sequence <= after || log.Sequence > end {
-			continue
-		}
 		entry := &clientv0.LogEntry{Timestamp: timestamppb.New(log.Time), Message: log.Message}
 		bytes := proto.Size(entry) + 5
 		if uint32(len(result.Logs)) == size || bytes > remaining {
 			if len(result.Logs) == 0 {
 				return nil, status.Error(codes.ResourceExhausted, "log entry exceeds response budget")
 			}
-			var cursor [16]byte
-			binary.BigEndian.PutUint64(cursor[:8], after)
-			binary.BigEndian.PutUint64(cursor[8:], end)
+			var cursor [8]byte
+			binary.BigEndian.PutUint64(cursor[:], before)
 			result.Page.NextPageToken = base64.RawURLEncoding.EncodeToString(append(cursor[:], sign(cursor[:])...))
 			break
 		}
 		result.Logs = append(result.Logs, entry)
 		remaining -= bytes
-		after = log.Sequence
+		before = log.Sequence
 	}
 	return result, nil
 }

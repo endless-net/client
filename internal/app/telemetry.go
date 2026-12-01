@@ -9,7 +9,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/endless-net/client/internal/localapi"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -72,7 +71,7 @@ func NewTelemetry(lifecycle fx.Lifecycle, c TelemetryConfig, output io.Writer) (
 		_ = mp.Shutdown(context.Background())
 		return nil, ErrSignals
 	}
-	q := &logQueue{output: output, queue: make(chan []byte, c.LogQueueSize), done: make(chan struct{}), max: c.MaxLogBytes, dropped: dropped}
+	q := &logQueue{output: output, queue: make(chan []byte, c.LogQueueSize), archive: make(chan []byte, max(256, c.LogQueueSize)), archiveDone: make(chan struct{}), done: make(chan struct{}), max: c.MaxLogBytes, dropped: dropped}
 	level := map[string]slog.Level{"debug": slog.LevelDebug, "info": slog.LevelInfo, "warn": slog.LevelWarn, "error": slog.LevelError}[c.LogLevel]
 	logger := slog.New(slog.NewJSONHandler(q, &slog.HandlerOptions{Level: level}))
 	signals, err := NewSignals(logger, tp.Tracer("endlessnet/client"), mp.Meter("endlessnet/client"))
@@ -142,13 +141,14 @@ type logQueue struct {
 	mu              sync.Mutex
 	output          io.Writer
 	queue           chan []byte
+	archive         chan []byte
+	archiveDone     chan struct{}
 	done            chan struct{}
 	max             int
 	started, closed bool
 	dropped         metric.Int64Counter
 	total           atomic.Uint64
-	recentLogs      [recentLogCapacity]localapi.RecentLog
-	logSequence     uint64
+	journal         recentJournal
 }
 
 func (q *logQueue) drop(reason string) {
@@ -167,9 +167,16 @@ func (q *logQueue) Write(data []byte) (int, error) {
 		q.drop("too_large")
 		return len(data), nil
 	}
-	q.retain(data)
+	line := append([]byte(nil), data...)
+	if retainedLog(line) {
+		select {
+		case q.archive <- line:
+		default:
+			q.drop("journal_queue_full")
+		}
+	}
 	select {
-	case q.queue <- append([]byte(nil), data...):
+	case q.queue <- line:
 	default:
 		q.drop("queue_full")
 	}
@@ -186,15 +193,51 @@ func (q *logQueue) start(ctx context.Context) error {
 		return ErrSignals
 	}
 	q.started = true
-	go func() {
-		defer close(q.done)
-		for data := range q.queue {
-			if n, err := q.output.Write(data); err != nil || n != len(data) {
-				q.drop("sink_failure")
-			}
+	go q.drainJournal()
+	go q.drainOutput()
+	return nil
+}
+
+func (q *logQueue) drainOutput() {
+	for line := range q.queue {
+		if n, err := q.output.Write(line); err != nil || n != len(line) {
+			q.drop("sink_failure")
+		}
+	}
+	<-q.archiveDone
+	close(q.done)
+}
+
+func (q *logQueue) drainJournal() {
+	defer close(q.archiveDone)
+	defer func() {
+		if q.journal.close() != nil {
+			q.drop("journal_failure")
 		}
 	}()
-	return nil
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			if q.journal.write(nil, time.Now()) != nil {
+				q.drop("journal_failure")
+			}
+		case data, ok := <-q.archive:
+			if !ok {
+				return
+			}
+			batch := [][]byte{data}
+			// Amortize disk commits over the records already waiting in the queue.
+			n := min(len(q.archive), 63)
+			for range n {
+				batch = append(batch, <-q.archive)
+			}
+			if err := q.journal.write(batch, time.Now()); err != nil {
+				q.drop("journal_failure")
+			}
+		}
+	}
 }
 
 func (q *logQueue) stop(ctx context.Context) error {
@@ -225,6 +268,7 @@ func (q *logQueue) closeAdmission() {
 	if !q.closed {
 		q.closed = true
 		close(q.queue)
+		close(q.archive)
 	}
 }
 

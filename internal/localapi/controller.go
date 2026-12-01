@@ -35,7 +35,7 @@ type Runner interface {
 }
 
 type Config struct {
-	RecentLogs                            func() []RecentLog
+	RecentLogs                            func(before uint64, limit int) ([]RecentLog, error)
 	LogPageKey                            [32]byte
 	LogResponseBytes                      int
 	Revocations                           RevocationSource
