@@ -37,6 +37,33 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestDeviceChallengeDenial(t *testing.T) {
+	for _, tc := range []struct {
+		media, body, step string
+		want              error
+	}{
+		{"text/plain", "forbidden\n", "http_access_denied", ErrUnavailable},
+		{"application/json", `{"code":"permission_denied"}`, "call", ErrDenied},
+	} {
+		t.Run(tc.media, func(t *testing.T) {
+			transport := &Transport{config: HTTPConfig{CallTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536}}
+			transport.calls = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path != publicqueryv1connect.ConnectivityServiceGetDeviceChallengeProcedure {
+					t.Fatal("unexpected RPC", r.URL.Path)
+				}
+				return &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{"Content-Type": {tc.media}}, Body: io.NopCloser(strings.NewReader(tc.body)), Request: r}, nil
+			})}
+			session := &deviceSession{binding: deviceBinding{origin: "https://control.example", network: "net", node: "node"}}
+			header := http.Header{}
+			err := transport.authorizeDeviceRequest(t.Context(), session, publicqueryv1connect.ConnectivityServiceWatchMapsProcedure, &wire.WatchMapsRequest{}, header)
+			var failure *DeviceLoginFailure
+			if !errors.Is(err, tc.want) || !errors.As(err, &failure) || failure.Step != tc.step || header.Get("Authorization") != "" {
+				t.Fatal("unexpected challenge outcome", err)
+			}
+		})
+	}
+}
+
 func transportFixture(t *testing.T, f *mapFixture, roundTrip roundTripFunc) *Transport {
 	t.Helper()
 	var trust signing.ServerKeyResponse

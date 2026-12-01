@@ -80,7 +80,15 @@ func (t *Transport) authorizeDeviceRequest(parent context.Context, s *deviceSess
 	client := t.client(t.calls, b.origin)
 	challenge, err := client.GetDeviceChallenge(ctx, connect.NewRequest(&wire.GetDeviceChallengeRequest{NetworkId: b.network, NodeId: b.node}))
 	if err != nil {
-		return &DeviceLoginFailure{RPC: "GetDeviceChallenge", Step: "call", RPCCode: connect.CodeOf(err).String(), cause: connectivityCallError(err, false)}
+		cause := connectivityCallError(err, false)
+		step := "call"
+		// An HTTP-layer 403 on the unsigned challenge carries no device
+		// decision. Retry through normal control recovery, without a grant.
+		if errors.Is(cause, ErrDenied) && connect.CodeOf(err) == connect.CodePermissionDenied && !connect.IsWireError(err) {
+			step = "http_access_denied"
+			cause = ErrUnavailable
+		}
+		return &DeviceLoginFailure{RPC: "GetDeviceChallenge", Step: step, RPCCode: connect.CodeOf(err).String(), cause: cause}
 	}
 	if challenge == nil || challenge.Msg == nil {
 		return ErrProtocol
