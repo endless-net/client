@@ -311,7 +311,7 @@ func (s *LinuxSession) startTransport(ctx context.Context, value connectivity.Ma
 		reservation.release()
 		return err
 	}
-	socket := &sessionUDP{Bind: &networkBind{}, reportBinding: s.config.ReportSTUNBinding}
+	socket := &sessionUDP{Bind: &networkBind{}, reportBinding: s.config.ReportSTUNBinding, logger: s.resources.budget.logger}
 	s.engine, err = NewEngine(wireGuardPort{s.packets.primary}, socket, s.config.MaxPeers, s.config.ListenPort, s.lease)
 	if err != nil {
 		reservation.release()

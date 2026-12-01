@@ -188,6 +188,14 @@ func (g *transportSupervisor) refreshProfileSet(p *supervisedRelay) {
 	}
 	for id := range p.nextPair {
 		if p.profileSet[id] != next[id] {
+			if g.budget != nil && g.budget.logger != nil {
+				prior, current := p.profileSet[id], next[id]
+				g.budget.logger.Info("client.transport.pair_cursor_reset",
+					"peer_node_id", p.scope.peerID, "profile_id", id, "previous_cursor", p.nextPair[id],
+					"previous_local_candidates", prior.local, "local_candidates", current.local,
+					"previous_peer_candidates", prior.remote, "peer_candidates", current.remote,
+					"profile_changed", prior.digest != current.digest)
+			}
 			delete(p.nextPair, id)
 		}
 	}
@@ -263,7 +271,7 @@ func (g *transportSupervisor) endDirectAttempt(p *supervisedRelay, reason string
 		n.direct.bind.mu.Lock()
 		reflexive := n.direct.bind.reflexive.wire.IsValid()
 		n.direct.bind.mu.Unlock()
-		logger := g.budget.logger.With("stage", stage, "initiator", n.initiator,
+		logger := g.budget.logger.With("profile_id", n.direct.profileID, "local_endpoint", n.assignment.localEndpoint, "peer_endpoint", n.assignment.peerEndpoint, "stage", stage, "initiator", n.initiator,
 			"initiator_opens_first", n.initiatorOpensFirst(), "pair_ordinal", n.assignment.index,
 			"local_candidates", len(n.assignment.offer.LocalEndpoints), "peer_candidates", len(n.assignment.offer.PeerEndpoints),
 			"udp_proof", negotiationHasProof(n), "peer_reflexive_verified", reflexive)
@@ -553,6 +561,15 @@ func (g *transportSupervisor) updateDirect(p *supervisedRelay, value connectivit
 		c.bind.mu.Unlock()
 		if !previous.sameProbe(current) {
 			if previous.localEndpoint != current.localEndpoint || previous.peerEndpoint != current.peerEndpoint {
+				if g.budget != nil && g.budget.logger != nil {
+					g.budget.logger.Info("client.transport.candidate_pair_changed",
+						"peer_node_id", c.peerID, "profile_id", c.profileID,
+						"previous_local_endpoint", previous.localEndpoint, "previous_peer_endpoint", previous.peerEndpoint,
+						"local_endpoint", current.localEndpoint, "peer_endpoint", current.peerEndpoint,
+						"previous_local_still_offered", slices.Contains(current.offer.LocalEndpoints, previous.localEndpoint),
+						"previous_peer_still_offered", slices.Contains(current.offer.PeerEndpoints, previous.peerEndpoint),
+						"network_revision", current.plan.Revision.Network)
+				}
 				p.route.FailDirect(c, "selected endpoint changed")
 			}
 			if p.directHealth != nil && p.directHealth.channel == c {

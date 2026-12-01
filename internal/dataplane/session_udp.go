@@ -1,6 +1,7 @@
 package dataplane
 
 import (
+	"log/slog"
 	"net/netip"
 	"slices"
 	"sync"
@@ -13,6 +14,7 @@ import (
 // receive functions; a second reader would race the engine for its datagrams.
 type sessionUDP struct {
 	conn.Bind
+	logger        *slog.Logger
 	reportBinding func(string)
 	channels      []*sessionChannel
 	mu            sync.Mutex
@@ -21,6 +23,7 @@ type sessionUDP struct {
 }
 
 type stunObservation struct {
+	expiryReported      bool
 	outcome             string
 	mappedSource        netip.Addr
 	transaction         stunTransaction
@@ -78,8 +81,8 @@ func (s *sessionUDP) Close() error {
 		c.once.Do(func() { close(c.done) })
 	}
 	s.channels = nil
+	s.clearMappings("session_closed")
 	s.port = 0
-	clear(s.discoveries)
 	s.mu.Unlock()
 	return s.Bind.Close()
 }
@@ -102,7 +105,14 @@ func (s *sessionUDP) acceptSTUN(endpoint conn.Endpoint, packet []byte) bool {
 	}
 	if s.port != 0 && o.transaction.server.IsValid() && time.Since(o.requested) < 3*time.Second {
 		if mapped, ok := o.transaction.mapped(from, packet); ok {
-			o.mappedSource = endpoint.SrcIP()
+			source := endpoint.SrcIP()
+			if s.logger != nil && (o.public != mapped || source != o.mappedSource || !o.fresh(time.Now()) || o.expiryReported) {
+				s.logger.Info("client.transport.stun_mapping_observed", "stun_server", from.String(),
+					"socket_port", s.port, "local_source", source.String(), "mapped_endpoint", mapped.String(),
+					"previous_mapping", o.public.String(), "previous_fresh", o.fresh(time.Now()))
+			}
+			o.expiryReported = false
+			o.mappedSource = source
 			o.public, o.observed, o.transaction = mapped, time.Now(), stunTransaction{}
 			s.bindingOutcome(o, "measured")
 		}
@@ -115,6 +125,7 @@ func (s *sessionUDP) discover(servers ...netip.AddrPort) {
 	defer s.mu.Unlock()
 	for addr := range s.discoveries {
 		if !slices.Contains(servers, addr) {
+			s.logMappingRemoved(addr, s.discoveries[addr], "server_removed")
 			delete(s.discoveries, addr)
 		}
 	}
@@ -173,9 +184,12 @@ func (s *sessionUDP) mappings() []netip.AddrPort {
 	defer s.mu.Unlock()
 	now := time.Now()
 	var mapped []netip.AddrPort
-	for _, o := range s.discoveries {
+	for server, o := range s.discoveries {
 		if o.fresh(now) {
 			mapped = append(mapped, o.public)
+		} else if o.public.IsValid() && !o.expiryReported {
+			s.logMappingRemoved(server, o, "expired")
+			o.expiryReported = true
 		}
 	}
 	slices.SortFunc(mapped, netip.AddrPort.Compare)
@@ -184,6 +198,23 @@ func (s *sessionUDP) mappings() []netip.AddrPort {
 
 func (s *sessionUDP) networkChanged() {
 	s.mu.Lock()
-	clear(s.discoveries)
+	s.clearMappings("network_changed")
 	s.mu.Unlock()
+}
+
+// Called with s.mu held. One server losing its observation need not remove a
+// candidate still observed by another STUN server.
+func (s *sessionUDP) clearMappings(reason string) {
+	for server, o := range s.discoveries {
+		s.logMappingRemoved(server, o, reason)
+	}
+	clear(s.discoveries)
+}
+
+func (s *sessionUDP) logMappingRemoved(server netip.AddrPort, o *stunObservation, reason string) {
+	if s.logger != nil && o.public.IsValid() && !o.expiryReported {
+		s.logger.Info("client.transport.stun_mapping_removed", "reason", reason,
+			"stun_server", server.String(), "mapped_endpoint", o.public.String(),
+			"local_source", o.mappedSource.String(), "socket_port", s.port, "last_observed_at", o.observed)
+	}
 }

@@ -516,7 +516,7 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 		return err
 	}
 	s.packets.flows.Store(&s.flows)
-	socket := &sessionUDP{Bind: s.outer, reportBinding: s.config.ReportSTUNBinding}
+	socket := &sessionUDP{Bind: s.outer, reportBinding: s.config.ReportSTUNBinding, logger: s.resources.budget.logger}
 	s.engine, err = NewEngine(wireGuardPort{s.packets.primary}, socket, s.config.MaxPeers, s.config.ListenPort, s.lease)
 	if err != nil {
 		return err
