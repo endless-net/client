@@ -48,6 +48,8 @@ github.com/endless-net/management/api v0.36.1 h1:Mh/rJRm6CFv7YMdvwvz326kjiAXE4O9
 github.com/endless-net/management/api v0.36.1/go.mod h1:680vmTciYdVhlFweLhdyPoUKPYVcbLzbWvgUVP9sT2I=
 github.com/endless-net/relay/api v0.6.0 h1:lnkcU8o0nxEvkloAJMJKELhX+NpiI58fzVODLQtQlZU=
 github.com/endless-net/relay/api v0.6.0/go.mod h1:Me41AO/tzByDuimmKoHCOVhUZu86Hx5oXpNuGrMx+g4=
+github.com/endless-net/relay/api v0.6.1 h1:6TOq1MjWEogd2b7u8qhder8eDjfQc4H2fdhtLF3QF28=
+github.com/endless-net/relay/api v0.6.1/go.mod h1:Me41AO/tzByDuimmKoHCOVhUZu86Hx5oXpNuGrMx+g4=
 github.com/endless-net/signing/api v0.7.0 h1:IKlOQ3YAtqCG91iELLBfxWnkMQF286BVXJnhW6rYi3U=
 github.com/endless-net/signing/api v0.7.0/go.mod h1:zqDb/6NDRwAcGraqVEidW572wRsHLQgRR/i4tNh+hDw=
 github.com/envoyproxy/go-control-plane v0.14.0 h1:hbG2kr4RuFj222B6+7T83thSPqLjwBIfQawTkC++2HA=
