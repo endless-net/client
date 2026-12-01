@@ -17,19 +17,20 @@ const relayMTUMax = (relay.MaxFramePayloadBytes - wgdevice.MessageTransportSize)
 // Downloaded obfuscation profiles do not mutate this working fallback. Its
 // logical bind port is never exposed as a Direct listener or reachability proof.
 type relayCipher struct {
-	mu            sync.Mutex
-	cipher        *peerCipher
-	bind          *relayPeerBind
-	cancel        context.CancelFunc
-	events        chan transport.Control
-	notifyControl func()
-	done          chan struct{}
-	sink          func([]byte) error
-	closed        bool
-	health        *relayHealthProbe
-	reservation   *engineReservation
-	hadSession    atomic.Bool
-	sessionLost   atomic.Bool
+	mu             sync.Mutex
+	cipher         *peerCipher
+	bind           *relayPeerBind
+	cancel         context.CancelFunc
+	events         chan transport.Control
+	notifyControl  func()
+	done           chan struct{}
+	sink           func([]byte) error
+	closed         bool
+	health         *relayHealthProbe
+	reservation    *engineReservation
+	hadSession     atomic.Bool
+	sessionLost    atomic.Bool
+	lossGeneration atomic.Uint64
 }
 
 func (*relayCipher) String() string   { return "[encrypted Relay peer channel]" }
@@ -65,8 +66,8 @@ func newRelayCipher(parent context.Context, mux *relayMux, value connectivity.Ma
 		if state == wgdevice.PeerSessionEstablished {
 			c.hadSession.Store(true)
 			c.sessionLost.Store(false)
-		} else if c.hadSession.Load() {
-			c.sessionLost.Store(true)
+		} else if c.hadSession.Load() && !c.sessionLost.Swap(true) {
+			c.lossGeneration.Add(1)
 		}
 	}, func(cipher *peerCipher) { c.cipher = cipher }, prefixes...)
 	if err != nil {

@@ -50,7 +50,9 @@ type supervisedRelay struct {
 	failures                    uint32
 	resumeProfile               string
 	nextPair                    map[string]uint32
-	profileSet                  map[string]string
+	profileSet                  map[string]directProfileState
+	relayPreviouslyConfirmed    bool
+	relayLossObserved           uint64
 	checkedRelay, checkedDirect connectivity.ClockSample
 	relayRTT, directRTT         time.Duration
 	directHint                  *state.TransportHintKey
@@ -62,6 +64,7 @@ type supervisedRelay struct {
 // ciphers; its public snapshot contains output choices, never credentials/keys.
 type transportSupervisor struct {
 	directCursor       string
+	lastSignalInbox    <-chan transport.Control
 	mu                 sync.Mutex
 	ctx                context.Context
 	cancel             context.CancelFunc
@@ -176,6 +179,8 @@ func (g *transportSupervisor) retire(id string) {
 		p.cycle.cancel()
 	}
 	if p.channel != nil {
+		p.checkedRelay = connectivity.ClockSample{}
+		p.relayLossObserved = 0
 		p.route.FailRelay(p.channel)
 		p.channel.Close()
 	}
@@ -261,6 +266,7 @@ func (g *transportSupervisor) applyDesired() {
 		if !g.updateDirect(p, value) {
 			return
 		}
+		g.refreshProfileSet(p)
 		if p.channel != nil && (p.channel.bind.update(value) != nil || g.mux == nil) {
 			if !g.mapAvailable(value) {
 				return
@@ -273,7 +279,7 @@ func (g *transportSupervisor) applyDesired() {
 			p.health, p.cycle = nil, nil
 			p.last = connectivity.ClockSample{}
 		}
-		g.refreshProfileSet(p)
+
 	}
 	g.applied = g.mapAvailable(value)
 	if g.applied {
@@ -474,6 +480,11 @@ func (g *transportSupervisor) collectHealth(now connectivity.ClockSample, legacy
 				// Only a fresh receipt updates health. Session loss and lease
 				// withdrawal still fence the previously confirmed route.
 				if evidence, err := p.route.ConfirmRelay(p.health); err == nil {
+					loss := p.health.lossGeneration
+					if p.relayPreviouslyConfirmed && (p.checkedRelay.Wall.IsZero() || loss != p.relayLossObserved) {
+						p.cooldown, p.failures = nil, 0
+					}
+					p.relayPreviouslyConfirmed, p.relayLossObserved = true, loss
 					p.checkedRelay, p.relayRTT = evidence.At, evidence.RTT
 				}
 				p.last = now
@@ -586,6 +597,20 @@ func (g *transportSupervisor) discoverSTUN() {
 	socket.discover(servers...)
 }
 
+// A verified WatchMaps stream owns a unique inbox. Remember the last live
+// inbox across offline ticks so that even a rapid replacement wakes discovery.
+func (g *transportSupervisor) observeSignalInbox(inbox <-chan transport.Control) {
+	if inbox == nil || inbox == g.lastSignalInbox {
+		return
+	}
+	if g.lastSignalInbox != nil {
+		for _, p := range g.peers {
+			p.cooldown, p.failures = nil, 0
+		}
+	}
+	g.lastSignalInbox = inbox
+}
+
 func (g *transportSupervisor) step(first *transport.Control) {
 	g.applyDesired()
 	g.discoverSTUN()
@@ -601,6 +626,7 @@ func (g *transportSupervisor) step(first *transport.Control) {
 	}
 	if path := g.signalPath(); path != nil {
 		inbox := path.Receive()
+		g.observeSignalInbox(inbox)
 	drainSignals:
 		for len(pending) < portQueueFrames {
 			select {

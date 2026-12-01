@@ -17,17 +17,18 @@ type relayEvidence struct {
 	RTT time.Duration
 }
 type relayHealthProbe struct {
-	mu         sync.Mutex
-	channel    *relayCipher
-	attempt    *probeAttempt
-	request    transport.Control
-	sent       bool
-	sentAt     connectivity.ClockSample
-	lastSent   connectivity.ClockSample
-	scopeEpoch uint64
-	evidence   *relayEvidence
-	done       chan struct{}
-	permit     *probePermit
+	mu             sync.Mutex
+	channel        *relayCipher
+	attempt        *probeAttempt
+	request        transport.Control
+	sent           bool
+	sentAt         connectivity.ClockSample
+	lastSent       connectivity.ClockSample
+	scopeEpoch     uint64
+	lossGeneration uint64
+	evidence       *relayEvidence
+	done           chan struct{}
+	permit         *probePermit
 }
 
 func (*relayHealthProbe) String() string   { return "[private Relay health challenge]" }
@@ -79,6 +80,7 @@ func (c *relayCipher) BeginHealth(cycle *probeCycle) (*relayHealthProbe, error) 
 	p := &relayHealthProbe{channel: c, attempt: attempt, request: request, done: make(chan struct{})}
 	c.bind.mu.Lock()
 	p.scopeEpoch = c.bind.scopeEpoch
+	p.lossGeneration = c.lossGeneration.Load()
 	c.bind.mu.Unlock()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -107,7 +109,7 @@ func (p *relayHealthProbe) admit() error {
 	p.channel.mu.Lock()
 	current := !p.channel.closed && p.channel.health == p
 	p.channel.mu.Unlock()
-	if !current {
+	if !current || p.lossGeneration != p.channel.lossGeneration.Load() {
 		return ErrNoAuthority
 	}
 	if !p.scopeCurrent() {

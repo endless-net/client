@@ -1241,10 +1241,7 @@ func TestSearchResumesUnfinishedLastProfileBeforeRepeatingFailedProfiles(t *test
 	p := &supervisedRelay{channel: n.relay, route: route, scope: packetBinding{localID: "node", peerID: "peer"}, search: s}
 	g := &transportSupervisor{ctx: t.Context(), current: f.verified, snapshot: f.snapshot, lease: f.lease, clock: f.clock, profile: f.profile.ID, generation: 1, budget: budget, config: supervisorConfig{signals: testSignalPath{}}}
 	// Earlier LAN combinations consumed the first cycle's probe budget.
-	p.profileSet = map[string]string{}
-	for _, offer := range g.offers(p) {
-		p.profileSet[offer.Profile.ID] = offer.Digest
-	}
+	g.refreshProfileSet(p)
 	p.nextPair = map[string]uint32{n.direct.profileID: 3}
 	g.finishSearch(p, true, "fixture cleanup")
 	f.clock.advance(15*time.Second, 15*time.Second)

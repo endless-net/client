@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/endless-net/client/api/transport"
@@ -93,7 +94,9 @@ func (g *transportSupervisor) startSearch(p *supervisedRelay) error {
 	if !slices.ContainsFunc(g.offers(p), hasEndpointPair) {
 		return ErrNoAuthority
 	}
-	g.refreshProfileSet(p)
+	if p.profileSet == nil {
+		g.refreshProfileSet(p)
+	}
 	if p.cooldown != nil {
 		if _, err := p.cooldown.Remaining(); !errors.Is(err, context.DeadlineExceeded) {
 			return ErrNoAuthority
@@ -162,10 +165,22 @@ func (g *transportSupervisor) profileOrder(p *supervisedRelay) []string {
 	return order
 }
 
+// Signed offers contain validated address:port strings. Ordering an endpoint
+// list differently on a map renewal does not create a new network path.
+type directProfileState struct {
+	digest, local, remote string
+}
+
+func endpointSetKey(endpoints []string) string {
+	ordered := slices.Clone(endpoints)
+	slices.Sort(ordered)
+	return strings.Join(slices.Compact(ordered), " ")
+}
+
 func (g *transportSupervisor) refreshProfileSet(p *supervisedRelay) {
-	next := make(map[string]string)
+	next := make(map[string]directProfileState)
 	for _, offer := range g.offers(p) {
-		next[offer.Profile.ID] = offer.Digest
+		next[offer.Profile.ID] = directProfileState{offer.Digest, endpointSetKey(offer.LocalEndpoints), endpointSetKey(offer.PeerEndpoints)}
 	}
 	for id := range p.nextPair {
 		if p.profileSet[id] != next[id] {
@@ -180,8 +195,8 @@ func (g *transportSupervisor) refreshProfileSet(p *supervisedRelay) {
 	p.cooldown, p.failures, p.resumeProfile = nil, 0, ""
 	if s := p.search; s != nil && !s.finished {
 		s.order = g.profileOrder(p)
-		for id, digest := range next {
-			if previous[id] != digest {
+		for id, profile := range next {
+			if previous[id] != profile {
 				delete(s.tried, id)
 			}
 		}
