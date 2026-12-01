@@ -110,7 +110,7 @@ func retainedLog(data []byte) bool {
 	if len(data) > 2048 || json.Unmarshal(data, &event) != nil || event.Time.IsZero() {
 		return false
 	}
-	if event.Outcome == "success" {
+	if event.Outcome == "success" || event.Outcome == "started" {
 		switch event.Operation {
 		case "GetStatus", "GetRuntimeInfo", "WatchEvents", "ListRecentLogs":
 			return false

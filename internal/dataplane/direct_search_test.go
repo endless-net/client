@@ -1528,9 +1528,14 @@ func TestDirectAttemptJournal(t *testing.T) {
 				logs.Reset()
 				route.logger = budget.logger
 				route.FailDirect(n.direct, "selected endpoint changed")
+				entries := json.NewDecoder(&logs)
 				var loss map[string]any
-				if err := json.Unmarshal(logs.Bytes(), &loss); err != nil || loss["msg"] != "client.transport.direct_lost" || loss["attempt_id"] != n.cycle.id {
-					t.Fatalf("route loss did not identify original selection: %s (%v)", logs.Bytes(), err)
+				if err := entries.Decode(&loss); err != nil || loss["msg"] != "client.transport.direct_lost" || loss["attempt_id"] != n.cycle.id {
+					t.Fatalf("route loss did not identify original selection: %v (%v)", loss, err)
+				}
+				var change map[string]any
+				if err := entries.Decode(&change); err != nil || change["msg"] != "client.transport.route_changed" || change["previous_path"] != "direct" || change["selected_path"] != "none" || change["reason"] != "direct_failed" {
+					t.Fatalf("missing route transition: %v (%v)", change, err)
 				}
 			}
 		})

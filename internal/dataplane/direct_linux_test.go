@@ -24,24 +24,28 @@ import (
 )
 
 func TestLinuxDirectBetweenNativeNamespaces(t *testing.T) {
-	testLinuxNativePeers(t, false, false)
+	testLinuxNativePeers(t, false, false, false)
 }
 
 func TestLinuxRelayBetweenNativeNamespaces(t *testing.T) {
-	testLinuxNativePeers(t, true, false)
+	testLinuxNativePeers(t, true, false, false)
 }
 
 func TestLinuxAllProtocolsBetweenNativeNamespaces(t *testing.T) {
-	testLinuxNativePeers(t, false, true)
+	testLinuxNativePeers(t, false, true, false)
 }
 
-func testLinuxNativePeers(t *testing.T, withRelay, allProtocols bool) {
+func TestLinuxLazyRelaySingleDatagram(t *testing.T) {
+	testLinuxNativePeers(t, true, false, true)
+}
+
+func testLinuxNativePeers(t *testing.T, withRelay, allProtocols, lazy bool) {
 	t.Helper()
 	if !linuxNetworkTest(t) {
 		return
 	}
 	if role := os.Getenv("EN_DIRECT_TEST_ROLE"); role != "" {
-		runLinuxDirectPeer(t, role, os.Getenv("EN_DIRECT_TEST_DIR"), withRelay, allProtocols)
+		runLinuxDirectPeer(t, role, os.Getenv("EN_DIRECT_TEST_DIR"), withRelay, allProtocols, lazy)
 		return
 	}
 	dir := t.TempDir()
@@ -121,7 +125,7 @@ func testLinuxNativePeers(t *testing.T, withRelay, allProtocols bool) {
 	}
 }
 
-func runLinuxDirectPeer(t *testing.T, role, directory string, withRelay, allProtocols bool) {
+func runLinuxDirectPeer(t *testing.T, role, directory string, withRelay, allProtocols, lazy bool) {
 	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
 	defer cancel()
 	if err := os.WriteFile(filepath.Join(directory, "spawn-"+role), nil, 0600); err != nil {
@@ -139,6 +143,9 @@ func runLinuxDirectPeer(t *testing.T, role, directory string, withRelay, allProt
 		relayAddress = string(raw)
 	}
 	fixture := linuxDirectFixture(t, role, relayAddress)
+	if lazy {
+		fixture.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 1, LazyConnectionsEnabled: true}
+	}
 	if allProtocols {
 		peer := &fixture.snapshot.Peers[0]
 		for _, grant := range [][]coordinator.ACLGrant{peer.ACLGrants, peer.IngressACLGrants} {
@@ -212,6 +219,7 @@ func runLinuxDirectPeer(t *testing.T, role, directory string, withRelay, allProt
 		}
 		ticker := time.NewTicker(100 * time.Millisecond)
 		defer ticker.Stop()
+		idleObserved := false
 		for {
 			if _, err := os.Stat(filepath.Join(directory, "stop")); err == nil {
 				break
@@ -224,6 +232,15 @@ func runLinuxDirectPeer(t *testing.T, role, directory string, withRelay, allProt
 			}
 			if err := poll(); err != nil {
 				t.Fatal(err)
+			}
+			if lazy && !idleObserved {
+				if _, err := os.Stat(filepath.Join(directory, "force-idle")); err == nil {
+					awaitLazyLinuxIdle(t, ctx, session, poll)
+					if err := os.WriteFile(filepath.Join(directory, "other-idle"), nil, 0600); err != nil {
+						t.Fatal(err)
+					}
+					idleObserved = true
+				}
 			}
 			select {
 			case <-ctx.Done():
@@ -239,6 +256,10 @@ func runLinuxDirectPeer(t *testing.T, role, directory string, withRelay, allProt
 	}
 	if !waitLinuxTestFile(ctx, filepath.Join(directory, "listeners-ready")) {
 		t.Fatal("server peer did not bind")
+	}
+	if lazy {
+		checkLazyLinuxRelay(t, ctx, session, directory, poll)
+		return
 	}
 	checkLinuxNativeTraffic(t, ctx, session, directory, withRelay, allProtocols, poll)
 	if allProtocols {
@@ -268,6 +289,72 @@ func runLinuxDirectPeer(t *testing.T, role, directory string, withRelay, allProt
 	session.RevokeSource()
 	if linuxTestExchange(connection) || linuxTestRoundTrip(ctx, "tcp4", "100.70.0.2:4100") {
 		t.Fatal("traffic survived source revocation")
+	}
+}
+
+func checkLazyLinuxRelay(t *testing.T, ctx context.Context, session *LinuxSession, directory string, poll func() error) {
+	t.Helper()
+	for range 5 {
+		if err := poll(); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if choices := session.supervisor.outputChoices(); len(choices) != 0 {
+		t.Fatal("expected a dormant pair before the first datagram")
+	}
+	sendOne := func(payload string) {
+		t.Helper()
+		c, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "udp4", "100.70.0.2:4100")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = c.Close() }()
+		if err := c.SetDeadline(time.Now().Add(8 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := io.WriteString(c, payload); err != nil || n != len(payload) {
+			t.Fatalf("single datagram write: %d bytes, %v", n, err)
+		}
+		var reply [4]byte
+		n, err := c.Read(reply[:])
+		if err != nil || string(reply[:n]) != payload {
+			_ = os.WriteFile(filepath.Join(directory, "failed"), nil, 0600)
+			logLinuxDirectTest(t, session)
+			t.Fatalf("single datagram echo: %d bytes, %v", n, err)
+		}
+		if s := session.ConnectionLocal(); s.RelayPaths != 1 || s.DirectPaths != 0 {
+			t.Fatal("datagram did not traverse Relay")
+		}
+	}
+	sendOne("wake")
+	if err := os.WriteFile(filepath.Join(directory, "force-idle"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	awaitLazyLinuxIdle(t, ctx, session, poll)
+	if !waitLinuxTestFile(ctx, filepath.Join(directory, "other-idle")) {
+		t.Fatal("remote Relay did not go idle")
+	}
+	sendOne("idle")
+}
+
+func awaitLazyLinuxIdle(t *testing.T, ctx context.Context, session *LinuxSession, poll func() error) {
+	t.Helper()
+	session.packets.mu.Lock()
+	for id := range session.packets.activity {
+		session.packets.activity[id] = time.Now().Add(-peerIdleInterval)
+	}
+	session.packets.mu.Unlock()
+	session.supervisor.notify()
+	until := time.Now().Add(3 * time.Second)
+	for len(session.supervisor.outputChoices()) != 0 {
+		if time.Now().After(until) || ctx.Err() != nil {
+			t.Fatal("Relay did not detach after the idle interval")
+		}
+		if err := poll(); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(25 * time.Millisecond)
 	}
 }
 

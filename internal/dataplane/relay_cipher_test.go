@@ -193,6 +193,29 @@ func TestRelayCipherControlScopeQueueAndRevocation(t *testing.T) {
 		t.Fatal("unassigned profile sent Relay negotiation")
 	}
 	request = challengeControl(t, f)
+	future := request
+	future.NetworkRevision++
+	if err := channel.bind.controlAllowed(replyControl(future, transport.Challenge), true); err == nil {
+		t.Fatal("Direct profile challenge outside the applied map accepted")
+	}
+	future.ProfileDigest, err = transport.ProfileDigest(relayBaseline())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inboundChallenge := replyControl(future, transport.Challenge)
+	if err := channel.bind.controlAllowed(inboundChallenge, true); err != nil {
+		t.Fatal("Relay challenge from peer with newer signed map rejected", err)
+	}
+	if err := channel.bind.controlAllowed(future, false); err == nil {
+		t.Fatal("local Relay challenge outside the applied map accepted")
+	}
+	if err := channel.bind.controlAllowed(replyControl(inboundChallenge, transport.Echo), false); err != nil {
+		t.Fatal("Echo of authorized newer Relay challenge rejected", err)
+	}
+	inboundChallenge.SourceGeneration++
+	if err := channel.bind.controlAllowed(inboundChallenge, true); err == nil {
+		t.Fatal("newer Relay challenge with mismatched peer generation accepted")
+	}
 	localIP, peerIP, err := f.assignment(t).addresses()
 	if err != nil {
 		t.Fatal(err)

@@ -945,17 +945,20 @@ func (g *transportSupervisor) tickDirect(now connectivity.ClockSample) {
 func (g *transportSupervisor) healthDirect(p *supervisedRelay, now connectivity.ClockSample) {
 	if p.directHealth != nil {
 		if evidence, err := p.directHealth.Evidence(); err == nil {
+			g.logDirectProbe(p.directHealth, "confirmed", nil, evidence.RTT)
 			p.checkedDirect, p.directRTT = evidence.At, evidence.RTT
 			p.directCycle.cancel()
 			p.directHealth, p.directCycle = nil, nil
 			p.lastDirect = now
 		} else if attemptErr := p.directHealth.attempt.check(); errors.Is(attemptErr, ErrProbeBudget) {
+			g.logDirectProbe(p.directHealth, "suppressed", attemptErr, 0)
 			// This was a locally suppressed check, not a failed network path.
 			// Keep the last proof timestamp and selected application channel.
 			p.directCycle.cancel()
 			p.directHealth, p.directCycle = nil, nil
 			p.lastDirect = now
 		} else if attemptErr != nil {
+			g.logDirectProbe(p.directHealth, "failed", attemptErr, 0)
 			// A single lost exchange can coincide with a map handoff at either
 			// peer. Recheck the selected channel once under the original cycle
 			// budget. A fresh nonce prevents a late Echo from masking a loss.
@@ -964,8 +967,10 @@ func (g *transportSupervisor) healthDirect(p *supervisedRelay, now connectivity.
 				if next, retryErr := p.directHealth.channel.BeginProbe(p.directCycle, p.directCycle.id); retryErr == nil {
 					p.directHealth = next
 					p.lastDirect = now
+					g.logDirectProbe(next, "retry_started", nil, 0)
 					g.watchDirectHealth(next)
 					if err := next.Send(); err != nil {
+						g.logDirectProbe(next, "send_failed", err, 0)
 						next.attempt.abort(err)
 					}
 					return
@@ -979,7 +984,8 @@ func (g *transportSupervisor) healthDirect(p *supervisedRelay, now connectivity.
 		} else if negotiationDue(now, p.lastDirect, negotiationRetry) {
 			// Retry the same nonce under the original deadline and byte budget.
 			p.lastDirect = now
-			_ = p.directHealth.Send()
+			err := p.directHealth.Send()
+			g.logDirectProbe(p.directHealth, "retransmit", err, 0)
 		}
 	}
 	// After activation the search retains its transcript for duplicate Commit
@@ -1009,8 +1015,10 @@ func (g *transportSupervisor) healthDirect(p *supervisedRelay, now connectivity.
 	}
 	p.directHealth, p.directCycle = probe, cycle
 	p.lastDirect = now
+	g.logDirectProbe(probe, "started", nil, 0)
 	g.watchDirectHealth(probe)
 	if err := probe.Send(); err != nil {
+		g.logDirectProbe(probe, "send_failed", err, 0)
 		if !errors.Is(err, ErrProbeBudget) {
 			g.forgetSelectedHint(p)
 			p.route.FailDirect(p.direct, "health send: "+directAttemptReason(err))
@@ -1019,6 +1027,21 @@ func (g *transportSupervisor) healthDirect(p *supervisedRelay, now connectivity.
 		cycle.cancel()
 		p.directHealth, p.directCycle = nil, nil
 	}
+}
+
+func (g *transportSupervisor) logDirectProbe(probe *pathChallenge, stage string, err error, rtt time.Duration) {
+	if g.budget == nil || g.budget.logger == nil {
+		return
+	}
+	fields := []any{"stage", stage, "peer_node_id", probe.channel.peerID, "generation", g.generation, "probe_id", probe.request.CandidateID, "probe_number", probe.attempt.sequence}
+	if err != nil {
+		g.budget.logger.Warn("client.transport.direct_health", append(fields, "reason", directAttemptReason(err))...)
+		return
+	}
+	if stage == "confirmed" {
+		fields = append(fields, "rtt_us", rtt.Microseconds())
+	}
+	g.budget.logger.Info("client.transport.direct_health", fields...)
 }
 
 func (g *transportSupervisor) watchDirectHealth(probe *pathChallenge) {

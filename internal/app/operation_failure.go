@@ -56,6 +56,14 @@ func operationFailureCode(err error) string {
 		return "pipe_authentication_failed"
 	case errors.Is(err, localipc.ErrSocketAccess):
 		return "unix_socket_inaccessible"
+	case errors.Is(err, dataplane.ErrIPConflict):
+		return "ip_conflict"
+	case errors.Is(err, dataplane.ErrAdapterConflict):
+		return "adapter_conflict"
+	case errors.Is(err, dataplane.ErrIPOwnership):
+		return "ip_ownership"
+	case errors.Is(err, dataplane.ErrPolicyOwnership):
+		return "policy_ownership"
 	case errors.Is(err, dataplane.ErrAdapterUncertain):
 		return "adapter_state_uncertain"
 	case errors.Is(err, dataplane.ErrAdapterOwnership):

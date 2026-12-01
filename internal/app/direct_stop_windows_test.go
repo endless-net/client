@@ -167,7 +167,7 @@ func TestCaptureFailureRemainsVisibleAfterNativeTeardown(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	var logs bytes.Buffer
-	f.factory.diagnostics = diagnostics.New(slog.New(slog.NewJSONHandler(&logs, nil)), operationFailureCode)
+	f.factory.diagnostics = diagnostics.New(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})), operationFailureCode)
 	owner, err := f.factory.newOwner(ctx, workerProfile, 1)
 	if err != nil {
 		t.Fatal(err)

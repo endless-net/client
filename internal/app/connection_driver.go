@@ -176,10 +176,13 @@ func (d *connectionDriver) profileAt(ctx context.Context) (state.State, state.Pr
 	return value, p, nil
 }
 
-func (d *connectionDriver) Connect(operation context.Context, restore bool) error {
+func (d *connectionDriver) Connect(operation context.Context, restore bool) (retErr error) {
 	if err := connectivity.CheckOperation(operation); err != nil {
 		return err
 	}
+	operation = d.factory.diagnostics.Context(operation)
+	steps := diagnostics.Start(operation, "connection.connect", "preflight", "generation", d.generation, "restore", restore)
+	defer func() { steps.End(retErr) }()
 	d.mu.Lock()
 	if d.used {
 		d.mu.Unlock()
@@ -187,6 +190,7 @@ func (d *connectionDriver) Connect(operation context.Context, restore bool) erro
 	}
 	d.used = true
 	d.mu.Unlock()
+	steps.Next("profile")
 	value, p, err := d.profileAt(operation)
 	if err != nil {
 		return err
@@ -196,18 +200,22 @@ func (d *connectionDriver) Connect(operation context.Context, restore bool) erro
 	if !connected {
 		return state.ErrStale
 	}
+	steps.Next("cleanup")
 	if err := d.factory.cleanup(operation, d.profile); err != nil {
 		return nativeConnectionFailure(err, connectivity.FailureCleanup)
 	}
 	if prepare := d.factory.config.PrepareCredentials; prepare != nil {
+		steps.Next("credentials")
 		if err := prepare(operation, d.profile, d.generation); err != nil {
 			return nativeConnectionFailure(err, connectivity.FailureControl)
 		}
 	}
+	steps.Next("clock")
 	d.streamStart, err = d.verifier.Clock.Sample()
 	if err != nil {
 		return err
 	}
+	steps.Next("create_session")
 	native, err := d.factory.makeNative(d.lifetime, d.profile, d.generation)
 	if err != nil {
 		d.reportNativeFailure("apply_session_create", err)
@@ -223,6 +231,7 @@ func (d *connectionDriver) Connect(operation context.Context, restore bool) erro
 	d.done = make(chan struct{})
 	done := d.done
 	d.mu.Unlock()
+	steps.Next("wait_for_map")
 	readerDone := make(chan struct{})
 	go func() { defer close(readerDone); d.readMaps(native) }()
 	go func() {
@@ -660,7 +669,7 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 			} else {
 				ctx, cancel = context.WithTimeout(parent, d.factory.config.ApplyTimeout)
 			}
-			ctx = dataplane.WithSourceEpoch(ctx, frame.epoch)
+			ctx = dataplane.WithSourceEpoch(d.factory.diagnostics.Context(ctx), frame.epoch)
 			if frame.err != nil {
 				var err error
 				if started {
@@ -938,7 +947,7 @@ func announcementContext(ctx context.Context) error {
 	return nil
 }
 
-func (d *connectionDriver) Disconnect(ctx context.Context) error {
+func (d *connectionDriver) Disconnect(ctx context.Context) (retErr error) {
 	if ctx == nil {
 		return ErrConnectionWorker
 	}
@@ -946,22 +955,27 @@ func (d *connectionDriver) Disconnect(ctx context.Context) error {
 		return ErrConnectionWorker
 	}
 	ctx = d.factory.diagnostics.Context(ctx)
+	steps := diagnostics.Start(ctx, "connection.disconnect", "cancel", "generation", d.generation)
+	defer func() { steps.End(retErr) }()
 	d.cancel()
 	d.mu.Lock()
 	native, done := d.native, d.done
 	d.mu.Unlock()
 	if native != nil {
+		steps.Next("stop_session")
 		if err := native.Stop(ctx); err != nil {
 			return d.classifyCleanup(err)
 		}
 	}
 	if done != nil {
+		steps.Next("wait_for_workers")
 		select {
 		case <-done:
 		case <-ctx.Done():
 			return ctx.Err()
 		}
 	}
+	steps.Next("cleanup")
 	if err := d.factory.cleanup(ctx, d.profile); err != nil {
 		return d.classifyCleanup(err)
 	}
@@ -999,7 +1013,10 @@ func (d *connectionDriver) Disconnect(ctx context.Context) error {
 	if disconnected {
 		// This ACK is discovery only. Local teardown success does not depend on
 		// control-plane availability; the frozen pending request remains visible.
-		diagnostics.Report(ctx, "endpoint.withdraw", d.announce(ctx, withdrawEndpoint, native))
+		steps.Next("withdraw_endpoint")
+		withdrawErr := d.announce(ctx, withdrawEndpoint, native)
+		steps.End(withdrawErr)
+		diagnostics.Report(ctx, "endpoint.withdraw", withdrawErr)
 	}
 	return ctx.Err()
 }

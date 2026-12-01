@@ -442,8 +442,7 @@ func (s *packetSwitch) updatePolicy(value connectivity.Map, paths []connectivity
 	for id, pending := range s.wakePackets {
 		if policy.pairs[id] != pending.binding || !s.lease.PeerAccessCurrent(s.mapValue.Cursor(), id) ||
 			!reflect.DeepEqual(s.grants[id], policy.grants[id]) ||
-			pending.resourceTraffic && epochs[id] != s.routeEpoch[id] ||
-			pending.resource.IsValid() && !reflect.DeepEqual(s.wakeRoutes.lookup(pending.resource), policy.wakeRoutes.lookup(pending.resource)) {
+			pending.resourceTraffic && !s.lease.ResourceScopeCurrent(s.mapValue.Cursor()) {
 			s.removeWakePacketLocked(id)
 		}
 	}

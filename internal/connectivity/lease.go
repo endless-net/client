@@ -44,6 +44,9 @@ type Lease struct {
 	sourceChanged                  chan struct{}
 	observed                       state.MapCursor
 	peerPaths                      map[string]peerPathLease
+	resourceSince                  state.MapCursor
+	resourceNetwork                string
+	resourceApplications           []coordinator.Application
 }
 
 func (*Lease) String() string   { return "[private connectivity lease]" }

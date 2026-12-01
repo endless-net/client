@@ -36,3 +36,27 @@ func TestJournalKeepsNewCausesAndIgnoresShutdown(t *testing.T) {
 		}
 	}
 }
+
+func TestStepJournalRecordsOrderAndRedactedFailure(t *testing.T) {
+	var buf bytes.Buffer
+	ctx := New(slog.New(slog.NewJSONHandler(&buf, nil)), func(error) string { return "ip_conflict" }).Context(t.Context())
+	steps := Start(ctx, "map.apply", "plan", "generation", 7)
+	steps.Next("configure_route")
+	steps.End(errors.New("sensitive-os-detail"))
+	steps.End(nil)
+	lines := bytes.Split(bytes.TrimSpace(buf.Bytes()), []byte("\n"))
+	want := []struct{ stage, outcome string }{{"plan", "started"}, {"plan", "success"}, {"configure_route", "started"}, {"configure_route", "failed"}}
+	if len(lines) != len(want) || bytes.Contains(buf.Bytes(), []byte("sensitive-os-detail")) {
+		t.Fatal(buf.String())
+	}
+	for i, line := range lines {
+		var e struct {
+			Stage, Outcome, Code string
+			Generation           int
+			Elapsed              *int64 `json:"elapsed_ms"`
+		}
+		if err := json.Unmarshal(line, &e); err != nil || e.Generation != 7 || e.Stage != want[i].stage || e.Outcome != want[i].outcome || (e.Outcome != "started" && e.Elapsed == nil) || (e.Outcome == "failed" && e.Code != "ip_conflict") {
+			t.Fatal(string(line))
+		}
+	}
+}

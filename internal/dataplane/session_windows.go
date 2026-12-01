@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	clientv0 "github.com/endless-net/client/api/client/v0"
 
 	"github.com/endless-net/client/internal/underlay"
@@ -290,14 +292,15 @@ func (s *WindowsSession) RestoreFromStream(ctx context.Context, m connectivity.M
 }
 
 func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore bool, freshSince connectivity.ClockSample) (err error) {
-	stage := "apply_preflight"
+	steps := diagnostics.Start(ctx, "map.apply", "apply_preflight", "generation", s.generation, "network_revision", m.Cursor().Revision.Network, "restore", restore)
+	defer func() { steps.End(err) }()
 	var applyErr, releaseErr error
 	defer func() {
 		if report := s.config.ReportFailure; report != nil && err != nil {
 			if applyErr == nil {
 				applyErr = err
 			}
-			report(s.generation, stage, applyErr)
+			report(s.generation, steps.Stage, applyErr)
 			if releaseErr != nil {
 				report(s.generation, "cleanup_release_handles", releaseErr)
 			}
@@ -377,12 +380,12 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 	}
 	// Reserve before the first native effect. An old generation whose workers
 	// have not stopped must still occupy its slot, even after lease revocation.
-	stage = "apply_engine_reserve"
+	steps.Next("apply_engine_reserve")
 	s.primary, err = s.resources.budget.reserve(s.lease, "", enginePrimary)
 	if err != nil {
 		return err
 	}
-	stage = "apply_adapter_create"
+	steps.Next("apply_adapter_create")
 	prepared, err := PreparedWindowsAdapter(s.id)
 	if err != nil {
 		return err
@@ -394,7 +397,7 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 		return err
 	}
 	record := s.tunnel.Record()
-	stage = "apply_adapter_identity"
+	steps.Next("apply_adapter_identity")
 	row, err := s.identity(record.LUID)
 	if err != nil {
 		return adapterError(err)
@@ -403,11 +406,11 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 		return ErrAdapterOwnership
 	}
 	s.releaseUnderlay = underlay.ExcludeTunnel(record.LUID, row.GUID)
-	stage = "apply_adapter_mtu"
+	steps.Next("apply_adapter_mtu")
 	if err := s.setMTU(apply, record, s.config.MTU); err != nil {
 		return err
 	}
-	stage = "apply_ip_plan"
+	steps.Next("apply_ip_plan")
 	ipPlan, err := PrepareIPPlan(m, s.id, record.LUID, s.config.RouteMetric, s.config.MaxPeers)
 	if err != nil {
 		return err
@@ -421,21 +424,21 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 			return err
 		}
 	}
-	stage = "apply_wfp_plan"
+	steps.Next("apply_wfp_plan")
 	plan, err := s.currentFilterPlan(apply, m, record.LUID, row.Index, false)
 	if err != nil {
 		return err
 	}
-	stage = "apply_journal"
+	steps.Next("apply_journal")
 	j, err := s.change(apply, m, func(*state.ResourceJournal) error { return nil })
 	if err != nil {
 		return err
 	}
-	stage = "apply_ip_preflight"
+	steps.Next("apply_ip_preflight")
 	if err := s.ip.Preflight(apply, ipPlan, *j); err != nil {
 		return err
 	}
-	stage = "apply_wfp_open"
+	steps.Next("apply_wfp_open")
 	s.filters, err = s.makeFilters(s.id, s.config.TransactionWait, func(ctx context.Context, records []state.FilterRecord) error {
 		return s.store.RecordPreparedGuardIDs(ctx, s.profileID, s.id, s.generation, records)
 	})
@@ -443,12 +446,12 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 		return err
 	}
 	// Denies exist before any protected address or /32 route reaches Windows.
-	stage = "apply_wfp_deny"
+	steps.Next("apply_wfp_deny")
 	if err := s.replaceFilters(apply, m, plan.DenyAllTraffic()); err != nil {
 		return err
 	}
 	a, routes := ipPlan.Prepared()
-	stage = "apply_journal"
+	steps.Next("apply_journal")
 	j, err = s.change(apply, m, func(j *state.ResourceJournal) error {
 		j.Addresses = []state.AddressRecord{a}
 		j.Routes = routes
@@ -457,13 +460,13 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 	if err != nil {
 		return err
 	}
-	stage = "apply_address"
+	steps.Next("apply_address")
 	effect, err := s.ip.CreateAddress(apply, ipPlan, *j)
 	if err != nil {
 		return err
 	}
 	for {
-		stage = "apply_journal"
+		steps.Next("apply_journal")
 		j, err = s.change(apply, m, func(j *state.ResourceJournal) error { j.Addresses[0] = effect.Record; return nil })
 		if err != nil {
 			return err
@@ -471,7 +474,7 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 		if effect.Ready {
 			break
 		}
-		stage = "apply_address_ready"
+		steps.Next("apply_address_ready")
 		timer := time.NewTimer(s.config.DADPollInterval)
 		select {
 		case <-apply.Done():
@@ -485,18 +488,18 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 		}
 	}
 	for i, route := range routes {
-		stage = "apply_route"
+		steps.Next("apply_route")
 		receipt, err := s.ip.CreateRoute(apply, ipPlan, route, *j)
 		if err != nil {
 			return err
 		}
-		stage = "apply_journal"
+		steps.Next("apply_journal")
 		j, err = s.change(apply, m, func(j *state.ResourceJournal) error { j.Routes[i] = receipt; return nil })
 		if err != nil {
 			return err
 		}
 	}
-	stage = "apply_wfp_policy"
+	steps.Next("apply_wfp_policy")
 	if err := s.installCurrentFilters(apply, m, &plan); err != nil {
 		return err
 	}
@@ -510,7 +513,7 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 	if s.lease.Permissions().ClockUnsafe {
 		return connectivity.ErrClock
 	}
-	stage = "apply_engine"
+	steps.Next("apply_engine")
 	s.packets, err = newPacketSwitch(s.lifetime, s.tunnel, s.lease, m, s.config.MTU, s.config.MaxPeers)
 	if err != nil {
 		return err
@@ -529,11 +532,11 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 	if _, err := s.engine.BoundPort(); err != nil {
 		return err
 	}
-	stage = "apply_dns"
+	steps.Next("apply_dns")
 	if err := s.applyDNS(apply, m); err != nil {
 		return err
 	}
-	stage = "apply_activation"
+	steps.Next("apply_activation")
 	if err := s.activationFence(apply, m); err != nil {
 		return err
 	}
@@ -544,7 +547,7 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 	if _, native := s.filters.api.(*nativeFilterAPI); native {
 		go s.observeWFP()
 	}
-	stage = "apply_transport"
+	steps.Next("apply_transport")
 	s.supervisor, err = newTransportSupervisor(s.lifetime, m, s.lease, s.clock, s.profileID, s.generation, current.Keys.WireGuardPrivate, s.resources.budget, s.packets, s.engine, supervisorConfig{sessionUDP: socket, relay: RelayConfig{DialTimeout: s.config.RelayDialTimeout, IOTimeout: s.config.RelayIOTimeout, HeartbeatInterval: s.config.RelayHeartbeatInterval, Now: func() time.Time {
 		sample, err := s.clock.Sample()
 		if err != nil {

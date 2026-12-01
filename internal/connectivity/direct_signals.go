@@ -6,6 +6,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	publicv1connect "github.com/endless-net/coordinator/api/publicquery/v1/publicqueryv1connect"
 
 	"connectrpc.com/connect"
@@ -98,7 +100,9 @@ func (t *Transport) sendSignals(ctx context.Context, session *deviceSession, que
 			if err != nil {
 				continue
 			}
-			send := func() error {
+			send := func(attempt int) (retErr error) {
+				steps := diagnostics.Start(ctx, "direct.send", "authenticate", "attempt_id", c.CandidateID, "signal_kind", c.Kind, "source_node_id", c.SourceNodeID, "destination_node_id", c.DestinationNodeID, "network_revision", c.NetworkRevision, "delivery_attempt", attempt)
+				defer func() { steps.End(retErr) }()
 				req := connect.NewRequest(&wire.SendDirectSignalRequest{Signal: &wire.DirectSignal{Control: raw}})
 				callCtx := ctx
 				if c.Kind == transport.Committed {
@@ -109,12 +113,13 @@ func (t *Transport) sendSignals(ctx context.Context, session *deviceSession, que
 				if err := t.authorizeDeviceRequest(callCtx, session, publicv1connect.ConnectivityServiceSendDirectSignalProcedure, req.Msg, req.Header()); err != nil {
 					return err
 				}
+				steps.Next("rpc")
 				_, err := client.SendDirectSignal(callCtx, req)
 				return err
 			}
-			if err := send(); c.Kind == transport.Committed && ctx.Err() == nil &&
+			if err := send(1); c.Kind == transport.Committed && ctx.Err() == nil &&
 				(errors.Is(err, context.DeadlineExceeded) || connect.CodeOf(err) == connect.CodeUnavailable || connect.CodeOf(err) == connect.CodeDeadlineExceeded) {
-				_ = send()
+				_ = send(2)
 			}
 		}
 	}

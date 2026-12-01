@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/publicationproxy"
 	"google.golang.org/protobuf/proto"
@@ -118,6 +120,8 @@ func (s *LinuxSession) Refresh(ctx context.Context, value connectivity.Map) erro
 }
 
 func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first bool) (retErr error) {
+	steps := diagnostics.Start(ctx, "map.apply", "preflight", "generation", s.generation, "network_revision", value.Cursor().Revision.Network, "first", first)
+	defer func() { steps.End(retErr) }()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.stopped || first != (s.engine == nil) {
@@ -152,32 +156,39 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 		return connectivity.ErrDenied
 	}
 	if s.publication != nil && !s.publication.Matches(value) {
+		steps.Next("publication_stop")
 		if err := s.publication.Stop(ctx); err != nil {
 			return err
 		}
 		s.publication = nil
 	}
+	steps.Next("profile")
 	profile, err := s.profileForMap(ctx, value, false)
 	if err != nil {
 		return err
 	}
 	defer clear(profile.Keys.WireGuardPrivate)
+	steps.Next("persist_cursor")
 	if err := connectivity.PersistCursor(ctx, s.store, s.generation, value); err != nil {
 		return err
 	}
+	steps.Next("confirm_lease")
 	if err := s.lease.Confirm(value); err != nil {
 		return err
 	}
+	steps.Next("snapshot")
 	snapshot, err := value.Snapshot()
 	if err != nil || len(snapshot.Peers) > s.config.MaxPeers {
 		return ErrConfiguration
 	}
+	steps.Next("prepare_filter")
 	policy, err := prepareLinuxFilter(snapshot, s.config.MaxGrants, s.config.MaxProtected)
 	if err != nil {
 		return err
 	}
 	// Keep old destination guards through route removal. There is no interval
 	// during which a protected address can fall through to a foreign route.
+	steps.Next("plan_routes")
 	paths, err := mapResourcePaths(snapshot)
 	if err != nil {
 		return err
@@ -193,13 +204,16 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 	}
 	s.retained = append(slices.Clone(s.policy.protected), policy.protected...)
 	if first {
+		steps.Next("prepare_ledger")
 		if err := s.ledger.Prepare(ctx, s.receipt); err != nil {
 			return err
 		}
 		s.prepared = true
+		steps.Next("install_deny_filter")
 		if err := s.filters(ctx, value, &policy, true, linuxDeny); err != nil {
 			return err
 		}
+		steps.Next("open_link")
 		s.link, err = openLinuxLink(ctx, s.identity.tunnel, s.config.MTU)
 		if err != nil {
 			return err
@@ -210,33 +224,41 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 		transition.unavailable = append(slices.Clone(s.policy.unavailable), policy.unavailable...)
 		transition.unavailable = append(transition.unavailable, s.policy.activeResources...)
 		transition.unavailable = append(transition.unavailable, policy.activeResources...)
+		steps.Next("transition_filter")
 		if err := s.filters(ctx, value, &transition, false, linuxOnline); err != nil {
 			return err
 		}
 		policy.deadlineAdvance = transition.deadlineAdvance
 	}
+	steps.Next("configure_addresses_and_routes")
 	if err := s.link.configure(ctx, policy.address, destinations); err != nil {
 		return err
 	}
+	steps.Next("configure_exit")
 	if err := s.configureExit(ctx, policy); err != nil {
 		return err
 	}
 	if policy.transitCount > 0 {
+		steps.Next("configure_forwarding")
 		if err := s.link.routerForwarding(true); err != nil {
 			return err
 		}
 	}
 	if first {
+		steps.Next("start_transport")
 		if err := s.startTransport(ctx, value, profile.Keys.WireGuardPrivate, paths); err != nil {
 			return err
 		}
 	} else {
+		steps.Next("update_packet_paths")
 		if err := s.packets.updatePaths(value, paths); err != nil {
 			return err
 		}
+		steps.Next("apply_peer_paths")
 		if err := s.engine.applyPaths(ctx, snapshot, profile.Keys.WireGuardPrivate, paths); err != nil {
 			return err
 		}
+		steps.Next("update_supervisor")
 		s.supervisor.Update(value)
 	}
 	var pending *clientv0.DnsApplication
@@ -244,10 +266,12 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 	if hasDNS || s.dns.proxy != nil {
 		pending = s.beginDNS(snapshot)
 	}
+	steps.Next("apply_dns")
 	if err := s.applyDNS(ctx, value, snapshot); err != nil {
 		s.finishDNS(pending, !hasDNS, err)
 		return err
 	}
+	steps.Next("check_profile")
 	fenced, err := s.profileForMap(ctx, value, true)
 	if err != nil {
 		s.finishDNS(pending, !hasDNS, err)
@@ -255,6 +279,7 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 	}
 	clear(fenced.Keys.WireGuardPrivate)
 	s.finishDNS(pending, !hasDNS, nil)
+	steps.Next("activate_filter")
 	if err := s.filters(ctx, value, &policy, false, linuxOnline); err != nil {
 		return err
 	}
@@ -648,30 +673,37 @@ func (s *LinuxSession) CheckReady(ctx context.Context) error {
 	return err
 }
 
-func (s *LinuxSession) ProbePaths(ctx context.Context) error {
+func (s *LinuxSession) ProbePaths(ctx context.Context) (retErr error) {
+	steps := diagnostics.Start(ctx, "connection.probe", "preflight", "generation", s.generation)
+	defer func() { steps.End(retErr) }()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.engine == nil {
 		return ErrClosed
 	}
+	steps.Next("verify_link")
 	if err := s.link.verify(ctx); err != nil {
 		s.lease.Revoke()
 		return err
 	}
 	if s.policy.transitCount > 0 {
+		steps.Next("verify_router_forwarding")
 		if err := s.link.routerForwarding(false); err != nil {
 			s.lease.Revoke()
 			return err
 		}
 	}
+	steps.Next("verify_nft_table")
 	if handle, err := linuxNFTLookup(ctx, s.receipt); err != nil || handle == 0 {
 		s.lease.Revoke()
 		return ErrPolicyOwnership
 	}
+	steps.Next("probe_direct")
 	if err := s.engine.ProbeDirect(ctx); err != nil {
 		return err
 	}
 	if s.supervisor != nil {
+		steps.Next("check_underlay")
 		addresses, err := s.underlayAddresses()
 		if err == nil && !slices.Equal(addresses, s.lanAddresses) {
 			if socket := s.supervisor.config.sessionUDP; socket != nil {
@@ -685,6 +717,7 @@ func (s *LinuxSession) ProbePaths(ctx context.Context) error {
 			}
 		}
 	}
+	steps.Next("reconcile_resource_routes")
 	return s.reconcileResourcePaths(ctx)
 }
 

@@ -99,18 +99,15 @@ func (r *peerRoute) refreshLocked() {
 			}
 			r.direct.withdrawDirect()
 		}
-		r.kind = peerRouteNone
-		r.epoch++
+		r.advanceLocked(peerRouteNone, "direct_admission_lost")
 		r.hold = nil
 	}
 	if r.kind == peerRouteRelay && !r.relayReadyLocked() {
-		r.kind = peerRouteNone
-		r.epoch++
+		r.advanceLocked(peerRouteNone, "relay_unavailable")
 		r.hold = nil
 	}
 	if r.kind == peerRouteNone && r.relayReadyLocked() {
-		r.kind = peerRouteRelay
-		r.epoch++
+		r.advanceLocked(peerRouteRelay, "relay_confirmed")
 	}
 }
 
@@ -205,13 +202,23 @@ func (r *peerRoute) selectDirect(token *directActivation, enable func() error) (
 	}
 	r.direct = token.direct
 	r.directAttemptID = token.commit.CandidateID
-	r.kind = peerRouteDirect
-	r.epoch++
+	r.advanceLocked(peerRouteDirect, "direct_confirmed")
 	r.hold = hold
 	if previous == token.direct {
 		previous = nil
 	}
 	return previous, nil
+}
+
+// Caller holds r.mu. Epoch also advances when a channel is replaced in place.
+func (r *peerRoute) advanceLocked(next peerRouteKind, reason string) {
+	previous := r.kind
+	r.kind = next
+	r.epoch++
+	if r.logger != nil {
+		names := [...]string{"none", "relay", "direct"}
+		r.logger.Info("client.transport.route_changed", "peer_node_id", r.peerID, "generation", r.generation, "epoch", r.epoch, "previous_path", names[previous], "selected_path", names[next], "reason", reason)
+	}
 }
 
 func (r *peerRoute) logDirectLoss(reason string) {
@@ -229,8 +236,7 @@ func (r *peerRoute) FailDirect(channel *assignedCipher, reason string) {
 	r.logDirectLoss(reason)
 	channel.withdrawDirect()
 	if r.kind == peerRouteDirect {
-		r.kind = peerRouteNone
-		r.epoch++
+		r.advanceLocked(peerRouteNone, "direct_failed")
 		r.hold = nil
 		r.refreshLocked()
 	}
@@ -244,8 +250,7 @@ func (r *peerRoute) FailRelay(channel *relayCipher) {
 	}
 	r.relayConfirmed = false
 	if r.kind == peerRouteRelay {
-		r.kind = peerRouteNone
-		r.epoch++
+		r.advanceLocked(peerRouteNone, "relay_failed")
 		r.hold = nil
 	}
 }
@@ -281,11 +286,12 @@ func (r *peerRoute) ReplaceRelay(channel *relayCipher) error {
 	}
 	r.relay = channel
 	r.relayConfirmed = false
-	r.epoch++
-	if r.kind == peerRouteRelay {
-		r.kind = peerRouteNone
+	next := r.kind
+	if next == peerRouteRelay {
+		next = peerRouteNone
 		r.hold = nil
 	}
+	r.advanceLocked(next, "relay_replaced")
 	return nil
 }
 
@@ -345,7 +351,6 @@ func (r *peerRoute) Invalidate() {
 	defer r.mu.Unlock()
 	r.logDirectLoss("route invalidated")
 	r.closed = true
-	r.kind = peerRouteNone
-	r.epoch++
+	r.advanceLocked(peerRouteNone, "route_invalidated")
 	r.hold = nil
 }

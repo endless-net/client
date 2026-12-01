@@ -8,6 +8,8 @@ import (
 	"maps"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
@@ -214,6 +216,8 @@ func (s *WindowsSession) retainedPlan(ctx context.Context, m connectivity.Map, j
 // may run concurrently and revokes the Lease before waiting for either method.
 // Unchanged peers retain their actual WG objects and established sessions.
 func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (err error) {
+	steps := diagnostics.Start(parent, "map.refresh", "preflight", "generation", s.generation, "network_revision", m.Cursor().Revision.Network)
+	defer func() { steps.End(err) }()
 	if m.Denied() {
 		s.lease.Revoke()
 	}
@@ -246,21 +250,26 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 		return err
 	}
 	defer finish()
+	steps.Next("profile")
 	p, err := s.profile(ctx, m, false)
 	if err != nil {
 		return err
 	}
 	defer clear(p.Keys.WireGuardPrivate)
+	steps.Next("persist_cursor")
 	if err := connectivity.PersistCursor(ctx, s.store, s.generation, m); err != nil {
 		return err
 	}
+	steps.Next("confirm_lease")
 	if err := s.lease.Confirm(m); err != nil {
 		return err
 	}
 	if s.current.SameTunnelConfiguration(m) && s.directAssignmentsCurrent(m) {
+		steps.Next("refresh_paths")
 		if err := s.refreshObservedPaths(ctx, m, p.Keys.WireGuardPrivate, true); err != nil {
 			return err
 		}
+		steps.Next("activation_fence")
 		if err := s.activationFence(ctx, m); err != nil {
 			return err
 		}
@@ -269,6 +278,7 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 			if err != nil {
 				return err
 			}
+			steps.Next("compile_dns")
 			routes, err := connectivity.CompileMapDNS(snapshot, func(end time.Time) bool { return s.lease.GrantDeadlineCurrent(m, end) })
 			if err != nil {
 				return err
@@ -279,6 +289,7 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 		}
 		return s.finishMapRefresh(ctx, m, sourceEpoch)
 	}
+	steps.Next("plan_addresses_and_routes")
 	ipPlan, err := PrepareIPPlan(m, s.id, s.tunnel.Record().LUID, s.config.RouteMetric, s.config.MaxPeers)
 	if err != nil {
 		return err
@@ -299,6 +310,7 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 	if len(j.Addresses) != 1 || j.Addresses[0].Prefix != a.Prefix || j.Addresses[0].Phase != state.EffectApplied {
 		return ErrIPConflict
 	}
+	steps.Next("inspect_address")
 	effect, err := s.ip.InspectAddress(ctx, ipPlan, j.Addresses[0])
 	if err != nil {
 		return err
@@ -310,6 +322,7 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 	if err != nil {
 		return err
 	}
+	steps.Next("verify_routes")
 	if err := s.ip.Preflight(ctx, ipPlan, *j); err != nil {
 		return err
 	}
@@ -319,9 +332,11 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 	}
 	// Atomic replacement retains unchanged permit IDs. An intermediate deny-all
 	// would reauthorize/terminate unchanged TCP flows, so it is not used here.
+	steps.Next("install_filters")
 	if err := s.installCurrentFilters(ctx, m, &plan); err != nil {
 		return err
 	}
+	steps.Next("retire_direct_routes")
 	if err := s.retireUnconfirmedDirectRoutes(ctx, plan, *j); err != nil {
 		return err
 	}
@@ -354,6 +369,7 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 		if err != nil {
 			return err
 		}
+		steps.Next("remove_route")
 		if err := s.ip.RemoveRoute(ctx, ipPlan, removing); err != nil {
 			return err
 		}
@@ -386,6 +402,7 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 		if err != nil {
 			return err
 		}
+		steps.Next("create_route")
 		receipt, err := s.ip.CreateRoute(ctx, ipPlan, route, *j)
 		if err != nil {
 			return err

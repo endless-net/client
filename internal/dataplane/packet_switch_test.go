@@ -188,6 +188,22 @@ func TestLazyPacketSwitchWakesSignedResourceBeforePathSelection(t *testing.T) {
 	if s.peerActive(peer.ID, time.Now().Add(peerIdleInterval)) || s.peerActive(backup.ID, time.Now().Add(peerIdleInterval)) {
 		t.Fatal("standby demand extended the idle threshold")
 	}
+	previous := f.verified.Cursor()
+	peer.Endpoint = "192.0.2.21:51820"
+	peer.EndpointGeneration++
+	f.snapshot.Revision.Network++
+	f.snapshot.Network.Revision++
+	f.clock.advance(time.Millisecond, time.Millisecond)
+	f.refresh(t, &previous)
+	if err := s.updatePaths(f.verified, nil); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	_, retained := s.wakePackets[peer.ID]
+	s.mu.Unlock()
+	if !retained {
+		t.Fatal("endpoint change discarded a packet with unchanged resource authority")
+	}
 	s.flushWakePackets(time.Now())
 	if len(s.primary.queue) != 0 {
 		t.Fatal("packet reached transport without an installed resource path")
@@ -209,6 +225,33 @@ func TestLazyPacketSwitchWakesSignedResourceBeforePathSelection(t *testing.T) {
 	got := nextSwitchPrimary(t, s)
 	if !bytes.Equal(got.data, raw) {
 		t.Fatal("original resource datagram was not delivered to the installed path")
+	}
+
+	if err := s.updatePaths(f.verified, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.send(raw); err != nil {
+		t.Fatal("could not queue another resource packet", err)
+	}
+	publishPort := func(port uint32) {
+		previous := f.verified.Cursor()
+		f.snapshot.Network.Applications[0].AllowedPorts[0].Port = port
+		f.snapshot.Revision.Network++
+		f.snapshot.Network.Revision++
+		f.clock.advance(time.Millisecond, time.Millisecond)
+		f.refresh(t, &previous)
+	}
+	publishPort(444)
+	publishPort(443)
+	// The native worker can coalesce those two maps into one apply.
+	if err := s.updatePaths(f.verified, nil); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	_, retained = s.wakePackets[peer.ID]
+	s.mu.Unlock()
+	if retained {
+		t.Fatal("resource grant was interrupted but the queued packet survived")
 	}
 }
 

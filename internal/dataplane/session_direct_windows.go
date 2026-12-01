@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/netip"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
@@ -364,7 +366,9 @@ func (s *WindowsSession) tunnelReadinessIssue() string {
 	return ""
 }
 
-func (s *WindowsSession) ProbePaths(parent context.Context) error {
+func (s *WindowsSession) ProbePaths(parent context.Context) (retErr error) {
+	steps := diagnostics.Start(parent, "connection.probe", "preflight", "generation", s.generation)
+	defer func() { steps.End(retErr) }()
 	ctx, finish, err := s.updateContext(parent)
 	if err != nil {
 		return err
@@ -375,21 +379,26 @@ func (s *WindowsSession) ProbePaths(parent context.Context) error {
 	if s.stopped || s.engine == nil {
 		return ErrClosed
 	}
+	steps.Next("check_packet_io")
 	if err := s.packets.Err(); err != nil {
 		return err
 	}
+	steps.Next("verify_activation")
 	if err := s.activationFence(ctx, s.current); err != nil {
 		return err
 	}
 	if s.supervisor != nil {
+		steps.Next("check_underlay")
 		s.checkLANChanges()
 	}
+	steps.Next("probe_direct")
 	if err := s.engine.ProbeDirect(ctx); err != nil {
 		return err
 	}
 	if s.supervisor == nil || s.policy.resourceCount == 0 {
 		return nil
 	}
+	steps.Next("reconcile_resource_routes")
 	return s.reconcileResourcePaths(ctx, s.supervisor.transportStatuses(s.current))
 }
 

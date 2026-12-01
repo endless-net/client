@@ -48,6 +48,11 @@ func TestRelayHealthOwnSentNonceAndOneUseReceipt(t *testing.T) {
 	if err := probe.receive(wrong); err == nil {
 		t.Fatal("foreign nonce confirmed Relay")
 	}
+	wrong = echo
+	wrong.NetworkRevision++
+	if err := probe.receive(wrong); err == nil {
+		t.Fatal("Echo with changed challenge revision confirmed Relay")
+	}
 	f.clock.advance(time.Millisecond, time.Millisecond)
 	if err := probe.receive(echo); err != nil {
 		t.Fatal(err)

@@ -117,7 +117,8 @@ func (s *Signals) request(ctx context.Context, transport, operation string, kind
 			fields = append(fields, "endpoint_generation", generation)
 		}
 	}
-	if transport == "http" {
+	switch transport {
+	case "http":
 		logger = s.httpLogger
 		if deadline, ok := ctx.Deadline(); ok {
 			fields = append(fields, "remaining_timeout_ms", max(int64(0), deadline.Sub(started).Milliseconds()))
@@ -127,6 +128,8 @@ func (s *Signals) request(ctx context.Context, transport, operation string, kind
 			event = "client.endpoint.request_started"
 		}
 		logger.InfoContext(ctx, event, fields...)
+	case "ipc":
+		logger.InfoContext(ctx, "client.ipc.request_started", append(fields, "outcome", "started")...)
 	}
 	return ctx, func(code, outcome string, details ...any) {
 		defer span.End()
@@ -139,10 +142,9 @@ func (s *Signals) request(ctx context.Context, transport, operation string, kind
 		}
 		s.requests.Add(ctx, 1, metric.WithAttributes(labels...))
 		s.requestDuration.Record(ctx, time.Since(started).Seconds(), metric.WithAttributes(labels...))
-		fields = append(fields, "outcome", outcome, "code", code)
+		fields = append(fields, "outcome", outcome, "code", code, "elapsed_ms", time.Since(started).Milliseconds())
 		fields = append(fields, details...)
 		if transport == "http" {
-			fields = append(fields, "elapsed_ms", time.Since(started).Milliseconds())
 			if endpoint && outcome == "deadline" {
 				fields = append(fields, "detail", "UpdateNodeEndpoint: время ожидания ответа истекло")
 			}

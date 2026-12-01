@@ -76,8 +76,10 @@ func (s *packetSwitch) flushWakePackets(now time.Time) {
 		return
 	}
 	canSend := !s.switchingResources && permission.ExistingFlows && s.lease.AllowsPathMap(s.mapValue)
+	cursor := s.mapValue.Cursor()
 	for id, pending := range s.wakePackets {
-		if !now.Before(pending.expires) || !s.lease.PeerAccessCurrent(s.mapValue.Cursor(), id) || !pending.withinDeadline() {
+		if !now.Before(pending.expires) || !s.lease.PeerAccessCurrent(cursor, id) ||
+			pending.resourceTraffic && !s.lease.ResourceScopeCurrent(cursor) || !pending.withinDeadline() {
 			s.removeWakePacketLocked(id)
 			continue
 		}

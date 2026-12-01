@@ -33,6 +33,13 @@ func (l *Lease) observePeers(m Map) {
 		cursor.IssuedAt.Before(last.IssuedAt) || cursor.Revision == last.Revision && !cursor.IssuedAt.After(last.IssuedAt) {
 		return
 	}
+	network := m.snapshot.Network
+	if m.denied || l.resourceSince.PayloadHash == "" || l.resourceNetwork != network.CIDR ||
+		!reflect.DeepEqual(l.resourceApplications, network.Applications) {
+		l.resourceSince = cursor
+		l.resourceNetwork = network.CIDR
+		l.resourceApplications = network.Applications
+	}
 	next := make(map[string]peerPathLease, len(m.snapshot.Peers))
 	for _, peer := range m.snapshot.Peers {
 		path, ok := l.peerPaths[peer.ID]
@@ -96,6 +103,15 @@ func (l *Lease) PeerAccessCurrent(c state.MapCursor, peer string) bool {
 	defer l.mu.Unlock()
 	path, ok := l.peerPaths[peer]
 	return ok && c.Revision.Network >= path.accessSince.Revision.Network && !c.IssuedAt.Before(path.accessSince.IssuedAt)
+}
+
+// ResourceScopeCurrent tracks uninterrupted routed-resource authority across
+// observed signed maps, including updates coalesced before native application.
+func (l *Lease) ResourceScopeCurrent(c state.MapCursor) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	since := l.resourceSince
+	return since.PayloadHash != "" && c.Revision.Network >= since.Revision.Network && !c.IssuedAt.Before(since.IssuedAt)
 }
 
 // PeerSignal closes on a change to this path or any broader source fence.

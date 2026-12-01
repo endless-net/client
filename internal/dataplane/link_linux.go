@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	"github.com/endless-net/client/api/transport"
 	"github.com/tailscale/wireguard-go/tun"
 	"golang.org/x/sys/unix"
@@ -235,10 +237,12 @@ func (l *linuxLink) configure(ctx context.Context, address netip.Addr, destinati
 func (l *linuxLink) verify(ctx context.Context) error {
 	iface, err := l.checkOwnership()
 	if err != nil || iface.Flags&net.FlagUp == 0 {
+		diagnostics.Report(ctx, "link.verify.interface_down_or_replaced", ErrAdapterOwnership)
 		return ErrAdapterOwnership
 	}
 	addrs, err := iface.Addrs()
 	if err != nil {
+		diagnostics.Report(ctx, "link.verify.address_inventory", ErrIPOwnership)
 		return ErrIPOwnership
 	}
 	expected := map[netip.Addr]bool{l.address: true}
@@ -249,17 +253,20 @@ func (l *linuxLink) verify(ctx context.Context) error {
 		prefix, err := netip.ParsePrefix(value.String())
 		if err == nil && prefix.Addr().Is4() {
 			if prefix.Bits() != 32 || !expected[prefix.Addr()] {
+				diagnostics.Report(ctx, "link.verify.unexpected_address", ErrIPOwnership)
 				return ErrIPOwnership
 			}
 			delete(expected, prefix.Addr())
 		}
 	}
 	if len(expected) != 0 {
+		diagnostics.Report(ctx, "link.verify.missing_address", ErrIPOwnership)
 		return ErrIPOwnership
 	}
 	devices := map[string]bool{l.name: true}
 	for _, selected := range l.direct {
 		if actual, err := net.InterfaceByIndex(selected.Index); err != nil || actual.Name != selected.Name {
+			diagnostics.Report(ctx, "link.verify.direct_interface_identity", ErrAdapterOwnership)
 			return ErrAdapterOwnership
 		}
 		devices[selected.Name] = true
@@ -267,6 +274,7 @@ func (l *linuxLink) verify(ctx context.Context) error {
 	raw, err := exec.CommandContext(ctx, linuxIP, "-j", "-4", "route", "show", "table", "main",
 		"proto", linuxRouteProtocol).Output()
 	if err != nil {
+		diagnostics.Report(ctx, "link.verify.route_inventory", ErrIPOwnership)
 		return ErrIPOwnership
 	}
 	var records []struct {
@@ -275,6 +283,7 @@ func (l *linuxLink) verify(ctx context.Context) error {
 		Device      string `json:"dev"`
 	}
 	if err := json.Unmarshal(raw, &records); err != nil {
+		diagnostics.Report(ctx, "link.verify.route_decode", ErrIPOwnership)
 		return ErrIPOwnership
 	}
 	seen := make(map[netip.Prefix]bool, len(l.routes))
@@ -287,11 +296,13 @@ func (l *linuxLink) verify(ctx context.Context) error {
 			return err
 		}
 		if record.Device != l.routeDevice(address) || record.Source != l.address.String() || seen[address] || !slices.Contains(l.routes, address) {
+			diagnostics.Report(ctx, "link.verify.unexpected_route", ErrIPOwnership)
 			return ErrIPOwnership
 		}
 		seen[address] = true
 	}
 	if len(seen) != len(l.routes) {
+		diagnostics.Report(ctx, "link.verify.missing_route", ErrIPOwnership)
 		return ErrIPOwnership
 	}
 	if l.exit != nil {
@@ -300,6 +311,7 @@ func (l *linuxLink) verify(ctx context.Context) error {
 			return err
 		}
 		if !found {
+			diagnostics.Report(ctx, "link.verify.missing_exit_rule", ErrIPOwnership)
 			return ErrIPOwnership
 		}
 		if err := l.exit.check(ctx, l.name, l.address, true); err != nil {

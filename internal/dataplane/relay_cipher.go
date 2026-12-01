@@ -107,18 +107,26 @@ func (b *relayPeerBind) controlAllowed(value transport.Control, incoming bool) e
 		localKey, remoteKey = remoteKey, localKey
 		localGeneration, peerGeneration = peerGeneration, localGeneration
 	}
-	if value.AccountID != account || value.NetworkID != b.mux.transport.network || value.NetworkRevision < floor || value.NetworkRevision > m.Cursor().Revision.Network || value.SourceNodeID != localID || value.DestinationNodeID != remoteID || value.SourcePublicKey != localKey || value.DestinationPublicKey != remoteKey || value.SourceGeneration != localGeneration || value.DestinationGeneration != peerGeneration {
+	if value.AccountID != account || value.NetworkID != b.mux.transport.network || value.SourceNodeID != localID || value.DestinationNodeID != remoteID || value.SourcePublicKey != localKey || value.DestinationPublicKey != remoteKey || value.SourceGeneration != localGeneration || value.DestinationGeneration != peerGeneration {
 		return ErrNoAuthority
 	}
 	baseline, err := transport.ProfileDigest(relayBaseline())
 	if err != nil {
 		return err
 	}
-	if value.ProfileDigest == baseline {
-		if value.Kind != transport.Challenge && value.Kind != transport.Echo {
-			return ErrNoAuthority
-		}
+	if value.ProfileDigest == baseline && (value.Kind == transport.Echo || incoming && value.Kind == transport.Challenge) {
+		// Peers adopt network revisions independently. An Echo proves only a
+		// locally outstanding challenge with the exact revision and nonce.
 		return nil
+	}
+	if value.NetworkRevision < floor || value.NetworkRevision > m.Cursor().Revision.Network {
+		return ErrNoAuthority
+	}
+	if value.ProfileDigest == baseline {
+		if value.Kind == transport.Challenge {
+			return nil
+		}
+		return ErrNoAuthority
 	}
 	now := b.mux.transport.config.Now()
 	if !b.lease.AllowsPeerPath(m, peer.ID) || !b.lease.WindowCurrent(m, peer.Transport.IssuedAt, peer.Transport.ExpiresAt, now) {
