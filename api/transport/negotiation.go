@@ -14,6 +14,9 @@ const (
 	Prepared  = "prepared"
 	Commit    = "commit"
 	Committed = "committed"
+	// Wake is a signaling request from the responder to the initiator.
+	// It is not a candidate message or path confirmation.
+	Wake = "wake"
 )
 
 // Control travels only within authenticated peer crypto data, is intercepted
@@ -46,7 +49,7 @@ func ValidateControl(c Control) error {
 		return ErrUnsupported
 	}
 	switch c.Kind {
-	case Challenge, Echo, Prepare, Prepared, Commit, Committed:
+	case Challenge, Echo, Prepare, Prepared, Commit, Committed, Wake:
 	default:
 		return ErrUnsupported
 	}
@@ -54,7 +57,7 @@ func ValidateControl(c Control) error {
 		return ErrInvalid
 	}
 	if (c.Kind == Prepare || c.Kind == Commit) && c.SourceNodeID > c.DestinationNodeID ||
-		(c.Kind == Prepared || c.Kind == Committed) && c.SourceNodeID < c.DestinationNodeID {
+		(c.Kind == Prepared || c.Kind == Committed || c.Kind == Wake) && c.SourceNodeID < c.DestinationNodeID {
 		return ErrInvalid
 	}
 	return nil

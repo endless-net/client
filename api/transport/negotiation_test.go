@@ -81,6 +81,7 @@ func TestUnsupportedAndMalformedControls(t *testing.T) {
 		"short nonce":        func(c *transport.Control) { c.Nonce = c.Nonce[:31] },
 		"wrong proposer":     func(c *transport.Control) { c.Kind, c.SourceNodeID, c.DestinationNodeID = transport.Prepare, "b", "a" },
 		"wrong acknowledger": func(c *transport.Control) { c.Kind = transport.Prepared },
+		"wrong wake sender":  func(c *transport.Control) { c.Kind = transport.Wake },
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := challenge()
@@ -98,5 +99,20 @@ func TestUnsupportedAndMalformedControls(t *testing.T) {
 		if _, err := transport.DecodeControl([]byte(input)); err == nil {
 			t.Fatal("malformed wire control accepted")
 		}
+	}
+}
+
+func TestWakeIsAOneWaySignalingRequest(t *testing.T) {
+	request := response(challenge(), transport.Wake)
+	raw, err := transport.MarshalControl(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := transport.DecodeControl(raw)
+	if err != nil || decoded.Kind != transport.Wake || decoded.SourceNodeID != "b" || decoded.DestinationNodeID != "a" {
+		t.Fatalf("wake did not round-trip: %v", err)
+	}
+	if transport.MatchesReply(request, response(request, transport.Prepare)) {
+		t.Fatal("wake unexpectedly confirmed a candidate")
 	}
 }

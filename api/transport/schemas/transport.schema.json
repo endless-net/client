@@ -340,6 +340,7 @@
             "echo",
             "prepare",
             "prepared",
+            "wake",
             "commit",
             "committed"
           ]
