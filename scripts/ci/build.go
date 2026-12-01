@@ -251,7 +251,7 @@ func androidCompiler(arch string) (string, error) {
 	if runtime.GOOS == "windows" {
 		host, extension = "windows-x86_64", ".cmd"
 	} else if runtime.GOOS != "linux" {
-		return "", errors.New("Android native build requires a Linux or Windows host")
+		return "", errors.New("native Android build requires a Linux or Windows host")
 	}
 	triples := map[string]string{"amd64": "x86_64-linux-android", "arm64": "aarch64-linux-android"}
 	if triples[arch] == "" {
