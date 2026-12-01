@@ -269,12 +269,15 @@ func (g *transportSupervisor) endDirectAttempt(p *supervisedRelay, reason string
 			stage = "awaiting_prepared"
 		}
 		n.direct.bind.mu.Lock()
-		reflexive := n.direct.bind.reflexive.wire.IsValid()
+		verifiedPeer := n.direct.bind.reflexive.wire
 		n.direct.bind.mu.Unlock()
 		logger := g.budget.logger.With("profile_id", n.direct.profileID, "local_endpoint", n.assignment.localEndpoint, "peer_endpoint", n.assignment.peerEndpoint, "stage", stage, "initiator", n.initiator,
 			"initiator_opens_first", n.initiatorOpensFirst(), "pair_ordinal", n.assignment.index,
 			"local_candidates", len(n.assignment.offer.LocalEndpoints), "peer_candidates", len(n.assignment.offer.PeerEndpoints),
-			"udp_proof", negotiationHasProof(n), "peer_reflexive_verified", reflexive)
+			"udp_proof", negotiationHasProof(n), "peer_reflexive_verified", verifiedPeer.IsValid())
+		if verifiedPeer.IsValid() {
+			logger = logger.With("verified_peer_endpoint", verifiedPeer.String())
+		}
 		logger = n.cycle.udp.withFields(logger)
 		logDirectResult(logger, p.scope.peerID, s.attemptID, "candidate", reason)
 	} else {

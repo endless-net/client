@@ -41,7 +41,7 @@ func (s *WindowsSession) TransportAdvertisement(underlay netip.Addr, sources *st
 		sort.Slice(addresses, func(i, j int) bool { return addresses[i].Less(addresses[j]) })
 		if s.lanInterfaces != nil && !maps.Equal(interfaces, s.lanInterfaces) {
 			if socket := s.supervisor.config.sessionUDP; socket != nil {
-				socket.networkChanged()
+				socket.networkChanged(s.lanInterfaces, interfaces)
 				s.supervisor.notify()
 			}
 		}
@@ -100,11 +100,11 @@ func LANIPv4Interfaces() (map[netip.Addr]uint32, error) {
 func (s *WindowsSession) checkLANChanges() {
 	interfaces, err := LANIPv4Interfaces()
 	if err == nil && !maps.Equal(interfaces, s.lanInterfaces) {
-		s.lanInterfaces = interfaces
 		if socket := s.supervisor.config.sessionUDP; socket != nil {
-			socket.networkChanged()
+			socket.networkChanged(s.lanInterfaces, interfaces)
 			s.supervisor.notify()
 		}
+		s.lanInterfaces = interfaces
 		select {
 		case s.adsChanged <- struct{}{}:
 		default:

@@ -196,8 +196,12 @@ func (s *sessionUDP) mappings() []netip.AddrPort {
 	return slices.Compact(mapped)
 }
 
-func (s *sessionUDP) networkChanged() {
+// Inventories contain only local underlay addresses (and their indices on Windows).
+func (s *sessionUDP) networkChanged(previous, current any) {
 	s.mu.Lock()
+	if s.logger != nil {
+		s.logger.Info("client.transport.local_interfaces_changed", "previous_interfaces", previous, "current_interfaces", current, "socket_port", s.port)
+	}
 	s.clearMappings("network_changed")
 	s.mu.Unlock()
 }

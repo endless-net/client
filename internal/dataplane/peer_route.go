@@ -24,21 +24,22 @@ const (
 // that same packet to be replayed on another engine. Native stateful ACL remains
 // the owner of application grants; this layer enforces pair/path/epoch admission.
 type peerRoute struct {
-	lease          *connectivity.Lease
-	peerID         string
-	peerKey        string
-	logger         *slog.Logger
-	mu             sync.Mutex
-	relay          *relayCipher
-	direct         *assignedCipher
-	relayConfirmed bool
-	kind           peerRouteKind
-	epoch          uint64
-	hold           *connectivity.OperationBudget
-	clock          connectivity.Clock
-	profile        string
-	generation     uint64
-	closed         bool
+	lease           *connectivity.Lease
+	peerID          string
+	peerKey         string
+	logger          *slog.Logger
+	mu              sync.Mutex
+	relay           *relayCipher
+	direct          *assignedCipher
+	directAttemptID string
+	relayConfirmed  bool
+	kind            peerRouteKind
+	epoch           uint64
+	hold            *connectivity.OperationBudget
+	clock           connectivity.Clock
+	profile         string
+	generation      uint64
+	closed          bool
 }
 
 func newPeerRoute(relay *relayCipher, clock connectivity.Clock, profile string, generation uint64) (*peerRoute, error) {
@@ -203,6 +204,7 @@ func (r *peerRoute) selectDirect(token *directActivation, enable func() error) (
 		return nil, err
 	}
 	r.direct = token.direct
+	r.directAttemptID = token.commit.CandidateID
 	r.kind = peerRouteDirect
 	r.epoch++
 	r.hold = hold
@@ -214,7 +216,7 @@ func (r *peerRoute) selectDirect(token *directActivation, enable func() error) (
 
 func (r *peerRoute) logDirectLoss(reason string) {
 	if r.kind == peerRouteDirect && r.direct != nil && r.logger != nil {
-		r.logger.Warn("client.transport.direct_lost", "peer_node_id", r.direct.peerID, "reason", reason)
+		r.logger.Warn("client.transport.direct_lost", "peer_node_id", r.direct.peerID, "attempt_id", r.directAttemptID, "reason", reason)
 	}
 }
 

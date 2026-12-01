@@ -198,7 +198,7 @@ func TestSessionSocketSTUNAndTwoPeerChannels(t *testing.T) {
 	}
 	// Reuse the same server and socket after an interface change. A response
 	// to the old transaction cannot restore the withdrawn address.
-	s.networkChanged()
+	s.networkChanged(nil, nil)
 	s.discover(server.LocalAddr().(*net.UDPAddr).AddrPort())
 	n, renewed, err := server.ReadFromUDPAddrPort(packet)
 	if err != nil || n != 20 || renewed != from {

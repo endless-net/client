@@ -674,11 +674,11 @@ func (s *LinuxSession) ProbePaths(ctx context.Context) error {
 	if s.supervisor != nil {
 		addresses, err := s.underlayAddresses()
 		if err == nil && !slices.Equal(addresses, s.lanAddresses) {
-			s.lanAddresses = addresses
 			if socket := s.supervisor.config.sessionUDP; socket != nil {
-				socket.networkChanged()
+				socket.networkChanged(s.lanAddresses, addresses)
 				s.supervisor.notify()
 			}
+			s.lanAddresses = addresses
 			select {
 			case s.advertisements <- struct{}{}:
 			default:
@@ -709,7 +709,7 @@ func (s *LinuxSession) TransportAdvertisement(addr netip.Addr, sources *state.En
 	}
 	if s.lanAddresses != nil && !slices.Equal(addresses, s.lanAddresses) {
 		if socket := s.supervisor.config.sessionUDP; socket != nil {
-			socket.networkChanged()
+			socket.networkChanged(s.lanAddresses, addresses)
 			s.supervisor.notify()
 		}
 	}

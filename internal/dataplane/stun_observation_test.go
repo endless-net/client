@@ -1,7 +1,10 @@
 package dataplane
 
 import (
+	"bytes"
 	"encoding/binary"
+	"encoding/json"
+	"log/slog"
 	"net/netip"
 	"slices"
 	"testing"
@@ -15,16 +18,29 @@ func TestBindingTimeoutKeepsUnexpiredMapping(t *testing.T) {
 	mapping := netip.MustParseAddrPort("198.51.100.8:47994")
 	now := time.Now()
 	observation := &stunObservation{public: mapping, observed: now.Add(-5 * time.Second), requested: now.Add(-4 * time.Second), transaction: stunTransaction{server: server}}
+	var logs bytes.Buffer
 	var outcomes []string
-	socket := sessionUDP{port: 60633, discoveries: map[netip.AddrPort]*stunObservation{server: observation}, reportBinding: func(outcome string) { outcomes = append(outcomes, outcome) }}
+	socket := sessionUDP{logger: slog.New(slog.NewJSONHandler(&logs, nil)), port: 60633, discoveries: map[netip.AddrPort]*stunObservation{server: observation}, reportBinding: func(outcome string) { outcomes = append(outcomes, outcome) }}
 	socket.discover(server)
 	socket.discover(server)
 	if !slices.Equal(outcomes, []string{"timeout"}) || !slices.Equal(socket.mappings(), []netip.AddrPort{mapping}) || socket.port != 60633 {
 		t.Fatal("timeout changed unexpired mapping, port or repeated diagnostic")
 	}
 	observation.observed = now.Add(-stunMappingTTL)
+	if logs.Len() != 0 {
+		t.Fatal("unexpired mapping reported as removed")
+	}
 	if len(socket.mappings()) != 0 {
 		t.Fatal("expired mapping remained eligible")
+	}
+	socket.mappings()
+	socket.discover()
+	var event map[string]any
+	if err := json.Unmarshal(logs.Bytes(), &event); err != nil {
+		t.Fatalf("expected one expiry event: %v", err)
+	}
+	if event["reason"] != "expired" || event["mapped_endpoint"] != mapping.String() || event["stun_server"] != server.String() {
+		t.Fatal(event)
 	}
 }
 

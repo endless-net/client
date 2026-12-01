@@ -1514,12 +1514,24 @@ func TestDirectAttemptJournal(t *testing.T) {
 			if _, err := time.Parse(time.RFC3339Nano, stamp); err != nil {
 				t.Fatal(err)
 			}
+			if event["local_endpoint"] != n.assignment.localEndpoint || event["peer_endpoint"] != n.assignment.peerEndpoint || event["profile_id"] != n.direct.profileID {
+				t.Fatal(event)
+			}
 			if event["msg"] != "client.transport.direct_attempt" || event["attempt_id"] != n.cycle.id || event["peer_node_id"] != "peer" {
 				t.Fatal(event)
 			}
 			if confirmed && (event["outcome"] != "success" || event["reason"] != nil || event["stage"] != "committed") ||
 				!confirmed && (event["outcome"] != "failure" || event["reason"] != "relay retired" || event["stage"] != "awaiting_commit_confirmation") {
 				t.Fatal(event)
+			}
+			if confirmed {
+				logs.Reset()
+				route.logger = budget.logger
+				route.FailDirect(n.direct, "selected endpoint changed")
+				var loss map[string]any
+				if err := json.Unmarshal(logs.Bytes(), &loss); err != nil || loss["msg"] != "client.transport.direct_lost" || loss["attempt_id"] != n.cycle.id {
+					t.Fatalf("route loss did not identify original selection: %s (%v)", logs.Bytes(), err)
+				}
 			}
 		})
 	}
