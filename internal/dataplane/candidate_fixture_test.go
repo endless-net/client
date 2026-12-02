@@ -44,7 +44,7 @@ type candidateFixture struct {
 	lease                  *connectivity.Lease
 	verified               connectivity.Map
 
-	planTTL time.Duration
+	planTTL, loginRelayTTL time.Duration
 }
 
 func newCandidateFixture(t *testing.T) *candidateFixture {

@@ -28,6 +28,7 @@ import (
 )
 
 type LinuxSessionConfig struct {
+	signals                                negotiationSignals
 	ReportSTUNBinding                      func(string)
 	Publication                            *publicationproxy.LinuxRuntime
 	FlowCapacity, FlowDumpBytes            int
@@ -357,7 +358,7 @@ func (s *LinuxSession) startTransport(ctx context.Context, value connectivity.Ma
 		return err
 	}
 	s.supervisor, err = newTransportSupervisor(s.ctx, value, s.lease, s.clock, s.profile, s.generation, profile.Keys.WireGuardPrivate,
-		s.resources.budget, s.packets, s.engine, supervisorConfig{sessionUDP: socket,
+		s.resources.budget, s.packets, s.engine, supervisorConfig{sessionUDP: socket, signals: s.config.signals,
 			hostKernel: s.prepareHostCandidate, selectDirect: s.selectHostDirect, hintStore: s.store, networkContext: linuxTransportContext,
 			relay: s.config.Relay, probeInterval: s.config.ProbeInterval, retry: s.config.RetryInterval,
 			mtu: s.config.MTU, maxPeers: s.config.MaxPeers, advertise: func() {

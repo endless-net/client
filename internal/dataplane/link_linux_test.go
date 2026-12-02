@@ -329,22 +329,29 @@ func TestLinuxCrashRecoveryPreservesForeignEffects(t *testing.T) {
 // never receives the fixture's routes or firewall changes.
 func linuxNetworkTest(t *testing.T) bool {
 	t.Helper()
+	return linuxNetworkTestWithin(t, 45*time.Second)
+}
+
+func linuxNetworkTestWithin(t *testing.T, timeout time.Duration) bool {
+	t.Helper()
 	if testing.Short() || os.Geteuid() != 0 {
 		t.Skip("requires root, iproute2 and nftables in an isolated Linux network namespace")
 	}
 	if os.Getenv("EN_TEST_LINUX_NETWORK_NAMESPACE") == t.Name() {
 		return true
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, "unshare", "--net", "--", executable, "-test.run=^"+regexp.QuoteMeta(t.Name())+"$")
+	cmd := exec.CommandContext(ctx, "unshare", "--net", "--", executable, "-test.v", "-test.run=^"+regexp.QuoteMeta(t.Name())+"$")
 	cmd.Env = append(os.Environ(), "EN_TEST_LINUX_NETWORK_NAMESPACE="+t.Name())
 	if result, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("isolated native test: %v\n%s", err, result)
+	} else if testing.Verbose() {
+		t.Logf("isolated native test:\n%s", result)
 	}
 	return false
 }

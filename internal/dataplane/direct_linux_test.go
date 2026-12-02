@@ -7,16 +7,20 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/state"
@@ -24,32 +28,44 @@ import (
 )
 
 func TestLinuxDirectBetweenNativeNamespaces(t *testing.T) {
-	testLinuxNativePeers(t, false, false, false)
+	testLinuxNativePeers(t, linuxNativePeerTest{})
 }
 
 func TestLinuxRelayBetweenNativeNamespaces(t *testing.T) {
-	testLinuxNativePeers(t, true, false, false)
+	testLinuxNativePeers(t, linuxNativePeerTest{withRelay: true})
 }
 
 func TestLinuxAllProtocolsBetweenNativeNamespaces(t *testing.T) {
-	testLinuxNativePeers(t, false, true, false)
+	testLinuxNativePeers(t, linuxNativePeerTest{allProtocols: true})
 }
 
 func TestLinuxLazyRelaySingleDatagram(t *testing.T) {
-	testLinuxNativePeers(t, true, false, true)
+	testLinuxNativePeers(t, linuxNativePeerTest{withRelay: true, lazy: true})
 }
 
-func testLinuxNativePeers(t *testing.T, withRelay, allProtocols, lazy bool) {
+func TestLinuxTCPContinuityAcrossPeerPaths(t *testing.T) {
+	testLinuxNativePeers(t, linuxNativePeerTest{withRelay: true, continuity: true})
+}
+
+type linuxNativePeerTest struct {
+	withRelay, allProtocols, lazy, continuity bool
+}
+
+func testLinuxNativePeers(t *testing.T, scenario linuxNativePeerTest) {
 	t.Helper()
-	if !linuxNetworkTest(t) {
+	timeout := 39 * time.Second
+	if scenario.continuity {
+		timeout = 110 * time.Second
+	}
+	if !linuxNetworkTestWithin(t, timeout+10*time.Second) {
 		return
 	}
 	if role := os.Getenv("EN_DIRECT_TEST_ROLE"); role != "" {
-		runLinuxDirectPeer(t, role, os.Getenv("EN_DIRECT_TEST_DIR"), withRelay, allProtocols, lazy)
+		runLinuxDirectPeer(t, role, os.Getenv("EN_DIRECT_TEST_DIR"), scenario, timeout-4*time.Second)
 		return
 	}
 	dir := t.TempDir()
-	ctx, cancel := context.WithTimeout(t.Context(), 39*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 	executable, err := os.Executable()
 	if err != nil {
@@ -63,9 +79,9 @@ func testLinuxNativePeers(t *testing.T, withRelay, allProtocols, lazy bool) {
 	peers := make(map[string]*peer)
 	for _, name := range []string{"a", "b"} {
 		p := &peer{done: make(chan error, 1)}
-		p.cmd = exec.CommandContext(ctx, "unshare", "--net", "--", executable, "-test.run=^"+t.Name()+"$")
+		p.cmd = exec.CommandContext(ctx, "unshare", "--net", "--", executable, "-test.v", "-test.run=^"+t.Name()+"$")
 		p.cmd.Env = append(os.Environ(), "EN_DIRECT_TEST_ROLE="+name, "EN_DIRECT_TEST_DIR="+dir)
-		if withRelay {
+		if scenario.withRelay {
 			p.cmd.Env = append(p.cmd.Env, "SSL_CERT_FILE="+filepath.Join(dir, "relay-ca.pem"))
 		}
 		p.cmd.Stdout, p.cmd.Stderr = &p.log, &p.log
@@ -80,7 +96,7 @@ func testLinuxNativePeers(t *testing.T, withRelay, allProtocols, lazy bool) {
 			t.Fatalf("peer namespace %s did not start", name)
 		}
 	}
-	if withRelay {
+	if scenario.withRelay {
 		runLinuxTestCommand(t, ctx, linuxIP, "link", "add", "en-under", "type", "bridge")
 		runLinuxTestCommand(t, ctx, linuxIP, "address", "add", "192.0.2.254/24", "dev", "en-under")
 		runLinuxTestCommand(t, ctx, linuxIP, "link", "set", "en-under", "up")
@@ -94,7 +110,7 @@ func testLinuxNativePeers(t *testing.T, withRelay, allProtocols, lazy bool) {
 	for index, name := range []string{"a", "b"} {
 		pid := strconv.Itoa(peers[name].cmd.Process.Pid)
 		iface := "en-under-" + name
-		if withRelay {
+		if scenario.withRelay {
 			upstream := "en-bridge-" + name
 			runLinuxTestCommand(t, ctx, linuxIP, "link", "add", iface, "type", "veth", "peer", "name", upstream)
 			runLinuxTestCommand(t, ctx, linuxIP, "link", "set", upstream, "master", "en-under")
@@ -105,7 +121,7 @@ func testLinuxNativePeers(t *testing.T, withRelay, allProtocols, lazy bool) {
 		runLinuxTestCommand(t, ctx, "nsenter", "-t", pid, "-n", linuxIP, "address", "add",
 			"192.0.2."+strconv.Itoa(index+1)+"/24", "dev", iface)
 		runLinuxTestCommand(t, ctx, "nsenter", "-t", pid, "-n", linuxIP, "link", "set", iface, "up")
-		if withRelay {
+		if scenario.withRelay {
 			runLinuxTestCommand(t, ctx, "nsenter", "-t", pid, "-n", "/usr/sbin/nft", "add", "table", "inet", "underlay_test")
 			runLinuxTestCommand(t, ctx, "nsenter", "-t", pid, "-n", "/usr/sbin/nft", "add", "chain", "inet", "underlay_test", "output", "{ type filter hook output priority 0; policy accept; }")
 			runLinuxTestCommand(t, ctx, "nsenter", "-t", pid, "-n", "/usr/sbin/nft", "add", "rule", "inet", "underlay_test", "output", "oifname", iface, "meta", "l4proto", "udp", "drop")
@@ -116,17 +132,22 @@ func testLinuxNativePeers(t *testing.T, withRelay, allProtocols, lazy bool) {
 	}
 	if err := <-peers["a"].done; err != nil {
 		t.Errorf("client peer: %v\n%s", err, peers["a"].log.String())
+	} else if scenario.continuity {
+		t.Logf("client peer:\n%s", peers["a"].log.String())
 	}
 	if err := os.WriteFile(filepath.Join(dir, "stop"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-peers["b"].done; err != nil {
 		t.Errorf("server peer: %v\n%s", err, peers["b"].log.String())
+	} else if scenario.continuity {
+		t.Logf("server peer:\n%s", peers["b"].log.String())
 	}
 }
 
-func runLinuxDirectPeer(t *testing.T, role, directory string, withRelay, allProtocols, lazy bool) {
-	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
+func runLinuxDirectPeer(t *testing.T, role, directory string, scenario linuxNativePeerTest, timeout time.Duration) {
+	withRelay, allProtocols, lazy := scenario.withRelay, scenario.allProtocols, scenario.lazy
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 	if err := os.WriteFile(filepath.Join(directory, "spawn-"+role), nil, 0600); err != nil {
 		t.Fatal(err)
@@ -143,6 +164,12 @@ func runLinuxDirectPeer(t *testing.T, role, directory string, withRelay, allProt
 		relayAddress = string(raw)
 	}
 	fixture := linuxDirectFixture(t, role, relayAddress)
+	if scenario.continuity {
+		// The map stands in for Coordinator and stays current for the whole
+		// outage exercise, including a failed search and its real cooldown.
+		fixture.planTTL = 3 * time.Minute
+		fixture.loginRelayTTL = fixture.planTTL
+	}
 	if lazy {
 		fixture.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 1, LazyConnectionsEnabled: true}
 	}
@@ -158,7 +185,15 @@ func runLinuxDirectPeer(t *testing.T, role, directory string, withRelay, allProt
 		t.Fatal(err)
 	}
 	ledger := state.NewLinuxNetworkLedger(ledgerDir)
-	resources, err := NewTransportResources(8, nil)
+	var signals negotiationSignals
+	if withRelay && !lazy {
+		signals = newLinuxTestSignals(t, directory, role)
+	}
+	var logger *slog.Logger
+	if scenario.continuity {
+		logger = slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn}))
+	}
+	resources, err := NewTransportResources(8, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +213,8 @@ func runLinuxDirectPeer(t *testing.T, role, directory string, withRelay, allProt
 		t.Fatal(err)
 	}
 	session, err := NewLinuxSession(ctx, store, ledger, clock, fixture.profile.ID, 1, LinuxSessionConfig{
-		MTU: 1420, MaxPeers: 8, MaxGrants: 16, MaxProtected: 16, ListenPort: 51820,
+		signals: signals,
+		MTU:     1420, MaxPeers: 8, MaxGrants: 16, MaxProtected: 16, ListenPort: 51820,
 		ProbeInterval: 50 * time.Millisecond, RetryInterval: time.Second,
 		Relay: RelayConfig{DialTimeout: time.Second, IOTimeout: 3 * time.Second, HeartbeatInterval: time.Second, Now: time.Now},
 	}, resources)
@@ -209,6 +245,26 @@ func runLinuxDirectPeer(t *testing.T, role, directory string, withRelay, allProt
 			refresh()
 			return session.ProbePaths(ctx)
 		}
+	}
+	if scenario.continuity {
+		revokePeer := func() {
+			previous := fixture.verified.Cursor()
+			fixture.snapshot.Revision.Network++
+			fixture.snapshot.Network.Revision++
+			fixture.snapshot.Peers = nil
+			fixture.snapshot.Node.Transport.Endpoints = []coordinator.TransportEndpoint{}
+			sample, err := clock.Sample()
+			if err != nil {
+				t.Fatal(err)
+			}
+			fixture.clock.sample = sample
+			fixture.verify(t, &previous)
+			if err := session.Refresh(ctx, fixture.verified); err != nil {
+				t.Fatal(err)
+			}
+		}
+		checkLinuxTCPContinuity(t, ctx, session, role, directory, poll, revokePeer)
+		return
 	}
 	if role == "b" {
 		for _, port := range []string{"4100", "4101"} {
@@ -363,6 +419,286 @@ func enableLinuxTestDirect(t *testing.T, ctx context.Context) {
 	runLinuxTestCommand(t, ctx, "/usr/sbin/nft", "delete", "table", "inet", "underlay_test")
 }
 
+type linuxTestSignals struct {
+	socket *net.UnixConn
+	peer   *net.UnixAddr
+	inbox  chan transport.Control
+}
+
+func newLinuxTestSignals(t *testing.T, directory, role string) *linuxTestSignals {
+	t.Helper()
+	other := "a"
+	if role == "a" {
+		other = "b"
+	}
+	addr := func(name string) *net.UnixAddr {
+		return &net.UnixAddr{Name: filepath.Join(directory, "signal-"+name), Net: "unixgram"}
+	}
+	socket, err := net.ListenUnixgram("unixgram", addr(role))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = socket.Close() })
+	s := &linuxTestSignals{socket: socket, peer: addr(other), inbox: make(chan transport.Control, 32)}
+	go func() {
+		raw := make([]byte, 8192)
+		for {
+			n, from, err := socket.ReadFromUnix(raw)
+			if err != nil {
+				return
+			}
+			var value transport.Control
+			if from.Name != s.peer.Name || json.Unmarshal(raw[:n], &value) != nil {
+				continue
+			}
+			select {
+			case s.inbox <- value:
+			case <-t.Context().Done():
+				return
+			}
+		}
+	}()
+	return s
+}
+
+func (s *linuxTestSignals) Receive() <-chan transport.Control { return s.inbox }
+
+func (s *linuxTestSignals) Send(value transport.Control) error {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	if err := s.socket.SetWriteDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
+		return err
+	}
+	_, err = s.socket.WriteToUnix(raw, s.peer)
+	return err
+}
+
+func checkLinuxTCPContinuity(t *testing.T, ctx context.Context, session *LinuxSession, role, directory string, poll func() error, revokePeer func()) {
+	t.Helper()
+	mark := func(name string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(directory, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	marked := func(name string) bool {
+		_, err := os.Stat(filepath.Join(directory, name))
+		return err == nil
+	}
+	path := func() clientv0.PathKind {
+		observation := session.ConnectionLocal()
+		if len(observation.PeerTransports) == 1 {
+			return observation.PeerTransports[0].SelectedPath
+		}
+		return clientv0.PathKind_PATH_KIND_UNSPECIFIED
+	}
+	tick := func() {
+		t.Helper()
+		if ctx.Err() != nil {
+			logLinuxDirectTest(t, session)
+			t.Fatal(ctx.Err())
+		}
+		if err := poll(); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	block := func(table, protocol string) {
+		t.Helper()
+		runLinuxTestCommand(t, ctx, "/usr/sbin/nft", "add", "table", "inet", table)
+		runLinuxTestCommand(t, ctx, "/usr/sbin/nft", "add", "chain", "inet", table, "output", "{ type filter hook output priority 0; policy accept; }")
+		runLinuxTestCommand(t, ctx, "/usr/sbin/nft", "add", "rule", "inet", table, "output",
+			"oifname", "en-under-"+role, "meta", "l4proto", protocol, "drop")
+	}
+	restoreRelay := func() {
+		t.Helper()
+		runLinuxTestCommand(t, ctx, "/usr/sbin/nft", "delete", "table", "inet", "relay_test")
+	}
+	const (
+		relay  = clientv0.PathKind_PATH_KIND_RELAY
+		direct = clientv0.PathKind_PATH_KIND_DIRECT
+		none   = clientv0.PathKind_PATH_KIND_UNSPECIFIED
+	)
+	type phase struct {
+		name string
+		path clientv0.PathKind
+	}
+	phases := []phase{{"relay", relay}, {"direct", direct}, {"fallback", relay}, {"all-lost", none}, {"relay-restored", relay}}
+	if role == "b" {
+		listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp4", "100.70.0.2:4100")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = listener.Close() }()
+		serverDone := make(chan error, 1)
+		go func() {
+			peer, err := listener.Accept()
+			if err == nil {
+				defer func() { _ = peer.Close() }()
+				t.Logf("accept %s → %s", peer.RemoteAddr(), peer.LocalAddr())
+				err = exchangeLinuxTCP(peer, false, nil)
+			}
+			serverDone <- err
+		}()
+		mark("listeners-ready")
+		for index, phase := range phases {
+			for !marked(phase.name) {
+				tick()
+			}
+			switch index {
+			case 1:
+				enableLinuxTestDirect(t, ctx)
+			case 2:
+				block("underlay_test", "udp")
+			case 3:
+				block("relay_test", "tcp")
+			case 4:
+				restoreRelay()
+			}
+			for path() != phase.path {
+				if (index == 1 || index == 2) && path() == none {
+					t.Fatalf("%s: selected path disappeared during handoff", phase.name)
+				}
+				tick()
+			}
+			t.Logf("%s: %v", phase.name, phase.path)
+			mark(phase.name + "-b")
+		}
+		for !marked("stop") {
+			if marked("tcp-finished") {
+				return
+			}
+			select {
+			case err := <-serverDone:
+				if !marked("tcp-finished") {
+					t.Fatalf("single accepted TCP socket ended: %v", err)
+				}
+			default:
+			}
+			tick()
+		}
+		return
+	}
+	waitPhase := func(p phase, handoff bool) {
+		t.Helper()
+		mark(p.name)
+		for path() != p.path || !marked(p.name+"-b") {
+			if ctx.Err() != nil {
+				tick()
+			}
+			if handoff && path() == none {
+				t.Fatalf("%s: selected path disappeared during handoff", p.name)
+			}
+			tick()
+		}
+	}
+	waitPhase(phases[0], false)
+	if !marked("listeners-ready") {
+		t.Fatal("Relay ready before TCP listener")
+	}
+	connection, err := (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "tcp4", "100.70.0.2:4100")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = connection.Close() }()
+	t.Logf("dial %s → %s", connection.LocalAddr(), connection.RemoteAddr())
+	var messages atomic.Uint64
+	done := make(chan error, 1)
+	go func() { done <- exchangeLinuxTCP(connection, true, &messages) }()
+	progress := func(label string, expected clientv0.PathKind, count uint64) {
+		t.Helper()
+		initial := messages.Load()
+		for messages.Load() < initial+count {
+			select {
+			case err := <-done:
+				t.Fatalf("%s: TCP ended at sequence %d: %v", label, messages.Load(), err)
+			default:
+			}
+			if path() != expected {
+				t.Fatalf("%s: expected %v, got %v", label, expected, path())
+			}
+			tick()
+		}
+		if label != "" {
+			t.Logf("%s: %v, %d consecutive requests and replies since dial", label, expected, messages.Load())
+		}
+	}
+	progress("initial", relay, 5)
+	enableLinuxTestDirect(t, ctx)
+	waitPhase(phases[1], true)
+	progress("Relay → Direct", direct, 5)
+	block("underlay_test", "udp")
+	waitPhase(phases[2], true)
+	progress("Direct → Relay", relay, 5)
+	for {
+		view := session.ConnectionLocal()
+		if len(view.PeerTransports) == 1 && view.PeerTransports[0].SearchState == clientv0.TransportSearchState_TRANSPORT_SEARCH_STATE_BACKOFF {
+			break
+		}
+		progress("", relay, 5)
+	}
+	progress("candidate failed", relay, 5)
+	block("relay_test", "tcp")
+	waitPhase(phases[3], false)
+	quiet := func(label string) {
+		t.Helper()
+		before := messages.Load()
+		for until := time.Now().Add(1500 * time.Millisecond); time.Now().Before(until); {
+			if path() != none || messages.Load() != before {
+				t.Fatalf("%s: path or TCP delivery remained available", label)
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		t.Logf("%s: no path or TCP delivery after sequence %d", label, before)
+	}
+	quiet("both paths blocked")
+	restoreRelay()
+	waitPhase(phases[4], false)
+	progress("Relay restored", relay, 5)
+	revokePeer()
+	for path() != none {
+		if ctx.Err() != nil {
+			t.Fatal("revocation retained a confirmed path")
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	quiet("authority revoked")
+	mark("tcp-finished")
+}
+
+func exchangeLinuxTCP(connection net.Conn, initiate bool, messages *atomic.Uint64) error {
+	var request, reply [8]byte
+	for sequence := uint64(1); ; sequence++ {
+		binary.BigEndian.PutUint64(request[:], sequence)
+		if initiate {
+			if _, err := connection.Write(request[:]); err != nil {
+				return err
+			}
+		}
+		if _, err := io.ReadFull(connection, reply[:]); err != nil {
+			return err
+		}
+		want := sequence
+		if initiate {
+			want = ^sequence
+		}
+		if binary.BigEndian.Uint64(reply[:]) != want {
+			return fmt.Errorf("TCP sequence got %d, want %d", binary.BigEndian.Uint64(reply[:]), want)
+		}
+		if initiate {
+			messages.Store(sequence)
+			time.Sleep(25 * time.Millisecond)
+		} else {
+			binary.BigEndian.PutUint64(reply[:], ^sequence)
+			if _, err := connection.Write(reply[:]); err != nil {
+				return err
+			}
+		}
+	}
+}
+
 func checkLinuxICMPEcho(t *testing.T, ctx context.Context) {
 	t.Helper()
 	peer := &net.IPAddr{IP: net.ParseIP("100.70.0.2")}
@@ -487,7 +823,7 @@ func linuxTestTransportDiscovery(t *testing.T, ctx context.Context, session *Lin
 		if err != nil {
 			t.Fatal(err)
 		}
-		endpointExpires := f.clock.sample.Wall.Add(time.Minute)
+		endpointExpires := f.clock.sample.Wall.Add(max(time.Minute, f.planTTL))
 		f.snapshot.Node.EndpointExpiresAt = &endpointExpires
 		p.EndpointExpiresAt = &endpointExpires
 		f.verify(t, &cursor)

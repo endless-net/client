@@ -149,7 +149,7 @@ func (f *candidateFixture) loginFixture(now time.Time) testwire.DeviceLogin {
 	s := f.snapshot
 	issuer := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{83}, 32))
 	digest := sha256.Sum256(issuer[32:])
-	return testwire.DeviceLogin{Origin: f.profile.ControlOrigin, Network: s.Network.ID, Node: s.Node.ID, WireGuard: s.Node.PublicKey, Identity: f.profile.Keys.IdentityPrivate[32:], RelayKey: issuer, RelayKeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:]), Now: func() time.Time { return now }}
+	return testwire.DeviceLogin{Origin: f.profile.ControlOrigin, Network: s.Network.ID, Node: s.Node.ID, WireGuard: s.Node.PublicKey, Identity: f.profile.Keys.IdentityPrivate[32:], RelayKey: issuer, RelayKeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:]), Now: func() time.Time { return now }, RelayLifetime: f.loginRelayTTL}
 }
 
 func (f *candidateFixture) openDeviceMap(t *testing.T, v *connectivity.Verifier) error {

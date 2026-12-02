@@ -270,8 +270,8 @@ func TestPeerRouteHysteresisCountsOriginalReceiptAndFailureBypassesIt(t *testing
 	f.clock.advance(time.Second, time.Second)
 	epoch := route.epoch
 	route.FailDirect(n.direct, "test")
-	if route.Current() != peerRouteRelay || route.guard(peerRouteDirect, epoch) {
-		t.Fatal("failed Direct blocked Relay fallback")
+	if route.Current() != peerRouteRelay || route.epoch != epoch+1 || route.guard(peerRouteDirect, epoch) {
+		t.Fatal("failed Direct did not switch in one transition to the confirmed Relay")
 	}
 	if err := route.CanImprove(); err != nil {
 		t.Fatal("old hysteresis delayed recovery", err)

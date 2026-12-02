@@ -34,6 +34,7 @@ type DeviceLogin struct {
 	Origin, Network, Node, WireGuard, RelayKeyID string
 	Identity                                     ed25519.PublicKey
 	Now                                          func() time.Time
+	RelayLifetime                                time.Duration
 }
 
 type loginTransport func(*http.Request) (*http.Response, error)
@@ -94,7 +95,11 @@ func DeviceLoginTransport(f DeviceLogin, next func(*http.Request) (*http.Respons
 		if err != nil {
 			return nil, err
 		}
-		token := relay.Credential{DeviceClaims: relay.DeviceClaims{Algorithm: relay.CredentialAlgorithm, KeyID: f.RelayKeyID, Issuer: f.Origin, Audience: relay.RelayAudience, Scope: relay.RelayConnectScope, NetworkID: req.NetworkId, NodeID: req.NodeId, WireGuardPublicKey: f.WireGuard, IdentityPublicKey: identityID, SessionID: RegistrationID, AccessRevision: 1, ExpiresAt: f.Now().Add(time.Minute)}}
+		lifetime := f.RelayLifetime
+		if lifetime == 0 {
+			lifetime = time.Minute
+		}
+		token := relay.Credential{DeviceClaims: relay.DeviceClaims{Algorithm: relay.CredentialAlgorithm, KeyID: f.RelayKeyID, Issuer: f.Origin, Audience: relay.RelayAudience, Scope: relay.RelayConnectScope, NetworkID: req.NetworkId, NodeID: req.NodeId, WireGuardPublicKey: f.WireGuard, IdentityPublicKey: identityID, SessionID: RegistrationID, AccessRevision: 1, ExpiresAt: f.Now().Add(lifetime)}}
 		payload, err := relay.CredentialSigningPayload(token.DeviceClaims)
 		if err != nil {
 			return nil, err

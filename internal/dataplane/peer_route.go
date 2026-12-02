@@ -99,8 +99,8 @@ func (r *peerRoute) refreshLocked() {
 			}
 			r.direct.withdrawDirect()
 		}
-		r.advanceLocked(peerRouteNone, "direct_admission_lost")
-		r.hold = nil
+		r.selectAfterDirectLossLocked("direct_admission_lost")
+		return
 	}
 	if r.kind == peerRouteRelay && !r.relayReadyLocked() {
 		r.advanceLocked(peerRouteNone, "relay_unavailable")
@@ -227,6 +227,17 @@ func (r *peerRoute) logDirectLoss(reason string) {
 	}
 }
 
+// Keep a confirmed, authorized backup in the same route transition. A
+// temporary authority fence or an unavailable Relay still yields no output.
+func (r *peerRoute) selectAfterDirectLossLocked(reason string) {
+	next := peerRouteNone
+	if r.relayReadyLocked() {
+		next = peerRouteRelay
+	}
+	r.advanceLocked(next, reason)
+	r.hold = nil
+}
+
 func (r *peerRoute) FailDirect(channel *assignedCipher, reason string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -236,9 +247,7 @@ func (r *peerRoute) FailDirect(channel *assignedCipher, reason string) {
 	r.logDirectLoss(reason)
 	channel.withdrawDirect()
 	if r.kind == peerRouteDirect {
-		r.advanceLocked(peerRouteNone, "direct_failed")
-		r.hold = nil
-		r.refreshLocked()
+		r.selectAfterDirectLossLocked("direct_failed")
 	}
 }
 
