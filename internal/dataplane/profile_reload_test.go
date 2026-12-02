@@ -181,7 +181,7 @@ func TestDirectSearchAdmissionAfterRecovery(t *testing.T) {
 			g := transportSupervisor{ctx: t.Context(), clock: f.clock, current: f.verified, desired: f.verified, lease: f.lease, profile: f.profile.ID, generation: 1, budget: budget, packets: packets, peers: map[string]*supervisedRelay{"peer": p}, config: supervisorConfig{signals: testSignalPath{}}}
 			g.applyDesired()
 			now, _ := f.clock.Sample()
-			pause := 300 * time.Second
+			pause := 30 * time.Minute
 			if scenario == "quiet UDP" {
 				pause = 15 * time.Second
 			}

@@ -1081,8 +1081,12 @@ func TestSearchChildrenKeepOriginalCounterDeadlineAcrossProfiles(t *testing.T) {
 	}{
 		{1, 15 * time.Second, 15 * time.Second},
 		{2, 24 * time.Second, 30 * time.Second},
-		{3, 5 * time.Minute, 5 * time.Minute},
-		{4, 5 * time.Minute, 5 * time.Minute},
+		{3, 6 * time.Minute, 6 * time.Minute},
+		{4, 12 * time.Minute, 12 * time.Minute},
+		{5, 18 * time.Minute, 18 * time.Minute},
+		{6, 24 * time.Minute, 24 * time.Minute},
+		{7, 30 * time.Minute, 30 * time.Minute},
+		{8, 30 * time.Minute, 30 * time.Minute},
 	} {
 		for range 8 {
 			delay := directRetryDelay(tc.failures)

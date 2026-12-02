@@ -59,9 +59,11 @@ func randomCandidateID() (string, error) {
 	return hex.EncodeToString(raw), nil
 }
 
+const directRetryCapFailures = 7
+
 func directRetryDelay(failures uint32) time.Duration {
 	if failures >= 3 {
-		return 5 * time.Minute
+		return time.Duration(min(failures, directRetryCapFailures)-2) * 6 * time.Minute
 	}
 	if failures < 2 {
 		return 15 * time.Second
@@ -338,7 +340,7 @@ func (g *transportSupervisor) finishSearch(p *supervisedRelay, failed bool, reas
 	s.parent.cancel()
 	p.search = nil
 	if failed {
-		p.failures = min(p.failures+1, uint32(3))
+		p.failures = min(p.failures+1, uint32(directRetryCapFailures))
 		if sample, err := g.clock.Sample(); err == nil {
 			var err error
 			p.cooldown, err = connectivity.NewRetryDelay(g.clock, g.profile, g.generation, sample, directRetryDelay(p.failures))

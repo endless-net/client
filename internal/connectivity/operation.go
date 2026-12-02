@@ -50,10 +50,10 @@ func newCounterBudget(clock Clock, profile string, generation uint64, receipt Cl
 type RetryDelay struct{ budget *OperationBudget }
 
 func NewRetryDelay(clock Clock, profile string, generation uint64, receipt ClockSample, duration time.Duration) (*RetryDelay, error) {
-	if duration < 15*time.Second || duration > 300*time.Second {
+	if duration < 15*time.Second {
 		return nil, ErrConfig
 	}
-	b, err := newCounterBudget(clock, profile, generation, receipt, duration, 300*time.Second)
+	b, err := newCounterBudget(clock, profile, generation, receipt, duration, 30*time.Minute)
 	if err != nil {
 		return nil, err
 	}
