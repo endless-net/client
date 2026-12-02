@@ -25,6 +25,8 @@ type DNSRoutes struct {
 	current  func(time.Time) bool
 	zones    map[string][]netip.Addr
 	local    map[string]localDNSZone
+	blocks   map[string]coordinator.DNSFilterRule
+	source   DNSFilterSource
 }
 
 func dnsDomain(raw string) (string, bool) {

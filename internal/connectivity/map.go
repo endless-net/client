@@ -381,6 +381,9 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 		return empty, parent.Err()
 	}
 	if d := MapDNSConfig(*value); d != nil {
+		if d.PublicFilter != nil && len(d.PublicFilter.Rules) > v.config.MaxRules {
+			return empty, ErrDNSAssignment
+		}
 		if _, err := CompileMapDNS(*value, nil); err != nil {
 			return empty, err
 		}

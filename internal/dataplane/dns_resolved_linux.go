@@ -111,7 +111,7 @@ func resolverState(addr netip.AddrPort, domains []string) resolvedLinkState {
 
 // resolved can send the same question to multiple links on a tied route.
 // Reject a competing equally specific or narrower route to a private zone.
-func checkResolvedDomains(ctx context.Context, index int, domains []string) error {
+func checkResolvedDomains(ctx context.Context, index int, domains []string, filters ...*connectivity.DNSRoutes) error {
 	raw, err := exec.CommandContext(ctx, "/usr/bin/busctl", "--system", "--json=short", "get-property", resolvedBus, "/org/freedesktop/resolve1", resolvedBus+".Manager", "Domains").Output()
 	if err != nil {
 		return ErrConfiguration
@@ -140,6 +140,11 @@ func checkResolvedDomains(ctx context.Context, index int, domains []string) erro
 			return ErrIPConflict
 		}
 		name = strings.ToLower(strings.TrimSuffix(name, "."))
+		for _, routes := range filters {
+			if routes != nil && routes.ForeignRouteOverridesPublicDNS(name) {
+				return ErrIPConflict
+			}
+		}
 		for name != "" {
 			if zones[name] {
 				return ErrIPConflict
@@ -281,7 +286,7 @@ func (s *LinuxSession) applyDNS(ctx context.Context, m connectivity.Map, snapsho
 		if current != d.installed {
 			return ErrIPConflict
 		}
-		if !services && !d.serviceDirectory && reflect.DeepEqual(config, d.assignment) {
+		if !services && !d.serviceDirectory && config != nil && config.PublicFilter == nil && reflect.DeepEqual(config, d.assignment) {
 			return checkResolvedDomains(ctx, link.index, d.domains)
 		}
 	} else {
@@ -325,7 +330,7 @@ func (s *LinuxSession) applyDNS(ctx context.Context, m connectivity.Map, snapsho
 			return err
 		}
 	} else {
-		routes, err := connectivity.CompileMapDNS(snapshot, func(end time.Time) bool { return s.lease.GrantDeadlineCurrent(m, end) })
+		routes, err := compileNativeDNS(snapshot, func(end time.Time) bool { return s.lease.GrantDeadlineCurrent(m, end) })
 		if err != nil {
 			return err
 		}
@@ -333,14 +338,17 @@ func (s *LinuxSession) applyDNS(ctx context.Context, m connectivity.Map, snapsho
 		if err != nil || len(domains) == 0 {
 			return connectivity.ErrDNSUnsupported
 		}
-		if err := checkResolvedDomains(ctx, link.index, domains); err != nil {
+		if err := checkResolvedDomains(ctx, link.index, domains, &routes); err != nil {
 			return err
 		}
-		p, err := openSessionDNSProxy(s.ctx, netip.MustParseAddrPort("127.0.0.1:0"), net.ListenConfig{}, routes, s.config.Relay.IOTimeout, func() bool { return s.lease.Permissions().NewFlows && (!services || s.lease.MatchesMap(m)) })
+		p, err := openSessionDNSProxy(s.ctx, netip.MustParseAddrPort("127.0.0.1:0"), net.ListenConfig{}, routes, s.config.Relay.IOTimeout, func() bool {
+			return s.lease.Permissions().NewFlows && (!services && (config.PublicFilter == nil || !dnsFilterPlatform()) || s.lease.MatchesMap(m))
+		})
 		if err != nil {
 			return err
 		}
 		var oldPort uint16
+		p.reports.Store(s.reports.Load())
 		p.packets.Store(s.packets)
 		if d.proxy != nil {
 			oldPort = d.proxy.addr.Port()
@@ -365,6 +373,11 @@ func (s *LinuxSession) applyDNS(ctx context.Context, m connectivity.Map, snapsho
 	actual, err := readResolvedLink(ctx, link.index)
 	if err != nil || actual != expect {
 		return errors.Join(ErrIPConflict, err)
+	}
+	if config != nil && config.PublicFilter != nil {
+		if err := checkResolvedDomains(ctx, link.index, domains, d.proxy.routes.Load()); err != nil {
+			return err
+		}
 	}
 	if config == nil {
 		if err := s.recordDNS(ctx, 0, 0, 0); err != nil {

@@ -31,7 +31,7 @@ func prepareWindowsDNS(ctx context.Context, snapshot coordinator.NetworkMapSnaps
 	if config == nil {
 		return nil, nil
 	}
-	routes, err := connectivity.CompileMapDNS(snapshot, current)
+	routes, err := compileNativeDNS(snapshot, current)
 	if err != nil {
 		return nil, err
 	}
@@ -148,6 +148,29 @@ func (s *WindowsSession) replaceDNSRule(ctx context.Context, m connectivity.Map,
 	return err
 }
 
+func (s *WindowsSession) CheckDNSFilterPath(ctx context.Context, m connectivity.Map) error {
+	if !dnsFilterPlatform() {
+		return connectivity.ErrDNSUnsupported
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.lease.MatchesMap(m) || s.dns == nil {
+		return connectivity.ErrSourceChanged
+	}
+	// A periodic readback samples the effective policy once. Waiting for an
+	// installation to converge is reserved for the map application path.
+	rules, err := readWindowsDNSPolicy(ctx)
+	if err == nil && !matchesWindowsDNSPolicy(rules, nil, s.dns) {
+		err = connectivity.ErrDNSUnsupported
+	}
+	s.dns.proxy.unconfirmed.Store(err != nil)
+	return err
+}
+
+func (s *WindowsSession) DNSFilterCurrent(m connectivity.Map, end time.Time) bool {
+	return dnsFilterPlatform() && s.lease.MatchesMap(m) && s.lease.GrantDeadlineCurrent(m, end)
+}
+
 // applyDNS runs while the lease is paused. A listener belongs to one signed
 // map, so resuming a newer lease cannot authorize replies from the old one.
 func (s *WindowsSession) applyDNS(ctx context.Context, m connectivity.Map) (err error) {
@@ -178,6 +201,7 @@ func (s *WindowsSession) applyDNS(ctx context.Context, m connectivity.Map) (err 
 	if next != nil {
 		newSearch = next.search
 		next.authority = authority
+		next.proxy.reports.Store(s.reports.Load())
 		next.proxy.packets.Store(s.packets)
 		server = next.proxy.addr.Addr()
 		namespaces = next.namespaces

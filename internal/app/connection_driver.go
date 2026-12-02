@@ -81,6 +81,7 @@ type connectionFrame struct {
 
 type connectionDriver struct {
 	factory    *connectionFactory
+	dnsReports *connectivity.DNSReportQueue
 	verifier   connectivity.VerifierConfig
 	profile    string
 	generation uint64
@@ -160,7 +161,7 @@ func (f *connectionFactory) newOwner(lifetime context.Context, profile string, g
 		return nil, ErrConnectionWorker
 	}
 	ctx, cancel := context.WithCancel(f.diagnostics.Context(lifetime))
-	return &connectionDriver{factory: f, verifier: f.config.Verifier, profile: profile, generation: generation, lifetime: ctx, cancel: cancel, frames: make(chan connectionFrame, f.config.MaxQueuedMaps), fatal: make(chan error, 1), applied: make(chan struct{}, 1)}, nil
+	return &connectionDriver{factory: f, dnsReports: connectivity.NewDNSReportQueue(f.config.MaxQueuedMaps, f.config.Verifier.Now), verifier: f.config.Verifier, profile: profile, generation: generation, lifetime: ctx, cancel: cancel, frames: make(chan connectionFrame, f.config.MaxQueuedMaps), fatal: make(chan error, 1), applied: make(chan struct{}, 1)}, nil
 }
 
 func (d *connectionDriver) profileAt(ctx context.Context) (state.State, state.Profile, error) {
@@ -221,6 +222,7 @@ func (d *connectionDriver) Connect(operation context.Context, restore bool) (ret
 		d.reportNativeFailure("apply_session_create", err)
 		return nativeConnectionFailure(err, connectivity.FailureApply)
 	}
+	d.attachDNSReports(native)
 	if bootstrap, ok := d.verifier.Announcements.(*control.Bootstrap); ok {
 		initial, finish := context.WithCancel(operation)
 		defer finish()
@@ -251,6 +253,29 @@ func (d *connectionDriver) Connect(operation context.Context, restore bool) (ret
 	case <-done:
 		return d.result()
 	}
+}
+
+func (d *connectionDriver) attachDNSReports(native nativeConnectionSession) {
+	if owner, ok := native.(interface {
+		SetDNSReports(*connectivity.DNSReportQueue)
+	}); ok {
+		owner.SetDNSReports(d.dnsReports)
+	}
+}
+
+func (d *connectionDriver) observeDNS(native nativeConnectionSession, m connectivity.Map, err error) {
+	if d.dnsReports == nil || errors.Is(err, connectivity.ErrReplay) || errors.Is(err, connectivity.ErrSourceChanged) {
+		return
+	}
+	source := m.DNSFilterSource()
+	local := native.ConnectionLocal()
+	var active bool
+	if filter, ok := native.(interface {
+		DNSFilterCurrent(connectivity.Map, time.Time) bool
+	}); ok && !source.Until.IsZero() {
+		active = local.Permission.NewFlows && filter.DNSFilterCurrent(m, source.Until)
+	}
+	d.dnsReports.Application(source, local.DNS, active, err)
 }
 
 func (d *connectionDriver) result() error {
@@ -354,6 +379,7 @@ func (d *connectionDriver) enqueue(native nativeConnectionSession, frame connect
 func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 	var retryBase time.Duration
 	var flows *connectivity.FlowMonitor
+	defer d.dnsReports.Close()
 	defer func() {
 		if flows != nil {
 			flows.Reset()
@@ -384,7 +410,15 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 		var cancelFlows context.CancelFunc
 		var discoveryDone chan struct{}
 		discoveryMaps := make(chan connectivity.Map, 1)
+		var dnsDone chan struct{}
 		if err == nil {
+			if d.dnsReports != nil && d.factory.transport != nil {
+				dnsDone = make(chan struct{})
+				go func() {
+					defer close(dnsDone)
+					d.dnsReports.Run(streamContext, d.factory.transport, verifier, d.factory.config.RetryInterval)
+				}()
+			}
 			err = d.factory.stream(streamContext, verifier, cursor, func(ctx context.Context, m connectivity.Map) error {
 				if m.CandidateSerial() != 0 {
 					select {
@@ -459,6 +493,9 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 		d.apiStreamConfirmed = false
 		d.mu.Unlock()
 		streamCancel(nil)
+		if dnsDone != nil {
+			<-dnsDone
+		}
 		if discoveryDone != nil {
 			<-discoveryDone
 		}
@@ -520,6 +557,7 @@ func (d *connectionDriver) replaceMapSession(old nativeConnectionSession) (nativ
 	}
 	next, err := d.factory.makeNative(d.lifetime, d.profile, d.generation)
 	if err == nil {
+		d.attachDNSReports(next)
 		d.native = next
 	}
 	return next, err
@@ -602,6 +640,8 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 	}
 	defer stopRefresh()
 	started := false
+	var appliedDNSMap connectivity.Map
+	dnsPathLost := false
 	needsReplacement := false
 	replaceNative := func() bool {
 		next, err := d.replaceMapSession(native)
@@ -708,6 +748,7 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 			stop()
 			cancel()
 			if err != nil && (!started || !errors.Is(err, connectivity.ErrReplay)) {
+				d.observeDNS(native, frame.value, err)
 				if recoverMapApplication(err) && (waitingForReady == nil || initial.Err() == nil) && d.lifetime.Err() == nil {
 					d.reportNativeFailure("apply_refresh", err)
 					d.recovering.Store(true)
@@ -734,6 +775,7 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 					continue
 				}
 				if err != nil {
+					d.observeDNS(native, frame.value, err)
 					return nativeConnectionFailure(err, connectivity.FailureApply)
 				}
 				waitingForReady = nil
@@ -741,6 +783,11 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 				case d.applied <- struct{}{}:
 				default:
 				}
+			}
+			if err == nil {
+				d.observeDNS(native, frame.value, nil)
+				appliedDNSMap = frame.value
+				dnsPathLost = false
 			}
 		case <-renewal:
 			startRefresh(renewEndpoint)
@@ -757,6 +804,21 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 				ctx, cancel := context.WithTimeout(d.lifetime, d.factory.config.WriteBudget)
 				err := native.ProbePaths(ctx)
 				cancel()
+				if probe, ok := native.(interface {
+					CheckDNSFilterPath(context.Context, connectivity.Map) error
+				}); ok && err == nil && !appliedDNSMap.DNSFilterSource().Until.IsZero() {
+					check, finish := context.WithTimeout(d.lifetime, d.factory.config.WriteBudget)
+					pathErr := probe.CheckDNSFilterPath(check, appliedDNSMap)
+					finish()
+					lost := pathErr != nil
+					if !errors.Is(pathErr, connectivity.ErrSourceChanged) && dnsPathLost != lost {
+						if lost {
+							pathErr = errors.Join(connectivity.ErrDNSUnsupported, pathErr)
+						}
+						d.observeDNS(native, appliedDNSMap, pathErr)
+						dnsPathLost = lost
+					}
+				}
 				if errors.Is(err, context.DeadlineExceeded) && d.lifetime.Err() == nil {
 					// Unknown on this tick; signed lease/packet guards remain strict.
 					continue

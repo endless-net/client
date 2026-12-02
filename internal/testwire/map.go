@@ -56,6 +56,11 @@ func wireNetwork(n contract.Network) *wire.MapNetwork {
 				return &wire.MapDNSNameserver{Id: s.ID, Address: s.Address, Scope: s.Scope, Priority: s.Priority, SplitDomains: s.SplitDomains}
 			}),
 		}
+		if f := d.PublicFilter; f != nil {
+			response.DnsConfig.PublicFilter = &wire.MapDNSFilterAssignment{ValidUntil: timestamppb.New(f.ValidUntil), Rules: mapWireSlice(f.Rules, func(r contract.DNSFilterRule) *wire.MapDNSFilterRule {
+				return &wire.MapDNSFilterRule{PolicyId: r.PolicyID, PolicyVersion: r.PolicyVersion, RuleId: r.RuleID, GroupId: r.GroupID, Qname: r.QName}
+			})}
+		}
 	}
 	if p := n.ClientPolicy; p != nil {
 		response.ClientPolicy = wireClientPolicy(p)

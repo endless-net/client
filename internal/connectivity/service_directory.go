@@ -80,14 +80,29 @@ func servicePeerAuthorities(m contract.NetworkMapSnapshot) map[contract.ServiceH
 // outbound ACLs. A query checks the last applicable grant for each host.
 func CompileMapDNS(m contract.NetworkMapSnapshot, current func(time.Time) bool) (DNSRoutes, error) {
 	r, err := CompileDNSRoutes(MapDNSConfig(m))
-	if err != nil || !HasMapDNSDirectory(m) {
+	if err != nil {
 		return r, err
+	}
+	r.current = current
+	if d := m.Network.DNSConfig; d != nil && d.PublicFilter != nil {
+		if m.MapSignature == nil || !d.OverrideLocalDNS || !d.PublicFilter.Valid(m.MapSignature.IssuedAt) {
+			return DNSRoutes{}, ErrDNSAssignment
+		}
+		r.source = DNSFilterSourceFromMap(m)
+		r.blocks = make(map[string]contract.DNSFilterRule, len(d.PublicFilter.Rules))
+		for _, rule := range d.PublicFilter.Rules {
+			if _, found := r.blocks[rule.QName]; !found {
+				r.blocks[rule.QName] = rule
+			}
+		}
+	}
+	if !HasMapDNSDirectory(m) {
+		return r, nil
 	}
 	if m.MapSignature == nil {
 		return DNSRoutes{}, ErrMap
 	}
 	r.services = make(map[string][]serviceAddress)
-	r.current = current
 	peers := servicePeerAuthorities(m)
 	ids := map[string]bool{}
 	for _, svc := range m.Network.Services {

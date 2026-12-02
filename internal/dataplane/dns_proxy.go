@@ -15,21 +15,24 @@ import (
 
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/diagnostics"
+	contract "github.com/endless-net/coordinator/api/enrollment"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
 // The OS resolver sends managed names to this session-owned loopback socket.
 type sessionDNSProxy struct {
-	ctx     context.Context
-	cancel  context.CancelFunc
-	addr    netip.AddrPort
-	udp     *net.UDPConn
-	tcp     *net.TCPListener
-	routes  atomic.Pointer[connectivity.DNSRoutes]
-	packets atomic.Pointer[packetSwitch]
-	timeout time.Duration
-	active  func() bool
-	wg      sync.WaitGroup
+	ctx         context.Context
+	cancel      context.CancelFunc
+	addr        netip.AddrPort
+	udp         *net.UDPConn
+	tcp         *net.TCPListener
+	routes      atomic.Pointer[connectivity.DNSRoutes]
+	packets     atomic.Pointer[packetSwitch]
+	reports     atomic.Pointer[connectivity.DNSReportQueue]
+	unconfirmed atomic.Bool
+	timeout     time.Duration
+	active      func() bool
+	wg          sync.WaitGroup
 }
 
 func openSessionDNSProxy(parent context.Context, bind netip.AddrPort, listener net.ListenConfig, routes connectivity.DNSRoutes, timeout time.Duration, active func() bool) (*sessionDNSProxy, error) {
@@ -66,7 +69,7 @@ func (p *sessionDNSProxy) close() {
 // Recheck permission at each upstream attempt and write. Losing the source
 // or lease while a server is silent must not authorize the next retry.
 func (p *sessionDNSProxy) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
-	if !p.active() || p.ctx.Err() != nil {
+	if !p.usable() {
 		return nil, ErrNoAuthority
 	}
 	if address == p.addr.String() {
@@ -86,40 +89,51 @@ type dnsUpstreamConn struct {
 }
 
 func (c dnsUpstreamConn) Write(packet []byte) (int, error) {
-	if !c.proxy.active() || c.proxy.ctx.Err() != nil {
+	if !c.proxy.usable() {
 		return 0, ErrNoAuthority
 	}
 	return c.Conn.Write(packet)
 }
 
-func (p *sessionDNSProxy) reply(packet []byte) []byte {
-	if p.active() && p.ctx.Err() == nil {
+func (p *sessionDNSProxy) usable() bool {
+	return !p.unconfirmed.Load() && p.active() && p.ctx.Err() == nil
+}
+
+func (p *sessionDNSProxy) reply(packet []byte, write func([]byte) error, observed func(connectivity.DNSFilterSource, contract.DNSFilterRule)) {
+	if p.usable() {
 		ctx, cancel := context.WithTimeout(p.ctx, p.timeout)
 		routes := p.routes.Load()
 		response, err := routes.Exchange(ctx, packet, p)
 		diagnostics.Report(p.ctx, "dns.exchange", err)
-		if err == nil && p.active() && routes == p.routes.Load() {
+		if err == nil && p.usable() && routes == p.routes.Load() {
 			if packets := p.packets.Load(); packets != nil && routes.AnswersLocally(packet) {
 				packets.warmDNS(ctx, dnsAnswerAddresses(response))
 			}
 		}
 		cancel()
-		if err == nil && p.active() && p.ctx.Err() == nil && routes == p.routes.Load() {
-			return response
+		if err == nil && p.usable() && routes == p.routes.Load() {
+			source, rule, blocked := routes.BlockDecision(packet)
+			if !blocked || routes.FilterCurrent() {
+				err := write(response)
+				if err == nil && blocked && p.usable() && routes == p.routes.Load() && routes.FilterCurrent() {
+					observed(source, rule)
+				}
+				return
+			}
 		}
 	}
 	var parser dnsmessage.Parser
 	h, err := parser.Start(packet)
 	if err != nil || h.Response {
-		return nil
+		return
 	}
 	q, err := parser.Question()
 	if err != nil {
-		return nil
+		return
 	}
 	failure := dnsmessage.Message{Header: dnsmessage.Header{ID: h.ID, Response: true, RecursionDesired: h.RecursionDesired, RecursionAvailable: true, RCode: dnsmessage.RCodeServerFailure}, Questions: []dnsmessage.Question{q}}
 	wire, _ := failure.Pack()
-	return wire
+	_ = write(wire)
 }
 
 func dnsAnswerAddresses(packet []byte) []netip.Addr {
@@ -150,12 +164,18 @@ func (p *sessionDNSProxy) serveUDP() {
 		if !from.Addr().IsLoopback() {
 			continue
 		}
-		if reply := p.reply(buf[:n]); reply != nil {
-			if datagram := dnsUDPReply(buf[:n], reply); len(datagram) > 0 {
-				_, err := p.udp.WriteToUDPAddrPort(datagram, from)
-				diagnostics.Report(p.ctx, "dns.udp_reply", err)
+		p.reply(buf[:n], func(reply []byte) error {
+			datagram := dnsUDPReply(buf[:n], reply)
+			if len(datagram) == 0 {
+				return connectivity.ErrDNSQuery
 			}
-		}
+			written, err := p.udp.WriteToUDPAddrPort(datagram, from)
+			if err == nil && written != len(datagram) {
+				err = io.ErrShortWrite
+			}
+			diagnostics.Report(p.ctx, "dns.udp_reply", err)
+			return err
+		}, p.reports.Load().Block)
 	}
 }
 
@@ -239,11 +259,13 @@ func (p *sessionDNSProxy) tcpQuery(c *net.TCPConn) {
 		diagnostics.Report(p.ctx, "dns.tcp_read_query", err)
 		return
 	}
-	reply := p.reply(packet)
-	if reply == nil {
-		return
-	}
-	binary.BigEndian.PutUint16(length[:], uint16(len(reply)))
-	_, err := c.Write(append(length[:], reply...))
-	diagnostics.Report(p.ctx, "dns.tcp_reply", err)
+	p.reply(packet, func(reply []byte) error {
+		binary.BigEndian.PutUint16(length[:], uint16(len(reply)))
+		written, err := c.Write(append(length[:], reply...))
+		if err == nil && written != len(reply)+2 {
+			err = io.ErrShortWrite
+		}
+		diagnostics.Report(p.ctx, "dns.tcp_reply", err)
+		return err
+	}, p.reports.Load().Block)
 }

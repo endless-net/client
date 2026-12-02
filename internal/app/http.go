@@ -84,6 +84,10 @@ func httpOperation(r *http.Request) string {
 		return "replace_board"
 	case managementapiconnect.ManagementDashboardServiceGetBoardProcedure:
 		return "get_board"
+	case publicqueryv1connect.ConnectivityServiceReportDNSBlockProcedure:
+		return "report_dns_block"
+	case publicqueryv1connect.ConnectivityServiceReportDNSFilterApplicationProcedure:
+		return "report_dns_filter_application"
 	case publicv1connect.FlowLogServiceGetFlowLogPolicyProcedure:
 		return "get_flow_log_policy"
 	case publicv1connect.FlowLogServiceReportFlowLogProcedure:

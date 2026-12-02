@@ -279,10 +279,17 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 				return err
 			}
 			steps.Next("compile_dns")
-			routes, err := connectivity.CompileMapDNS(snapshot, func(end time.Time) bool { return s.lease.GrantDeadlineCurrent(m, end) })
+			routes, err := compileNativeDNS(snapshot, func(end time.Time) bool { return s.lease.GrantDeadlineCurrent(m, end) })
 			if err != nil {
 				return err
 			}
+			if snapshot.Network.DNSConfig != nil && snapshot.Network.DNSConfig.PublicFilter != nil && dnsFilterPlatform() {
+				if err := s.effectiveDNS(ctx, nil, s.dns); err != nil {
+					s.finishDNS(s.beginDNS(snapshot), false, err)
+					return err
+				}
+			}
+			s.dns.proxy.unconfirmed.Store(false)
 			s.dns.proxy.routes.Store(&routes)
 			s.dns.authority.Store(&m)
 			s.finishDNS(s.beginDNS(snapshot), false, nil)

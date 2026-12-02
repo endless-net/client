@@ -14,7 +14,10 @@ import (
 
 type dnsObservation struct {
 	dnsResult atomic.Pointer[clientv0.DnsApplication]
+	reports   atomic.Pointer[connectivity.DNSReportQueue]
 }
+
+func (s *dnsObservation) SetDNSReports(q *connectivity.DNSReportQueue) { s.reports.Store(q) }
 
 func (s *dnsObservation) beginDNS(snapshot coordinator.NetworkMapSnapshot) *clientv0.DnsApplication {
 	pending := &clientv0.DnsApplication{AccountId: snapshot.Network.AccountID, NetworkId: snapshot.Network.ID, NodeId: snapshot.Node.ID, TargetMapRevision: snapshot.Revision.Network, State: clientv0.DnsApplyState_DNS_APPLY_STATE_PENDING}

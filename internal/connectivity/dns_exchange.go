@@ -58,6 +58,13 @@ func (r DNSRoutes) Exchange(ctx context.Context, packet []byte, dialer dnsDialer
 	if zone := r.local[route]; zone != nil || r.hasService(q.Name.String()) {
 		return r.localReply(zone, h, q)
 	}
+	if _, found := r.publicBlock(q.Name.String(), route); found {
+		if !r.FilterCurrent() {
+			return nil, ErrExpired
+		}
+		reply := dnsmessage.Message{Header: dnsmessage.Header{ID: h.ID, Response: true, RecursionDesired: h.RecursionDesired, RecursionAvailable: true, RCode: dnsmessage.RCodeRefused}, Questions: []dnsmessage.Question{q}}
+		return reply.Pack()
+	}
 	servers := r.zones[route]
 	if len(servers) == 0 {
 		return nil, ErrDNSUnmanaged

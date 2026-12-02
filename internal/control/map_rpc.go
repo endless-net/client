@@ -105,6 +105,11 @@ func (d *mapDecoder) network(n *wire.MapNetwork) coordinator.Network {
 				return coordinator.DNSNameserver{ID: s.Id, Address: s.Address, Scope: s.Scope, Priority: s.Priority, SplitDomains: s.SplitDomains}
 			}),
 		}
+		if f := v.PublicFilter; f != nil {
+			value.DNSConfig.PublicFilter = &coordinator.DNSFilterAssignment{ValidUntil: d.timestamp(f.ValidUntil), Rules: decodeSlice(f.Rules, func(r *wire.MapDNSFilterRule) coordinator.DNSFilterRule {
+				return coordinator.DNSFilterRule{PolicyID: r.GetPolicyId(), PolicyVersion: r.GetPolicyVersion(), RuleID: r.GetRuleId(), GroupID: r.GetGroupId(), QName: r.GetQname()}
+			})}
+		}
 	}
 	if v := n.ClientPolicy; v != nil {
 		value.ClientPolicy = d.clientPolicy(v)

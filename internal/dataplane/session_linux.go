@@ -620,6 +620,38 @@ func (s *LinuxSession) Stop(ctx context.Context) error {
 	return errors.Join(publicationErr, closeErr)
 }
 
+func (s *LinuxSession) CheckDNSFilterPath(ctx context.Context, m connectivity.Map) error {
+	if !dnsFilterPlatform() {
+		return connectivity.ErrDNSUnsupported
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.lease.MatchesMap(m) || s.dns.proxy == nil {
+		return connectivity.ErrSourceChanged
+	}
+	err := s.verifyDNS(ctx)
+	s.dns.proxy.unconfirmed.Store(err != nil)
+	return err
+}
+
+func (s *LinuxSession) DNSFilterCurrent(m connectivity.Map, end time.Time) bool {
+	return dnsFilterPlatform() && s.lease.MatchesMap(m) && s.lease.GrantDeadlineCurrent(m, end)
+}
+
+func (s *LinuxSession) verifyDNS(ctx context.Context) error {
+	if err := checkResolvedStub(); err != nil {
+		return err
+	}
+	if err := checkResolvedDomains(ctx, s.link.index, s.dns.domains, s.dns.proxy.routes.Load()); err != nil {
+		return err
+	}
+	current, err := readResolvedLink(ctx, s.link.index)
+	if err != nil || current != s.dns.installed {
+		return errors.Join(ErrIPConflict, err)
+	}
+	return nil
+}
+
 func (s *LinuxSession) CheckReady(ctx context.Context) error {
 	operation, err := connectivity.OperationFromContext(ctx)
 	if err != nil {
@@ -658,15 +690,8 @@ func (s *LinuxSession) CheckReady(ctx context.Context) error {
 		return err
 	}
 	if s.dns.proxy != nil {
-		if err := checkResolvedStub(); err != nil {
+		if err := s.verifyDNS(ctx); err != nil {
 			return err
-		}
-		if err := checkResolvedDomains(ctx, s.link.index, s.dns.domains); err != nil {
-			return err
-		}
-		current, err := readResolvedLink(ctx, s.link.index)
-		if err != nil || current != s.dns.installed {
-			return errors.Join(ErrIPConflict, err)
 		}
 	}
 	if handle, err := linuxNFTLookup(ctx, s.receipt); err != nil || handle == 0 {
