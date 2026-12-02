@@ -197,5 +197,12 @@
     "generated_files": 24,
     "generated_manifest_sha256": "4c2b6373d9150b7ae2af6db65b1e0613c392931d4ec68dccbf334428b851ab95",
     "descriptor_sha256": "ea9131e97cc16e629a4e88009a7ed51fc0f20229b5320f9d6f8617f14793f738"
+  },
+  "system_021_remote_access": {
+    "scope": "Windows OS-owner local SSH/RDP controls and bound overlay peer stream",
+    "runtime_adopted": false,
+    "generated_files": 46,
+    "generated_manifest_sha256": "c751f2e23c0e99db9494227824eeab61004b165e79438e0eddc8879ed3a60c16",
+    "descriptor_sha256": "27e4a7c692f5cd981592f6856318eef463c264f03e38db552edffc7a2bedd2a1"
   }
 }

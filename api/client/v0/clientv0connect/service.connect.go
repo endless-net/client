@@ -36,6 +36,27 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
+	// ClientServiceListRemoteAccessOptionsProcedure is the fully-qualified name of the ClientService's
+	// ListRemoteAccessOptions RPC.
+	ClientServiceListRemoteAccessOptionsProcedure = "/client.v0.ClientService/ListRemoteAccessOptions"
+	// ClientServicePrepareRemoteAccessProcedure is the fully-qualified name of the ClientService's
+	// PrepareRemoteAccess RPC.
+	ClientServicePrepareRemoteAccessProcedure = "/client.v0.ClientService/PrepareRemoteAccess"
+	// ClientServiceSubmitRemoteAccessCodeProcedure is the fully-qualified name of the ClientService's
+	// SubmitRemoteAccessCode RPC.
+	ClientServiceSubmitRemoteAccessCodeProcedure = "/client.v0.ClientService/SubmitRemoteAccessCode"
+	// ClientServiceActivateRemoteAccessProcedure is the fully-qualified name of the ClientService's
+	// ActivateRemoteAccess RPC.
+	ClientServiceActivateRemoteAccessProcedure = "/client.v0.ClientService/ActivateRemoteAccess"
+	// ClientServiceGetRemoteAccessStateProcedure is the fully-qualified name of the ClientService's
+	// GetRemoteAccessState RPC.
+	ClientServiceGetRemoteAccessStateProcedure = "/client.v0.ClientService/GetRemoteAccessState"
+	// ClientServiceOpenRemoteAccessStreamProcedure is the fully-qualified name of the ClientService's
+	// OpenRemoteAccessStream RPC.
+	ClientServiceOpenRemoteAccessStreamProcedure = "/client.v0.ClientService/OpenRemoteAccessStream"
+	// ClientServiceCloseRemoteAccessProcedure is the fully-qualified name of the ClientService's
+	// CloseRemoteAccess RPC.
+	ClientServiceCloseRemoteAccessProcedure = "/client.v0.ClientService/CloseRemoteAccess"
 	// ClientServiceStartFileTransferProcedure is the fully-qualified name of the ClientService's
 	// StartFileTransfer RPC.
 	ClientServiceStartFileTransferProcedure = "/client.v0.ClientService/StartFileTransfer"
@@ -209,6 +230,13 @@ const (
 
 // ClientServiceClient is a client for the client.v0.ClientService service.
 type ClientServiceClient interface {
+	ListRemoteAccessOptions(context.Context, *connect.Request[v0.ListRemoteAccessOptionsRequest]) (*connect.Response[v0.ListRemoteAccessOptionsResponse], error)
+	PrepareRemoteAccess(context.Context, *connect.Request[v0.PrepareRemoteAccessRequest]) (*connect.Response[v0.PrepareRemoteAccessResponse], error)
+	SubmitRemoteAccessCode(context.Context, *connect.Request[v0.SubmitRemoteAccessCodeRequest]) (*connect.Response[v0.SubmitRemoteAccessCodeResponse], error)
+	ActivateRemoteAccess(context.Context, *connect.Request[v0.ActivateRemoteAccessRequest]) (*connect.Response[v0.ActivateRemoteAccessResponse], error)
+	GetRemoteAccessState(context.Context, *connect.Request[v0.GetRemoteAccessStateRequest]) (*connect.Response[v0.GetRemoteAccessStateResponse], error)
+	OpenRemoteAccessStream(context.Context) *connect.BidiStreamForClient[v0.OpenRemoteAccessStreamRequest, v0.OpenRemoteAccessStreamResponse]
+	CloseRemoteAccess(context.Context, *connect.Request[v0.CloseRemoteAccessRequest]) (*connect.Response[v0.CloseRemoteAccessResponse], error)
 	// File operations are always bound to the local OS owner and current profile.
 	StartFileTransfer(context.Context, *connect.Request[v0.StartFileTransferRequest]) (*connect.Response[v0.StartFileTransferResponse], error)
 	GetFileTransfer(context.Context, *connect.Request[v0.GetFileTransferRequest]) (*connect.Response[v0.GetFileTransferResponse], error)
@@ -329,6 +357,48 @@ func NewClientServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 	baseURL = strings.TrimRight(baseURL, "/")
 	clientServiceMethods := v0.File_client_v0_service_proto.Services().ByName("ClientService").Methods()
 	return &clientServiceClient{
+		listRemoteAccessOptions: connect.NewClient[v0.ListRemoteAccessOptionsRequest, v0.ListRemoteAccessOptionsResponse](
+			httpClient,
+			baseURL+ClientServiceListRemoteAccessOptionsProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("ListRemoteAccessOptions")),
+			connect.WithClientOptions(opts...),
+		),
+		prepareRemoteAccess: connect.NewClient[v0.PrepareRemoteAccessRequest, v0.PrepareRemoteAccessResponse](
+			httpClient,
+			baseURL+ClientServicePrepareRemoteAccessProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("PrepareRemoteAccess")),
+			connect.WithClientOptions(opts...),
+		),
+		submitRemoteAccessCode: connect.NewClient[v0.SubmitRemoteAccessCodeRequest, v0.SubmitRemoteAccessCodeResponse](
+			httpClient,
+			baseURL+ClientServiceSubmitRemoteAccessCodeProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("SubmitRemoteAccessCode")),
+			connect.WithClientOptions(opts...),
+		),
+		activateRemoteAccess: connect.NewClient[v0.ActivateRemoteAccessRequest, v0.ActivateRemoteAccessResponse](
+			httpClient,
+			baseURL+ClientServiceActivateRemoteAccessProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("ActivateRemoteAccess")),
+			connect.WithClientOptions(opts...),
+		),
+		getRemoteAccessState: connect.NewClient[v0.GetRemoteAccessStateRequest, v0.GetRemoteAccessStateResponse](
+			httpClient,
+			baseURL+ClientServiceGetRemoteAccessStateProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("GetRemoteAccessState")),
+			connect.WithClientOptions(opts...),
+		),
+		openRemoteAccessStream: connect.NewClient[v0.OpenRemoteAccessStreamRequest, v0.OpenRemoteAccessStreamResponse](
+			httpClient,
+			baseURL+ClientServiceOpenRemoteAccessStreamProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("OpenRemoteAccessStream")),
+			connect.WithClientOptions(opts...),
+		),
+		closeRemoteAccess: connect.NewClient[v0.CloseRemoteAccessRequest, v0.CloseRemoteAccessResponse](
+			httpClient,
+			baseURL+ClientServiceCloseRemoteAccessProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("CloseRemoteAccess")),
+			connect.WithClientOptions(opts...),
+		),
 		startFileTransfer: connect.NewClient[v0.StartFileTransferRequest, v0.StartFileTransferResponse](
 			httpClient,
 			baseURL+ClientServiceStartFileTransferProcedure,
@@ -682,6 +752,13 @@ func NewClientServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // clientServiceClient implements ClientServiceClient.
 type clientServiceClient struct {
+	listRemoteAccessOptions   *connect.Client[v0.ListRemoteAccessOptionsRequest, v0.ListRemoteAccessOptionsResponse]
+	prepareRemoteAccess       *connect.Client[v0.PrepareRemoteAccessRequest, v0.PrepareRemoteAccessResponse]
+	submitRemoteAccessCode    *connect.Client[v0.SubmitRemoteAccessCodeRequest, v0.SubmitRemoteAccessCodeResponse]
+	activateRemoteAccess      *connect.Client[v0.ActivateRemoteAccessRequest, v0.ActivateRemoteAccessResponse]
+	getRemoteAccessState      *connect.Client[v0.GetRemoteAccessStateRequest, v0.GetRemoteAccessStateResponse]
+	openRemoteAccessStream    *connect.Client[v0.OpenRemoteAccessStreamRequest, v0.OpenRemoteAccessStreamResponse]
+	closeRemoteAccess         *connect.Client[v0.CloseRemoteAccessRequest, v0.CloseRemoteAccessResponse]
 	startFileTransfer         *connect.Client[v0.StartFileTransferRequest, v0.StartFileTransferResponse]
 	getFileTransfer           *connect.Client[v0.GetFileTransferRequest, v0.GetFileTransferResponse]
 	listFileTransfers         *connect.Client[v0.ListFileTransfersRequest, v0.ListFileTransfersResponse]
@@ -740,6 +817,41 @@ type clientServiceClient struct {
 	listDashboardSpaces       *connect.Client[v0.ListDashboardSpacesRequest, v0.ListDashboardSpacesResponse]
 	getDashboardBoard         *connect.Client[v0.GetDashboardBoardRequest, v0.GetDashboardBoardResponse]
 	replaceDashboardBoard     *connect.Client[v0.ReplaceDashboardBoardRequest, v0.ReplaceDashboardBoardResponse]
+}
+
+// ListRemoteAccessOptions calls client.v0.ClientService.ListRemoteAccessOptions.
+func (c *clientServiceClient) ListRemoteAccessOptions(ctx context.Context, req *connect.Request[v0.ListRemoteAccessOptionsRequest]) (*connect.Response[v0.ListRemoteAccessOptionsResponse], error) {
+	return c.listRemoteAccessOptions.CallUnary(ctx, req)
+}
+
+// PrepareRemoteAccess calls client.v0.ClientService.PrepareRemoteAccess.
+func (c *clientServiceClient) PrepareRemoteAccess(ctx context.Context, req *connect.Request[v0.PrepareRemoteAccessRequest]) (*connect.Response[v0.PrepareRemoteAccessResponse], error) {
+	return c.prepareRemoteAccess.CallUnary(ctx, req)
+}
+
+// SubmitRemoteAccessCode calls client.v0.ClientService.SubmitRemoteAccessCode.
+func (c *clientServiceClient) SubmitRemoteAccessCode(ctx context.Context, req *connect.Request[v0.SubmitRemoteAccessCodeRequest]) (*connect.Response[v0.SubmitRemoteAccessCodeResponse], error) {
+	return c.submitRemoteAccessCode.CallUnary(ctx, req)
+}
+
+// ActivateRemoteAccess calls client.v0.ClientService.ActivateRemoteAccess.
+func (c *clientServiceClient) ActivateRemoteAccess(ctx context.Context, req *connect.Request[v0.ActivateRemoteAccessRequest]) (*connect.Response[v0.ActivateRemoteAccessResponse], error) {
+	return c.activateRemoteAccess.CallUnary(ctx, req)
+}
+
+// GetRemoteAccessState calls client.v0.ClientService.GetRemoteAccessState.
+func (c *clientServiceClient) GetRemoteAccessState(ctx context.Context, req *connect.Request[v0.GetRemoteAccessStateRequest]) (*connect.Response[v0.GetRemoteAccessStateResponse], error) {
+	return c.getRemoteAccessState.CallUnary(ctx, req)
+}
+
+// OpenRemoteAccessStream calls client.v0.ClientService.OpenRemoteAccessStream.
+func (c *clientServiceClient) OpenRemoteAccessStream(ctx context.Context) *connect.BidiStreamForClient[v0.OpenRemoteAccessStreamRequest, v0.OpenRemoteAccessStreamResponse] {
+	return c.openRemoteAccessStream.CallBidiStream(ctx)
+}
+
+// CloseRemoteAccess calls client.v0.ClientService.CloseRemoteAccess.
+func (c *clientServiceClient) CloseRemoteAccess(ctx context.Context, req *connect.Request[v0.CloseRemoteAccessRequest]) (*connect.Response[v0.CloseRemoteAccessResponse], error) {
+	return c.closeRemoteAccess.CallUnary(ctx, req)
 }
 
 // StartFileTransfer calls client.v0.ClientService.StartFileTransfer.
@@ -1034,6 +1146,13 @@ func (c *clientServiceClient) ReplaceDashboardBoard(ctx context.Context, req *co
 
 // ClientServiceHandler is an implementation of the client.v0.ClientService service.
 type ClientServiceHandler interface {
+	ListRemoteAccessOptions(context.Context, *connect.Request[v0.ListRemoteAccessOptionsRequest]) (*connect.Response[v0.ListRemoteAccessOptionsResponse], error)
+	PrepareRemoteAccess(context.Context, *connect.Request[v0.PrepareRemoteAccessRequest]) (*connect.Response[v0.PrepareRemoteAccessResponse], error)
+	SubmitRemoteAccessCode(context.Context, *connect.Request[v0.SubmitRemoteAccessCodeRequest]) (*connect.Response[v0.SubmitRemoteAccessCodeResponse], error)
+	ActivateRemoteAccess(context.Context, *connect.Request[v0.ActivateRemoteAccessRequest]) (*connect.Response[v0.ActivateRemoteAccessResponse], error)
+	GetRemoteAccessState(context.Context, *connect.Request[v0.GetRemoteAccessStateRequest]) (*connect.Response[v0.GetRemoteAccessStateResponse], error)
+	OpenRemoteAccessStream(context.Context, *connect.BidiStream[v0.OpenRemoteAccessStreamRequest, v0.OpenRemoteAccessStreamResponse]) error
+	CloseRemoteAccess(context.Context, *connect.Request[v0.CloseRemoteAccessRequest]) (*connect.Response[v0.CloseRemoteAccessResponse], error)
 	// File operations are always bound to the local OS owner and current profile.
 	StartFileTransfer(context.Context, *connect.Request[v0.StartFileTransferRequest]) (*connect.Response[v0.StartFileTransferResponse], error)
 	GetFileTransfer(context.Context, *connect.Request[v0.GetFileTransferRequest]) (*connect.Response[v0.GetFileTransferResponse], error)
@@ -1150,6 +1269,48 @@ type ClientServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewClientServiceHandler(svc ClientServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	clientServiceMethods := v0.File_client_v0_service_proto.Services().ByName("ClientService").Methods()
+	clientServiceListRemoteAccessOptionsHandler := connect.NewUnaryHandler(
+		ClientServiceListRemoteAccessOptionsProcedure,
+		svc.ListRemoteAccessOptions,
+		connect.WithSchema(clientServiceMethods.ByName("ListRemoteAccessOptions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServicePrepareRemoteAccessHandler := connect.NewUnaryHandler(
+		ClientServicePrepareRemoteAccessProcedure,
+		svc.PrepareRemoteAccess,
+		connect.WithSchema(clientServiceMethods.ByName("PrepareRemoteAccess")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceSubmitRemoteAccessCodeHandler := connect.NewUnaryHandler(
+		ClientServiceSubmitRemoteAccessCodeProcedure,
+		svc.SubmitRemoteAccessCode,
+		connect.WithSchema(clientServiceMethods.ByName("SubmitRemoteAccessCode")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceActivateRemoteAccessHandler := connect.NewUnaryHandler(
+		ClientServiceActivateRemoteAccessProcedure,
+		svc.ActivateRemoteAccess,
+		connect.WithSchema(clientServiceMethods.ByName("ActivateRemoteAccess")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceGetRemoteAccessStateHandler := connect.NewUnaryHandler(
+		ClientServiceGetRemoteAccessStateProcedure,
+		svc.GetRemoteAccessState,
+		connect.WithSchema(clientServiceMethods.ByName("GetRemoteAccessState")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceOpenRemoteAccessStreamHandler := connect.NewBidiStreamHandler(
+		ClientServiceOpenRemoteAccessStreamProcedure,
+		svc.OpenRemoteAccessStream,
+		connect.WithSchema(clientServiceMethods.ByName("OpenRemoteAccessStream")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceCloseRemoteAccessHandler := connect.NewUnaryHandler(
+		ClientServiceCloseRemoteAccessProcedure,
+		svc.CloseRemoteAccess,
+		connect.WithSchema(clientServiceMethods.ByName("CloseRemoteAccess")),
+		connect.WithHandlerOptions(opts...),
+	)
 	clientServiceStartFileTransferHandler := connect.NewUnaryHandler(
 		ClientServiceStartFileTransferProcedure,
 		svc.StartFileTransfer,
@@ -1500,6 +1661,20 @@ func NewClientServiceHandler(svc ClientServiceHandler, opts ...connect.HandlerOp
 	)
 	return "/client.v0.ClientService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case ClientServiceListRemoteAccessOptionsProcedure:
+			clientServiceListRemoteAccessOptionsHandler.ServeHTTP(w, r)
+		case ClientServicePrepareRemoteAccessProcedure:
+			clientServicePrepareRemoteAccessHandler.ServeHTTP(w, r)
+		case ClientServiceSubmitRemoteAccessCodeProcedure:
+			clientServiceSubmitRemoteAccessCodeHandler.ServeHTTP(w, r)
+		case ClientServiceActivateRemoteAccessProcedure:
+			clientServiceActivateRemoteAccessHandler.ServeHTTP(w, r)
+		case ClientServiceGetRemoteAccessStateProcedure:
+			clientServiceGetRemoteAccessStateHandler.ServeHTTP(w, r)
+		case ClientServiceOpenRemoteAccessStreamProcedure:
+			clientServiceOpenRemoteAccessStreamHandler.ServeHTTP(w, r)
+		case ClientServiceCloseRemoteAccessProcedure:
+			clientServiceCloseRemoteAccessHandler.ServeHTTP(w, r)
 		case ClientServiceStartFileTransferProcedure:
 			clientServiceStartFileTransferHandler.ServeHTTP(w, r)
 		case ClientServiceGetFileTransferProcedure:
@@ -1624,6 +1799,34 @@ func NewClientServiceHandler(svc ClientServiceHandler, opts ...connect.HandlerOp
 
 // UnimplementedClientServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedClientServiceHandler struct{}
+
+func (UnimplementedClientServiceHandler) ListRemoteAccessOptions(context.Context, *connect.Request[v0.ListRemoteAccessOptionsRequest]) (*connect.Response[v0.ListRemoteAccessOptionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.ListRemoteAccessOptions is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) PrepareRemoteAccess(context.Context, *connect.Request[v0.PrepareRemoteAccessRequest]) (*connect.Response[v0.PrepareRemoteAccessResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.PrepareRemoteAccess is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) SubmitRemoteAccessCode(context.Context, *connect.Request[v0.SubmitRemoteAccessCodeRequest]) (*connect.Response[v0.SubmitRemoteAccessCodeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.SubmitRemoteAccessCode is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) ActivateRemoteAccess(context.Context, *connect.Request[v0.ActivateRemoteAccessRequest]) (*connect.Response[v0.ActivateRemoteAccessResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.ActivateRemoteAccess is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) GetRemoteAccessState(context.Context, *connect.Request[v0.GetRemoteAccessStateRequest]) (*connect.Response[v0.GetRemoteAccessStateResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.GetRemoteAccessState is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) OpenRemoteAccessStream(context.Context, *connect.BidiStream[v0.OpenRemoteAccessStreamRequest, v0.OpenRemoteAccessStreamResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.OpenRemoteAccessStream is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) CloseRemoteAccess(context.Context, *connect.Request[v0.CloseRemoteAccessRequest]) (*connect.Response[v0.CloseRemoteAccessResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.CloseRemoteAccess is not implemented"))
+}
 
 func (UnimplementedClientServiceHandler) StartFileTransfer(context.Context, *connect.Request[v0.StartFileTransferRequest]) (*connect.Response[v0.StartFileTransferResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.StartFileTransfer is not implemented"))

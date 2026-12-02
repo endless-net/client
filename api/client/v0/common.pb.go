@@ -164,6 +164,8 @@ const (
 	Capability_CAPABILITY_DASHBOARD      Capability = 19
 	Capability_CAPABILITY_FILE_TRANSFER  Capability = 20
 	Capability_CAPABILITY_SHARED_FOLDERS Capability = 21
+	Capability_CAPABILITY_REMOTE_SSH     Capability = 22
+	Capability_CAPABILITY_REMOTE_RDP     Capability = 23
 )
 
 // Enum value maps for Capability.
@@ -191,6 +193,8 @@ var (
 		19: "CAPABILITY_DASHBOARD",
 		20: "CAPABILITY_FILE_TRANSFER",
 		21: "CAPABILITY_SHARED_FOLDERS",
+		22: "CAPABILITY_REMOTE_SSH",
+		23: "CAPABILITY_REMOTE_RDP",
 	}
 	Capability_value = map[string]int32{
 		"CAPABILITY_UNSPECIFIED":       0,
@@ -215,6 +219,8 @@ var (
 		"CAPABILITY_DASHBOARD":         19,
 		"CAPABILITY_FILE_TRANSFER":     20,
 		"CAPABILITY_SHARED_FOLDERS":    21,
+		"CAPABILITY_REMOTE_SSH":        22,
+		"CAPABILITY_REMOTE_RDP":        23,
 	}
 )
 
@@ -1622,7 +1628,7 @@ const file_client_v0_common_proto_rawDesc = "" +
 	"\x0ePLATFORM_MACOS\x10\x02\x12\x12\n" +
 	"\x0ePLATFORM_LINUX\x10\x03\x12\x14\n" +
 	"\x10PLATFORM_ANDROID\x10\x04\x12\x10\n" +
-	"\fPLATFORM_IOS\x10\x05*\x87\x05\n" +
+	"\fPLATFORM_IOS\x10\x05*\xbd\x05\n" +
 	"\n" +
 	"Capability\x12\x1a\n" +
 	"\x16CAPABILITY_UNSPECIFIED\x10\x00\x12\x19\n" +
@@ -1647,7 +1653,9 @@ const file_client_v0_common_proto_rawDesc = "" +
 	"\x18CAPABILITY_SESSION_LOGIN\x10\x12\x12\x18\n" +
 	"\x14CAPABILITY_DASHBOARD\x10\x13\x12\x1c\n" +
 	"\x18CAPABILITY_FILE_TRANSFER\x10\x14\x12\x1d\n" +
-	"\x19CAPABILITY_SHARED_FOLDERS\x10\x15*\xd7\x01\n" +
+	"\x19CAPABILITY_SHARED_FOLDERS\x10\x15\x12\x19\n" +
+	"\x15CAPABILITY_REMOTE_SSH\x10\x16\x12\x19\n" +
+	"\x15CAPABILITY_REMOTE_RDP\x10\x17*\xd7\x01\n" +
 	"\fAvailability\x12\x1c\n" +
 	"\x18AVAILABILITY_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16AVAILABILITY_AVAILABLE\x10\x01\x12\x1c\n" +

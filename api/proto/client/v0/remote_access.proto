@@ -1,0 +1,156 @@
+syntax = "proto3";
+
+package client.v0;
+
+import "client/v0/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/endless-net/client/api/client/v0;clientv0";
+
+enum RemoteAccessProtocol {
+  REMOTE_ACCESS_PROTOCOL_UNSPECIFIED = 0;
+  REMOTE_ACCESS_PROTOCOL_SSH = 1;
+  REMOTE_ACCESS_PROTOCOL_RDP = 2;
+}
+
+message RemoteAccessTarget {
+  string account_id = 1;
+  string network_id = 2;
+  string node_id = 3;
+  RemoteAccessProtocol protocol = 4;
+  uint32 port = 5;
+}
+
+// The widget chooses the attempt ID and a separate random 32-byte secret before
+// Prepare. Neither can substitute for the authenticated OS profile owner.
+message RemoteAccessView {
+  ProfileRef profile = 1;
+  string attempt_id = 2;
+  bytes view_secret = 3;
+}
+
+enum RemoteAccessPhase {
+  REMOTE_ACCESS_PHASE_UNSPECIFIED = 0;
+  REMOTE_ACCESS_PHASE_AWAITING_STEP_UP = 1;
+  REMOTE_ACCESS_PHASE_AUTHORIZED = 2;
+  REMOTE_ACCESS_PHASE_TARGET_LOGIN = 3;
+  REMOTE_ACCESS_PHASE_ACTIVE = 4;
+  REMOTE_ACCESS_PHASE_CLOSING = 5;
+  REMOTE_ACCESS_PHASE_STOPPED = 6;
+  REMOTE_ACCESS_PHASE_DENIED = 7;
+}
+
+enum RemoteAccessReason {
+  REMOTE_ACCESS_REASON_UNSPECIFIED = 0;
+  REMOTE_ACCESS_REASON_OPERATOR_CLOSED = 1;
+  REMOTE_ACCESS_REASON_EXPIRED = 2;
+  REMOTE_ACCESS_REASON_ACCESS_REVOKED = 3;
+  REMOTE_ACCESS_REASON_STEP_UP_FAILED = 4;
+  REMOTE_ACCESS_REASON_SERVICE_UNAVAILABLE = 5;
+  REMOTE_ACCESS_REASON_TARGET_AUTH_FAILED = 6;
+  REMOTE_ACCESS_REASON_TARGET_IDENTITY_REJECTED = 7;
+  REMOTE_ACCESS_REASON_UI_LOST = 8;
+  REMOTE_ACCESS_REASON_AUTHORITY_UNAVAILABLE = 9;
+  REMOTE_ACCESS_REASON_SIGNED_OUT = 10;
+  REMOTE_ACCESS_REASON_CANCELLED = 11;
+  REMOTE_ACCESS_REASON_ACCESS_DENIED = 12;
+}
+
+message RemoteAccessSnapshot {
+  string attempt_id = 1;
+  string session_id = 2;
+  RemoteAccessTarget target = 3;
+  string target_server_name = 4;
+  RemoteAccessPhase phase = 5;
+  RemoteAccessReason reason = 6;
+  google.protobuf.Timestamp challenge_expires_at = 7;
+  google.protobuf.Timestamp access_until = 8;
+  google.protobuf.Timestamp close_accepted_at = 9;
+  google.protobuf.Timestamp stop_confirmed_at = 10;
+}
+
+message ListRemoteAccessOptionsRequest {
+  ProfileRef profile = 1;
+  string target_node_id = 2;
+  string page_token = 3;
+}
+
+message ListRemoteAccessOptionsResponse {
+  repeated RemoteAccessTarget options = 1;
+  string next_page_token = 2;
+}
+
+message PrepareRemoteAccessRequest {
+  RemoteAccessView view = 1;
+  MutationContext mutation = 2;
+  RemoteAccessTarget target = 3;
+  google.protobuf.Timestamp requested_access_until = 4;
+}
+
+message PrepareRemoteAccessResponse {
+  RemoteAccessSnapshot attempt = 1;
+}
+
+message SubmitRemoteAccessCodeRequest {
+  RemoteAccessView view = 1;
+  // Secret. Forward once to Identity under the initiating native session.
+  // The service obtains the challenge ID from the stored attempt binding.
+  string totp_code = 2;
+}
+
+message SubmitRemoteAccessCodeResponse {}
+
+message ActivateRemoteAccessRequest {
+  RemoteAccessView view = 1;
+}
+
+message ActivateRemoteAccessResponse {
+  RemoteAccessSnapshot attempt = 1;
+}
+
+message GetRemoteAccessStateRequest {
+  RemoteAccessView view = 1;
+}
+
+message GetRemoteAccessStateResponse {
+  RemoteAccessSnapshot attempt = 1;
+}
+
+message CloseRemoteAccessRequest {
+  RemoteAccessView view = 1;
+}
+
+message CloseRemoteAccessResponse {
+  RemoteAccessSnapshot attempt = 1;
+}
+
+enum RemoteAccessLoginResult {
+  REMOTE_ACCESS_LOGIN_RESULT_UNSPECIFIED = 0;
+  REMOTE_ACCESS_LOGIN_RESULT_AUTHENTICATED = 1;
+  REMOTE_ACCESS_LOGIN_RESULT_TARGET_AUTH_FAILED = 2;
+  REMOTE_ACCESS_LOGIN_RESULT_TARGET_IDENTITY_REJECTED = 3;
+  REMOTE_ACCESS_LOGIN_RESULT_SERVICE_UNAVAILABLE = 4;
+}
+
+message OpenRemoteAccessStreamRequest {
+  // Attach once; the dedicated view and OS principal cannot be replaced.
+  oneof frame {
+    RemoteAccessView attach = 1;
+    // Ordered bytes from the SSH/RDP engine. Each frame is 1..65536 bytes.
+    bytes data = 2;
+    // Echo the outstanding probe on a new heartbeat of this live widget.
+    bytes presence_reply = 3;
+    // Local protocol engine reports completion of target authentication.
+    RemoteAccessLoginResult login_result = 4;
+  }
+}
+
+message OpenRemoteAccessStreamResponse {
+  oneof frame {
+    // TARGET_LOGIN signals that the scoped target channel is ready. ACTIVE
+    // additionally requires successful authentication by the target service.
+    RemoteAccessSnapshot state = 1;
+    bytes data = 2;
+    bytes presence_probe = 3;
+  }
+}

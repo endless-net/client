@@ -22,6 +22,13 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	ClientService_ListRemoteAccessOptions_FullMethodName   = "/client.v0.ClientService/ListRemoteAccessOptions"
+	ClientService_PrepareRemoteAccess_FullMethodName       = "/client.v0.ClientService/PrepareRemoteAccess"
+	ClientService_SubmitRemoteAccessCode_FullMethodName    = "/client.v0.ClientService/SubmitRemoteAccessCode"
+	ClientService_ActivateRemoteAccess_FullMethodName      = "/client.v0.ClientService/ActivateRemoteAccess"
+	ClientService_GetRemoteAccessState_FullMethodName      = "/client.v0.ClientService/GetRemoteAccessState"
+	ClientService_OpenRemoteAccessStream_FullMethodName    = "/client.v0.ClientService/OpenRemoteAccessStream"
+	ClientService_CloseRemoteAccess_FullMethodName         = "/client.v0.ClientService/CloseRemoteAccess"
 	ClientService_StartFileTransfer_FullMethodName         = "/client.v0.ClientService/StartFileTransfer"
 	ClientService_GetFileTransfer_FullMethodName           = "/client.v0.ClientService/GetFileTransfer"
 	ClientService_ListFileTransfers_FullMethodName         = "/client.v0.ClientService/ListFileTransfers"
@@ -86,6 +93,13 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type ClientServiceClient interface {
+	ListRemoteAccessOptions(ctx context.Context, in *ListRemoteAccessOptionsRequest, opts ...grpc.CallOption) (*ListRemoteAccessOptionsResponse, error)
+	PrepareRemoteAccess(ctx context.Context, in *PrepareRemoteAccessRequest, opts ...grpc.CallOption) (*PrepareRemoteAccessResponse, error)
+	SubmitRemoteAccessCode(ctx context.Context, in *SubmitRemoteAccessCodeRequest, opts ...grpc.CallOption) (*SubmitRemoteAccessCodeResponse, error)
+	ActivateRemoteAccess(ctx context.Context, in *ActivateRemoteAccessRequest, opts ...grpc.CallOption) (*ActivateRemoteAccessResponse, error)
+	GetRemoteAccessState(ctx context.Context, in *GetRemoteAccessStateRequest, opts ...grpc.CallOption) (*GetRemoteAccessStateResponse, error)
+	OpenRemoteAccessStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[OpenRemoteAccessStreamRequest, OpenRemoteAccessStreamResponse], error)
+	CloseRemoteAccess(ctx context.Context, in *CloseRemoteAccessRequest, opts ...grpc.CallOption) (*CloseRemoteAccessResponse, error)
 	// File operations are always bound to the local OS owner and current profile.
 	StartFileTransfer(ctx context.Context, in *StartFileTransferRequest, opts ...grpc.CallOption) (*StartFileTransferResponse, error)
 	GetFileTransfer(ctx context.Context, in *GetFileTransferRequest, opts ...grpc.CallOption) (*GetFileTransferResponse, error)
@@ -201,6 +215,79 @@ type clientServiceClient struct {
 
 func NewClientServiceClient(cc grpc.ClientConnInterface) ClientServiceClient {
 	return &clientServiceClient{cc}
+}
+
+func (c *clientServiceClient) ListRemoteAccessOptions(ctx context.Context, in *ListRemoteAccessOptionsRequest, opts ...grpc.CallOption) (*ListRemoteAccessOptionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListRemoteAccessOptionsResponse)
+	err := c.cc.Invoke(ctx, ClientService_ListRemoteAccessOptions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *clientServiceClient) PrepareRemoteAccess(ctx context.Context, in *PrepareRemoteAccessRequest, opts ...grpc.CallOption) (*PrepareRemoteAccessResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PrepareRemoteAccessResponse)
+	err := c.cc.Invoke(ctx, ClientService_PrepareRemoteAccess_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *clientServiceClient) SubmitRemoteAccessCode(ctx context.Context, in *SubmitRemoteAccessCodeRequest, opts ...grpc.CallOption) (*SubmitRemoteAccessCodeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SubmitRemoteAccessCodeResponse)
+	err := c.cc.Invoke(ctx, ClientService_SubmitRemoteAccessCode_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *clientServiceClient) ActivateRemoteAccess(ctx context.Context, in *ActivateRemoteAccessRequest, opts ...grpc.CallOption) (*ActivateRemoteAccessResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ActivateRemoteAccessResponse)
+	err := c.cc.Invoke(ctx, ClientService_ActivateRemoteAccess_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *clientServiceClient) GetRemoteAccessState(ctx context.Context, in *GetRemoteAccessStateRequest, opts ...grpc.CallOption) (*GetRemoteAccessStateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetRemoteAccessStateResponse)
+	err := c.cc.Invoke(ctx, ClientService_GetRemoteAccessState_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *clientServiceClient) OpenRemoteAccessStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[OpenRemoteAccessStreamRequest, OpenRemoteAccessStreamResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &ClientService_ServiceDesc.Streams[0], ClientService_OpenRemoteAccessStream_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[OpenRemoteAccessStreamRequest, OpenRemoteAccessStreamResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ClientService_OpenRemoteAccessStreamClient = grpc.BidiStreamingClient[OpenRemoteAccessStreamRequest, OpenRemoteAccessStreamResponse]
+
+func (c *clientServiceClient) CloseRemoteAccess(ctx context.Context, in *CloseRemoteAccessRequest, opts ...grpc.CallOption) (*CloseRemoteAccessResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CloseRemoteAccessResponse)
+	err := c.cc.Invoke(ctx, ClientService_CloseRemoteAccess_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *clientServiceClient) StartFileTransfer(ctx context.Context, in *StartFileTransferRequest, opts ...grpc.CallOption) (*StartFileTransferResponse, error) {
@@ -355,7 +442,7 @@ func (c *clientServiceClient) GetStatus(ctx context.Context, in *GetStatusReques
 
 func (c *clientServiceClient) WatchEvents(ctx context.Context, in *WatchEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchEventsResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &ClientService_ServiceDesc.Streams[0], ClientService_WatchEvents_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &ClientService_ServiceDesc.Streams[1], ClientService_WatchEvents_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -796,6 +883,13 @@ func (c *clientServiceClient) ReplaceDashboardBoard(ctx context.Context, in *Rep
 // All implementations must embed UnimplementedClientServiceServer
 // for forward compatibility.
 type ClientServiceServer interface {
+	ListRemoteAccessOptions(context.Context, *ListRemoteAccessOptionsRequest) (*ListRemoteAccessOptionsResponse, error)
+	PrepareRemoteAccess(context.Context, *PrepareRemoteAccessRequest) (*PrepareRemoteAccessResponse, error)
+	SubmitRemoteAccessCode(context.Context, *SubmitRemoteAccessCodeRequest) (*SubmitRemoteAccessCodeResponse, error)
+	ActivateRemoteAccess(context.Context, *ActivateRemoteAccessRequest) (*ActivateRemoteAccessResponse, error)
+	GetRemoteAccessState(context.Context, *GetRemoteAccessStateRequest) (*GetRemoteAccessStateResponse, error)
+	OpenRemoteAccessStream(grpc.BidiStreamingServer[OpenRemoteAccessStreamRequest, OpenRemoteAccessStreamResponse]) error
+	CloseRemoteAccess(context.Context, *CloseRemoteAccessRequest) (*CloseRemoteAccessResponse, error)
 	// File operations are always bound to the local OS owner and current profile.
 	StartFileTransfer(context.Context, *StartFileTransferRequest) (*StartFileTransferResponse, error)
 	GetFileTransfer(context.Context, *GetFileTransferRequest) (*GetFileTransferResponse, error)
@@ -913,6 +1007,27 @@ type ClientServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedClientServiceServer struct{}
 
+func (UnimplementedClientServiceServer) ListRemoteAccessOptions(context.Context, *ListRemoteAccessOptionsRequest) (*ListRemoteAccessOptionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListRemoteAccessOptions not implemented")
+}
+func (UnimplementedClientServiceServer) PrepareRemoteAccess(context.Context, *PrepareRemoteAccessRequest) (*PrepareRemoteAccessResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PrepareRemoteAccess not implemented")
+}
+func (UnimplementedClientServiceServer) SubmitRemoteAccessCode(context.Context, *SubmitRemoteAccessCodeRequest) (*SubmitRemoteAccessCodeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SubmitRemoteAccessCode not implemented")
+}
+func (UnimplementedClientServiceServer) ActivateRemoteAccess(context.Context, *ActivateRemoteAccessRequest) (*ActivateRemoteAccessResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ActivateRemoteAccess not implemented")
+}
+func (UnimplementedClientServiceServer) GetRemoteAccessState(context.Context, *GetRemoteAccessStateRequest) (*GetRemoteAccessStateResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetRemoteAccessState not implemented")
+}
+func (UnimplementedClientServiceServer) OpenRemoteAccessStream(grpc.BidiStreamingServer[OpenRemoteAccessStreamRequest, OpenRemoteAccessStreamResponse]) error {
+	return status.Errorf(codes.Unimplemented, "method OpenRemoteAccessStream not implemented")
+}
+func (UnimplementedClientServiceServer) CloseRemoteAccess(context.Context, *CloseRemoteAccessRequest) (*CloseRemoteAccessResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CloseRemoteAccess not implemented")
+}
 func (UnimplementedClientServiceServer) StartFileTransfer(context.Context, *StartFileTransferRequest) (*StartFileTransferResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method StartFileTransfer not implemented")
 }
@@ -1106,6 +1221,121 @@ func RegisterClientServiceServer(s grpc.ServiceRegistrar, srv ClientServiceServe
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&ClientService_ServiceDesc, srv)
+}
+
+func _ClientService_ListRemoteAccessOptions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListRemoteAccessOptionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).ListRemoteAccessOptions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_ListRemoteAccessOptions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).ListRemoteAccessOptions(ctx, req.(*ListRemoteAccessOptionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ClientService_PrepareRemoteAccess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PrepareRemoteAccessRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).PrepareRemoteAccess(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_PrepareRemoteAccess_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).PrepareRemoteAccess(ctx, req.(*PrepareRemoteAccessRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ClientService_SubmitRemoteAccessCode_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SubmitRemoteAccessCodeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).SubmitRemoteAccessCode(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_SubmitRemoteAccessCode_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).SubmitRemoteAccessCode(ctx, req.(*SubmitRemoteAccessCodeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ClientService_ActivateRemoteAccess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ActivateRemoteAccessRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).ActivateRemoteAccess(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_ActivateRemoteAccess_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).ActivateRemoteAccess(ctx, req.(*ActivateRemoteAccessRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ClientService_GetRemoteAccessState_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetRemoteAccessStateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).GetRemoteAccessState(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_GetRemoteAccessState_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).GetRemoteAccessState(ctx, req.(*GetRemoteAccessStateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ClientService_OpenRemoteAccessStream_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(ClientServiceServer).OpenRemoteAccessStream(&grpc.GenericServerStream[OpenRemoteAccessStreamRequest, OpenRemoteAccessStreamResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ClientService_OpenRemoteAccessStreamServer = grpc.BidiStreamingServer[OpenRemoteAccessStreamRequest, OpenRemoteAccessStreamResponse]
+
+func _ClientService_CloseRemoteAccess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CloseRemoteAccessRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).CloseRemoteAccess(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_CloseRemoteAccess_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).CloseRemoteAccess(ctx, req.(*CloseRemoteAccessRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _ClientService_StartFileTransfer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -2153,6 +2383,30 @@ var ClientService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*ClientServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
+			MethodName: "ListRemoteAccessOptions",
+			Handler:    _ClientService_ListRemoteAccessOptions_Handler,
+		},
+		{
+			MethodName: "PrepareRemoteAccess",
+			Handler:    _ClientService_PrepareRemoteAccess_Handler,
+		},
+		{
+			MethodName: "SubmitRemoteAccessCode",
+			Handler:    _ClientService_SubmitRemoteAccessCode_Handler,
+		},
+		{
+			MethodName: "ActivateRemoteAccess",
+			Handler:    _ClientService_ActivateRemoteAccess_Handler,
+		},
+		{
+			MethodName: "GetRemoteAccessState",
+			Handler:    _ClientService_GetRemoteAccessState_Handler,
+		},
+		{
+			MethodName: "CloseRemoteAccess",
+			Handler:    _ClientService_CloseRemoteAccess_Handler,
+		},
+		{
 			MethodName: "StartFileTransfer",
 			Handler:    _ClientService_StartFileTransfer_Handler,
 		},
@@ -2382,6 +2636,12 @@ var ClientService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "OpenRemoteAccessStream",
+			Handler:       _ClientService_OpenRemoteAccessStream_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
+		},
 		{
 			StreamName:    "WatchEvents",
 			Handler:       _ClientService_WatchEvents_Handler,

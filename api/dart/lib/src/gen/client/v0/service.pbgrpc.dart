@@ -16,9 +16,10 @@ import 'dart:core' as $core;
 import 'package:grpc/service_api.dart' as $grpc;
 import 'package:protobuf/protobuf.dart' as $pb;
 
-import 'dashboard.pb.dart' as $2;
-import 'files.pb.dart' as $0;
-import 'service.pb.dart' as $1;
+import 'dashboard.pb.dart' as $3;
+import 'files.pb.dart' as $1;
+import 'remote_access.pb.dart' as $0;
+import 'service.pb.dart' as $2;
 
 export 'service.pb.dart';
 
@@ -34,89 +35,144 @@ class ClientServiceClient extends $grpc.Client {
 
   ClientServiceClient(super.channel, {super.options, super.interceptors});
 
+  $grpc.ResponseFuture<$0.ListRemoteAccessOptionsResponse>
+      listRemoteAccessOptions(
+    $0.ListRemoteAccessOptionsRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$listRemoteAccessOptions, request,
+        options: options);
+  }
+
+  $grpc.ResponseFuture<$0.PrepareRemoteAccessResponse> prepareRemoteAccess(
+    $0.PrepareRemoteAccessRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$prepareRemoteAccess, request, options: options);
+  }
+
+  $grpc.ResponseFuture<$0.SubmitRemoteAccessCodeResponse>
+      submitRemoteAccessCode(
+    $0.SubmitRemoteAccessCodeRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$submitRemoteAccessCode, request,
+        options: options);
+  }
+
+  $grpc.ResponseFuture<$0.ActivateRemoteAccessResponse> activateRemoteAccess(
+    $0.ActivateRemoteAccessRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$activateRemoteAccess, request, options: options);
+  }
+
+  $grpc.ResponseFuture<$0.GetRemoteAccessStateResponse> getRemoteAccessState(
+    $0.GetRemoteAccessStateRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$getRemoteAccessState, request, options: options);
+  }
+
+  $grpc.ResponseStream<$0.OpenRemoteAccessStreamResponse>
+      openRemoteAccessStream(
+    $async.Stream<$0.OpenRemoteAccessStreamRequest> request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createStreamingCall(_$openRemoteAccessStream, request,
+        options: options);
+  }
+
+  $grpc.ResponseFuture<$0.CloseRemoteAccessResponse> closeRemoteAccess(
+    $0.CloseRemoteAccessRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$closeRemoteAccess, request, options: options);
+  }
+
   /// File operations are always bound to the local OS owner and current profile.
-  $grpc.ResponseFuture<$0.StartFileTransferResponse> startFileTransfer(
-    $0.StartFileTransferRequest request, {
+  $grpc.ResponseFuture<$1.StartFileTransferResponse> startFileTransfer(
+    $1.StartFileTransferRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$startFileTransfer, request, options: options);
   }
 
-  $grpc.ResponseFuture<$0.GetFileTransferResponse> getFileTransfer(
-    $0.GetFileTransferRequest request, {
+  $grpc.ResponseFuture<$1.GetFileTransferResponse> getFileTransfer(
+    $1.GetFileTransferRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$getFileTransfer, request, options: options);
   }
 
-  $grpc.ResponseFuture<$0.ListFileTransfersResponse> listFileTransfers(
-    $0.ListFileTransfersRequest request, {
+  $grpc.ResponseFuture<$1.ListFileTransfersResponse> listFileTransfers(
+    $1.ListFileTransfersRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$listFileTransfers, request, options: options);
   }
 
-  $grpc.ResponseFuture<$0.CancelFileTransferResponse> cancelFileTransfer(
-    $0.CancelFileTransferRequest request, {
+  $grpc.ResponseFuture<$1.CancelFileTransferResponse> cancelFileTransfer(
+    $1.CancelFileTransferRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$cancelFileTransfer, request, options: options);
   }
 
-  $grpc.ResponseFuture<$0.SetSharedFolderGrantResponse> setSharedFolderGrant(
-    $0.SetSharedFolderGrantRequest request, {
+  $grpc.ResponseFuture<$1.SetSharedFolderGrantResponse> setSharedFolderGrant(
+    $1.SetSharedFolderGrantRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$setSharedFolderGrant, request, options: options);
   }
 
-  $grpc.ResponseFuture<$0.RevokeSharedFolderGrantResponse>
+  $grpc.ResponseFuture<$1.RevokeSharedFolderGrantResponse>
       revokeSharedFolderGrant(
-    $0.RevokeSharedFolderGrantRequest request, {
+    $1.RevokeSharedFolderGrantRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$revokeSharedFolderGrant, request,
         options: options);
   }
 
-  $grpc.ResponseFuture<$0.ListSharedFolderGrantsResponse>
+  $grpc.ResponseFuture<$1.ListSharedFolderGrantsResponse>
       listSharedFolderGrants(
-    $0.ListSharedFolderGrantsRequest request, {
+    $1.ListSharedFolderGrantsRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$listSharedFolderGrants, request,
         options: options);
   }
 
-  $grpc.ResponseFuture<$0.ListSharedFolderEntriesResponse>
+  $grpc.ResponseFuture<$1.ListSharedFolderEntriesResponse>
       listSharedFolderEntries(
-    $0.ListSharedFolderEntriesRequest request, {
+    $1.ListSharedFolderEntriesRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$listSharedFolderEntries, request,
         options: options);
   }
 
-  $grpc.ResponseFuture<$0.StartSharedFileOperationResponse>
+  $grpc.ResponseFuture<$1.StartSharedFileOperationResponse>
       startSharedFileOperation(
-    $0.StartSharedFileOperationRequest request, {
+    $1.StartSharedFileOperationRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$startSharedFileOperation, request,
         options: options);
   }
 
-  $grpc.ResponseFuture<$0.GetSharedFileResultResponse> getSharedFileResult(
-    $0.GetSharedFileResultRequest request, {
+  $grpc.ResponseFuture<$1.GetSharedFileResultResponse> getSharedFileResult(
+    $1.GetSharedFileResultRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$getSharedFileResult, request, options: options);
   }
 
   /// 006: native human session, active profile Network; listing is not a grant.
-  $grpc.ResponseFuture<$1.ListNodeRevocationTargetsResponse>
+  $grpc.ResponseFuture<$2.ListNodeRevocationTargetsResponse>
       listNodeRevocationTargets(
-    $1.ListNodeRevocationTargetsRequest request, {
+    $2.ListNodeRevocationTargetsRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$listNodeRevocationTargets, request,
@@ -124,40 +180,40 @@ class ClientServiceClient extends $grpc.Client {
   }
 
   /// Persist the caller's command/target before dispatch. Exact replay keeps both.
-  $grpc.ResponseFuture<$1.RevokeNodeAccessResponse> revokeNodeAccess(
-    $1.RevokeNodeAccessRequest request, {
+  $grpc.ResponseFuture<$2.RevokeNodeAccessResponse> revokeNodeAccess(
+    $2.RevokeNodeAccessRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$revokeNodeAccess, request, options: options);
   }
 
   /// Query the original caller-bound command, including after timeout/reopen.
-  $grpc.ResponseFuture<$1.GetNodeRevocationResponse> getNodeRevocation(
-    $1.GetNodeRevocationRequest request, {
+  $grpc.ResponseFuture<$2.GetNodeRevocationResponse> getNodeRevocation(
+    $2.GetNodeRevocationRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$getNodeRevocation, request, options: options);
   }
 
   /// UF-04, UF-20, UF-22, UF-23: installed identity and caller-filtered capabilities.
-  $grpc.ResponseFuture<$1.GetRuntimeInfoResponse> getRuntimeInfo(
-    $1.GetRuntimeInfoRequest request, {
+  $grpc.ResponseFuture<$2.GetRuntimeInfoResponse> getRuntimeInfo(
+    $2.GetRuntimeInfoRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$getRuntimeInfo, request, options: options);
   }
 
   /// UF-04, UF-09: authoritative active-context snapshot.
-  $grpc.ResponseFuture<$1.GetStatusResponse> getStatus(
-    $1.GetStatusRequest request, {
+  $grpc.ResponseFuture<$2.GetStatusResponse> getStatus(
+    $2.GetStatusRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$getStatus, request, options: options);
   }
 
   /// UF-04, UF-09, UF-15: snapshot first, then typed changes; no replay cursor.
-  $grpc.ResponseStream<$1.WatchEventsResponse> watchEvents(
-    $1.WatchEventsRequest request, {
+  $grpc.ResponseStream<$2.WatchEventsResponse> watchEvents(
+    $2.WatchEventsRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createStreamingCall(
@@ -166,33 +222,33 @@ class ClientServiceClient extends $grpc.Client {
   }
 
   /// UF-03: initial unowned installation uses the ownership-claim exception.
-  $grpc.ResponseFuture<$1.EnrollResponse> enroll(
-    $1.EnrollRequest request, {
+  $grpc.ResponseFuture<$2.EnrollResponse> enroll(
+    $2.EnrollRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$enroll, request, options: options);
   }
 
   /// 003: caller-bound persisted attempt; read by exactly one public selector.
-  $grpc.ResponseFuture<$1.GetEnrollmentAttemptResponse> getEnrollmentAttempt(
-    $1.GetEnrollmentAttemptRequest request, {
+  $grpc.ResponseFuture<$2.GetEnrollmentAttemptResponse> getEnrollmentAttempt(
+    $2.GetEnrollmentAttemptRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$getEnrollmentAttempt, request, options: options);
   }
 
   /// Only native-session-authorized Account/Network targets; listing is not a grant.
-  $grpc.ResponseFuture<$1.ListEnrollmentTargetsResponse> listEnrollmentTargets(
-    $1.ListEnrollmentTargetsRequest request, {
+  $grpc.ResponseFuture<$2.ListEnrollmentTargetsResponse> listEnrollmentTargets(
+    $2.ListEnrollmentTargetsRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$listEnrollmentTargets, request, options: options);
   }
 
   /// Reauthorize selected Account/Network before registration; no caller role field.
-  $grpc.ResponseFuture<$1.SelectEnrollmentTargetResponse>
+  $grpc.ResponseFuture<$2.SelectEnrollmentTargetResponse>
       selectEnrollmentTarget(
-    $1.SelectEnrollmentTargetRequest request, {
+    $2.SelectEnrollmentTargetRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$selectEnrollmentTarget, request,
@@ -200,9 +256,9 @@ class ClientServiceClient extends $grpc.Client {
   }
 
   /// Stops waiting, not remote Node revocation; committed result wins a race.
-  $grpc.ResponseFuture<$1.CancelEnrollmentAttemptResponse>
+  $grpc.ResponseFuture<$2.CancelEnrollmentAttemptResponse>
       cancelEnrollmentAttempt(
-    $1.CancelEnrollmentAttemptRequest request, {
+    $2.CancelEnrollmentAttemptRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$cancelEnrollmentAttempt, request,
@@ -210,89 +266,89 @@ class ClientServiceClient extends $grpc.Client {
   }
 
   /// UF-05: persist connected intent, then reconcile runtime.
-  $grpc.ResponseFuture<$1.ConnectResponse> connect(
-    $1.ConnectRequest request, {
+  $grpc.ResponseFuture<$2.ConnectResponse> connect(
+    $2.ConnectRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$connect, request, options: options);
   }
 
   /// UF-05: persist disconnected intent; retain registration.
-  $grpc.ResponseFuture<$1.DisconnectResponse> disconnect(
-    $1.DisconnectRequest request, {
+  $grpc.ResponseFuture<$2.DisconnectResponse> disconnect(
+    $2.DisconnectRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$disconnect, request, options: options);
   }
 
   /// UF-10: review announced and trusted identity for a profile.
-  $grpc.ResponseFuture<$1.GetServerIdentityResponse> getServerIdentity(
-    $1.GetServerIdentityRequest request, {
+  $grpc.ResponseFuture<$2.GetServerIdentityResponse> getServerIdentity(
+    $2.GetServerIdentityRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$getServerIdentity, request, options: options);
   }
 
   /// UF-10: fixed-purpose privileged trust, matching the current announcement.
-  $grpc.ResponseFuture<$1.TrustServerIdentityResponse> trustServerIdentity(
-    $1.TrustServerIdentityRequest request, {
+  $grpc.ResponseFuture<$2.TrustServerIdentityResponse> trustServerIdentity(
+    $2.TrustServerIdentityRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$trustServerIdentity, request, options: options);
   }
 
   /// UF-12: remote confirmation is required before deleting local registration.
-  $grpc.ResponseFuture<$1.LogoutResponse> logout(
-    $1.LogoutRequest request, {
+  $grpc.ResponseFuture<$2.LogoutResponse> logout(
+    $2.LogoutRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$logout, request, options: options);
   }
 
   /// UF-12: explicit local-only cleanup; never claims remote revocation.
-  $grpc.ResponseFuture<$1.ForgetLocalEnrollmentResponse> forgetLocalEnrollment(
-    $1.ForgetLocalEnrollmentRequest request, {
+  $grpc.ResponseFuture<$2.ForgetLocalEnrollmentResponse> forgetLocalEnrollment(
+    $2.ForgetLocalEnrollmentRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$forgetLocalEnrollment, request, options: options);
   }
 
   /// UF-07: only already granted networks for this profile.
-  $grpc.ResponseFuture<$1.ListNetworksResponse> listNetworks(
-    $1.ListNetworksRequest request, {
+  $grpc.ResponseFuture<$2.ListNetworksResponse> listNetworks(
+    $2.ListNetworksRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$listNetworks, request, options: options);
   }
 
   /// UF-07: select an enrolled network by stable ID.
-  $grpc.ResponseFuture<$1.SelectNetworkResponse> selectNetwork(
-    $1.SelectNetworkRequest request, {
+  $grpc.ResponseFuture<$2.SelectNetworkResponse> selectNetwork(
+    $2.SelectNetworkRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$selectNetwork, request, options: options);
   }
 
   /// UF-06, UF-19: filtered peer search and path inspection.
-  $grpc.ResponseFuture<$1.ListPeersResponse> listPeers(
-    $1.ListPeersRequest request, {
+  $grpc.ResponseFuture<$2.ListPeersResponse> listPeers(
+    $2.ListPeersRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$listPeers, request, options: options);
   }
 
   /// UF-11: bounded producer-redacted snapshot.
-  $grpc.ResponseFuture<$1.GetDiagnosticsResponse> getDiagnostics(
-    $1.GetDiagnosticsRequest request, {
+  $grpc.ResponseFuture<$2.GetDiagnosticsResponse> getDiagnostics(
+    $2.GetDiagnosticsRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$getDiagnostics, request, options: options);
   }
 
   /// UF-11: local-only redacted archive, no upload or packet capture.
-  $grpc.ResponseFuture<$1.CreateDiagnosticsBundleResponse>
+  $grpc.ResponseFuture<$2.CreateDiagnosticsBundleResponse>
       createDiagnosticsBundle(
-    $1.CreateDiagnosticsBundleRequest request, {
+    $2.CreateDiagnosticsBundleRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$createDiagnosticsBundle, request,
@@ -300,64 +356,64 @@ class ClientServiceClient extends $grpc.Client {
   }
 
   /// UF-11: caller-bound handle; bounded chunks, no filesystem path input.
-  $grpc.ResponseFuture<$1.ReadDiagnosticsBundleResponse> readDiagnosticsBundle(
-    $1.ReadDiagnosticsBundleRequest request, {
+  $grpc.ResponseFuture<$2.ReadDiagnosticsBundleResponse> readDiagnosticsBundle(
+    $2.ReadDiagnosticsBundleRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$readDiagnosticsBundle, request, options: options);
   }
 
   /// UF-11: bounded redacted log entries.
-  $grpc.ResponseFuture<$1.ListRecentLogsResponse> listRecentLogs(
-    $1.ListRecentLogsRequest request, {
+  $grpc.ResponseFuture<$2.ListRecentLogsResponse> listRecentLogs(
+    $2.ListRecentLogsRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$listRecentLogs, request, options: options);
   }
 
   /// UF-16: local owner profiles, one active at most.
-  $grpc.ResponseFuture<$1.ListProfilesResponse> listProfiles(
-    $1.ListProfilesRequest request, {
+  $grpc.ResponseFuture<$2.ListProfilesResponse> listProfiles(
+    $2.ListProfilesRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$listProfiles, request, options: options);
   }
 
   /// UF-16: create empty context; enrollment is a separate explicit action.
-  $grpc.ResponseFuture<$1.CreateProfileResponse> createProfile(
-    $1.CreateProfileRequest request, {
+  $grpc.ResponseFuture<$2.CreateProfileResponse> createProfile(
+    $2.CreateProfileRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$createProfile, request, options: options);
   }
 
   /// UF-16: atomic context switch, report actual connection interruption.
-  $grpc.ResponseFuture<$1.SelectProfileResponse> selectProfile(
-    $1.SelectProfileRequest request, {
+  $grpc.ResponseFuture<$2.SelectProfileResponse> selectProfile(
+    $2.SelectProfileRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$selectProfile, request, options: options);
   }
 
   /// UF-16: change display name only; identity and origin are immutable.
-  $grpc.ResponseFuture<$1.RenameProfileResponse> renameProfile(
-    $1.RenameProfileRequest request, {
+  $grpc.ResponseFuture<$2.RenameProfileResponse> renameProfile(
+    $2.RenameProfileRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$renameProfile, request, options: options);
   }
 
   /// UF-16: only inactive profiles with no remaining registration/session.
-  $grpc.ResponseFuture<$1.RemoveProfileResponse> removeProfile(
-    $1.RemoveProfileRequest request, {
+  $grpc.ResponseFuture<$2.RemoveProfileResponse> removeProfile(
+    $2.RemoveProfileRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$removeProfile, request, options: options);
   }
 
   /// UF-17: expiry, warning deadline and renewal availability.
-  $grpc.ResponseFuture<$1.GetSessionResponse> getSession(
-    $1.GetSessionRequest request, {
+  $grpc.ResponseFuture<$2.GetSessionResponse> getSession(
+    $2.GetSessionRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$getSession, request, options: options);
@@ -365,143 +421,143 @@ class ClientServiceClient extends $grpc.Client {
 
   /// Explicit same-user login of a registered profile; never Enroll/Connect.
   /// Persist the request UUID before dispatch. Exact retries keep one attempt.
-  $grpc.ResponseFuture<$1.StartSessionLoginResponse> startSessionLogin(
-    $1.StartSessionLoginRequest request, {
+  $grpc.ResponseFuture<$2.StartSessionLoginResponse> startSessionLogin(
+    $2.StartSessionLoginRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$startSessionLogin, request, options: options);
   }
 
   /// Pure owner snapshot: no claim, mutation, remote I/O or worker wake.
-  $grpc.ResponseFuture<$1.GetSessionLoginResponse> getSessionLogin(
-    $1.GetSessionLoginRequest request, {
+  $grpc.ResponseFuture<$2.GetSessionLoginResponse> getSessionLogin(
+    $2.GetSessionLoginRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$getSessionLogin, request, options: options);
   }
 
   /// UF-08: list authorized consumer-side egress choices.
-  $grpc.ResponseFuture<$1.ListExitNodesResponse> listExitNodes(
-    $1.ListExitNodesRequest request, {
+  $grpc.ResponseFuture<$2.ListExitNodesResponse> listExitNodes(
+    $2.ListExitNodesRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$listExitNodes, request, options: options);
   }
 
   /// UF-08: requested/effective selection, LAN policy and apply outcome.
-  $grpc.ResponseFuture<$1.GetExitNodeResponse> getExitNode(
-    $1.GetExitNodeRequest request, {
+  $grpc.ResponseFuture<$2.GetExitNodeResponse> getExitNode(
+    $2.GetExitNodeRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$getExitNode, request, options: options);
   }
 
   /// UF-08: only an authorized catalog ID; never arbitrary routes.
-  $grpc.ResponseFuture<$1.SelectExitNodeResponse> selectExitNode(
-    $1.SelectExitNodeRequest request, {
+  $grpc.ResponseFuture<$2.SelectExitNodeResponse> selectExitNode(
+    $2.SelectExitNodeRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$selectExitNode, request, options: options);
   }
 
   /// UF-08: explicit removal of consumer-side egress selection.
-  $grpc.ResponseFuture<$1.ClearExitNodeResponse> clearExitNode(
-    $1.ClearExitNodeRequest request, {
+  $grpc.ResponseFuture<$2.ClearExitNodeResponse> clearExitNode(
+    $2.ClearExitNodeRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$clearExitNode, request, options: options);
   }
 
   /// UF-18, UF-21: effective values, user overrides and locks.
-  $grpc.ResponseFuture<$1.GetPreferencesResponse> getPreferences(
-    $1.GetPreferencesRequest request, {
+  $grpc.ResponseFuture<$2.GetPreferencesResponse> getPreferences(
+    $2.GetPreferencesRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$getPreferences, request, options: options);
   }
 
   /// UF-18, UF-21: nonempty typed patch, all-or-nothing validation.
-  $grpc.ResponseFuture<$1.SetPreferencesResponse> setPreferences(
-    $1.SetPreferencesRequest request, {
+  $grpc.ResponseFuture<$2.SetPreferencesResponse> setPreferences(
+    $2.SetPreferencesRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$setPreferences, request, options: options);
   }
 
   /// UF-18, UF-21: remove named user overrides; managed values remain.
-  $grpc.ResponseFuture<$1.ResetPreferencesResponse> resetPreferences(
-    $1.ResetPreferencesRequest request, {
+  $grpc.ResponseFuture<$2.ResetPreferencesResponse> resetPreferences(
+    $2.ResetPreferencesRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$resetPreferences, request, options: options);
   }
 
   /// UF-20: read-only effective runtime policy and next-action owner.
-  $grpc.ResponseFuture<$1.ListManagedSettingsResponse> listManagedSettings(
-    $1.ListManagedSettingsRequest request, {
+  $grpc.ResponseFuture<$2.ListManagedSettingsResponse> listManagedSettings(
+    $2.ListManagedSettingsRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$listManagedSettings, request, options: options);
   }
 
   /// UF-19: granted catalog, availability, overlaps and local selection.
-  $grpc.ResponseFuture<$1.ListResourcesResponse> listResources(
-    $1.ListResourcesRequest request, {
+  $grpc.ResponseFuture<$2.ListResourcesResponse> listResources(
+    $2.ListResourcesRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$listResources, request, options: options);
   }
 
   /// UF-19: local subset selection cannot expand backend authorization.
-  $grpc.ResponseFuture<$1.SetResourceEnabledResponse> setResourceEnabled(
-    $1.SetResourceEnabledRequest request, {
+  $grpc.ResponseFuture<$2.SetResourceEnabledResponse> setResourceEnabled(
+    $2.SetResourceEnabledRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$setResourceEnabled, request, options: options);
   }
 
   /// UF-21: explicit graceful UI quit only; OS lifecycle comes from runtime adapters.
-  $grpc.ResponseFuture<$1.NotifyLifecycleResponse> notifyLifecycle(
-    $1.NotifyLifecycleRequest request, {
+  $grpc.ResponseFuture<$2.NotifyLifecycleResponse> notifyLifecycle(
+    $2.NotifyLifecycleRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$notifyLifecycle, request, options: options);
   }
 
   /// UF-22: verified distribution projection and installed-pair compatibility.
-  $grpc.ResponseFuture<$1.GetUpdateInfoResponse> getUpdateInfo(
-    $1.GetUpdateInfoRequest request, {
+  $grpc.ResponseFuture<$2.GetUpdateInfoResponse> getUpdateInfo(
+    $2.GetUpdateInfoRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$getUpdateInfo, request, options: options);
   }
 
   /// UF-23: validated product links and offline-help key.
-  $grpc.ResponseFuture<$1.GetSupportInfoResponse> getSupportInfo(
-    $1.GetSupportInfoRequest request, {
+  $grpc.ResponseFuture<$2.GetSupportInfoResponse> getSupportInfo(
+    $2.GetSupportInfoRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$getSupportInfo, request, options: options);
   }
 
   /// 016: OS owner and an existing native user session. No tunnel changes.
-  $grpc.ResponseFuture<$2.ListDashboardSpacesResponse> listDashboardSpaces(
-    $2.ListDashboardSpacesRequest request, {
+  $grpc.ResponseFuture<$3.ListDashboardSpacesResponse> listDashboardSpaces(
+    $3.ListDashboardSpacesRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$listDashboardSpaces, request, options: options);
   }
 
-  $grpc.ResponseFuture<$2.GetDashboardBoardResponse> getDashboardBoard(
-    $2.GetDashboardBoardRequest request, {
+  $grpc.ResponseFuture<$3.GetDashboardBoardResponse> getDashboardBoard(
+    $3.GetDashboardBoardRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$getDashboardBoard, request, options: options);
   }
 
   /// Server authorizes this Account and applies a single revision-bound replace.
-  $grpc.ResponseFuture<$2.ReplaceDashboardBoardResponse> replaceDashboardBoard(
-    $2.ReplaceDashboardBoardRequest request, {
+  $grpc.ResponseFuture<$3.ReplaceDashboardBoardResponse> replaceDashboardBoard(
+    $3.ReplaceDashboardBoardRequest request, {
     $grpc.CallOptions? options,
   }) {
     return $createUnaryCall(_$replaceDashboardBoard, request, options: options);
@@ -509,302 +565,338 @@ class ClientServiceClient extends $grpc.Client {
 
   // method descriptors
 
+  static final _$listRemoteAccessOptions = $grpc.ClientMethod<
+          $0.ListRemoteAccessOptionsRequest,
+          $0.ListRemoteAccessOptionsResponse>(
+      '/client.v0.ClientService/ListRemoteAccessOptions',
+      ($0.ListRemoteAccessOptionsRequest value) => value.writeToBuffer(),
+      $0.ListRemoteAccessOptionsResponse.fromBuffer);
+  static final _$prepareRemoteAccess = $grpc.ClientMethod<
+          $0.PrepareRemoteAccessRequest, $0.PrepareRemoteAccessResponse>(
+      '/client.v0.ClientService/PrepareRemoteAccess',
+      ($0.PrepareRemoteAccessRequest value) => value.writeToBuffer(),
+      $0.PrepareRemoteAccessResponse.fromBuffer);
+  static final _$submitRemoteAccessCode = $grpc.ClientMethod<
+          $0.SubmitRemoteAccessCodeRequest, $0.SubmitRemoteAccessCodeResponse>(
+      '/client.v0.ClientService/SubmitRemoteAccessCode',
+      ($0.SubmitRemoteAccessCodeRequest value) => value.writeToBuffer(),
+      $0.SubmitRemoteAccessCodeResponse.fromBuffer);
+  static final _$activateRemoteAccess = $grpc.ClientMethod<
+          $0.ActivateRemoteAccessRequest, $0.ActivateRemoteAccessResponse>(
+      '/client.v0.ClientService/ActivateRemoteAccess',
+      ($0.ActivateRemoteAccessRequest value) => value.writeToBuffer(),
+      $0.ActivateRemoteAccessResponse.fromBuffer);
+  static final _$getRemoteAccessState = $grpc.ClientMethod<
+          $0.GetRemoteAccessStateRequest, $0.GetRemoteAccessStateResponse>(
+      '/client.v0.ClientService/GetRemoteAccessState',
+      ($0.GetRemoteAccessStateRequest value) => value.writeToBuffer(),
+      $0.GetRemoteAccessStateResponse.fromBuffer);
+  static final _$openRemoteAccessStream = $grpc.ClientMethod<
+          $0.OpenRemoteAccessStreamRequest, $0.OpenRemoteAccessStreamResponse>(
+      '/client.v0.ClientService/OpenRemoteAccessStream',
+      ($0.OpenRemoteAccessStreamRequest value) => value.writeToBuffer(),
+      $0.OpenRemoteAccessStreamResponse.fromBuffer);
+  static final _$closeRemoteAccess = $grpc.ClientMethod<
+          $0.CloseRemoteAccessRequest, $0.CloseRemoteAccessResponse>(
+      '/client.v0.ClientService/CloseRemoteAccess',
+      ($0.CloseRemoteAccessRequest value) => value.writeToBuffer(),
+      $0.CloseRemoteAccessResponse.fromBuffer);
   static final _$startFileTransfer = $grpc.ClientMethod<
-          $0.StartFileTransferRequest, $0.StartFileTransferResponse>(
+          $1.StartFileTransferRequest, $1.StartFileTransferResponse>(
       '/client.v0.ClientService/StartFileTransfer',
-      ($0.StartFileTransferRequest value) => value.writeToBuffer(),
-      $0.StartFileTransferResponse.fromBuffer);
+      ($1.StartFileTransferRequest value) => value.writeToBuffer(),
+      $1.StartFileTransferResponse.fromBuffer);
   static final _$getFileTransfer =
-      $grpc.ClientMethod<$0.GetFileTransferRequest, $0.GetFileTransferResponse>(
+      $grpc.ClientMethod<$1.GetFileTransferRequest, $1.GetFileTransferResponse>(
           '/client.v0.ClientService/GetFileTransfer',
-          ($0.GetFileTransferRequest value) => value.writeToBuffer(),
-          $0.GetFileTransferResponse.fromBuffer);
+          ($1.GetFileTransferRequest value) => value.writeToBuffer(),
+          $1.GetFileTransferResponse.fromBuffer);
   static final _$listFileTransfers = $grpc.ClientMethod<
-          $0.ListFileTransfersRequest, $0.ListFileTransfersResponse>(
+          $1.ListFileTransfersRequest, $1.ListFileTransfersResponse>(
       '/client.v0.ClientService/ListFileTransfers',
-      ($0.ListFileTransfersRequest value) => value.writeToBuffer(),
-      $0.ListFileTransfersResponse.fromBuffer);
+      ($1.ListFileTransfersRequest value) => value.writeToBuffer(),
+      $1.ListFileTransfersResponse.fromBuffer);
   static final _$cancelFileTransfer = $grpc.ClientMethod<
-          $0.CancelFileTransferRequest, $0.CancelFileTransferResponse>(
+          $1.CancelFileTransferRequest, $1.CancelFileTransferResponse>(
       '/client.v0.ClientService/CancelFileTransfer',
-      ($0.CancelFileTransferRequest value) => value.writeToBuffer(),
-      $0.CancelFileTransferResponse.fromBuffer);
+      ($1.CancelFileTransferRequest value) => value.writeToBuffer(),
+      $1.CancelFileTransferResponse.fromBuffer);
   static final _$setSharedFolderGrant = $grpc.ClientMethod<
-          $0.SetSharedFolderGrantRequest, $0.SetSharedFolderGrantResponse>(
+          $1.SetSharedFolderGrantRequest, $1.SetSharedFolderGrantResponse>(
       '/client.v0.ClientService/SetSharedFolderGrant',
-      ($0.SetSharedFolderGrantRequest value) => value.writeToBuffer(),
-      $0.SetSharedFolderGrantResponse.fromBuffer);
+      ($1.SetSharedFolderGrantRequest value) => value.writeToBuffer(),
+      $1.SetSharedFolderGrantResponse.fromBuffer);
   static final _$revokeSharedFolderGrant = $grpc.ClientMethod<
-          $0.RevokeSharedFolderGrantRequest,
-          $0.RevokeSharedFolderGrantResponse>(
+          $1.RevokeSharedFolderGrantRequest,
+          $1.RevokeSharedFolderGrantResponse>(
       '/client.v0.ClientService/RevokeSharedFolderGrant',
-      ($0.RevokeSharedFolderGrantRequest value) => value.writeToBuffer(),
-      $0.RevokeSharedFolderGrantResponse.fromBuffer);
+      ($1.RevokeSharedFolderGrantRequest value) => value.writeToBuffer(),
+      $1.RevokeSharedFolderGrantResponse.fromBuffer);
   static final _$listSharedFolderGrants = $grpc.ClientMethod<
-          $0.ListSharedFolderGrantsRequest, $0.ListSharedFolderGrantsResponse>(
+          $1.ListSharedFolderGrantsRequest, $1.ListSharedFolderGrantsResponse>(
       '/client.v0.ClientService/ListSharedFolderGrants',
-      ($0.ListSharedFolderGrantsRequest value) => value.writeToBuffer(),
-      $0.ListSharedFolderGrantsResponse.fromBuffer);
+      ($1.ListSharedFolderGrantsRequest value) => value.writeToBuffer(),
+      $1.ListSharedFolderGrantsResponse.fromBuffer);
   static final _$listSharedFolderEntries = $grpc.ClientMethod<
-          $0.ListSharedFolderEntriesRequest,
-          $0.ListSharedFolderEntriesResponse>(
+          $1.ListSharedFolderEntriesRequest,
+          $1.ListSharedFolderEntriesResponse>(
       '/client.v0.ClientService/ListSharedFolderEntries',
-      ($0.ListSharedFolderEntriesRequest value) => value.writeToBuffer(),
-      $0.ListSharedFolderEntriesResponse.fromBuffer);
+      ($1.ListSharedFolderEntriesRequest value) => value.writeToBuffer(),
+      $1.ListSharedFolderEntriesResponse.fromBuffer);
   static final _$startSharedFileOperation = $grpc.ClientMethod<
-          $0.StartSharedFileOperationRequest,
-          $0.StartSharedFileOperationResponse>(
+          $1.StartSharedFileOperationRequest,
+          $1.StartSharedFileOperationResponse>(
       '/client.v0.ClientService/StartSharedFileOperation',
-      ($0.StartSharedFileOperationRequest value) => value.writeToBuffer(),
-      $0.StartSharedFileOperationResponse.fromBuffer);
+      ($1.StartSharedFileOperationRequest value) => value.writeToBuffer(),
+      $1.StartSharedFileOperationResponse.fromBuffer);
   static final _$getSharedFileResult = $grpc.ClientMethod<
-          $0.GetSharedFileResultRequest, $0.GetSharedFileResultResponse>(
+          $1.GetSharedFileResultRequest, $1.GetSharedFileResultResponse>(
       '/client.v0.ClientService/GetSharedFileResult',
-      ($0.GetSharedFileResultRequest value) => value.writeToBuffer(),
-      $0.GetSharedFileResultResponse.fromBuffer);
+      ($1.GetSharedFileResultRequest value) => value.writeToBuffer(),
+      $1.GetSharedFileResultResponse.fromBuffer);
   static final _$listNodeRevocationTargets = $grpc.ClientMethod<
-          $1.ListNodeRevocationTargetsRequest,
-          $1.ListNodeRevocationTargetsResponse>(
+          $2.ListNodeRevocationTargetsRequest,
+          $2.ListNodeRevocationTargetsResponse>(
       '/client.v0.ClientService/ListNodeRevocationTargets',
-      ($1.ListNodeRevocationTargetsRequest value) => value.writeToBuffer(),
-      $1.ListNodeRevocationTargetsResponse.fromBuffer);
+      ($2.ListNodeRevocationTargetsRequest value) => value.writeToBuffer(),
+      $2.ListNodeRevocationTargetsResponse.fromBuffer);
   static final _$revokeNodeAccess = $grpc.ClientMethod<
-          $1.RevokeNodeAccessRequest, $1.RevokeNodeAccessResponse>(
+          $2.RevokeNodeAccessRequest, $2.RevokeNodeAccessResponse>(
       '/client.v0.ClientService/RevokeNodeAccess',
-      ($1.RevokeNodeAccessRequest value) => value.writeToBuffer(),
-      $1.RevokeNodeAccessResponse.fromBuffer);
+      ($2.RevokeNodeAccessRequest value) => value.writeToBuffer(),
+      $2.RevokeNodeAccessResponse.fromBuffer);
   static final _$getNodeRevocation = $grpc.ClientMethod<
-          $1.GetNodeRevocationRequest, $1.GetNodeRevocationResponse>(
+          $2.GetNodeRevocationRequest, $2.GetNodeRevocationResponse>(
       '/client.v0.ClientService/GetNodeRevocation',
-      ($1.GetNodeRevocationRequest value) => value.writeToBuffer(),
-      $1.GetNodeRevocationResponse.fromBuffer);
+      ($2.GetNodeRevocationRequest value) => value.writeToBuffer(),
+      $2.GetNodeRevocationResponse.fromBuffer);
   static final _$getRuntimeInfo =
-      $grpc.ClientMethod<$1.GetRuntimeInfoRequest, $1.GetRuntimeInfoResponse>(
+      $grpc.ClientMethod<$2.GetRuntimeInfoRequest, $2.GetRuntimeInfoResponse>(
           '/client.v0.ClientService/GetRuntimeInfo',
-          ($1.GetRuntimeInfoRequest value) => value.writeToBuffer(),
-          $1.GetRuntimeInfoResponse.fromBuffer);
+          ($2.GetRuntimeInfoRequest value) => value.writeToBuffer(),
+          $2.GetRuntimeInfoResponse.fromBuffer);
   static final _$getStatus =
-      $grpc.ClientMethod<$1.GetStatusRequest, $1.GetStatusResponse>(
+      $grpc.ClientMethod<$2.GetStatusRequest, $2.GetStatusResponse>(
           '/client.v0.ClientService/GetStatus',
-          ($1.GetStatusRequest value) => value.writeToBuffer(),
-          $1.GetStatusResponse.fromBuffer);
+          ($2.GetStatusRequest value) => value.writeToBuffer(),
+          $2.GetStatusResponse.fromBuffer);
   static final _$watchEvents =
-      $grpc.ClientMethod<$1.WatchEventsRequest, $1.WatchEventsResponse>(
+      $grpc.ClientMethod<$2.WatchEventsRequest, $2.WatchEventsResponse>(
           '/client.v0.ClientService/WatchEvents',
-          ($1.WatchEventsRequest value) => value.writeToBuffer(),
-          $1.WatchEventsResponse.fromBuffer);
+          ($2.WatchEventsRequest value) => value.writeToBuffer(),
+          $2.WatchEventsResponse.fromBuffer);
   static final _$enroll =
-      $grpc.ClientMethod<$1.EnrollRequest, $1.EnrollResponse>(
+      $grpc.ClientMethod<$2.EnrollRequest, $2.EnrollResponse>(
           '/client.v0.ClientService/Enroll',
-          ($1.EnrollRequest value) => value.writeToBuffer(),
-          $1.EnrollResponse.fromBuffer);
+          ($2.EnrollRequest value) => value.writeToBuffer(),
+          $2.EnrollResponse.fromBuffer);
   static final _$getEnrollmentAttempt = $grpc.ClientMethod<
-          $1.GetEnrollmentAttemptRequest, $1.GetEnrollmentAttemptResponse>(
+          $2.GetEnrollmentAttemptRequest, $2.GetEnrollmentAttemptResponse>(
       '/client.v0.ClientService/GetEnrollmentAttempt',
-      ($1.GetEnrollmentAttemptRequest value) => value.writeToBuffer(),
-      $1.GetEnrollmentAttemptResponse.fromBuffer);
+      ($2.GetEnrollmentAttemptRequest value) => value.writeToBuffer(),
+      $2.GetEnrollmentAttemptResponse.fromBuffer);
   static final _$listEnrollmentTargets = $grpc.ClientMethod<
-          $1.ListEnrollmentTargetsRequest, $1.ListEnrollmentTargetsResponse>(
+          $2.ListEnrollmentTargetsRequest, $2.ListEnrollmentTargetsResponse>(
       '/client.v0.ClientService/ListEnrollmentTargets',
-      ($1.ListEnrollmentTargetsRequest value) => value.writeToBuffer(),
-      $1.ListEnrollmentTargetsResponse.fromBuffer);
+      ($2.ListEnrollmentTargetsRequest value) => value.writeToBuffer(),
+      $2.ListEnrollmentTargetsResponse.fromBuffer);
   static final _$selectEnrollmentTarget = $grpc.ClientMethod<
-          $1.SelectEnrollmentTargetRequest, $1.SelectEnrollmentTargetResponse>(
+          $2.SelectEnrollmentTargetRequest, $2.SelectEnrollmentTargetResponse>(
       '/client.v0.ClientService/SelectEnrollmentTarget',
-      ($1.SelectEnrollmentTargetRequest value) => value.writeToBuffer(),
-      $1.SelectEnrollmentTargetResponse.fromBuffer);
+      ($2.SelectEnrollmentTargetRequest value) => value.writeToBuffer(),
+      $2.SelectEnrollmentTargetResponse.fromBuffer);
   static final _$cancelEnrollmentAttempt = $grpc.ClientMethod<
-          $1.CancelEnrollmentAttemptRequest,
-          $1.CancelEnrollmentAttemptResponse>(
+          $2.CancelEnrollmentAttemptRequest,
+          $2.CancelEnrollmentAttemptResponse>(
       '/client.v0.ClientService/CancelEnrollmentAttempt',
-      ($1.CancelEnrollmentAttemptRequest value) => value.writeToBuffer(),
-      $1.CancelEnrollmentAttemptResponse.fromBuffer);
+      ($2.CancelEnrollmentAttemptRequest value) => value.writeToBuffer(),
+      $2.CancelEnrollmentAttemptResponse.fromBuffer);
   static final _$connect =
-      $grpc.ClientMethod<$1.ConnectRequest, $1.ConnectResponse>(
+      $grpc.ClientMethod<$2.ConnectRequest, $2.ConnectResponse>(
           '/client.v0.ClientService/Connect',
-          ($1.ConnectRequest value) => value.writeToBuffer(),
-          $1.ConnectResponse.fromBuffer);
+          ($2.ConnectRequest value) => value.writeToBuffer(),
+          $2.ConnectResponse.fromBuffer);
   static final _$disconnect =
-      $grpc.ClientMethod<$1.DisconnectRequest, $1.DisconnectResponse>(
+      $grpc.ClientMethod<$2.DisconnectRequest, $2.DisconnectResponse>(
           '/client.v0.ClientService/Disconnect',
-          ($1.DisconnectRequest value) => value.writeToBuffer(),
-          $1.DisconnectResponse.fromBuffer);
+          ($2.DisconnectRequest value) => value.writeToBuffer(),
+          $2.DisconnectResponse.fromBuffer);
   static final _$getServerIdentity = $grpc.ClientMethod<
-          $1.GetServerIdentityRequest, $1.GetServerIdentityResponse>(
+          $2.GetServerIdentityRequest, $2.GetServerIdentityResponse>(
       '/client.v0.ClientService/GetServerIdentity',
-      ($1.GetServerIdentityRequest value) => value.writeToBuffer(),
-      $1.GetServerIdentityResponse.fromBuffer);
+      ($2.GetServerIdentityRequest value) => value.writeToBuffer(),
+      $2.GetServerIdentityResponse.fromBuffer);
   static final _$trustServerIdentity = $grpc.ClientMethod<
-          $1.TrustServerIdentityRequest, $1.TrustServerIdentityResponse>(
+          $2.TrustServerIdentityRequest, $2.TrustServerIdentityResponse>(
       '/client.v0.ClientService/TrustServerIdentity',
-      ($1.TrustServerIdentityRequest value) => value.writeToBuffer(),
-      $1.TrustServerIdentityResponse.fromBuffer);
+      ($2.TrustServerIdentityRequest value) => value.writeToBuffer(),
+      $2.TrustServerIdentityResponse.fromBuffer);
   static final _$logout =
-      $grpc.ClientMethod<$1.LogoutRequest, $1.LogoutResponse>(
+      $grpc.ClientMethod<$2.LogoutRequest, $2.LogoutResponse>(
           '/client.v0.ClientService/Logout',
-          ($1.LogoutRequest value) => value.writeToBuffer(),
-          $1.LogoutResponse.fromBuffer);
+          ($2.LogoutRequest value) => value.writeToBuffer(),
+          $2.LogoutResponse.fromBuffer);
   static final _$forgetLocalEnrollment = $grpc.ClientMethod<
-          $1.ForgetLocalEnrollmentRequest, $1.ForgetLocalEnrollmentResponse>(
+          $2.ForgetLocalEnrollmentRequest, $2.ForgetLocalEnrollmentResponse>(
       '/client.v0.ClientService/ForgetLocalEnrollment',
-      ($1.ForgetLocalEnrollmentRequest value) => value.writeToBuffer(),
-      $1.ForgetLocalEnrollmentResponse.fromBuffer);
+      ($2.ForgetLocalEnrollmentRequest value) => value.writeToBuffer(),
+      $2.ForgetLocalEnrollmentResponse.fromBuffer);
   static final _$listNetworks =
-      $grpc.ClientMethod<$1.ListNetworksRequest, $1.ListNetworksResponse>(
+      $grpc.ClientMethod<$2.ListNetworksRequest, $2.ListNetworksResponse>(
           '/client.v0.ClientService/ListNetworks',
-          ($1.ListNetworksRequest value) => value.writeToBuffer(),
-          $1.ListNetworksResponse.fromBuffer);
+          ($2.ListNetworksRequest value) => value.writeToBuffer(),
+          $2.ListNetworksResponse.fromBuffer);
   static final _$selectNetwork =
-      $grpc.ClientMethod<$1.SelectNetworkRequest, $1.SelectNetworkResponse>(
+      $grpc.ClientMethod<$2.SelectNetworkRequest, $2.SelectNetworkResponse>(
           '/client.v0.ClientService/SelectNetwork',
-          ($1.SelectNetworkRequest value) => value.writeToBuffer(),
-          $1.SelectNetworkResponse.fromBuffer);
+          ($2.SelectNetworkRequest value) => value.writeToBuffer(),
+          $2.SelectNetworkResponse.fromBuffer);
   static final _$listPeers =
-      $grpc.ClientMethod<$1.ListPeersRequest, $1.ListPeersResponse>(
+      $grpc.ClientMethod<$2.ListPeersRequest, $2.ListPeersResponse>(
           '/client.v0.ClientService/ListPeers',
-          ($1.ListPeersRequest value) => value.writeToBuffer(),
-          $1.ListPeersResponse.fromBuffer);
+          ($2.ListPeersRequest value) => value.writeToBuffer(),
+          $2.ListPeersResponse.fromBuffer);
   static final _$getDiagnostics =
-      $grpc.ClientMethod<$1.GetDiagnosticsRequest, $1.GetDiagnosticsResponse>(
+      $grpc.ClientMethod<$2.GetDiagnosticsRequest, $2.GetDiagnosticsResponse>(
           '/client.v0.ClientService/GetDiagnostics',
-          ($1.GetDiagnosticsRequest value) => value.writeToBuffer(),
-          $1.GetDiagnosticsResponse.fromBuffer);
+          ($2.GetDiagnosticsRequest value) => value.writeToBuffer(),
+          $2.GetDiagnosticsResponse.fromBuffer);
   static final _$createDiagnosticsBundle = $grpc.ClientMethod<
-          $1.CreateDiagnosticsBundleRequest,
-          $1.CreateDiagnosticsBundleResponse>(
+          $2.CreateDiagnosticsBundleRequest,
+          $2.CreateDiagnosticsBundleResponse>(
       '/client.v0.ClientService/CreateDiagnosticsBundle',
-      ($1.CreateDiagnosticsBundleRequest value) => value.writeToBuffer(),
-      $1.CreateDiagnosticsBundleResponse.fromBuffer);
+      ($2.CreateDiagnosticsBundleRequest value) => value.writeToBuffer(),
+      $2.CreateDiagnosticsBundleResponse.fromBuffer);
   static final _$readDiagnosticsBundle = $grpc.ClientMethod<
-          $1.ReadDiagnosticsBundleRequest, $1.ReadDiagnosticsBundleResponse>(
+          $2.ReadDiagnosticsBundleRequest, $2.ReadDiagnosticsBundleResponse>(
       '/client.v0.ClientService/ReadDiagnosticsBundle',
-      ($1.ReadDiagnosticsBundleRequest value) => value.writeToBuffer(),
-      $1.ReadDiagnosticsBundleResponse.fromBuffer);
+      ($2.ReadDiagnosticsBundleRequest value) => value.writeToBuffer(),
+      $2.ReadDiagnosticsBundleResponse.fromBuffer);
   static final _$listRecentLogs =
-      $grpc.ClientMethod<$1.ListRecentLogsRequest, $1.ListRecentLogsResponse>(
+      $grpc.ClientMethod<$2.ListRecentLogsRequest, $2.ListRecentLogsResponse>(
           '/client.v0.ClientService/ListRecentLogs',
-          ($1.ListRecentLogsRequest value) => value.writeToBuffer(),
-          $1.ListRecentLogsResponse.fromBuffer);
+          ($2.ListRecentLogsRequest value) => value.writeToBuffer(),
+          $2.ListRecentLogsResponse.fromBuffer);
   static final _$listProfiles =
-      $grpc.ClientMethod<$1.ListProfilesRequest, $1.ListProfilesResponse>(
+      $grpc.ClientMethod<$2.ListProfilesRequest, $2.ListProfilesResponse>(
           '/client.v0.ClientService/ListProfiles',
-          ($1.ListProfilesRequest value) => value.writeToBuffer(),
-          $1.ListProfilesResponse.fromBuffer);
+          ($2.ListProfilesRequest value) => value.writeToBuffer(),
+          $2.ListProfilesResponse.fromBuffer);
   static final _$createProfile =
-      $grpc.ClientMethod<$1.CreateProfileRequest, $1.CreateProfileResponse>(
+      $grpc.ClientMethod<$2.CreateProfileRequest, $2.CreateProfileResponse>(
           '/client.v0.ClientService/CreateProfile',
-          ($1.CreateProfileRequest value) => value.writeToBuffer(),
-          $1.CreateProfileResponse.fromBuffer);
+          ($2.CreateProfileRequest value) => value.writeToBuffer(),
+          $2.CreateProfileResponse.fromBuffer);
   static final _$selectProfile =
-      $grpc.ClientMethod<$1.SelectProfileRequest, $1.SelectProfileResponse>(
+      $grpc.ClientMethod<$2.SelectProfileRequest, $2.SelectProfileResponse>(
           '/client.v0.ClientService/SelectProfile',
-          ($1.SelectProfileRequest value) => value.writeToBuffer(),
-          $1.SelectProfileResponse.fromBuffer);
+          ($2.SelectProfileRequest value) => value.writeToBuffer(),
+          $2.SelectProfileResponse.fromBuffer);
   static final _$renameProfile =
-      $grpc.ClientMethod<$1.RenameProfileRequest, $1.RenameProfileResponse>(
+      $grpc.ClientMethod<$2.RenameProfileRequest, $2.RenameProfileResponse>(
           '/client.v0.ClientService/RenameProfile',
-          ($1.RenameProfileRequest value) => value.writeToBuffer(),
-          $1.RenameProfileResponse.fromBuffer);
+          ($2.RenameProfileRequest value) => value.writeToBuffer(),
+          $2.RenameProfileResponse.fromBuffer);
   static final _$removeProfile =
-      $grpc.ClientMethod<$1.RemoveProfileRequest, $1.RemoveProfileResponse>(
+      $grpc.ClientMethod<$2.RemoveProfileRequest, $2.RemoveProfileResponse>(
           '/client.v0.ClientService/RemoveProfile',
-          ($1.RemoveProfileRequest value) => value.writeToBuffer(),
-          $1.RemoveProfileResponse.fromBuffer);
+          ($2.RemoveProfileRequest value) => value.writeToBuffer(),
+          $2.RemoveProfileResponse.fromBuffer);
   static final _$getSession =
-      $grpc.ClientMethod<$1.GetSessionRequest, $1.GetSessionResponse>(
+      $grpc.ClientMethod<$2.GetSessionRequest, $2.GetSessionResponse>(
           '/client.v0.ClientService/GetSession',
-          ($1.GetSessionRequest value) => value.writeToBuffer(),
-          $1.GetSessionResponse.fromBuffer);
+          ($2.GetSessionRequest value) => value.writeToBuffer(),
+          $2.GetSessionResponse.fromBuffer);
   static final _$startSessionLogin = $grpc.ClientMethod<
-          $1.StartSessionLoginRequest, $1.StartSessionLoginResponse>(
+          $2.StartSessionLoginRequest, $2.StartSessionLoginResponse>(
       '/client.v0.ClientService/StartSessionLogin',
-      ($1.StartSessionLoginRequest value) => value.writeToBuffer(),
-      $1.StartSessionLoginResponse.fromBuffer);
+      ($2.StartSessionLoginRequest value) => value.writeToBuffer(),
+      $2.StartSessionLoginResponse.fromBuffer);
   static final _$getSessionLogin =
-      $grpc.ClientMethod<$1.GetSessionLoginRequest, $1.GetSessionLoginResponse>(
+      $grpc.ClientMethod<$2.GetSessionLoginRequest, $2.GetSessionLoginResponse>(
           '/client.v0.ClientService/GetSessionLogin',
-          ($1.GetSessionLoginRequest value) => value.writeToBuffer(),
-          $1.GetSessionLoginResponse.fromBuffer);
+          ($2.GetSessionLoginRequest value) => value.writeToBuffer(),
+          $2.GetSessionLoginResponse.fromBuffer);
   static final _$listExitNodes =
-      $grpc.ClientMethod<$1.ListExitNodesRequest, $1.ListExitNodesResponse>(
+      $grpc.ClientMethod<$2.ListExitNodesRequest, $2.ListExitNodesResponse>(
           '/client.v0.ClientService/ListExitNodes',
-          ($1.ListExitNodesRequest value) => value.writeToBuffer(),
-          $1.ListExitNodesResponse.fromBuffer);
+          ($2.ListExitNodesRequest value) => value.writeToBuffer(),
+          $2.ListExitNodesResponse.fromBuffer);
   static final _$getExitNode =
-      $grpc.ClientMethod<$1.GetExitNodeRequest, $1.GetExitNodeResponse>(
+      $grpc.ClientMethod<$2.GetExitNodeRequest, $2.GetExitNodeResponse>(
           '/client.v0.ClientService/GetExitNode',
-          ($1.GetExitNodeRequest value) => value.writeToBuffer(),
-          $1.GetExitNodeResponse.fromBuffer);
+          ($2.GetExitNodeRequest value) => value.writeToBuffer(),
+          $2.GetExitNodeResponse.fromBuffer);
   static final _$selectExitNode =
-      $grpc.ClientMethod<$1.SelectExitNodeRequest, $1.SelectExitNodeResponse>(
+      $grpc.ClientMethod<$2.SelectExitNodeRequest, $2.SelectExitNodeResponse>(
           '/client.v0.ClientService/SelectExitNode',
-          ($1.SelectExitNodeRequest value) => value.writeToBuffer(),
-          $1.SelectExitNodeResponse.fromBuffer);
+          ($2.SelectExitNodeRequest value) => value.writeToBuffer(),
+          $2.SelectExitNodeResponse.fromBuffer);
   static final _$clearExitNode =
-      $grpc.ClientMethod<$1.ClearExitNodeRequest, $1.ClearExitNodeResponse>(
+      $grpc.ClientMethod<$2.ClearExitNodeRequest, $2.ClearExitNodeResponse>(
           '/client.v0.ClientService/ClearExitNode',
-          ($1.ClearExitNodeRequest value) => value.writeToBuffer(),
-          $1.ClearExitNodeResponse.fromBuffer);
+          ($2.ClearExitNodeRequest value) => value.writeToBuffer(),
+          $2.ClearExitNodeResponse.fromBuffer);
   static final _$getPreferences =
-      $grpc.ClientMethod<$1.GetPreferencesRequest, $1.GetPreferencesResponse>(
+      $grpc.ClientMethod<$2.GetPreferencesRequest, $2.GetPreferencesResponse>(
           '/client.v0.ClientService/GetPreferences',
-          ($1.GetPreferencesRequest value) => value.writeToBuffer(),
-          $1.GetPreferencesResponse.fromBuffer);
+          ($2.GetPreferencesRequest value) => value.writeToBuffer(),
+          $2.GetPreferencesResponse.fromBuffer);
   static final _$setPreferences =
-      $grpc.ClientMethod<$1.SetPreferencesRequest, $1.SetPreferencesResponse>(
+      $grpc.ClientMethod<$2.SetPreferencesRequest, $2.SetPreferencesResponse>(
           '/client.v0.ClientService/SetPreferences',
-          ($1.SetPreferencesRequest value) => value.writeToBuffer(),
-          $1.SetPreferencesResponse.fromBuffer);
+          ($2.SetPreferencesRequest value) => value.writeToBuffer(),
+          $2.SetPreferencesResponse.fromBuffer);
   static final _$resetPreferences = $grpc.ClientMethod<
-          $1.ResetPreferencesRequest, $1.ResetPreferencesResponse>(
+          $2.ResetPreferencesRequest, $2.ResetPreferencesResponse>(
       '/client.v0.ClientService/ResetPreferences',
-      ($1.ResetPreferencesRequest value) => value.writeToBuffer(),
-      $1.ResetPreferencesResponse.fromBuffer);
+      ($2.ResetPreferencesRequest value) => value.writeToBuffer(),
+      $2.ResetPreferencesResponse.fromBuffer);
   static final _$listManagedSettings = $grpc.ClientMethod<
-          $1.ListManagedSettingsRequest, $1.ListManagedSettingsResponse>(
+          $2.ListManagedSettingsRequest, $2.ListManagedSettingsResponse>(
       '/client.v0.ClientService/ListManagedSettings',
-      ($1.ListManagedSettingsRequest value) => value.writeToBuffer(),
-      $1.ListManagedSettingsResponse.fromBuffer);
+      ($2.ListManagedSettingsRequest value) => value.writeToBuffer(),
+      $2.ListManagedSettingsResponse.fromBuffer);
   static final _$listResources =
-      $grpc.ClientMethod<$1.ListResourcesRequest, $1.ListResourcesResponse>(
+      $grpc.ClientMethod<$2.ListResourcesRequest, $2.ListResourcesResponse>(
           '/client.v0.ClientService/ListResources',
-          ($1.ListResourcesRequest value) => value.writeToBuffer(),
-          $1.ListResourcesResponse.fromBuffer);
+          ($2.ListResourcesRequest value) => value.writeToBuffer(),
+          $2.ListResourcesResponse.fromBuffer);
   static final _$setResourceEnabled = $grpc.ClientMethod<
-          $1.SetResourceEnabledRequest, $1.SetResourceEnabledResponse>(
+          $2.SetResourceEnabledRequest, $2.SetResourceEnabledResponse>(
       '/client.v0.ClientService/SetResourceEnabled',
-      ($1.SetResourceEnabledRequest value) => value.writeToBuffer(),
-      $1.SetResourceEnabledResponse.fromBuffer);
+      ($2.SetResourceEnabledRequest value) => value.writeToBuffer(),
+      $2.SetResourceEnabledResponse.fromBuffer);
   static final _$notifyLifecycle =
-      $grpc.ClientMethod<$1.NotifyLifecycleRequest, $1.NotifyLifecycleResponse>(
+      $grpc.ClientMethod<$2.NotifyLifecycleRequest, $2.NotifyLifecycleResponse>(
           '/client.v0.ClientService/NotifyLifecycle',
-          ($1.NotifyLifecycleRequest value) => value.writeToBuffer(),
-          $1.NotifyLifecycleResponse.fromBuffer);
+          ($2.NotifyLifecycleRequest value) => value.writeToBuffer(),
+          $2.NotifyLifecycleResponse.fromBuffer);
   static final _$getUpdateInfo =
-      $grpc.ClientMethod<$1.GetUpdateInfoRequest, $1.GetUpdateInfoResponse>(
+      $grpc.ClientMethod<$2.GetUpdateInfoRequest, $2.GetUpdateInfoResponse>(
           '/client.v0.ClientService/GetUpdateInfo',
-          ($1.GetUpdateInfoRequest value) => value.writeToBuffer(),
-          $1.GetUpdateInfoResponse.fromBuffer);
+          ($2.GetUpdateInfoRequest value) => value.writeToBuffer(),
+          $2.GetUpdateInfoResponse.fromBuffer);
   static final _$getSupportInfo =
-      $grpc.ClientMethod<$1.GetSupportInfoRequest, $1.GetSupportInfoResponse>(
+      $grpc.ClientMethod<$2.GetSupportInfoRequest, $2.GetSupportInfoResponse>(
           '/client.v0.ClientService/GetSupportInfo',
-          ($1.GetSupportInfoRequest value) => value.writeToBuffer(),
-          $1.GetSupportInfoResponse.fromBuffer);
+          ($2.GetSupportInfoRequest value) => value.writeToBuffer(),
+          $2.GetSupportInfoResponse.fromBuffer);
   static final _$listDashboardSpaces = $grpc.ClientMethod<
-          $2.ListDashboardSpacesRequest, $2.ListDashboardSpacesResponse>(
+          $3.ListDashboardSpacesRequest, $3.ListDashboardSpacesResponse>(
       '/client.v0.ClientService/ListDashboardSpaces',
-      ($2.ListDashboardSpacesRequest value) => value.writeToBuffer(),
-      $2.ListDashboardSpacesResponse.fromBuffer);
+      ($3.ListDashboardSpacesRequest value) => value.writeToBuffer(),
+      $3.ListDashboardSpacesResponse.fromBuffer);
   static final _$getDashboardBoard = $grpc.ClientMethod<
-          $2.GetDashboardBoardRequest, $2.GetDashboardBoardResponse>(
+          $3.GetDashboardBoardRequest, $3.GetDashboardBoardResponse>(
       '/client.v0.ClientService/GetDashboardBoard',
-      ($2.GetDashboardBoardRequest value) => value.writeToBuffer(),
-      $2.GetDashboardBoardResponse.fromBuffer);
+      ($3.GetDashboardBoardRequest value) => value.writeToBuffer(),
+      $3.GetDashboardBoardResponse.fromBuffer);
   static final _$replaceDashboardBoard = $grpc.ClientMethod<
-          $2.ReplaceDashboardBoardRequest, $2.ReplaceDashboardBoardResponse>(
+          $3.ReplaceDashboardBoardRequest, $3.ReplaceDashboardBoardResponse>(
       '/client.v0.ClientService/ReplaceDashboardBoard',
-      ($2.ReplaceDashboardBoardRequest value) => value.writeToBuffer(),
-      $2.ReplaceDashboardBoardResponse.fromBuffer);
+      ($3.ReplaceDashboardBoardRequest value) => value.writeToBuffer(),
+      $3.ReplaceDashboardBoardResponse.fromBuffer);
 }
 
 @$pb.GrpcServiceName('client.v0.ClientService')
@@ -812,1026 +904,1147 @@ abstract class ClientServiceBase extends $grpc.Service {
   $core.String get $name => 'client.v0.ClientService';
 
   ClientServiceBase() {
-    $addMethod($grpc.ServiceMethod<$0.StartFileTransferRequest,
-            $0.StartFileTransferResponse>(
+    $addMethod($grpc.ServiceMethod<$0.ListRemoteAccessOptionsRequest,
+            $0.ListRemoteAccessOptionsResponse>(
+        'ListRemoteAccessOptions',
+        listRemoteAccessOptions_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.ListRemoteAccessOptionsRequest.fromBuffer(value),
+        ($0.ListRemoteAccessOptionsResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.PrepareRemoteAccessRequest,
+            $0.PrepareRemoteAccessResponse>(
+        'PrepareRemoteAccess',
+        prepareRemoteAccess_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.PrepareRemoteAccessRequest.fromBuffer(value),
+        ($0.PrepareRemoteAccessResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.SubmitRemoteAccessCodeRequest,
+            $0.SubmitRemoteAccessCodeResponse>(
+        'SubmitRemoteAccessCode',
+        submitRemoteAccessCode_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.SubmitRemoteAccessCodeRequest.fromBuffer(value),
+        ($0.SubmitRemoteAccessCodeResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.ActivateRemoteAccessRequest,
+            $0.ActivateRemoteAccessResponse>(
+        'ActivateRemoteAccess',
+        activateRemoteAccess_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.ActivateRemoteAccessRequest.fromBuffer(value),
+        ($0.ActivateRemoteAccessResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.GetRemoteAccessStateRequest,
+            $0.GetRemoteAccessStateResponse>(
+        'GetRemoteAccessState',
+        getRemoteAccessState_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.GetRemoteAccessStateRequest.fromBuffer(value),
+        ($0.GetRemoteAccessStateResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.OpenRemoteAccessStreamRequest,
+            $0.OpenRemoteAccessStreamResponse>(
+        'OpenRemoteAccessStream',
+        openRemoteAccessStream,
+        true,
+        true,
+        ($core.List<$core.int> value) =>
+            $0.OpenRemoteAccessStreamRequest.fromBuffer(value),
+        ($0.OpenRemoteAccessStreamResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.CloseRemoteAccessRequest,
+            $0.CloseRemoteAccessResponse>(
+        'CloseRemoteAccess',
+        closeRemoteAccess_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.CloseRemoteAccessRequest.fromBuffer(value),
+        ($0.CloseRemoteAccessResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$1.StartFileTransferRequest,
+            $1.StartFileTransferResponse>(
         'StartFileTransfer',
         startFileTransfer_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $0.StartFileTransferRequest.fromBuffer(value),
-        ($0.StartFileTransferResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.GetFileTransferRequest,
-            $0.GetFileTransferResponse>(
+            $1.StartFileTransferRequest.fromBuffer(value),
+        ($1.StartFileTransferResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$1.GetFileTransferRequest,
+            $1.GetFileTransferResponse>(
         'GetFileTransfer',
         getFileTransfer_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $0.GetFileTransferRequest.fromBuffer(value),
-        ($0.GetFileTransferResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.ListFileTransfersRequest,
-            $0.ListFileTransfersResponse>(
+            $1.GetFileTransferRequest.fromBuffer(value),
+        ($1.GetFileTransferResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$1.ListFileTransfersRequest,
+            $1.ListFileTransfersResponse>(
         'ListFileTransfers',
         listFileTransfers_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $0.ListFileTransfersRequest.fromBuffer(value),
-        ($0.ListFileTransfersResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.CancelFileTransferRequest,
-            $0.CancelFileTransferResponse>(
+            $1.ListFileTransfersRequest.fromBuffer(value),
+        ($1.ListFileTransfersResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$1.CancelFileTransferRequest,
+            $1.CancelFileTransferResponse>(
         'CancelFileTransfer',
         cancelFileTransfer_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $0.CancelFileTransferRequest.fromBuffer(value),
-        ($0.CancelFileTransferResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.SetSharedFolderGrantRequest,
-            $0.SetSharedFolderGrantResponse>(
+            $1.CancelFileTransferRequest.fromBuffer(value),
+        ($1.CancelFileTransferResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$1.SetSharedFolderGrantRequest,
+            $1.SetSharedFolderGrantResponse>(
         'SetSharedFolderGrant',
         setSharedFolderGrant_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $0.SetSharedFolderGrantRequest.fromBuffer(value),
-        ($0.SetSharedFolderGrantResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.RevokeSharedFolderGrantRequest,
-            $0.RevokeSharedFolderGrantResponse>(
+            $1.SetSharedFolderGrantRequest.fromBuffer(value),
+        ($1.SetSharedFolderGrantResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$1.RevokeSharedFolderGrantRequest,
+            $1.RevokeSharedFolderGrantResponse>(
         'RevokeSharedFolderGrant',
         revokeSharedFolderGrant_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $0.RevokeSharedFolderGrantRequest.fromBuffer(value),
-        ($0.RevokeSharedFolderGrantResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.ListSharedFolderGrantsRequest,
-            $0.ListSharedFolderGrantsResponse>(
+            $1.RevokeSharedFolderGrantRequest.fromBuffer(value),
+        ($1.RevokeSharedFolderGrantResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$1.ListSharedFolderGrantsRequest,
+            $1.ListSharedFolderGrantsResponse>(
         'ListSharedFolderGrants',
         listSharedFolderGrants_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $0.ListSharedFolderGrantsRequest.fromBuffer(value),
-        ($0.ListSharedFolderGrantsResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.ListSharedFolderEntriesRequest,
-            $0.ListSharedFolderEntriesResponse>(
+            $1.ListSharedFolderGrantsRequest.fromBuffer(value),
+        ($1.ListSharedFolderGrantsResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$1.ListSharedFolderEntriesRequest,
+            $1.ListSharedFolderEntriesResponse>(
         'ListSharedFolderEntries',
         listSharedFolderEntries_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $0.ListSharedFolderEntriesRequest.fromBuffer(value),
-        ($0.ListSharedFolderEntriesResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.StartSharedFileOperationRequest,
-            $0.StartSharedFileOperationResponse>(
+            $1.ListSharedFolderEntriesRequest.fromBuffer(value),
+        ($1.ListSharedFolderEntriesResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$1.StartSharedFileOperationRequest,
+            $1.StartSharedFileOperationResponse>(
         'StartSharedFileOperation',
         startSharedFileOperation_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $0.StartSharedFileOperationRequest.fromBuffer(value),
-        ($0.StartSharedFileOperationResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.GetSharedFileResultRequest,
-            $0.GetSharedFileResultResponse>(
+            $1.StartSharedFileOperationRequest.fromBuffer(value),
+        ($1.StartSharedFileOperationResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$1.GetSharedFileResultRequest,
+            $1.GetSharedFileResultResponse>(
         'GetSharedFileResult',
         getSharedFileResult_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $0.GetSharedFileResultRequest.fromBuffer(value),
-        ($0.GetSharedFileResultResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.ListNodeRevocationTargetsRequest,
-            $1.ListNodeRevocationTargetsResponse>(
+            $1.GetSharedFileResultRequest.fromBuffer(value),
+        ($1.GetSharedFileResultResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.ListNodeRevocationTargetsRequest,
+            $2.ListNodeRevocationTargetsResponse>(
         'ListNodeRevocationTargets',
         listNodeRevocationTargets_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.ListNodeRevocationTargetsRequest.fromBuffer(value),
-        ($1.ListNodeRevocationTargetsResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.RevokeNodeAccessRequest,
-            $1.RevokeNodeAccessResponse>(
+            $2.ListNodeRevocationTargetsRequest.fromBuffer(value),
+        ($2.ListNodeRevocationTargetsResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.RevokeNodeAccessRequest,
+            $2.RevokeNodeAccessResponse>(
         'RevokeNodeAccess',
         revokeNodeAccess_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.RevokeNodeAccessRequest.fromBuffer(value),
-        ($1.RevokeNodeAccessResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.GetNodeRevocationRequest,
-            $1.GetNodeRevocationResponse>(
+            $2.RevokeNodeAccessRequest.fromBuffer(value),
+        ($2.RevokeNodeAccessResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.GetNodeRevocationRequest,
+            $2.GetNodeRevocationResponse>(
         'GetNodeRevocation',
         getNodeRevocation_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.GetNodeRevocationRequest.fromBuffer(value),
-        ($1.GetNodeRevocationResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.GetRuntimeInfoRequest,
-            $1.GetRuntimeInfoResponse>(
+            $2.GetNodeRevocationRequest.fromBuffer(value),
+        ($2.GetNodeRevocationResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.GetRuntimeInfoRequest,
+            $2.GetRuntimeInfoResponse>(
         'GetRuntimeInfo',
         getRuntimeInfo_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.GetRuntimeInfoRequest.fromBuffer(value),
-        ($1.GetRuntimeInfoResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.GetStatusRequest, $1.GetStatusResponse>(
+            $2.GetRuntimeInfoRequest.fromBuffer(value),
+        ($2.GetRuntimeInfoResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.GetStatusRequest, $2.GetStatusResponse>(
         'GetStatus',
         getStatus_Pre,
         false,
         false,
-        ($core.List<$core.int> value) => $1.GetStatusRequest.fromBuffer(value),
-        ($1.GetStatusResponse value) => value.writeToBuffer()));
+        ($core.List<$core.int> value) => $2.GetStatusRequest.fromBuffer(value),
+        ($2.GetStatusResponse value) => value.writeToBuffer()));
     $addMethod(
-        $grpc.ServiceMethod<$1.WatchEventsRequest, $1.WatchEventsResponse>(
+        $grpc.ServiceMethod<$2.WatchEventsRequest, $2.WatchEventsResponse>(
             'WatchEvents',
             watchEvents_Pre,
             false,
             true,
             ($core.List<$core.int> value) =>
-                $1.WatchEventsRequest.fromBuffer(value),
-            ($1.WatchEventsResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.EnrollRequest, $1.EnrollResponse>(
+                $2.WatchEventsRequest.fromBuffer(value),
+            ($2.WatchEventsResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.EnrollRequest, $2.EnrollResponse>(
         'Enroll',
         enroll_Pre,
         false,
         false,
-        ($core.List<$core.int> value) => $1.EnrollRequest.fromBuffer(value),
-        ($1.EnrollResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.GetEnrollmentAttemptRequest,
-            $1.GetEnrollmentAttemptResponse>(
+        ($core.List<$core.int> value) => $2.EnrollRequest.fromBuffer(value),
+        ($2.EnrollResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.GetEnrollmentAttemptRequest,
+            $2.GetEnrollmentAttemptResponse>(
         'GetEnrollmentAttempt',
         getEnrollmentAttempt_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.GetEnrollmentAttemptRequest.fromBuffer(value),
-        ($1.GetEnrollmentAttemptResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.ListEnrollmentTargetsRequest,
-            $1.ListEnrollmentTargetsResponse>(
+            $2.GetEnrollmentAttemptRequest.fromBuffer(value),
+        ($2.GetEnrollmentAttemptResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.ListEnrollmentTargetsRequest,
+            $2.ListEnrollmentTargetsResponse>(
         'ListEnrollmentTargets',
         listEnrollmentTargets_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.ListEnrollmentTargetsRequest.fromBuffer(value),
-        ($1.ListEnrollmentTargetsResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.SelectEnrollmentTargetRequest,
-            $1.SelectEnrollmentTargetResponse>(
+            $2.ListEnrollmentTargetsRequest.fromBuffer(value),
+        ($2.ListEnrollmentTargetsResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.SelectEnrollmentTargetRequest,
+            $2.SelectEnrollmentTargetResponse>(
         'SelectEnrollmentTarget',
         selectEnrollmentTarget_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.SelectEnrollmentTargetRequest.fromBuffer(value),
-        ($1.SelectEnrollmentTargetResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.CancelEnrollmentAttemptRequest,
-            $1.CancelEnrollmentAttemptResponse>(
+            $2.SelectEnrollmentTargetRequest.fromBuffer(value),
+        ($2.SelectEnrollmentTargetResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.CancelEnrollmentAttemptRequest,
+            $2.CancelEnrollmentAttemptResponse>(
         'CancelEnrollmentAttempt',
         cancelEnrollmentAttempt_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.CancelEnrollmentAttemptRequest.fromBuffer(value),
-        ($1.CancelEnrollmentAttemptResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.ConnectRequest, $1.ConnectResponse>(
+            $2.CancelEnrollmentAttemptRequest.fromBuffer(value),
+        ($2.CancelEnrollmentAttemptResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.ConnectRequest, $2.ConnectResponse>(
         'Connect',
         connect_Pre,
         false,
         false,
-        ($core.List<$core.int> value) => $1.ConnectRequest.fromBuffer(value),
-        ($1.ConnectResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.DisconnectRequest, $1.DisconnectResponse>(
+        ($core.List<$core.int> value) => $2.ConnectRequest.fromBuffer(value),
+        ($2.ConnectResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.DisconnectRequest, $2.DisconnectResponse>(
         'Disconnect',
         disconnect_Pre,
         false,
         false,
-        ($core.List<$core.int> value) => $1.DisconnectRequest.fromBuffer(value),
-        ($1.DisconnectResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.GetServerIdentityRequest,
-            $1.GetServerIdentityResponse>(
+        ($core.List<$core.int> value) => $2.DisconnectRequest.fromBuffer(value),
+        ($2.DisconnectResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.GetServerIdentityRequest,
+            $2.GetServerIdentityResponse>(
         'GetServerIdentity',
         getServerIdentity_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.GetServerIdentityRequest.fromBuffer(value),
-        ($1.GetServerIdentityResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.TrustServerIdentityRequest,
-            $1.TrustServerIdentityResponse>(
+            $2.GetServerIdentityRequest.fromBuffer(value),
+        ($2.GetServerIdentityResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.TrustServerIdentityRequest,
+            $2.TrustServerIdentityResponse>(
         'TrustServerIdentity',
         trustServerIdentity_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.TrustServerIdentityRequest.fromBuffer(value),
-        ($1.TrustServerIdentityResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.LogoutRequest, $1.LogoutResponse>(
+            $2.TrustServerIdentityRequest.fromBuffer(value),
+        ($2.TrustServerIdentityResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.LogoutRequest, $2.LogoutResponse>(
         'Logout',
         logout_Pre,
         false,
         false,
-        ($core.List<$core.int> value) => $1.LogoutRequest.fromBuffer(value),
-        ($1.LogoutResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.ForgetLocalEnrollmentRequest,
-            $1.ForgetLocalEnrollmentResponse>(
+        ($core.List<$core.int> value) => $2.LogoutRequest.fromBuffer(value),
+        ($2.LogoutResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.ForgetLocalEnrollmentRequest,
+            $2.ForgetLocalEnrollmentResponse>(
         'ForgetLocalEnrollment',
         forgetLocalEnrollment_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.ForgetLocalEnrollmentRequest.fromBuffer(value),
-        ($1.ForgetLocalEnrollmentResponse value) => value.writeToBuffer()));
+            $2.ForgetLocalEnrollmentRequest.fromBuffer(value),
+        ($2.ForgetLocalEnrollmentResponse value) => value.writeToBuffer()));
     $addMethod(
-        $grpc.ServiceMethod<$1.ListNetworksRequest, $1.ListNetworksResponse>(
+        $grpc.ServiceMethod<$2.ListNetworksRequest, $2.ListNetworksResponse>(
             'ListNetworks',
             listNetworks_Pre,
             false,
             false,
             ($core.List<$core.int> value) =>
-                $1.ListNetworksRequest.fromBuffer(value),
-            ($1.ListNetworksResponse value) => value.writeToBuffer()));
+                $2.ListNetworksRequest.fromBuffer(value),
+            ($2.ListNetworksResponse value) => value.writeToBuffer()));
     $addMethod(
-        $grpc.ServiceMethod<$1.SelectNetworkRequest, $1.SelectNetworkResponse>(
+        $grpc.ServiceMethod<$2.SelectNetworkRequest, $2.SelectNetworkResponse>(
             'SelectNetwork',
             selectNetwork_Pre,
             false,
             false,
             ($core.List<$core.int> value) =>
-                $1.SelectNetworkRequest.fromBuffer(value),
-            ($1.SelectNetworkResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.ListPeersRequest, $1.ListPeersResponse>(
+                $2.SelectNetworkRequest.fromBuffer(value),
+            ($2.SelectNetworkResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.ListPeersRequest, $2.ListPeersResponse>(
         'ListPeers',
         listPeers_Pre,
         false,
         false,
-        ($core.List<$core.int> value) => $1.ListPeersRequest.fromBuffer(value),
-        ($1.ListPeersResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.GetDiagnosticsRequest,
-            $1.GetDiagnosticsResponse>(
+        ($core.List<$core.int> value) => $2.ListPeersRequest.fromBuffer(value),
+        ($2.ListPeersResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.GetDiagnosticsRequest,
+            $2.GetDiagnosticsResponse>(
         'GetDiagnostics',
         getDiagnostics_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.GetDiagnosticsRequest.fromBuffer(value),
-        ($1.GetDiagnosticsResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.CreateDiagnosticsBundleRequest,
-            $1.CreateDiagnosticsBundleResponse>(
+            $2.GetDiagnosticsRequest.fromBuffer(value),
+        ($2.GetDiagnosticsResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.CreateDiagnosticsBundleRequest,
+            $2.CreateDiagnosticsBundleResponse>(
         'CreateDiagnosticsBundle',
         createDiagnosticsBundle_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.CreateDiagnosticsBundleRequest.fromBuffer(value),
-        ($1.CreateDiagnosticsBundleResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.ReadDiagnosticsBundleRequest,
-            $1.ReadDiagnosticsBundleResponse>(
+            $2.CreateDiagnosticsBundleRequest.fromBuffer(value),
+        ($2.CreateDiagnosticsBundleResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.ReadDiagnosticsBundleRequest,
+            $2.ReadDiagnosticsBundleResponse>(
         'ReadDiagnosticsBundle',
         readDiagnosticsBundle_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.ReadDiagnosticsBundleRequest.fromBuffer(value),
-        ($1.ReadDiagnosticsBundleResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.ListRecentLogsRequest,
-            $1.ListRecentLogsResponse>(
+            $2.ReadDiagnosticsBundleRequest.fromBuffer(value),
+        ($2.ReadDiagnosticsBundleResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.ListRecentLogsRequest,
+            $2.ListRecentLogsResponse>(
         'ListRecentLogs',
         listRecentLogs_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.ListRecentLogsRequest.fromBuffer(value),
-        ($1.ListRecentLogsResponse value) => value.writeToBuffer()));
+            $2.ListRecentLogsRequest.fromBuffer(value),
+        ($2.ListRecentLogsResponse value) => value.writeToBuffer()));
     $addMethod(
-        $grpc.ServiceMethod<$1.ListProfilesRequest, $1.ListProfilesResponse>(
+        $grpc.ServiceMethod<$2.ListProfilesRequest, $2.ListProfilesResponse>(
             'ListProfiles',
             listProfiles_Pre,
             false,
             false,
             ($core.List<$core.int> value) =>
-                $1.ListProfilesRequest.fromBuffer(value),
-            ($1.ListProfilesResponse value) => value.writeToBuffer()));
+                $2.ListProfilesRequest.fromBuffer(value),
+            ($2.ListProfilesResponse value) => value.writeToBuffer()));
     $addMethod(
-        $grpc.ServiceMethod<$1.CreateProfileRequest, $1.CreateProfileResponse>(
+        $grpc.ServiceMethod<$2.CreateProfileRequest, $2.CreateProfileResponse>(
             'CreateProfile',
             createProfile_Pre,
             false,
             false,
             ($core.List<$core.int> value) =>
-                $1.CreateProfileRequest.fromBuffer(value),
-            ($1.CreateProfileResponse value) => value.writeToBuffer()));
+                $2.CreateProfileRequest.fromBuffer(value),
+            ($2.CreateProfileResponse value) => value.writeToBuffer()));
     $addMethod(
-        $grpc.ServiceMethod<$1.SelectProfileRequest, $1.SelectProfileResponse>(
+        $grpc.ServiceMethod<$2.SelectProfileRequest, $2.SelectProfileResponse>(
             'SelectProfile',
             selectProfile_Pre,
             false,
             false,
             ($core.List<$core.int> value) =>
-                $1.SelectProfileRequest.fromBuffer(value),
-            ($1.SelectProfileResponse value) => value.writeToBuffer()));
+                $2.SelectProfileRequest.fromBuffer(value),
+            ($2.SelectProfileResponse value) => value.writeToBuffer()));
     $addMethod(
-        $grpc.ServiceMethod<$1.RenameProfileRequest, $1.RenameProfileResponse>(
+        $grpc.ServiceMethod<$2.RenameProfileRequest, $2.RenameProfileResponse>(
             'RenameProfile',
             renameProfile_Pre,
             false,
             false,
             ($core.List<$core.int> value) =>
-                $1.RenameProfileRequest.fromBuffer(value),
-            ($1.RenameProfileResponse value) => value.writeToBuffer()));
+                $2.RenameProfileRequest.fromBuffer(value),
+            ($2.RenameProfileResponse value) => value.writeToBuffer()));
     $addMethod(
-        $grpc.ServiceMethod<$1.RemoveProfileRequest, $1.RemoveProfileResponse>(
+        $grpc.ServiceMethod<$2.RemoveProfileRequest, $2.RemoveProfileResponse>(
             'RemoveProfile',
             removeProfile_Pre,
             false,
             false,
             ($core.List<$core.int> value) =>
-                $1.RemoveProfileRequest.fromBuffer(value),
-            ($1.RemoveProfileResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.GetSessionRequest, $1.GetSessionResponse>(
+                $2.RemoveProfileRequest.fromBuffer(value),
+            ($2.RemoveProfileResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.GetSessionRequest, $2.GetSessionResponse>(
         'GetSession',
         getSession_Pre,
         false,
         false,
-        ($core.List<$core.int> value) => $1.GetSessionRequest.fromBuffer(value),
-        ($1.GetSessionResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.StartSessionLoginRequest,
-            $1.StartSessionLoginResponse>(
+        ($core.List<$core.int> value) => $2.GetSessionRequest.fromBuffer(value),
+        ($2.GetSessionResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.StartSessionLoginRequest,
+            $2.StartSessionLoginResponse>(
         'StartSessionLogin',
         startSessionLogin_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.StartSessionLoginRequest.fromBuffer(value),
-        ($1.StartSessionLoginResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.GetSessionLoginRequest,
-            $1.GetSessionLoginResponse>(
+            $2.StartSessionLoginRequest.fromBuffer(value),
+        ($2.StartSessionLoginResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.GetSessionLoginRequest,
+            $2.GetSessionLoginResponse>(
         'GetSessionLogin',
         getSessionLogin_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.GetSessionLoginRequest.fromBuffer(value),
-        ($1.GetSessionLoginResponse value) => value.writeToBuffer()));
+            $2.GetSessionLoginRequest.fromBuffer(value),
+        ($2.GetSessionLoginResponse value) => value.writeToBuffer()));
     $addMethod(
-        $grpc.ServiceMethod<$1.ListExitNodesRequest, $1.ListExitNodesResponse>(
+        $grpc.ServiceMethod<$2.ListExitNodesRequest, $2.ListExitNodesResponse>(
             'ListExitNodes',
             listExitNodes_Pre,
             false,
             false,
             ($core.List<$core.int> value) =>
-                $1.ListExitNodesRequest.fromBuffer(value),
-            ($1.ListExitNodesResponse value) => value.writeToBuffer()));
+                $2.ListExitNodesRequest.fromBuffer(value),
+            ($2.ListExitNodesResponse value) => value.writeToBuffer()));
     $addMethod(
-        $grpc.ServiceMethod<$1.GetExitNodeRequest, $1.GetExitNodeResponse>(
+        $grpc.ServiceMethod<$2.GetExitNodeRequest, $2.GetExitNodeResponse>(
             'GetExitNode',
             getExitNode_Pre,
             false,
             false,
             ($core.List<$core.int> value) =>
-                $1.GetExitNodeRequest.fromBuffer(value),
-            ($1.GetExitNodeResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.SelectExitNodeRequest,
-            $1.SelectExitNodeResponse>(
+                $2.GetExitNodeRequest.fromBuffer(value),
+            ($2.GetExitNodeResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.SelectExitNodeRequest,
+            $2.SelectExitNodeResponse>(
         'SelectExitNode',
         selectExitNode_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.SelectExitNodeRequest.fromBuffer(value),
-        ($1.SelectExitNodeResponse value) => value.writeToBuffer()));
+            $2.SelectExitNodeRequest.fromBuffer(value),
+        ($2.SelectExitNodeResponse value) => value.writeToBuffer()));
     $addMethod(
-        $grpc.ServiceMethod<$1.ClearExitNodeRequest, $1.ClearExitNodeResponse>(
+        $grpc.ServiceMethod<$2.ClearExitNodeRequest, $2.ClearExitNodeResponse>(
             'ClearExitNode',
             clearExitNode_Pre,
             false,
             false,
             ($core.List<$core.int> value) =>
-                $1.ClearExitNodeRequest.fromBuffer(value),
-            ($1.ClearExitNodeResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.GetPreferencesRequest,
-            $1.GetPreferencesResponse>(
+                $2.ClearExitNodeRequest.fromBuffer(value),
+            ($2.ClearExitNodeResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.GetPreferencesRequest,
+            $2.GetPreferencesResponse>(
         'GetPreferences',
         getPreferences_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.GetPreferencesRequest.fromBuffer(value),
-        ($1.GetPreferencesResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.SetPreferencesRequest,
-            $1.SetPreferencesResponse>(
+            $2.GetPreferencesRequest.fromBuffer(value),
+        ($2.GetPreferencesResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.SetPreferencesRequest,
+            $2.SetPreferencesResponse>(
         'SetPreferences',
         setPreferences_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.SetPreferencesRequest.fromBuffer(value),
-        ($1.SetPreferencesResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.ResetPreferencesRequest,
-            $1.ResetPreferencesResponse>(
+            $2.SetPreferencesRequest.fromBuffer(value),
+        ($2.SetPreferencesResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.ResetPreferencesRequest,
+            $2.ResetPreferencesResponse>(
         'ResetPreferences',
         resetPreferences_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.ResetPreferencesRequest.fromBuffer(value),
-        ($1.ResetPreferencesResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.ListManagedSettingsRequest,
-            $1.ListManagedSettingsResponse>(
+            $2.ResetPreferencesRequest.fromBuffer(value),
+        ($2.ResetPreferencesResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.ListManagedSettingsRequest,
+            $2.ListManagedSettingsResponse>(
         'ListManagedSettings',
         listManagedSettings_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.ListManagedSettingsRequest.fromBuffer(value),
-        ($1.ListManagedSettingsResponse value) => value.writeToBuffer()));
+            $2.ListManagedSettingsRequest.fromBuffer(value),
+        ($2.ListManagedSettingsResponse value) => value.writeToBuffer()));
     $addMethod(
-        $grpc.ServiceMethod<$1.ListResourcesRequest, $1.ListResourcesResponse>(
+        $grpc.ServiceMethod<$2.ListResourcesRequest, $2.ListResourcesResponse>(
             'ListResources',
             listResources_Pre,
             false,
             false,
             ($core.List<$core.int> value) =>
-                $1.ListResourcesRequest.fromBuffer(value),
-            ($1.ListResourcesResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.SetResourceEnabledRequest,
-            $1.SetResourceEnabledResponse>(
+                $2.ListResourcesRequest.fromBuffer(value),
+            ($2.ListResourcesResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.SetResourceEnabledRequest,
+            $2.SetResourceEnabledResponse>(
         'SetResourceEnabled',
         setResourceEnabled_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.SetResourceEnabledRequest.fromBuffer(value),
-        ($1.SetResourceEnabledResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.NotifyLifecycleRequest,
-            $1.NotifyLifecycleResponse>(
+            $2.SetResourceEnabledRequest.fromBuffer(value),
+        ($2.SetResourceEnabledResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.NotifyLifecycleRequest,
+            $2.NotifyLifecycleResponse>(
         'NotifyLifecycle',
         notifyLifecycle_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.NotifyLifecycleRequest.fromBuffer(value),
-        ($1.NotifyLifecycleResponse value) => value.writeToBuffer()));
+            $2.NotifyLifecycleRequest.fromBuffer(value),
+        ($2.NotifyLifecycleResponse value) => value.writeToBuffer()));
     $addMethod(
-        $grpc.ServiceMethod<$1.GetUpdateInfoRequest, $1.GetUpdateInfoResponse>(
+        $grpc.ServiceMethod<$2.GetUpdateInfoRequest, $2.GetUpdateInfoResponse>(
             'GetUpdateInfo',
             getUpdateInfo_Pre,
             false,
             false,
             ($core.List<$core.int> value) =>
-                $1.GetUpdateInfoRequest.fromBuffer(value),
-            ($1.GetUpdateInfoResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$1.GetSupportInfoRequest,
-            $1.GetSupportInfoResponse>(
+                $2.GetUpdateInfoRequest.fromBuffer(value),
+            ($2.GetUpdateInfoResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$2.GetSupportInfoRequest,
+            $2.GetSupportInfoResponse>(
         'GetSupportInfo',
         getSupportInfo_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $1.GetSupportInfoRequest.fromBuffer(value),
-        ($1.GetSupportInfoResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$2.ListDashboardSpacesRequest,
-            $2.ListDashboardSpacesResponse>(
+            $2.GetSupportInfoRequest.fromBuffer(value),
+        ($2.GetSupportInfoResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$3.ListDashboardSpacesRequest,
+            $3.ListDashboardSpacesResponse>(
         'ListDashboardSpaces',
         listDashboardSpaces_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $2.ListDashboardSpacesRequest.fromBuffer(value),
-        ($2.ListDashboardSpacesResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$2.GetDashboardBoardRequest,
-            $2.GetDashboardBoardResponse>(
+            $3.ListDashboardSpacesRequest.fromBuffer(value),
+        ($3.ListDashboardSpacesResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$3.GetDashboardBoardRequest,
+            $3.GetDashboardBoardResponse>(
         'GetDashboardBoard',
         getDashboardBoard_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $2.GetDashboardBoardRequest.fromBuffer(value),
-        ($2.GetDashboardBoardResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$2.ReplaceDashboardBoardRequest,
-            $2.ReplaceDashboardBoardResponse>(
+            $3.GetDashboardBoardRequest.fromBuffer(value),
+        ($3.GetDashboardBoardResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$3.ReplaceDashboardBoardRequest,
+            $3.ReplaceDashboardBoardResponse>(
         'ReplaceDashboardBoard',
         replaceDashboardBoard_Pre,
         false,
         false,
         ($core.List<$core.int> value) =>
-            $2.ReplaceDashboardBoardRequest.fromBuffer(value),
-        ($2.ReplaceDashboardBoardResponse value) => value.writeToBuffer()));
+            $3.ReplaceDashboardBoardRequest.fromBuffer(value),
+        ($3.ReplaceDashboardBoardResponse value) => value.writeToBuffer()));
   }
 
-  $async.Future<$0.StartFileTransferResponse> startFileTransfer_Pre(
+  $async.Future<$0.ListRemoteAccessOptionsResponse> listRemoteAccessOptions_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$0.StartFileTransferRequest> $request) async {
+      $async.Future<$0.ListRemoteAccessOptionsRequest> $request) async {
+    return listRemoteAccessOptions($call, await $request);
+  }
+
+  $async.Future<$0.ListRemoteAccessOptionsResponse> listRemoteAccessOptions(
+      $grpc.ServiceCall call, $0.ListRemoteAccessOptionsRequest request);
+
+  $async.Future<$0.PrepareRemoteAccessResponse> prepareRemoteAccess_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.PrepareRemoteAccessRequest> $request) async {
+    return prepareRemoteAccess($call, await $request);
+  }
+
+  $async.Future<$0.PrepareRemoteAccessResponse> prepareRemoteAccess(
+      $grpc.ServiceCall call, $0.PrepareRemoteAccessRequest request);
+
+  $async.Future<$0.SubmitRemoteAccessCodeResponse> submitRemoteAccessCode_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.SubmitRemoteAccessCodeRequest> $request) async {
+    return submitRemoteAccessCode($call, await $request);
+  }
+
+  $async.Future<$0.SubmitRemoteAccessCodeResponse> submitRemoteAccessCode(
+      $grpc.ServiceCall call, $0.SubmitRemoteAccessCodeRequest request);
+
+  $async.Future<$0.ActivateRemoteAccessResponse> activateRemoteAccess_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.ActivateRemoteAccessRequest> $request) async {
+    return activateRemoteAccess($call, await $request);
+  }
+
+  $async.Future<$0.ActivateRemoteAccessResponse> activateRemoteAccess(
+      $grpc.ServiceCall call, $0.ActivateRemoteAccessRequest request);
+
+  $async.Future<$0.GetRemoteAccessStateResponse> getRemoteAccessState_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.GetRemoteAccessStateRequest> $request) async {
+    return getRemoteAccessState($call, await $request);
+  }
+
+  $async.Future<$0.GetRemoteAccessStateResponse> getRemoteAccessState(
+      $grpc.ServiceCall call, $0.GetRemoteAccessStateRequest request);
+
+  $async.Stream<$0.OpenRemoteAccessStreamResponse> openRemoteAccessStream(
+      $grpc.ServiceCall call,
+      $async.Stream<$0.OpenRemoteAccessStreamRequest> request);
+
+  $async.Future<$0.CloseRemoteAccessResponse> closeRemoteAccess_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.CloseRemoteAccessRequest> $request) async {
+    return closeRemoteAccess($call, await $request);
+  }
+
+  $async.Future<$0.CloseRemoteAccessResponse> closeRemoteAccess(
+      $grpc.ServiceCall call, $0.CloseRemoteAccessRequest request);
+
+  $async.Future<$1.StartFileTransferResponse> startFileTransfer_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$1.StartFileTransferRequest> $request) async {
     return startFileTransfer($call, await $request);
   }
 
-  $async.Future<$0.StartFileTransferResponse> startFileTransfer(
-      $grpc.ServiceCall call, $0.StartFileTransferRequest request);
+  $async.Future<$1.StartFileTransferResponse> startFileTransfer(
+      $grpc.ServiceCall call, $1.StartFileTransferRequest request);
 
-  $async.Future<$0.GetFileTransferResponse> getFileTransfer_Pre(
+  $async.Future<$1.GetFileTransferResponse> getFileTransfer_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$0.GetFileTransferRequest> $request) async {
+      $async.Future<$1.GetFileTransferRequest> $request) async {
     return getFileTransfer($call, await $request);
   }
 
-  $async.Future<$0.GetFileTransferResponse> getFileTransfer(
-      $grpc.ServiceCall call, $0.GetFileTransferRequest request);
+  $async.Future<$1.GetFileTransferResponse> getFileTransfer(
+      $grpc.ServiceCall call, $1.GetFileTransferRequest request);
 
-  $async.Future<$0.ListFileTransfersResponse> listFileTransfers_Pre(
+  $async.Future<$1.ListFileTransfersResponse> listFileTransfers_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$0.ListFileTransfersRequest> $request) async {
+      $async.Future<$1.ListFileTransfersRequest> $request) async {
     return listFileTransfers($call, await $request);
   }
 
-  $async.Future<$0.ListFileTransfersResponse> listFileTransfers(
-      $grpc.ServiceCall call, $0.ListFileTransfersRequest request);
+  $async.Future<$1.ListFileTransfersResponse> listFileTransfers(
+      $grpc.ServiceCall call, $1.ListFileTransfersRequest request);
 
-  $async.Future<$0.CancelFileTransferResponse> cancelFileTransfer_Pre(
+  $async.Future<$1.CancelFileTransferResponse> cancelFileTransfer_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$0.CancelFileTransferRequest> $request) async {
+      $async.Future<$1.CancelFileTransferRequest> $request) async {
     return cancelFileTransfer($call, await $request);
   }
 
-  $async.Future<$0.CancelFileTransferResponse> cancelFileTransfer(
-      $grpc.ServiceCall call, $0.CancelFileTransferRequest request);
+  $async.Future<$1.CancelFileTransferResponse> cancelFileTransfer(
+      $grpc.ServiceCall call, $1.CancelFileTransferRequest request);
 
-  $async.Future<$0.SetSharedFolderGrantResponse> setSharedFolderGrant_Pre(
+  $async.Future<$1.SetSharedFolderGrantResponse> setSharedFolderGrant_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$0.SetSharedFolderGrantRequest> $request) async {
+      $async.Future<$1.SetSharedFolderGrantRequest> $request) async {
     return setSharedFolderGrant($call, await $request);
   }
 
-  $async.Future<$0.SetSharedFolderGrantResponse> setSharedFolderGrant(
-      $grpc.ServiceCall call, $0.SetSharedFolderGrantRequest request);
+  $async.Future<$1.SetSharedFolderGrantResponse> setSharedFolderGrant(
+      $grpc.ServiceCall call, $1.SetSharedFolderGrantRequest request);
 
-  $async.Future<$0.RevokeSharedFolderGrantResponse> revokeSharedFolderGrant_Pre(
+  $async.Future<$1.RevokeSharedFolderGrantResponse> revokeSharedFolderGrant_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$0.RevokeSharedFolderGrantRequest> $request) async {
+      $async.Future<$1.RevokeSharedFolderGrantRequest> $request) async {
     return revokeSharedFolderGrant($call, await $request);
   }
 
-  $async.Future<$0.RevokeSharedFolderGrantResponse> revokeSharedFolderGrant(
-      $grpc.ServiceCall call, $0.RevokeSharedFolderGrantRequest request);
+  $async.Future<$1.RevokeSharedFolderGrantResponse> revokeSharedFolderGrant(
+      $grpc.ServiceCall call, $1.RevokeSharedFolderGrantRequest request);
 
-  $async.Future<$0.ListSharedFolderGrantsResponse> listSharedFolderGrants_Pre(
+  $async.Future<$1.ListSharedFolderGrantsResponse> listSharedFolderGrants_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$0.ListSharedFolderGrantsRequest> $request) async {
+      $async.Future<$1.ListSharedFolderGrantsRequest> $request) async {
     return listSharedFolderGrants($call, await $request);
   }
 
-  $async.Future<$0.ListSharedFolderGrantsResponse> listSharedFolderGrants(
-      $grpc.ServiceCall call, $0.ListSharedFolderGrantsRequest request);
+  $async.Future<$1.ListSharedFolderGrantsResponse> listSharedFolderGrants(
+      $grpc.ServiceCall call, $1.ListSharedFolderGrantsRequest request);
 
-  $async.Future<$0.ListSharedFolderEntriesResponse> listSharedFolderEntries_Pre(
+  $async.Future<$1.ListSharedFolderEntriesResponse> listSharedFolderEntries_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$0.ListSharedFolderEntriesRequest> $request) async {
+      $async.Future<$1.ListSharedFolderEntriesRequest> $request) async {
     return listSharedFolderEntries($call, await $request);
   }
 
-  $async.Future<$0.ListSharedFolderEntriesResponse> listSharedFolderEntries(
-      $grpc.ServiceCall call, $0.ListSharedFolderEntriesRequest request);
+  $async.Future<$1.ListSharedFolderEntriesResponse> listSharedFolderEntries(
+      $grpc.ServiceCall call, $1.ListSharedFolderEntriesRequest request);
 
-  $async.Future<$0.StartSharedFileOperationResponse>
+  $async.Future<$1.StartSharedFileOperationResponse>
       startSharedFileOperation_Pre($grpc.ServiceCall $call,
-          $async.Future<$0.StartSharedFileOperationRequest> $request) async {
+          $async.Future<$1.StartSharedFileOperationRequest> $request) async {
     return startSharedFileOperation($call, await $request);
   }
 
-  $async.Future<$0.StartSharedFileOperationResponse> startSharedFileOperation(
-      $grpc.ServiceCall call, $0.StartSharedFileOperationRequest request);
+  $async.Future<$1.StartSharedFileOperationResponse> startSharedFileOperation(
+      $grpc.ServiceCall call, $1.StartSharedFileOperationRequest request);
 
-  $async.Future<$0.GetSharedFileResultResponse> getSharedFileResult_Pre(
+  $async.Future<$1.GetSharedFileResultResponse> getSharedFileResult_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$0.GetSharedFileResultRequest> $request) async {
+      $async.Future<$1.GetSharedFileResultRequest> $request) async {
     return getSharedFileResult($call, await $request);
   }
 
-  $async.Future<$0.GetSharedFileResultResponse> getSharedFileResult(
-      $grpc.ServiceCall call, $0.GetSharedFileResultRequest request);
+  $async.Future<$1.GetSharedFileResultResponse> getSharedFileResult(
+      $grpc.ServiceCall call, $1.GetSharedFileResultRequest request);
 
-  $async.Future<$1.ListNodeRevocationTargetsResponse>
+  $async.Future<$2.ListNodeRevocationTargetsResponse>
       listNodeRevocationTargets_Pre($grpc.ServiceCall $call,
-          $async.Future<$1.ListNodeRevocationTargetsRequest> $request) async {
+          $async.Future<$2.ListNodeRevocationTargetsRequest> $request) async {
     return listNodeRevocationTargets($call, await $request);
   }
 
-  $async.Future<$1.ListNodeRevocationTargetsResponse> listNodeRevocationTargets(
-      $grpc.ServiceCall call, $1.ListNodeRevocationTargetsRequest request);
+  $async.Future<$2.ListNodeRevocationTargetsResponse> listNodeRevocationTargets(
+      $grpc.ServiceCall call, $2.ListNodeRevocationTargetsRequest request);
 
-  $async.Future<$1.RevokeNodeAccessResponse> revokeNodeAccess_Pre(
+  $async.Future<$2.RevokeNodeAccessResponse> revokeNodeAccess_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.RevokeNodeAccessRequest> $request) async {
+      $async.Future<$2.RevokeNodeAccessRequest> $request) async {
     return revokeNodeAccess($call, await $request);
   }
 
-  $async.Future<$1.RevokeNodeAccessResponse> revokeNodeAccess(
-      $grpc.ServiceCall call, $1.RevokeNodeAccessRequest request);
+  $async.Future<$2.RevokeNodeAccessResponse> revokeNodeAccess(
+      $grpc.ServiceCall call, $2.RevokeNodeAccessRequest request);
 
-  $async.Future<$1.GetNodeRevocationResponse> getNodeRevocation_Pre(
+  $async.Future<$2.GetNodeRevocationResponse> getNodeRevocation_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.GetNodeRevocationRequest> $request) async {
+      $async.Future<$2.GetNodeRevocationRequest> $request) async {
     return getNodeRevocation($call, await $request);
   }
 
-  $async.Future<$1.GetNodeRevocationResponse> getNodeRevocation(
-      $grpc.ServiceCall call, $1.GetNodeRevocationRequest request);
+  $async.Future<$2.GetNodeRevocationResponse> getNodeRevocation(
+      $grpc.ServiceCall call, $2.GetNodeRevocationRequest request);
 
-  $async.Future<$1.GetRuntimeInfoResponse> getRuntimeInfo_Pre(
+  $async.Future<$2.GetRuntimeInfoResponse> getRuntimeInfo_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.GetRuntimeInfoRequest> $request) async {
+      $async.Future<$2.GetRuntimeInfoRequest> $request) async {
     return getRuntimeInfo($call, await $request);
   }
 
-  $async.Future<$1.GetRuntimeInfoResponse> getRuntimeInfo(
-      $grpc.ServiceCall call, $1.GetRuntimeInfoRequest request);
+  $async.Future<$2.GetRuntimeInfoResponse> getRuntimeInfo(
+      $grpc.ServiceCall call, $2.GetRuntimeInfoRequest request);
 
-  $async.Future<$1.GetStatusResponse> getStatus_Pre($grpc.ServiceCall $call,
-      $async.Future<$1.GetStatusRequest> $request) async {
+  $async.Future<$2.GetStatusResponse> getStatus_Pre($grpc.ServiceCall $call,
+      $async.Future<$2.GetStatusRequest> $request) async {
     return getStatus($call, await $request);
   }
 
-  $async.Future<$1.GetStatusResponse> getStatus(
-      $grpc.ServiceCall call, $1.GetStatusRequest request);
+  $async.Future<$2.GetStatusResponse> getStatus(
+      $grpc.ServiceCall call, $2.GetStatusRequest request);
 
-  $async.Stream<$1.WatchEventsResponse> watchEvents_Pre($grpc.ServiceCall $call,
-      $async.Future<$1.WatchEventsRequest> $request) async* {
+  $async.Stream<$2.WatchEventsResponse> watchEvents_Pre($grpc.ServiceCall $call,
+      $async.Future<$2.WatchEventsRequest> $request) async* {
     yield* watchEvents($call, await $request);
   }
 
-  $async.Stream<$1.WatchEventsResponse> watchEvents(
-      $grpc.ServiceCall call, $1.WatchEventsRequest request);
+  $async.Stream<$2.WatchEventsResponse> watchEvents(
+      $grpc.ServiceCall call, $2.WatchEventsRequest request);
 
-  $async.Future<$1.EnrollResponse> enroll_Pre(
-      $grpc.ServiceCall $call, $async.Future<$1.EnrollRequest> $request) async {
+  $async.Future<$2.EnrollResponse> enroll_Pre(
+      $grpc.ServiceCall $call, $async.Future<$2.EnrollRequest> $request) async {
     return enroll($call, await $request);
   }
 
-  $async.Future<$1.EnrollResponse> enroll(
-      $grpc.ServiceCall call, $1.EnrollRequest request);
+  $async.Future<$2.EnrollResponse> enroll(
+      $grpc.ServiceCall call, $2.EnrollRequest request);
 
-  $async.Future<$1.GetEnrollmentAttemptResponse> getEnrollmentAttempt_Pre(
+  $async.Future<$2.GetEnrollmentAttemptResponse> getEnrollmentAttempt_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.GetEnrollmentAttemptRequest> $request) async {
+      $async.Future<$2.GetEnrollmentAttemptRequest> $request) async {
     return getEnrollmentAttempt($call, await $request);
   }
 
-  $async.Future<$1.GetEnrollmentAttemptResponse> getEnrollmentAttempt(
-      $grpc.ServiceCall call, $1.GetEnrollmentAttemptRequest request);
+  $async.Future<$2.GetEnrollmentAttemptResponse> getEnrollmentAttempt(
+      $grpc.ServiceCall call, $2.GetEnrollmentAttemptRequest request);
 
-  $async.Future<$1.ListEnrollmentTargetsResponse> listEnrollmentTargets_Pre(
+  $async.Future<$2.ListEnrollmentTargetsResponse> listEnrollmentTargets_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.ListEnrollmentTargetsRequest> $request) async {
+      $async.Future<$2.ListEnrollmentTargetsRequest> $request) async {
     return listEnrollmentTargets($call, await $request);
   }
 
-  $async.Future<$1.ListEnrollmentTargetsResponse> listEnrollmentTargets(
-      $grpc.ServiceCall call, $1.ListEnrollmentTargetsRequest request);
+  $async.Future<$2.ListEnrollmentTargetsResponse> listEnrollmentTargets(
+      $grpc.ServiceCall call, $2.ListEnrollmentTargetsRequest request);
 
-  $async.Future<$1.SelectEnrollmentTargetResponse> selectEnrollmentTarget_Pre(
+  $async.Future<$2.SelectEnrollmentTargetResponse> selectEnrollmentTarget_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.SelectEnrollmentTargetRequest> $request) async {
+      $async.Future<$2.SelectEnrollmentTargetRequest> $request) async {
     return selectEnrollmentTarget($call, await $request);
   }
 
-  $async.Future<$1.SelectEnrollmentTargetResponse> selectEnrollmentTarget(
-      $grpc.ServiceCall call, $1.SelectEnrollmentTargetRequest request);
+  $async.Future<$2.SelectEnrollmentTargetResponse> selectEnrollmentTarget(
+      $grpc.ServiceCall call, $2.SelectEnrollmentTargetRequest request);
 
-  $async.Future<$1.CancelEnrollmentAttemptResponse> cancelEnrollmentAttempt_Pre(
+  $async.Future<$2.CancelEnrollmentAttemptResponse> cancelEnrollmentAttempt_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.CancelEnrollmentAttemptRequest> $request) async {
+      $async.Future<$2.CancelEnrollmentAttemptRequest> $request) async {
     return cancelEnrollmentAttempt($call, await $request);
   }
 
-  $async.Future<$1.CancelEnrollmentAttemptResponse> cancelEnrollmentAttempt(
-      $grpc.ServiceCall call, $1.CancelEnrollmentAttemptRequest request);
+  $async.Future<$2.CancelEnrollmentAttemptResponse> cancelEnrollmentAttempt(
+      $grpc.ServiceCall call, $2.CancelEnrollmentAttemptRequest request);
 
-  $async.Future<$1.ConnectResponse> connect_Pre($grpc.ServiceCall $call,
-      $async.Future<$1.ConnectRequest> $request) async {
+  $async.Future<$2.ConnectResponse> connect_Pre($grpc.ServiceCall $call,
+      $async.Future<$2.ConnectRequest> $request) async {
     return connect($call, await $request);
   }
 
-  $async.Future<$1.ConnectResponse> connect(
-      $grpc.ServiceCall call, $1.ConnectRequest request);
+  $async.Future<$2.ConnectResponse> connect(
+      $grpc.ServiceCall call, $2.ConnectRequest request);
 
-  $async.Future<$1.DisconnectResponse> disconnect_Pre($grpc.ServiceCall $call,
-      $async.Future<$1.DisconnectRequest> $request) async {
+  $async.Future<$2.DisconnectResponse> disconnect_Pre($grpc.ServiceCall $call,
+      $async.Future<$2.DisconnectRequest> $request) async {
     return disconnect($call, await $request);
   }
 
-  $async.Future<$1.DisconnectResponse> disconnect(
-      $grpc.ServiceCall call, $1.DisconnectRequest request);
+  $async.Future<$2.DisconnectResponse> disconnect(
+      $grpc.ServiceCall call, $2.DisconnectRequest request);
 
-  $async.Future<$1.GetServerIdentityResponse> getServerIdentity_Pre(
+  $async.Future<$2.GetServerIdentityResponse> getServerIdentity_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.GetServerIdentityRequest> $request) async {
+      $async.Future<$2.GetServerIdentityRequest> $request) async {
     return getServerIdentity($call, await $request);
   }
 
-  $async.Future<$1.GetServerIdentityResponse> getServerIdentity(
-      $grpc.ServiceCall call, $1.GetServerIdentityRequest request);
+  $async.Future<$2.GetServerIdentityResponse> getServerIdentity(
+      $grpc.ServiceCall call, $2.GetServerIdentityRequest request);
 
-  $async.Future<$1.TrustServerIdentityResponse> trustServerIdentity_Pre(
+  $async.Future<$2.TrustServerIdentityResponse> trustServerIdentity_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.TrustServerIdentityRequest> $request) async {
+      $async.Future<$2.TrustServerIdentityRequest> $request) async {
     return trustServerIdentity($call, await $request);
   }
 
-  $async.Future<$1.TrustServerIdentityResponse> trustServerIdentity(
-      $grpc.ServiceCall call, $1.TrustServerIdentityRequest request);
+  $async.Future<$2.TrustServerIdentityResponse> trustServerIdentity(
+      $grpc.ServiceCall call, $2.TrustServerIdentityRequest request);
 
-  $async.Future<$1.LogoutResponse> logout_Pre(
-      $grpc.ServiceCall $call, $async.Future<$1.LogoutRequest> $request) async {
+  $async.Future<$2.LogoutResponse> logout_Pre(
+      $grpc.ServiceCall $call, $async.Future<$2.LogoutRequest> $request) async {
     return logout($call, await $request);
   }
 
-  $async.Future<$1.LogoutResponse> logout(
-      $grpc.ServiceCall call, $1.LogoutRequest request);
+  $async.Future<$2.LogoutResponse> logout(
+      $grpc.ServiceCall call, $2.LogoutRequest request);
 
-  $async.Future<$1.ForgetLocalEnrollmentResponse> forgetLocalEnrollment_Pre(
+  $async.Future<$2.ForgetLocalEnrollmentResponse> forgetLocalEnrollment_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.ForgetLocalEnrollmentRequest> $request) async {
+      $async.Future<$2.ForgetLocalEnrollmentRequest> $request) async {
     return forgetLocalEnrollment($call, await $request);
   }
 
-  $async.Future<$1.ForgetLocalEnrollmentResponse> forgetLocalEnrollment(
-      $grpc.ServiceCall call, $1.ForgetLocalEnrollmentRequest request);
+  $async.Future<$2.ForgetLocalEnrollmentResponse> forgetLocalEnrollment(
+      $grpc.ServiceCall call, $2.ForgetLocalEnrollmentRequest request);
 
-  $async.Future<$1.ListNetworksResponse> listNetworks_Pre(
+  $async.Future<$2.ListNetworksResponse> listNetworks_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.ListNetworksRequest> $request) async {
+      $async.Future<$2.ListNetworksRequest> $request) async {
     return listNetworks($call, await $request);
   }
 
-  $async.Future<$1.ListNetworksResponse> listNetworks(
-      $grpc.ServiceCall call, $1.ListNetworksRequest request);
+  $async.Future<$2.ListNetworksResponse> listNetworks(
+      $grpc.ServiceCall call, $2.ListNetworksRequest request);
 
-  $async.Future<$1.SelectNetworkResponse> selectNetwork_Pre(
+  $async.Future<$2.SelectNetworkResponse> selectNetwork_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.SelectNetworkRequest> $request) async {
+      $async.Future<$2.SelectNetworkRequest> $request) async {
     return selectNetwork($call, await $request);
   }
 
-  $async.Future<$1.SelectNetworkResponse> selectNetwork(
-      $grpc.ServiceCall call, $1.SelectNetworkRequest request);
+  $async.Future<$2.SelectNetworkResponse> selectNetwork(
+      $grpc.ServiceCall call, $2.SelectNetworkRequest request);
 
-  $async.Future<$1.ListPeersResponse> listPeers_Pre($grpc.ServiceCall $call,
-      $async.Future<$1.ListPeersRequest> $request) async {
+  $async.Future<$2.ListPeersResponse> listPeers_Pre($grpc.ServiceCall $call,
+      $async.Future<$2.ListPeersRequest> $request) async {
     return listPeers($call, await $request);
   }
 
-  $async.Future<$1.ListPeersResponse> listPeers(
-      $grpc.ServiceCall call, $1.ListPeersRequest request);
+  $async.Future<$2.ListPeersResponse> listPeers(
+      $grpc.ServiceCall call, $2.ListPeersRequest request);
 
-  $async.Future<$1.GetDiagnosticsResponse> getDiagnostics_Pre(
+  $async.Future<$2.GetDiagnosticsResponse> getDiagnostics_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.GetDiagnosticsRequest> $request) async {
+      $async.Future<$2.GetDiagnosticsRequest> $request) async {
     return getDiagnostics($call, await $request);
   }
 
-  $async.Future<$1.GetDiagnosticsResponse> getDiagnostics(
-      $grpc.ServiceCall call, $1.GetDiagnosticsRequest request);
+  $async.Future<$2.GetDiagnosticsResponse> getDiagnostics(
+      $grpc.ServiceCall call, $2.GetDiagnosticsRequest request);
 
-  $async.Future<$1.CreateDiagnosticsBundleResponse> createDiagnosticsBundle_Pre(
+  $async.Future<$2.CreateDiagnosticsBundleResponse> createDiagnosticsBundle_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.CreateDiagnosticsBundleRequest> $request) async {
+      $async.Future<$2.CreateDiagnosticsBundleRequest> $request) async {
     return createDiagnosticsBundle($call, await $request);
   }
 
-  $async.Future<$1.CreateDiagnosticsBundleResponse> createDiagnosticsBundle(
-      $grpc.ServiceCall call, $1.CreateDiagnosticsBundleRequest request);
+  $async.Future<$2.CreateDiagnosticsBundleResponse> createDiagnosticsBundle(
+      $grpc.ServiceCall call, $2.CreateDiagnosticsBundleRequest request);
 
-  $async.Future<$1.ReadDiagnosticsBundleResponse> readDiagnosticsBundle_Pre(
+  $async.Future<$2.ReadDiagnosticsBundleResponse> readDiagnosticsBundle_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.ReadDiagnosticsBundleRequest> $request) async {
+      $async.Future<$2.ReadDiagnosticsBundleRequest> $request) async {
     return readDiagnosticsBundle($call, await $request);
   }
 
-  $async.Future<$1.ReadDiagnosticsBundleResponse> readDiagnosticsBundle(
-      $grpc.ServiceCall call, $1.ReadDiagnosticsBundleRequest request);
+  $async.Future<$2.ReadDiagnosticsBundleResponse> readDiagnosticsBundle(
+      $grpc.ServiceCall call, $2.ReadDiagnosticsBundleRequest request);
 
-  $async.Future<$1.ListRecentLogsResponse> listRecentLogs_Pre(
+  $async.Future<$2.ListRecentLogsResponse> listRecentLogs_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.ListRecentLogsRequest> $request) async {
+      $async.Future<$2.ListRecentLogsRequest> $request) async {
     return listRecentLogs($call, await $request);
   }
 
-  $async.Future<$1.ListRecentLogsResponse> listRecentLogs(
-      $grpc.ServiceCall call, $1.ListRecentLogsRequest request);
+  $async.Future<$2.ListRecentLogsResponse> listRecentLogs(
+      $grpc.ServiceCall call, $2.ListRecentLogsRequest request);
 
-  $async.Future<$1.ListProfilesResponse> listProfiles_Pre(
+  $async.Future<$2.ListProfilesResponse> listProfiles_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.ListProfilesRequest> $request) async {
+      $async.Future<$2.ListProfilesRequest> $request) async {
     return listProfiles($call, await $request);
   }
 
-  $async.Future<$1.ListProfilesResponse> listProfiles(
-      $grpc.ServiceCall call, $1.ListProfilesRequest request);
+  $async.Future<$2.ListProfilesResponse> listProfiles(
+      $grpc.ServiceCall call, $2.ListProfilesRequest request);
 
-  $async.Future<$1.CreateProfileResponse> createProfile_Pre(
+  $async.Future<$2.CreateProfileResponse> createProfile_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.CreateProfileRequest> $request) async {
+      $async.Future<$2.CreateProfileRequest> $request) async {
     return createProfile($call, await $request);
   }
 
-  $async.Future<$1.CreateProfileResponse> createProfile(
-      $grpc.ServiceCall call, $1.CreateProfileRequest request);
+  $async.Future<$2.CreateProfileResponse> createProfile(
+      $grpc.ServiceCall call, $2.CreateProfileRequest request);
 
-  $async.Future<$1.SelectProfileResponse> selectProfile_Pre(
+  $async.Future<$2.SelectProfileResponse> selectProfile_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.SelectProfileRequest> $request) async {
+      $async.Future<$2.SelectProfileRequest> $request) async {
     return selectProfile($call, await $request);
   }
 
-  $async.Future<$1.SelectProfileResponse> selectProfile(
-      $grpc.ServiceCall call, $1.SelectProfileRequest request);
+  $async.Future<$2.SelectProfileResponse> selectProfile(
+      $grpc.ServiceCall call, $2.SelectProfileRequest request);
 
-  $async.Future<$1.RenameProfileResponse> renameProfile_Pre(
+  $async.Future<$2.RenameProfileResponse> renameProfile_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.RenameProfileRequest> $request) async {
+      $async.Future<$2.RenameProfileRequest> $request) async {
     return renameProfile($call, await $request);
   }
 
-  $async.Future<$1.RenameProfileResponse> renameProfile(
-      $grpc.ServiceCall call, $1.RenameProfileRequest request);
+  $async.Future<$2.RenameProfileResponse> renameProfile(
+      $grpc.ServiceCall call, $2.RenameProfileRequest request);
 
-  $async.Future<$1.RemoveProfileResponse> removeProfile_Pre(
+  $async.Future<$2.RemoveProfileResponse> removeProfile_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.RemoveProfileRequest> $request) async {
+      $async.Future<$2.RemoveProfileRequest> $request) async {
     return removeProfile($call, await $request);
   }
 
-  $async.Future<$1.RemoveProfileResponse> removeProfile(
-      $grpc.ServiceCall call, $1.RemoveProfileRequest request);
+  $async.Future<$2.RemoveProfileResponse> removeProfile(
+      $grpc.ServiceCall call, $2.RemoveProfileRequest request);
 
-  $async.Future<$1.GetSessionResponse> getSession_Pre($grpc.ServiceCall $call,
-      $async.Future<$1.GetSessionRequest> $request) async {
+  $async.Future<$2.GetSessionResponse> getSession_Pre($grpc.ServiceCall $call,
+      $async.Future<$2.GetSessionRequest> $request) async {
     return getSession($call, await $request);
   }
 
-  $async.Future<$1.GetSessionResponse> getSession(
-      $grpc.ServiceCall call, $1.GetSessionRequest request);
+  $async.Future<$2.GetSessionResponse> getSession(
+      $grpc.ServiceCall call, $2.GetSessionRequest request);
 
-  $async.Future<$1.StartSessionLoginResponse> startSessionLogin_Pre(
+  $async.Future<$2.StartSessionLoginResponse> startSessionLogin_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.StartSessionLoginRequest> $request) async {
+      $async.Future<$2.StartSessionLoginRequest> $request) async {
     return startSessionLogin($call, await $request);
   }
 
-  $async.Future<$1.StartSessionLoginResponse> startSessionLogin(
-      $grpc.ServiceCall call, $1.StartSessionLoginRequest request);
+  $async.Future<$2.StartSessionLoginResponse> startSessionLogin(
+      $grpc.ServiceCall call, $2.StartSessionLoginRequest request);
 
-  $async.Future<$1.GetSessionLoginResponse> getSessionLogin_Pre(
+  $async.Future<$2.GetSessionLoginResponse> getSessionLogin_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.GetSessionLoginRequest> $request) async {
+      $async.Future<$2.GetSessionLoginRequest> $request) async {
     return getSessionLogin($call, await $request);
   }
 
-  $async.Future<$1.GetSessionLoginResponse> getSessionLogin(
-      $grpc.ServiceCall call, $1.GetSessionLoginRequest request);
+  $async.Future<$2.GetSessionLoginResponse> getSessionLogin(
+      $grpc.ServiceCall call, $2.GetSessionLoginRequest request);
 
-  $async.Future<$1.ListExitNodesResponse> listExitNodes_Pre(
+  $async.Future<$2.ListExitNodesResponse> listExitNodes_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.ListExitNodesRequest> $request) async {
+      $async.Future<$2.ListExitNodesRequest> $request) async {
     return listExitNodes($call, await $request);
   }
 
-  $async.Future<$1.ListExitNodesResponse> listExitNodes(
-      $grpc.ServiceCall call, $1.ListExitNodesRequest request);
+  $async.Future<$2.ListExitNodesResponse> listExitNodes(
+      $grpc.ServiceCall call, $2.ListExitNodesRequest request);
 
-  $async.Future<$1.GetExitNodeResponse> getExitNode_Pre($grpc.ServiceCall $call,
-      $async.Future<$1.GetExitNodeRequest> $request) async {
+  $async.Future<$2.GetExitNodeResponse> getExitNode_Pre($grpc.ServiceCall $call,
+      $async.Future<$2.GetExitNodeRequest> $request) async {
     return getExitNode($call, await $request);
   }
 
-  $async.Future<$1.GetExitNodeResponse> getExitNode(
-      $grpc.ServiceCall call, $1.GetExitNodeRequest request);
+  $async.Future<$2.GetExitNodeResponse> getExitNode(
+      $grpc.ServiceCall call, $2.GetExitNodeRequest request);
 
-  $async.Future<$1.SelectExitNodeResponse> selectExitNode_Pre(
+  $async.Future<$2.SelectExitNodeResponse> selectExitNode_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.SelectExitNodeRequest> $request) async {
+      $async.Future<$2.SelectExitNodeRequest> $request) async {
     return selectExitNode($call, await $request);
   }
 
-  $async.Future<$1.SelectExitNodeResponse> selectExitNode(
-      $grpc.ServiceCall call, $1.SelectExitNodeRequest request);
+  $async.Future<$2.SelectExitNodeResponse> selectExitNode(
+      $grpc.ServiceCall call, $2.SelectExitNodeRequest request);
 
-  $async.Future<$1.ClearExitNodeResponse> clearExitNode_Pre(
+  $async.Future<$2.ClearExitNodeResponse> clearExitNode_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.ClearExitNodeRequest> $request) async {
+      $async.Future<$2.ClearExitNodeRequest> $request) async {
     return clearExitNode($call, await $request);
   }
 
-  $async.Future<$1.ClearExitNodeResponse> clearExitNode(
-      $grpc.ServiceCall call, $1.ClearExitNodeRequest request);
+  $async.Future<$2.ClearExitNodeResponse> clearExitNode(
+      $grpc.ServiceCall call, $2.ClearExitNodeRequest request);
 
-  $async.Future<$1.GetPreferencesResponse> getPreferences_Pre(
+  $async.Future<$2.GetPreferencesResponse> getPreferences_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.GetPreferencesRequest> $request) async {
+      $async.Future<$2.GetPreferencesRequest> $request) async {
     return getPreferences($call, await $request);
   }
 
-  $async.Future<$1.GetPreferencesResponse> getPreferences(
-      $grpc.ServiceCall call, $1.GetPreferencesRequest request);
+  $async.Future<$2.GetPreferencesResponse> getPreferences(
+      $grpc.ServiceCall call, $2.GetPreferencesRequest request);
 
-  $async.Future<$1.SetPreferencesResponse> setPreferences_Pre(
+  $async.Future<$2.SetPreferencesResponse> setPreferences_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.SetPreferencesRequest> $request) async {
+      $async.Future<$2.SetPreferencesRequest> $request) async {
     return setPreferences($call, await $request);
   }
 
-  $async.Future<$1.SetPreferencesResponse> setPreferences(
-      $grpc.ServiceCall call, $1.SetPreferencesRequest request);
+  $async.Future<$2.SetPreferencesResponse> setPreferences(
+      $grpc.ServiceCall call, $2.SetPreferencesRequest request);
 
-  $async.Future<$1.ResetPreferencesResponse> resetPreferences_Pre(
+  $async.Future<$2.ResetPreferencesResponse> resetPreferences_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.ResetPreferencesRequest> $request) async {
+      $async.Future<$2.ResetPreferencesRequest> $request) async {
     return resetPreferences($call, await $request);
   }
 
-  $async.Future<$1.ResetPreferencesResponse> resetPreferences(
-      $grpc.ServiceCall call, $1.ResetPreferencesRequest request);
+  $async.Future<$2.ResetPreferencesResponse> resetPreferences(
+      $grpc.ServiceCall call, $2.ResetPreferencesRequest request);
 
-  $async.Future<$1.ListManagedSettingsResponse> listManagedSettings_Pre(
+  $async.Future<$2.ListManagedSettingsResponse> listManagedSettings_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.ListManagedSettingsRequest> $request) async {
+      $async.Future<$2.ListManagedSettingsRequest> $request) async {
     return listManagedSettings($call, await $request);
   }
 
-  $async.Future<$1.ListManagedSettingsResponse> listManagedSettings(
-      $grpc.ServiceCall call, $1.ListManagedSettingsRequest request);
+  $async.Future<$2.ListManagedSettingsResponse> listManagedSettings(
+      $grpc.ServiceCall call, $2.ListManagedSettingsRequest request);
 
-  $async.Future<$1.ListResourcesResponse> listResources_Pre(
+  $async.Future<$2.ListResourcesResponse> listResources_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.ListResourcesRequest> $request) async {
+      $async.Future<$2.ListResourcesRequest> $request) async {
     return listResources($call, await $request);
   }
 
-  $async.Future<$1.ListResourcesResponse> listResources(
-      $grpc.ServiceCall call, $1.ListResourcesRequest request);
+  $async.Future<$2.ListResourcesResponse> listResources(
+      $grpc.ServiceCall call, $2.ListResourcesRequest request);
 
-  $async.Future<$1.SetResourceEnabledResponse> setResourceEnabled_Pre(
+  $async.Future<$2.SetResourceEnabledResponse> setResourceEnabled_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.SetResourceEnabledRequest> $request) async {
+      $async.Future<$2.SetResourceEnabledRequest> $request) async {
     return setResourceEnabled($call, await $request);
   }
 
-  $async.Future<$1.SetResourceEnabledResponse> setResourceEnabled(
-      $grpc.ServiceCall call, $1.SetResourceEnabledRequest request);
+  $async.Future<$2.SetResourceEnabledResponse> setResourceEnabled(
+      $grpc.ServiceCall call, $2.SetResourceEnabledRequest request);
 
-  $async.Future<$1.NotifyLifecycleResponse> notifyLifecycle_Pre(
+  $async.Future<$2.NotifyLifecycleResponse> notifyLifecycle_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.NotifyLifecycleRequest> $request) async {
+      $async.Future<$2.NotifyLifecycleRequest> $request) async {
     return notifyLifecycle($call, await $request);
   }
 
-  $async.Future<$1.NotifyLifecycleResponse> notifyLifecycle(
-      $grpc.ServiceCall call, $1.NotifyLifecycleRequest request);
+  $async.Future<$2.NotifyLifecycleResponse> notifyLifecycle(
+      $grpc.ServiceCall call, $2.NotifyLifecycleRequest request);
 
-  $async.Future<$1.GetUpdateInfoResponse> getUpdateInfo_Pre(
+  $async.Future<$2.GetUpdateInfoResponse> getUpdateInfo_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.GetUpdateInfoRequest> $request) async {
+      $async.Future<$2.GetUpdateInfoRequest> $request) async {
     return getUpdateInfo($call, await $request);
   }
 
-  $async.Future<$1.GetUpdateInfoResponse> getUpdateInfo(
-      $grpc.ServiceCall call, $1.GetUpdateInfoRequest request);
+  $async.Future<$2.GetUpdateInfoResponse> getUpdateInfo(
+      $grpc.ServiceCall call, $2.GetUpdateInfoRequest request);
 
-  $async.Future<$1.GetSupportInfoResponse> getSupportInfo_Pre(
+  $async.Future<$2.GetSupportInfoResponse> getSupportInfo_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$1.GetSupportInfoRequest> $request) async {
+      $async.Future<$2.GetSupportInfoRequest> $request) async {
     return getSupportInfo($call, await $request);
   }
 
-  $async.Future<$1.GetSupportInfoResponse> getSupportInfo(
-      $grpc.ServiceCall call, $1.GetSupportInfoRequest request);
+  $async.Future<$2.GetSupportInfoResponse> getSupportInfo(
+      $grpc.ServiceCall call, $2.GetSupportInfoRequest request);
 
-  $async.Future<$2.ListDashboardSpacesResponse> listDashboardSpaces_Pre(
+  $async.Future<$3.ListDashboardSpacesResponse> listDashboardSpaces_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$2.ListDashboardSpacesRequest> $request) async {
+      $async.Future<$3.ListDashboardSpacesRequest> $request) async {
     return listDashboardSpaces($call, await $request);
   }
 
-  $async.Future<$2.ListDashboardSpacesResponse> listDashboardSpaces(
-      $grpc.ServiceCall call, $2.ListDashboardSpacesRequest request);
+  $async.Future<$3.ListDashboardSpacesResponse> listDashboardSpaces(
+      $grpc.ServiceCall call, $3.ListDashboardSpacesRequest request);
 
-  $async.Future<$2.GetDashboardBoardResponse> getDashboardBoard_Pre(
+  $async.Future<$3.GetDashboardBoardResponse> getDashboardBoard_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$2.GetDashboardBoardRequest> $request) async {
+      $async.Future<$3.GetDashboardBoardRequest> $request) async {
     return getDashboardBoard($call, await $request);
   }
 
-  $async.Future<$2.GetDashboardBoardResponse> getDashboardBoard(
-      $grpc.ServiceCall call, $2.GetDashboardBoardRequest request);
+  $async.Future<$3.GetDashboardBoardResponse> getDashboardBoard(
+      $grpc.ServiceCall call, $3.GetDashboardBoardRequest request);
 
-  $async.Future<$2.ReplaceDashboardBoardResponse> replaceDashboardBoard_Pre(
+  $async.Future<$3.ReplaceDashboardBoardResponse> replaceDashboardBoard_Pre(
       $grpc.ServiceCall $call,
-      $async.Future<$2.ReplaceDashboardBoardRequest> $request) async {
+      $async.Future<$3.ReplaceDashboardBoardRequest> $request) async {
     return replaceDashboardBoard($call, await $request);
   }
 
-  $async.Future<$2.ReplaceDashboardBoardResponse> replaceDashboardBoard(
-      $grpc.ServiceCall call, $2.ReplaceDashboardBoardRequest request);
+  $async.Future<$3.ReplaceDashboardBoardResponse> replaceDashboardBoard(
+      $grpc.ServiceCall call, $3.ReplaceDashboardBoardRequest request);
 }

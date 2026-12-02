@@ -117,6 +117,10 @@ class Capability extends $pb.ProtobufEnum {
       Capability._(20, _omitEnumNames ? '' : 'CAPABILITY_FILE_TRANSFER');
   static const Capability CAPABILITY_SHARED_FOLDERS =
       Capability._(21, _omitEnumNames ? '' : 'CAPABILITY_SHARED_FOLDERS');
+  static const Capability CAPABILITY_REMOTE_SSH =
+      Capability._(22, _omitEnumNames ? '' : 'CAPABILITY_REMOTE_SSH');
+  static const Capability CAPABILITY_REMOTE_RDP =
+      Capability._(23, _omitEnumNames ? '' : 'CAPABILITY_REMOTE_RDP');
 
   static const $core.List<Capability> values = <Capability>[
     CAPABILITY_UNSPECIFIED,
@@ -141,10 +145,12 @@ class Capability extends $pb.ProtobufEnum {
     CAPABILITY_DASHBOARD,
     CAPABILITY_FILE_TRANSFER,
     CAPABILITY_SHARED_FOLDERS,
+    CAPABILITY_REMOTE_SSH,
+    CAPABILITY_REMOTE_RDP,
   ];
 
   static final $core.List<Capability?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 21);
+      $pb.ProtobufEnum.$_initByValueList(values, 23);
   static Capability? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
