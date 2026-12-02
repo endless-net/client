@@ -205,6 +205,120 @@ func (PreferenceKey) EnumDescriptor() ([]byte, []int) {
 	return file_client_v0_features_proto_rawDescGZIP(), []int{2}
 }
 
+type DevicePolicyScope int32
+
+const (
+	DevicePolicyScope_DEVICE_POLICY_SCOPE_UNSPECIFIED          DevicePolicyScope = 0
+	DevicePolicyScope_DEVICE_POLICY_SCOPE_WINDOWS_MACHINE      DevicePolicyScope = 1
+	DevicePolicyScope_DEVICE_POLICY_SCOPE_ANDROID_WORK_PROFILE DevicePolicyScope = 2
+)
+
+// Enum value maps for DevicePolicyScope.
+var (
+	DevicePolicyScope_name = map[int32]string{
+		0: "DEVICE_POLICY_SCOPE_UNSPECIFIED",
+		1: "DEVICE_POLICY_SCOPE_WINDOWS_MACHINE",
+		2: "DEVICE_POLICY_SCOPE_ANDROID_WORK_PROFILE",
+	}
+	DevicePolicyScope_value = map[string]int32{
+		"DEVICE_POLICY_SCOPE_UNSPECIFIED":          0,
+		"DEVICE_POLICY_SCOPE_WINDOWS_MACHINE":      1,
+		"DEVICE_POLICY_SCOPE_ANDROID_WORK_PROFILE": 2,
+	}
+)
+
+func (x DevicePolicyScope) Enum() *DevicePolicyScope {
+	p := new(DevicePolicyScope)
+	*p = x
+	return p
+}
+
+func (x DevicePolicyScope) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DevicePolicyScope) Descriptor() protoreflect.EnumDescriptor {
+	return file_client_v0_features_proto_enumTypes[3].Descriptor()
+}
+
+func (DevicePolicyScope) Type() protoreflect.EnumType {
+	return &file_client_v0_features_proto_enumTypes[3]
+}
+
+func (x DevicePolicyScope) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DevicePolicyScope.Descriptor instead.
+func (DevicePolicyScope) EnumDescriptor() ([]byte, []int) {
+	return file_client_v0_features_proto_rawDescGZIP(), []int{3}
+}
+
+type DevicePolicyState int32
+
+const (
+	DevicePolicyState_DEVICE_POLICY_STATE_UNSPECIFIED DevicePolicyState = 0
+	DevicePolicyState_DEVICE_POLICY_STATE_UNCONFIRMED DevicePolicyState = 1
+	DevicePolicyState_DEVICE_POLICY_STATE_APPLIED     DevicePolicyState = 2
+	DevicePolicyState_DEVICE_POLICY_STATE_REMOVED     DevicePolicyState = 3
+	DevicePolicyState_DEVICE_POLICY_STATE_UNSUPPORTED DevicePolicyState = 4
+	DevicePolicyState_DEVICE_POLICY_STATE_FAILED      DevicePolicyState = 5
+	// A successful authoritative read found no policy and none was previously applied.
+	DevicePolicyState_DEVICE_POLICY_STATE_UNASSIGNED DevicePolicyState = 6
+	DevicePolicyState_DEVICE_POLICY_STATE_CONFLICT   DevicePolicyState = 7
+)
+
+// Enum value maps for DevicePolicyState.
+var (
+	DevicePolicyState_name = map[int32]string{
+		0: "DEVICE_POLICY_STATE_UNSPECIFIED",
+		1: "DEVICE_POLICY_STATE_UNCONFIRMED",
+		2: "DEVICE_POLICY_STATE_APPLIED",
+		3: "DEVICE_POLICY_STATE_REMOVED",
+		4: "DEVICE_POLICY_STATE_UNSUPPORTED",
+		5: "DEVICE_POLICY_STATE_FAILED",
+		6: "DEVICE_POLICY_STATE_UNASSIGNED",
+		7: "DEVICE_POLICY_STATE_CONFLICT",
+	}
+	DevicePolicyState_value = map[string]int32{
+		"DEVICE_POLICY_STATE_UNSPECIFIED": 0,
+		"DEVICE_POLICY_STATE_UNCONFIRMED": 1,
+		"DEVICE_POLICY_STATE_APPLIED":     2,
+		"DEVICE_POLICY_STATE_REMOVED":     3,
+		"DEVICE_POLICY_STATE_UNSUPPORTED": 4,
+		"DEVICE_POLICY_STATE_FAILED":      5,
+		"DEVICE_POLICY_STATE_UNASSIGNED":  6,
+		"DEVICE_POLICY_STATE_CONFLICT":    7,
+	}
+)
+
+func (x DevicePolicyState) Enum() *DevicePolicyState {
+	p := new(DevicePolicyState)
+	*p = x
+	return p
+}
+
+func (x DevicePolicyState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DevicePolicyState) Descriptor() protoreflect.EnumDescriptor {
+	return file_client_v0_features_proto_enumTypes[4].Descriptor()
+}
+
+func (DevicePolicyState) Type() protoreflect.EnumType {
+	return &file_client_v0_features_proto_enumTypes[4]
+}
+
+func (x DevicePolicyState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DevicePolicyState.Descriptor instead.
+func (DevicePolicyState) EnumDescriptor() ([]byte, []int) {
+	return file_client_v0_features_proto_rawDescGZIP(), []int{4}
+}
+
 type LanAccess int32
 
 const (
@@ -238,11 +352,11 @@ func (x LanAccess) String() string {
 }
 
 func (LanAccess) Descriptor() protoreflect.EnumDescriptor {
-	return file_client_v0_features_proto_enumTypes[3].Descriptor()
+	return file_client_v0_features_proto_enumTypes[5].Descriptor()
 }
 
 func (LanAccess) Type() protoreflect.EnumType {
-	return &file_client_v0_features_proto_enumTypes[3]
+	return &file_client_v0_features_proto_enumTypes[5]
 }
 
 func (x LanAccess) Number() protoreflect.EnumNumber {
@@ -251,7 +365,7 @@ func (x LanAccess) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LanAccess.Descriptor instead.
 func (LanAccess) EnumDescriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{3}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{5}
 }
 
 // NONE is a status-only cleared selection, never a SelectExitNode mode.
@@ -294,11 +408,11 @@ func (x ExitFamilyMode) String() string {
 }
 
 func (ExitFamilyMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_client_v0_features_proto_enumTypes[4].Descriptor()
+	return file_client_v0_features_proto_enumTypes[6].Descriptor()
 }
 
 func (ExitFamilyMode) Type() protoreflect.EnumType {
-	return &file_client_v0_features_proto_enumTypes[4]
+	return &file_client_v0_features_proto_enumTypes[6]
 }
 
 func (x ExitFamilyMode) Number() protoreflect.EnumNumber {
@@ -307,7 +421,7 @@ func (x ExitFamilyMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ExitFamilyMode.Descriptor instead.
 func (ExitFamilyMode) EnumDescriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{4}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{6}
 }
 
 type ApplyState int32
@@ -346,11 +460,11 @@ func (x ApplyState) String() string {
 }
 
 func (ApplyState) Descriptor() protoreflect.EnumDescriptor {
-	return file_client_v0_features_proto_enumTypes[5].Descriptor()
+	return file_client_v0_features_proto_enumTypes[7].Descriptor()
 }
 
 func (ApplyState) Type() protoreflect.EnumType {
-	return &file_client_v0_features_proto_enumTypes[5]
+	return &file_client_v0_features_proto_enumTypes[7]
 }
 
 func (x ApplyState) Number() protoreflect.EnumNumber {
@@ -359,7 +473,7 @@ func (x ApplyState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ApplyState.Descriptor instead.
 func (ApplyState) EnumDescriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{5}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{7}
 }
 
 type ResourceKind int32
@@ -401,11 +515,11 @@ func (x ResourceKind) String() string {
 }
 
 func (ResourceKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_client_v0_features_proto_enumTypes[6].Descriptor()
+	return file_client_v0_features_proto_enumTypes[8].Descriptor()
 }
 
 func (ResourceKind) Type() protoreflect.EnumType {
-	return &file_client_v0_features_proto_enumTypes[6]
+	return &file_client_v0_features_proto_enumTypes[8]
 }
 
 func (x ResourceKind) Number() protoreflect.EnumNumber {
@@ -414,7 +528,7 @@ func (x ResourceKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ResourceKind.Descriptor instead.
 func (ResourceKind) EnumDescriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{6}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{8}
 }
 
 type UpdateClassification int32
@@ -453,11 +567,11 @@ func (x UpdateClassification) String() string {
 }
 
 func (UpdateClassification) Descriptor() protoreflect.EnumDescriptor {
-	return file_client_v0_features_proto_enumTypes[7].Descriptor()
+	return file_client_v0_features_proto_enumTypes[9].Descriptor()
 }
 
 func (UpdateClassification) Type() protoreflect.EnumType {
-	return &file_client_v0_features_proto_enumTypes[7]
+	return &file_client_v0_features_proto_enumTypes[9]
 }
 
 func (x UpdateClassification) Number() protoreflect.EnumNumber {
@@ -466,7 +580,7 @@ func (x UpdateClassification) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use UpdateClassification.Descriptor instead.
 func (UpdateClassification) EnumDescriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{7}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{9}
 }
 
 type DistributionChannel int32
@@ -508,11 +622,11 @@ func (x DistributionChannel) String() string {
 }
 
 func (DistributionChannel) Descriptor() protoreflect.EnumDescriptor {
-	return file_client_v0_features_proto_enumTypes[8].Descriptor()
+	return file_client_v0_features_proto_enumTypes[10].Descriptor()
 }
 
 func (DistributionChannel) Type() protoreflect.EnumType {
-	return &file_client_v0_features_proto_enumTypes[8]
+	return &file_client_v0_features_proto_enumTypes[10]
 }
 
 func (x DistributionChannel) Number() protoreflect.EnumNumber {
@@ -521,7 +635,7 @@ func (x DistributionChannel) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DistributionChannel.Descriptor instead.
 func (DistributionChannel) EnumDescriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{8}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{10}
 }
 
 type CompatibilityState int32
@@ -560,11 +674,11 @@ func (x CompatibilityState) String() string {
 }
 
 func (CompatibilityState) Descriptor() protoreflect.EnumDescriptor {
-	return file_client_v0_features_proto_enumTypes[9].Descriptor()
+	return file_client_v0_features_proto_enumTypes[11].Descriptor()
 }
 
 func (CompatibilityState) Type() protoreflect.EnumType {
-	return &file_client_v0_features_proto_enumTypes[9]
+	return &file_client_v0_features_proto_enumTypes[11]
 }
 
 func (x CompatibilityState) Number() protoreflect.EnumNumber {
@@ -573,7 +687,7 @@ func (x CompatibilityState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CompatibilityState.Descriptor instead.
 func (CompatibilityState) EnumDescriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{9}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{11}
 }
 
 type UpdateState int32
@@ -621,11 +735,11 @@ func (x UpdateState) String() string {
 }
 
 func (UpdateState) Descriptor() protoreflect.EnumDescriptor {
-	return file_client_v0_features_proto_enumTypes[10].Descriptor()
+	return file_client_v0_features_proto_enumTypes[12].Descriptor()
 }
 
 func (UpdateState) Type() protoreflect.EnumType {
-	return &file_client_v0_features_proto_enumTypes[10]
+	return &file_client_v0_features_proto_enumTypes[12]
 }
 
 func (x UpdateState) Number() protoreflect.EnumNumber {
@@ -634,7 +748,7 @@ func (x UpdateState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use UpdateState.Descriptor instead.
 func (UpdateState) EnumDescriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{10}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{12}
 }
 
 type LifecycleEvent int32
@@ -667,11 +781,11 @@ func (x LifecycleEvent) String() string {
 }
 
 func (LifecycleEvent) Descriptor() protoreflect.EnumDescriptor {
-	return file_client_v0_features_proto_enumTypes[11].Descriptor()
+	return file_client_v0_features_proto_enumTypes[13].Descriptor()
 }
 
 func (LifecycleEvent) Type() protoreflect.EnumType {
-	return &file_client_v0_features_proto_enumTypes[11]
+	return &file_client_v0_features_proto_enumTypes[13]
 }
 
 func (x LifecycleEvent) Number() protoreflect.EnumNumber {
@@ -680,7 +794,7 @@ func (x LifecycleEvent) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LifecycleEvent.Descriptor instead.
 func (LifecycleEvent) EnumDescriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{11}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{13}
 }
 
 type SettingControl struct {
@@ -1153,8 +1267,14 @@ type ManagedSetting struct {
 	//	*ManagedSetting_BooleanValue
 	//	*ManagedSetting_LifecycleValue
 	EffectiveValue isManagedSetting_EffectiveValue `protobuf_oneof:"effective_value"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Presence distinguishes an explicit false from an absent override.
+	UserRequested   *bool `protobuf:"varint,5,opt,name=user_requested,json=userRequested,proto3,oneof" json:"user_requested,omitempty"`
+	DeviceRequired  *bool `protobuf:"varint,6,opt,name=device_required,json=deviceRequired,proto3,oneof" json:"device_required,omitempty"`
+	AccountRequired *bool `protobuf:"varint,7,opt,name=account_required,json=accountRequired,proto3,oneof" json:"account_required,omitempty"`
+	// Populated only from the authenticated account policy for this profile.
+	AccountPolicyId string `protobuf:"bytes,8,opt,name=account_policy_id,json=accountPolicyId,proto3" json:"account_policy_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ManagedSetting) Reset() {
@@ -1226,6 +1346,34 @@ func (x *ManagedSetting) GetLifecycleValue() LifecycleBehavior {
 	return LifecycleBehavior_LIFECYCLE_BEHAVIOR_UNSPECIFIED
 }
 
+func (x *ManagedSetting) GetUserRequested() bool {
+	if x != nil && x.UserRequested != nil {
+		return *x.UserRequested
+	}
+	return false
+}
+
+func (x *ManagedSetting) GetDeviceRequired() bool {
+	if x != nil && x.DeviceRequired != nil {
+		return *x.DeviceRequired
+	}
+	return false
+}
+
+func (x *ManagedSetting) GetAccountRequired() bool {
+	if x != nil && x.AccountRequired != nil {
+		return *x.AccountRequired
+	}
+	return false
+}
+
+func (x *ManagedSetting) GetAccountPolicyId() string {
+	if x != nil {
+		return x.AccountPolicyId
+	}
+	return ""
+}
+
 type isManagedSetting_EffectiveValue interface {
 	isManagedSetting_EffectiveValue()
 }
@@ -1241,6 +1389,171 @@ type ManagedSetting_LifecycleValue struct {
 func (*ManagedSetting_BooleanValue) isManagedSetting_EffectiveValue() {}
 
 func (*ManagedSetting_LifecycleValue) isManagedSetting_EffectiveValue() {}
+
+// A device-management assignment revision, independent of SnapshotMetadata.
+type DevicePolicyRef struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PolicyId      string                 `protobuf:"bytes,1,opt,name=policy_id,json=policyId,proto3" json:"policy_id,omitempty"`
+	Revision      uint64                 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DevicePolicyRef) Reset() {
+	*x = DevicePolicyRef{}
+	mi := &file_client_v0_features_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DevicePolicyRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DevicePolicyRef) ProtoMessage() {}
+
+func (x *DevicePolicyRef) ProtoReflect() protoreflect.Message {
+	mi := &file_client_v0_features_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DevicePolicyRef.ProtoReflect.Descriptor instead.
+func (*DevicePolicyRef) Descriptor() ([]byte, []int) {
+	return file_client_v0_features_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *DevicePolicyRef) GetPolicyId() string {
+	if x != nil {
+		return x.PolicyId
+	}
+	return ""
+}
+
+func (x *DevicePolicyRef) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+type DevicePolicyObservation struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Scope DevicePolicyScope      `protobuf:"varint,1,opt,name=scope,proto3,enum=client.v0.DevicePolicyScope" json:"scope,omitempty"`
+	// Opaque local identifiers, safe for the authenticated owner to display.
+	DeviceId string            `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	ScopeId  string            `protobuf:"bytes,3,opt,name=scope_id,json=scopeId,proto3" json:"scope_id,omitempty"`
+	State    DevicePolicyState `protobuf:"varint,4,opt,name=state,proto3,enum=client.v0.DevicePolicyState" json:"state,omitempty"`
+	// Assignment most recently read from the OS, absent on an empty read.
+	Observed *DevicePolicyRef `protobuf:"bytes,5,opt,name=observed,proto3" json:"observed,omitempty"`
+	// Last assignment enforced, retained to identify removal or a failed replacement.
+	LastApplied   *DevicePolicyRef       `protobuf:"bytes,6,opt,name=last_applied,json=lastApplied,proto3" json:"last_applied,omitempty"`
+	ObservedAt    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
+	LastAppliedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=last_applied_at,json=lastAppliedAt,proto3" json:"last_applied_at,omitempty"`
+	// Stable non-secret code, without raw platform payloads or exception text.
+	ReasonKey     string `protobuf:"bytes,9,opt,name=reason_key,json=reasonKey,proto3" json:"reason_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DevicePolicyObservation) Reset() {
+	*x = DevicePolicyObservation{}
+	mi := &file_client_v0_features_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DevicePolicyObservation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DevicePolicyObservation) ProtoMessage() {}
+
+func (x *DevicePolicyObservation) ProtoReflect() protoreflect.Message {
+	mi := &file_client_v0_features_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DevicePolicyObservation.ProtoReflect.Descriptor instead.
+func (*DevicePolicyObservation) Descriptor() ([]byte, []int) {
+	return file_client_v0_features_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *DevicePolicyObservation) GetScope() DevicePolicyScope {
+	if x != nil {
+		return x.Scope
+	}
+	return DevicePolicyScope_DEVICE_POLICY_SCOPE_UNSPECIFIED
+}
+
+func (x *DevicePolicyObservation) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *DevicePolicyObservation) GetScopeId() string {
+	if x != nil {
+		return x.ScopeId
+	}
+	return ""
+}
+
+func (x *DevicePolicyObservation) GetState() DevicePolicyState {
+	if x != nil {
+		return x.State
+	}
+	return DevicePolicyState_DEVICE_POLICY_STATE_UNSPECIFIED
+}
+
+func (x *DevicePolicyObservation) GetObserved() *DevicePolicyRef {
+	if x != nil {
+		return x.Observed
+	}
+	return nil
+}
+
+func (x *DevicePolicyObservation) GetLastApplied() *DevicePolicyRef {
+	if x != nil {
+		return x.LastApplied
+	}
+	return nil
+}
+
+func (x *DevicePolicyObservation) GetObservedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ObservedAt
+	}
+	return nil
+}
+
+func (x *DevicePolicyObservation) GetLastAppliedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastAppliedAt
+	}
+	return nil
+}
+
+func (x *DevicePolicyObservation) GetReasonKey() string {
+	if x != nil {
+		return x.ReasonKey
+	}
+	return ""
+}
 
 type ExitNode struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
@@ -1258,7 +1571,7 @@ type ExitNode struct {
 
 func (x *ExitNode) Reset() {
 	*x = ExitNode{}
-	mi := &file_client_v0_features_proto_msgTypes[7]
+	mi := &file_client_v0_features_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1270,7 +1583,7 @@ func (x *ExitNode) String() string {
 func (*ExitNode) ProtoMessage() {}
 
 func (x *ExitNode) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_features_proto_msgTypes[7]
+	mi := &file_client_v0_features_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1283,7 +1596,7 @@ func (x *ExitNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExitNode.ProtoReflect.Descriptor instead.
 func (*ExitNode) Descriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{7}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ExitNode) GetId() string {
@@ -1343,7 +1656,7 @@ type ExitFamilyStatus struct {
 
 func (x *ExitFamilyStatus) Reset() {
 	*x = ExitFamilyStatus{}
-	mi := &file_client_v0_features_proto_msgTypes[8]
+	mi := &file_client_v0_features_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1355,7 +1668,7 @@ func (x *ExitFamilyStatus) String() string {
 func (*ExitFamilyStatus) ProtoMessage() {}
 
 func (x *ExitFamilyStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_features_proto_msgTypes[8]
+	mi := &file_client_v0_features_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1368,7 +1681,7 @@ func (x *ExitFamilyStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExitFamilyStatus.ProtoReflect.Descriptor instead.
 func (*ExitFamilyStatus) Descriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{8}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ExitFamilyStatus) GetRequestedExitNodeId() string {
@@ -1430,7 +1743,7 @@ type ExitNodeStatus struct {
 
 func (x *ExitNodeStatus) Reset() {
 	*x = ExitNodeStatus{}
-	mi := &file_client_v0_features_proto_msgTypes[9]
+	mi := &file_client_v0_features_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1442,7 +1755,7 @@ func (x *ExitNodeStatus) String() string {
 func (*ExitNodeStatus) ProtoMessage() {}
 
 func (x *ExitNodeStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_features_proto_msgTypes[9]
+	mi := &file_client_v0_features_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1455,7 +1768,7 @@ func (x *ExitNodeStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExitNodeStatus.ProtoReflect.Descriptor instead.
 func (*ExitNodeStatus) Descriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{9}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ExitNodeStatus) GetMetadata() *SnapshotMetadata {
@@ -1559,7 +1872,7 @@ type HostTarget struct {
 
 func (x *HostTarget) Reset() {
 	*x = HostTarget{}
-	mi := &file_client_v0_features_proto_msgTypes[10]
+	mi := &file_client_v0_features_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1571,7 +1884,7 @@ func (x *HostTarget) String() string {
 func (*HostTarget) ProtoMessage() {}
 
 func (x *HostTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_features_proto_msgTypes[10]
+	mi := &file_client_v0_features_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1584,7 +1897,7 @@ func (x *HostTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostTarget.ProtoReflect.Descriptor instead.
 func (*HostTarget) Descriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{10}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *HostTarget) GetAddresses() []string {
@@ -1610,7 +1923,7 @@ type SubnetTarget struct {
 
 func (x *SubnetTarget) Reset() {
 	*x = SubnetTarget{}
-	mi := &file_client_v0_features_proto_msgTypes[11]
+	mi := &file_client_v0_features_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1622,7 +1935,7 @@ func (x *SubnetTarget) String() string {
 func (*SubnetTarget) ProtoMessage() {}
 
 func (x *SubnetTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_features_proto_msgTypes[11]
+	mi := &file_client_v0_features_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1635,7 +1948,7 @@ func (x *SubnetTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubnetTarget.ProtoReflect.Descriptor instead.
 func (*SubnetTarget) Descriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{11}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SubnetTarget) GetCidr() string {
@@ -1656,7 +1969,7 @@ type ServiceTarget struct {
 
 func (x *ServiceTarget) Reset() {
 	*x = ServiceTarget{}
-	mi := &file_client_v0_features_proto_msgTypes[12]
+	mi := &file_client_v0_features_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1668,7 +1981,7 @@ func (x *ServiceTarget) String() string {
 func (*ServiceTarget) ProtoMessage() {}
 
 func (x *ServiceTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_features_proto_msgTypes[12]
+	mi := &file_client_v0_features_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1681,7 +1994,7 @@ func (x *ServiceTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTarget.ProtoReflect.Descriptor instead.
 func (*ServiceTarget) Descriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{12}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ServiceTarget) GetHostname() string {
@@ -1716,7 +2029,7 @@ type ApplicationTarget struct {
 
 func (x *ApplicationTarget) Reset() {
 	*x = ApplicationTarget{}
-	mi := &file_client_v0_features_proto_msgTypes[13]
+	mi := &file_client_v0_features_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1728,7 +2041,7 @@ func (x *ApplicationTarget) String() string {
 func (*ApplicationTarget) ProtoMessage() {}
 
 func (x *ApplicationTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_features_proto_msgTypes[13]
+	mi := &file_client_v0_features_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1741,7 +2054,7 @@ func (x *ApplicationTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplicationTarget.ProtoReflect.Descriptor instead.
 func (*ApplicationTarget) Descriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{13}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ApplicationTarget) GetDisplayAddress() string {
@@ -1782,7 +2095,7 @@ type Resource struct {
 
 func (x *Resource) Reset() {
 	*x = Resource{}
-	mi := &file_client_v0_features_proto_msgTypes[14]
+	mi := &file_client_v0_features_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1794,7 +2107,7 @@ func (x *Resource) String() string {
 func (*Resource) ProtoMessage() {}
 
 func (x *Resource) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_features_proto_msgTypes[14]
+	mi := &file_client_v0_features_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1807,7 +2120,7 @@ func (x *Resource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Resource.ProtoReflect.Descriptor instead.
 func (*Resource) Descriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{14}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Resource) GetId() string {
@@ -1950,7 +2263,7 @@ type Compatibility struct {
 
 func (x *Compatibility) Reset() {
 	*x = Compatibility{}
-	mi := &file_client_v0_features_proto_msgTypes[15]
+	mi := &file_client_v0_features_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1962,7 +2275,7 @@ func (x *Compatibility) String() string {
 func (*Compatibility) ProtoMessage() {}
 
 func (x *Compatibility) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_features_proto_msgTypes[15]
+	mi := &file_client_v0_features_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1975,7 +2288,7 @@ func (x *Compatibility) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Compatibility.ProtoReflect.Descriptor instead.
 func (*Compatibility) Descriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{15}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Compatibility) GetState() CompatibilityState {
@@ -2036,7 +2349,7 @@ type VerifiedUpdate struct {
 
 func (x *VerifiedUpdate) Reset() {
 	*x = VerifiedUpdate{}
-	mi := &file_client_v0_features_proto_msgTypes[16]
+	mi := &file_client_v0_features_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2048,7 +2361,7 @@ func (x *VerifiedUpdate) String() string {
 func (*VerifiedUpdate) ProtoMessage() {}
 
 func (x *VerifiedUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_features_proto_msgTypes[16]
+	mi := &file_client_v0_features_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2061,7 +2374,7 @@ func (x *VerifiedUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifiedUpdate.ProtoReflect.Descriptor instead.
 func (*VerifiedUpdate) Descriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{16}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *VerifiedUpdate) GetReleaseId() string {
@@ -2171,7 +2484,7 @@ type UpdateInfo struct {
 
 func (x *UpdateInfo) Reset() {
 	*x = UpdateInfo{}
-	mi := &file_client_v0_features_proto_msgTypes[17]
+	mi := &file_client_v0_features_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2183,7 +2496,7 @@ func (x *UpdateInfo) String() string {
 func (*UpdateInfo) ProtoMessage() {}
 
 func (x *UpdateInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_features_proto_msgTypes[17]
+	mi := &file_client_v0_features_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2196,7 +2509,7 @@ func (x *UpdateInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateInfo.ProtoReflect.Descriptor instead.
 func (*UpdateInfo) Descriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{17}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *UpdateInfo) GetMetadata() *SnapshotMetadata {
@@ -2264,7 +2577,7 @@ type SupportInfo struct {
 
 func (x *SupportInfo) Reset() {
 	*x = SupportInfo{}
-	mi := &file_client_v0_features_proto_msgTypes[18]
+	mi := &file_client_v0_features_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2276,7 +2589,7 @@ func (x *SupportInfo) String() string {
 func (*SupportInfo) ProtoMessage() {}
 
 func (x *SupportInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_features_proto_msgTypes[18]
+	mi := &file_client_v0_features_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2289,7 +2602,7 @@ func (x *SupportInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SupportInfo.ProtoReflect.Descriptor instead.
 func (*SupportInfo) Descriptor() ([]byte, []int) {
-	return file_client_v0_features_proto_rawDescGZIP(), []int{18}
+	return file_client_v0_features_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SupportInfo) GetRuntime() *BuildIdentity {
@@ -2400,13 +2713,35 @@ const file_client_v0_features_proto_rawDesc = "" +
 	"\f_user_logoffB\n" +
 	"\n" +
 	"\b_suspendB\t\n" +
-	"\a_resume\"\xf4\x01\n" +
+	"\a_resume\"\xe6\x03\n" +
 	"\x0eManagedSetting\x12*\n" +
 	"\x03key\x18\x01 \x01(\x0e2\x18.client.v0.PreferenceKeyR\x03key\x123\n" +
 	"\acontrol\x18\x02 \x01(\v2\x19.client.v0.SettingControlR\acontrol\x12%\n" +
 	"\rboolean_value\x18\x03 \x01(\bH\x00R\fbooleanValue\x12G\n" +
-	"\x0flifecycle_value\x18\x04 \x01(\x0e2\x1c.client.v0.LifecycleBehaviorH\x00R\x0elifecycleValueB\x11\n" +
-	"\x0feffective_value\"\x9d\x02\n" +
+	"\x0flifecycle_value\x18\x04 \x01(\x0e2\x1c.client.v0.LifecycleBehaviorH\x00R\x0elifecycleValue\x12*\n" +
+	"\x0euser_requested\x18\x05 \x01(\bH\x01R\ruserRequested\x88\x01\x01\x12,\n" +
+	"\x0fdevice_required\x18\x06 \x01(\bH\x02R\x0edeviceRequired\x88\x01\x01\x12.\n" +
+	"\x10account_required\x18\a \x01(\bH\x03R\x0faccountRequired\x88\x01\x01\x12*\n" +
+	"\x11account_policy_id\x18\b \x01(\tR\x0faccountPolicyIdB\x11\n" +
+	"\x0feffective_valueB\x11\n" +
+	"\x0f_user_requestedB\x12\n" +
+	"\x10_device_requiredB\x13\n" +
+	"\x11_account_required\"J\n" +
+	"\x0fDevicePolicyRef\x12\x1b\n" +
+	"\tpolicy_id\x18\x01 \x01(\tR\bpolicyId\x12\x1a\n" +
+	"\brevision\x18\x02 \x01(\x04R\brevision\"\xd0\x03\n" +
+	"\x17DevicePolicyObservation\x122\n" +
+	"\x05scope\x18\x01 \x01(\x0e2\x1c.client.v0.DevicePolicyScopeR\x05scope\x12\x1b\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x19\n" +
+	"\bscope_id\x18\x03 \x01(\tR\ascopeId\x122\n" +
+	"\x05state\x18\x04 \x01(\x0e2\x1c.client.v0.DevicePolicyStateR\x05state\x126\n" +
+	"\bobserved\x18\x05 \x01(\v2\x1a.client.v0.DevicePolicyRefR\bobserved\x12=\n" +
+	"\flast_applied\x18\x06 \x01(\v2\x1a.client.v0.DevicePolicyRefR\vlastApplied\x12;\n" +
+	"\vobserved_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"observedAt\x12B\n" +
+	"\x0flast_applied_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\rlastAppliedAt\x12\x1d\n" +
+	"\n" +
+	"reason_key\x18\t \x01(\tR\treasonKey\"\x9d\x02\n" +
 	"\bExitNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x17\n" +
@@ -2543,7 +2878,20 @@ const file_client_v0_features_proto_rawDesc = "" +
 	"\x16PREFERENCE_KEY_UI_QUIT\x10\x05\x12\x1e\n" +
 	"\x1aPREFERENCE_KEY_USER_LOGOFF\x10\x06\x12\x1a\n" +
 	"\x16PREFERENCE_KEY_SUSPEND\x10\a\x12\x19\n" +
-	"\x15PREFERENCE_KEY_RESUME\x10\b*S\n" +
+	"\x15PREFERENCE_KEY_RESUME\x10\b*\x8f\x01\n" +
+	"\x11DevicePolicyScope\x12#\n" +
+	"\x1fDEVICE_POLICY_SCOPE_UNSPECIFIED\x10\x00\x12'\n" +
+	"#DEVICE_POLICY_SCOPE_WINDOWS_MACHINE\x10\x01\x12,\n" +
+	"(DEVICE_POLICY_SCOPE_ANDROID_WORK_PROFILE\x10\x02*\xaa\x02\n" +
+	"\x11DevicePolicyState\x12#\n" +
+	"\x1fDEVICE_POLICY_STATE_UNSPECIFIED\x10\x00\x12#\n" +
+	"\x1fDEVICE_POLICY_STATE_UNCONFIRMED\x10\x01\x12\x1f\n" +
+	"\x1bDEVICE_POLICY_STATE_APPLIED\x10\x02\x12\x1f\n" +
+	"\x1bDEVICE_POLICY_STATE_REMOVED\x10\x03\x12#\n" +
+	"\x1fDEVICE_POLICY_STATE_UNSUPPORTED\x10\x04\x12\x1e\n" +
+	"\x1aDEVICE_POLICY_STATE_FAILED\x10\x05\x12\"\n" +
+	"\x1eDEVICE_POLICY_STATE_UNASSIGNED\x10\x06\x12 \n" +
+	"\x1cDEVICE_POLICY_STATE_CONFLICT\x10\a*S\n" +
 	"\tLanAccess\x12\x1a\n" +
 	"\x16LAN_ACCESS_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10LAN_ACCESS_BLOCK\x10\x01\x12\x14\n" +
@@ -2606,114 +2954,124 @@ func file_client_v0_features_proto_rawDescGZIP() []byte {
 	return file_client_v0_features_proto_rawDescData
 }
 
-var file_client_v0_features_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
-var file_client_v0_features_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_client_v0_features_proto_enumTypes = make([]protoimpl.EnumInfo, 14)
+var file_client_v0_features_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_client_v0_features_proto_goTypes = []any{
-	(SettingSource)(0),            // 0: client.v0.SettingSource
-	(LifecycleBehavior)(0),        // 1: client.v0.LifecycleBehavior
-	(PreferenceKey)(0),            // 2: client.v0.PreferenceKey
-	(LanAccess)(0),                // 3: client.v0.LanAccess
-	(ExitFamilyMode)(0),           // 4: client.v0.ExitFamilyMode
-	(ApplyState)(0),               // 5: client.v0.ApplyState
-	(ResourceKind)(0),             // 6: client.v0.ResourceKind
-	(UpdateClassification)(0),     // 7: client.v0.UpdateClassification
-	(DistributionChannel)(0),      // 8: client.v0.DistributionChannel
-	(CompatibilityState)(0),       // 9: client.v0.CompatibilityState
-	(UpdateState)(0),              // 10: client.v0.UpdateState
-	(LifecycleEvent)(0),           // 11: client.v0.LifecycleEvent
-	(*SettingControl)(nil),        // 12: client.v0.SettingControl
-	(*BooleanSetting)(nil),        // 13: client.v0.BooleanSetting
-	(*LifecycleSetting)(nil),      // 14: client.v0.LifecycleSetting
-	(*RuntimeLifecycle)(nil),      // 15: client.v0.RuntimeLifecycle
-	(*Preferences)(nil),           // 16: client.v0.Preferences
-	(*PreferencesPatch)(nil),      // 17: client.v0.PreferencesPatch
-	(*ManagedSetting)(nil),        // 18: client.v0.ManagedSetting
-	(*ExitNode)(nil),              // 19: client.v0.ExitNode
-	(*ExitFamilyStatus)(nil),      // 20: client.v0.ExitFamilyStatus
-	(*ExitNodeStatus)(nil),        // 21: client.v0.ExitNodeStatus
-	(*HostTarget)(nil),            // 22: client.v0.HostTarget
-	(*SubnetTarget)(nil),          // 23: client.v0.SubnetTarget
-	(*ServiceTarget)(nil),         // 24: client.v0.ServiceTarget
-	(*ApplicationTarget)(nil),     // 25: client.v0.ApplicationTarget
-	(*Resource)(nil),              // 26: client.v0.Resource
-	(*Compatibility)(nil),         // 27: client.v0.Compatibility
-	(*VerifiedUpdate)(nil),        // 28: client.v0.VerifiedUpdate
-	(*UpdateInfo)(nil),            // 29: client.v0.UpdateInfo
-	(*SupportInfo)(nil),           // 30: client.v0.SupportInfo
-	(*Restriction)(nil),           // 31: client.v0.Restriction
-	(*SnapshotMetadata)(nil),      // 32: client.v0.SnapshotMetadata
-	(*Failure)(nil),               // 33: client.v0.Failure
-	(*timestamppb.Timestamp)(nil), // 34: google.protobuf.Timestamp
-	(*BuildIdentity)(nil),         // 35: client.v0.BuildIdentity
+	(SettingSource)(0),              // 0: client.v0.SettingSource
+	(LifecycleBehavior)(0),          // 1: client.v0.LifecycleBehavior
+	(PreferenceKey)(0),              // 2: client.v0.PreferenceKey
+	(DevicePolicyScope)(0),          // 3: client.v0.DevicePolicyScope
+	(DevicePolicyState)(0),          // 4: client.v0.DevicePolicyState
+	(LanAccess)(0),                  // 5: client.v0.LanAccess
+	(ExitFamilyMode)(0),             // 6: client.v0.ExitFamilyMode
+	(ApplyState)(0),                 // 7: client.v0.ApplyState
+	(ResourceKind)(0),               // 8: client.v0.ResourceKind
+	(UpdateClassification)(0),       // 9: client.v0.UpdateClassification
+	(DistributionChannel)(0),        // 10: client.v0.DistributionChannel
+	(CompatibilityState)(0),         // 11: client.v0.CompatibilityState
+	(UpdateState)(0),                // 12: client.v0.UpdateState
+	(LifecycleEvent)(0),             // 13: client.v0.LifecycleEvent
+	(*SettingControl)(nil),          // 14: client.v0.SettingControl
+	(*BooleanSetting)(nil),          // 15: client.v0.BooleanSetting
+	(*LifecycleSetting)(nil),        // 16: client.v0.LifecycleSetting
+	(*RuntimeLifecycle)(nil),        // 17: client.v0.RuntimeLifecycle
+	(*Preferences)(nil),             // 18: client.v0.Preferences
+	(*PreferencesPatch)(nil),        // 19: client.v0.PreferencesPatch
+	(*ManagedSetting)(nil),          // 20: client.v0.ManagedSetting
+	(*DevicePolicyRef)(nil),         // 21: client.v0.DevicePolicyRef
+	(*DevicePolicyObservation)(nil), // 22: client.v0.DevicePolicyObservation
+	(*ExitNode)(nil),                // 23: client.v0.ExitNode
+	(*ExitFamilyStatus)(nil),        // 24: client.v0.ExitFamilyStatus
+	(*ExitNodeStatus)(nil),          // 25: client.v0.ExitNodeStatus
+	(*HostTarget)(nil),              // 26: client.v0.HostTarget
+	(*SubnetTarget)(nil),            // 27: client.v0.SubnetTarget
+	(*ServiceTarget)(nil),           // 28: client.v0.ServiceTarget
+	(*ApplicationTarget)(nil),       // 29: client.v0.ApplicationTarget
+	(*Resource)(nil),                // 30: client.v0.Resource
+	(*Compatibility)(nil),           // 31: client.v0.Compatibility
+	(*VerifiedUpdate)(nil),          // 32: client.v0.VerifiedUpdate
+	(*UpdateInfo)(nil),              // 33: client.v0.UpdateInfo
+	(*SupportInfo)(nil),             // 34: client.v0.SupportInfo
+	(*Restriction)(nil),             // 35: client.v0.Restriction
+	(*SnapshotMetadata)(nil),        // 36: client.v0.SnapshotMetadata
+	(*timestamppb.Timestamp)(nil),   // 37: google.protobuf.Timestamp
+	(*Failure)(nil),                 // 38: client.v0.Failure
+	(*BuildIdentity)(nil),           // 39: client.v0.BuildIdentity
 }
 var file_client_v0_features_proto_depIdxs = []int32{
 	0,  // 0: client.v0.SettingControl.source:type_name -> client.v0.SettingSource
-	31, // 1: client.v0.SettingControl.mutation:type_name -> client.v0.Restriction
-	12, // 2: client.v0.BooleanSetting.control:type_name -> client.v0.SettingControl
+	35, // 1: client.v0.SettingControl.mutation:type_name -> client.v0.Restriction
+	14, // 2: client.v0.BooleanSetting.control:type_name -> client.v0.SettingControl
 	1,  // 3: client.v0.LifecycleSetting.effective:type_name -> client.v0.LifecycleBehavior
 	1,  // 4: client.v0.LifecycleSetting.requested:type_name -> client.v0.LifecycleBehavior
-	12, // 5: client.v0.LifecycleSetting.control:type_name -> client.v0.SettingControl
+	14, // 5: client.v0.LifecycleSetting.control:type_name -> client.v0.SettingControl
 	1,  // 6: client.v0.LifecycleSetting.allowed_values:type_name -> client.v0.LifecycleBehavior
-	14, // 7: client.v0.RuntimeLifecycle.runtime_start:type_name -> client.v0.LifecycleSetting
-	14, // 8: client.v0.RuntimeLifecycle.ui_quit:type_name -> client.v0.LifecycleSetting
-	14, // 9: client.v0.RuntimeLifecycle.user_logoff:type_name -> client.v0.LifecycleSetting
-	14, // 10: client.v0.RuntimeLifecycle.suspend:type_name -> client.v0.LifecycleSetting
-	14, // 11: client.v0.RuntimeLifecycle.resume:type_name -> client.v0.LifecycleSetting
-	32, // 12: client.v0.Preferences.metadata:type_name -> client.v0.SnapshotMetadata
-	13, // 13: client.v0.Preferences.allow_inbound:type_name -> client.v0.BooleanSetting
-	13, // 14: client.v0.Preferences.accept_dns:type_name -> client.v0.BooleanSetting
-	13, // 15: client.v0.Preferences.accept_routes:type_name -> client.v0.BooleanSetting
-	15, // 16: client.v0.Preferences.lifecycle:type_name -> client.v0.RuntimeLifecycle
+	16, // 7: client.v0.RuntimeLifecycle.runtime_start:type_name -> client.v0.LifecycleSetting
+	16, // 8: client.v0.RuntimeLifecycle.ui_quit:type_name -> client.v0.LifecycleSetting
+	16, // 9: client.v0.RuntimeLifecycle.user_logoff:type_name -> client.v0.LifecycleSetting
+	16, // 10: client.v0.RuntimeLifecycle.suspend:type_name -> client.v0.LifecycleSetting
+	16, // 11: client.v0.RuntimeLifecycle.resume:type_name -> client.v0.LifecycleSetting
+	36, // 12: client.v0.Preferences.metadata:type_name -> client.v0.SnapshotMetadata
+	15, // 13: client.v0.Preferences.allow_inbound:type_name -> client.v0.BooleanSetting
+	15, // 14: client.v0.Preferences.accept_dns:type_name -> client.v0.BooleanSetting
+	15, // 15: client.v0.Preferences.accept_routes:type_name -> client.v0.BooleanSetting
+	17, // 16: client.v0.Preferences.lifecycle:type_name -> client.v0.RuntimeLifecycle
 	1,  // 17: client.v0.PreferencesPatch.runtime_start:type_name -> client.v0.LifecycleBehavior
 	1,  // 18: client.v0.PreferencesPatch.ui_quit:type_name -> client.v0.LifecycleBehavior
 	1,  // 19: client.v0.PreferencesPatch.user_logoff:type_name -> client.v0.LifecycleBehavior
 	1,  // 20: client.v0.PreferencesPatch.suspend:type_name -> client.v0.LifecycleBehavior
 	1,  // 21: client.v0.PreferencesPatch.resume:type_name -> client.v0.LifecycleBehavior
 	2,  // 22: client.v0.ManagedSetting.key:type_name -> client.v0.PreferenceKey
-	12, // 23: client.v0.ManagedSetting.control:type_name -> client.v0.SettingControl
+	14, // 23: client.v0.ManagedSetting.control:type_name -> client.v0.SettingControl
 	1,  // 24: client.v0.ManagedSetting.lifecycle_value:type_name -> client.v0.LifecycleBehavior
-	31, // 25: client.v0.ExitNode.selection:type_name -> client.v0.Restriction
-	3,  // 26: client.v0.ExitNode.allowed_lan_access:type_name -> client.v0.LanAccess
-	4,  // 27: client.v0.ExitNode.allowed_family_modes:type_name -> client.v0.ExitFamilyMode
-	5,  // 28: client.v0.ExitFamilyStatus.apply_state:type_name -> client.v0.ApplyState
-	33, // 29: client.v0.ExitFamilyStatus.failure:type_name -> client.v0.Failure
-	32, // 30: client.v0.ExitNodeStatus.metadata:type_name -> client.v0.SnapshotMetadata
-	3,  // 31: client.v0.ExitNodeStatus.requested_lan_access:type_name -> client.v0.LanAccess
-	3,  // 32: client.v0.ExitNodeStatus.effective_lan_access:type_name -> client.v0.LanAccess
-	5,  // 33: client.v0.ExitNodeStatus.apply_state:type_name -> client.v0.ApplyState
-	12, // 34: client.v0.ExitNodeStatus.control:type_name -> client.v0.SettingControl
-	33, // 35: client.v0.ExitNodeStatus.failure:type_name -> client.v0.Failure
-	4,  // 36: client.v0.ExitNodeStatus.requested_family_mode:type_name -> client.v0.ExitFamilyMode
-	20, // 37: client.v0.ExitNodeStatus.ipv4:type_name -> client.v0.ExitFamilyStatus
-	20, // 38: client.v0.ExitNodeStatus.ipv6:type_name -> client.v0.ExitFamilyStatus
-	6,  // 39: client.v0.Resource.kind:type_name -> client.v0.ResourceKind
-	31, // 40: client.v0.Resource.availability:type_name -> client.v0.Restriction
-	13, // 41: client.v0.Resource.enabled:type_name -> client.v0.BooleanSetting
-	22, // 42: client.v0.Resource.host:type_name -> client.v0.HostTarget
-	23, // 43: client.v0.Resource.subnet:type_name -> client.v0.SubnetTarget
-	24, // 44: client.v0.Resource.service:type_name -> client.v0.ServiceTarget
-	25, // 45: client.v0.Resource.application:type_name -> client.v0.ApplicationTarget
-	9,  // 46: client.v0.Compatibility.state:type_name -> client.v0.CompatibilityState
-	34, // 47: client.v0.VerifiedUpdate.verified_at:type_name -> google.protobuf.Timestamp
-	34, // 48: client.v0.VerifiedUpdate.expires_at:type_name -> google.protobuf.Timestamp
-	35, // 49: client.v0.VerifiedUpdate.runtime:type_name -> client.v0.BuildIdentity
-	27, // 50: client.v0.VerifiedUpdate.compatibility:type_name -> client.v0.Compatibility
-	7,  // 51: client.v0.VerifiedUpdate.classification:type_name -> client.v0.UpdateClassification
-	8,  // 52: client.v0.VerifiedUpdate.channel:type_name -> client.v0.DistributionChannel
-	34, // 53: client.v0.VerifiedUpdate.mandatory_after:type_name -> google.protobuf.Timestamp
-	32, // 54: client.v0.UpdateInfo.metadata:type_name -> client.v0.SnapshotMetadata
-	35, // 55: client.v0.UpdateInfo.installed_runtime:type_name -> client.v0.BuildIdentity
-	35, // 56: client.v0.UpdateInfo.reported_ui:type_name -> client.v0.BuildIdentity
-	27, // 57: client.v0.UpdateInfo.installed_pair:type_name -> client.v0.Compatibility
-	10, // 58: client.v0.UpdateInfo.state:type_name -> client.v0.UpdateState
-	28, // 59: client.v0.UpdateInfo.available:type_name -> client.v0.VerifiedUpdate
-	31, // 60: client.v0.UpdateInfo.discovery:type_name -> client.v0.Restriction
-	35, // 61: client.v0.SupportInfo.runtime:type_name -> client.v0.BuildIdentity
-	62, // [62:62] is the sub-list for method output_type
-	62, // [62:62] is the sub-list for method input_type
-	62, // [62:62] is the sub-list for extension type_name
-	62, // [62:62] is the sub-list for extension extendee
-	0,  // [0:62] is the sub-list for field type_name
+	3,  // 25: client.v0.DevicePolicyObservation.scope:type_name -> client.v0.DevicePolicyScope
+	4,  // 26: client.v0.DevicePolicyObservation.state:type_name -> client.v0.DevicePolicyState
+	21, // 27: client.v0.DevicePolicyObservation.observed:type_name -> client.v0.DevicePolicyRef
+	21, // 28: client.v0.DevicePolicyObservation.last_applied:type_name -> client.v0.DevicePolicyRef
+	37, // 29: client.v0.DevicePolicyObservation.observed_at:type_name -> google.protobuf.Timestamp
+	37, // 30: client.v0.DevicePolicyObservation.last_applied_at:type_name -> google.protobuf.Timestamp
+	35, // 31: client.v0.ExitNode.selection:type_name -> client.v0.Restriction
+	5,  // 32: client.v0.ExitNode.allowed_lan_access:type_name -> client.v0.LanAccess
+	6,  // 33: client.v0.ExitNode.allowed_family_modes:type_name -> client.v0.ExitFamilyMode
+	7,  // 34: client.v0.ExitFamilyStatus.apply_state:type_name -> client.v0.ApplyState
+	38, // 35: client.v0.ExitFamilyStatus.failure:type_name -> client.v0.Failure
+	36, // 36: client.v0.ExitNodeStatus.metadata:type_name -> client.v0.SnapshotMetadata
+	5,  // 37: client.v0.ExitNodeStatus.requested_lan_access:type_name -> client.v0.LanAccess
+	5,  // 38: client.v0.ExitNodeStatus.effective_lan_access:type_name -> client.v0.LanAccess
+	7,  // 39: client.v0.ExitNodeStatus.apply_state:type_name -> client.v0.ApplyState
+	14, // 40: client.v0.ExitNodeStatus.control:type_name -> client.v0.SettingControl
+	38, // 41: client.v0.ExitNodeStatus.failure:type_name -> client.v0.Failure
+	6,  // 42: client.v0.ExitNodeStatus.requested_family_mode:type_name -> client.v0.ExitFamilyMode
+	24, // 43: client.v0.ExitNodeStatus.ipv4:type_name -> client.v0.ExitFamilyStatus
+	24, // 44: client.v0.ExitNodeStatus.ipv6:type_name -> client.v0.ExitFamilyStatus
+	8,  // 45: client.v0.Resource.kind:type_name -> client.v0.ResourceKind
+	35, // 46: client.v0.Resource.availability:type_name -> client.v0.Restriction
+	15, // 47: client.v0.Resource.enabled:type_name -> client.v0.BooleanSetting
+	26, // 48: client.v0.Resource.host:type_name -> client.v0.HostTarget
+	27, // 49: client.v0.Resource.subnet:type_name -> client.v0.SubnetTarget
+	28, // 50: client.v0.Resource.service:type_name -> client.v0.ServiceTarget
+	29, // 51: client.v0.Resource.application:type_name -> client.v0.ApplicationTarget
+	11, // 52: client.v0.Compatibility.state:type_name -> client.v0.CompatibilityState
+	37, // 53: client.v0.VerifiedUpdate.verified_at:type_name -> google.protobuf.Timestamp
+	37, // 54: client.v0.VerifiedUpdate.expires_at:type_name -> google.protobuf.Timestamp
+	39, // 55: client.v0.VerifiedUpdate.runtime:type_name -> client.v0.BuildIdentity
+	31, // 56: client.v0.VerifiedUpdate.compatibility:type_name -> client.v0.Compatibility
+	9,  // 57: client.v0.VerifiedUpdate.classification:type_name -> client.v0.UpdateClassification
+	10, // 58: client.v0.VerifiedUpdate.channel:type_name -> client.v0.DistributionChannel
+	37, // 59: client.v0.VerifiedUpdate.mandatory_after:type_name -> google.protobuf.Timestamp
+	36, // 60: client.v0.UpdateInfo.metadata:type_name -> client.v0.SnapshotMetadata
+	39, // 61: client.v0.UpdateInfo.installed_runtime:type_name -> client.v0.BuildIdentity
+	39, // 62: client.v0.UpdateInfo.reported_ui:type_name -> client.v0.BuildIdentity
+	31, // 63: client.v0.UpdateInfo.installed_pair:type_name -> client.v0.Compatibility
+	12, // 64: client.v0.UpdateInfo.state:type_name -> client.v0.UpdateState
+	32, // 65: client.v0.UpdateInfo.available:type_name -> client.v0.VerifiedUpdate
+	35, // 66: client.v0.UpdateInfo.discovery:type_name -> client.v0.Restriction
+	39, // 67: client.v0.SupportInfo.runtime:type_name -> client.v0.BuildIdentity
+	68, // [68:68] is the sub-list for method output_type
+	68, // [68:68] is the sub-list for method input_type
+	68, // [68:68] is the sub-list for extension type_name
+	68, // [68:68] is the sub-list for extension extendee
+	0,  // [0:68] is the sub-list for field type_name
 }
 
 func init() { file_client_v0_features_proto_init() }
@@ -2729,9 +3087,9 @@ func file_client_v0_features_proto_init() {
 		(*ManagedSetting_BooleanValue)(nil),
 		(*ManagedSetting_LifecycleValue)(nil),
 	}
-	file_client_v0_features_proto_msgTypes[8].OneofWrappers = []any{}
-	file_client_v0_features_proto_msgTypes[9].OneofWrappers = []any{}
-	file_client_v0_features_proto_msgTypes[14].OneofWrappers = []any{
+	file_client_v0_features_proto_msgTypes[10].OneofWrappers = []any{}
+	file_client_v0_features_proto_msgTypes[11].OneofWrappers = []any{}
+	file_client_v0_features_proto_msgTypes[16].OneofWrappers = []any{
 		(*Resource_Host)(nil),
 		(*Resource_Subnet)(nil),
 		(*Resource_Service)(nil),
@@ -2742,8 +3100,8 @@ func file_client_v0_features_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_client_v0_features_proto_rawDesc), len(file_client_v0_features_proto_rawDesc)),
-			NumEnums:      12,
-			NumMessages:   19,
+			NumEnums:      14,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

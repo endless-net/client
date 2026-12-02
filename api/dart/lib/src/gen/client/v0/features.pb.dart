@@ -12,6 +12,7 @@
 
 import 'dart:core' as $core;
 
+import 'package:fixnum/fixnum.dart' as $fixnum;
 import 'package:protobuf/protobuf.dart' as $pb;
 import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart'
     as $1;
@@ -692,12 +693,20 @@ class ManagedSetting extends $pb.GeneratedMessage {
     SettingControl? control,
     $core.bool? booleanValue,
     LifecycleBehavior? lifecycleValue,
+    $core.bool? userRequested,
+    $core.bool? deviceRequired,
+    $core.bool? accountRequired,
+    $core.String? accountPolicyId,
   }) {
     final result = create();
     if (key != null) result.key = key;
     if (control != null) result.control = control;
     if (booleanValue != null) result.booleanValue = booleanValue;
     if (lifecycleValue != null) result.lifecycleValue = lifecycleValue;
+    if (userRequested != null) result.userRequested = userRequested;
+    if (deviceRequired != null) result.deviceRequired = deviceRequired;
+    if (accountRequired != null) result.accountRequired = accountRequired;
+    if (accountPolicyId != null) result.accountPolicyId = accountPolicyId;
     return result;
   }
 
@@ -728,6 +737,10 @@ class ManagedSetting extends $pb.GeneratedMessage {
     ..aOB(3, _omitFieldNames ? '' : 'booleanValue')
     ..aE<LifecycleBehavior>(4, _omitFieldNames ? '' : 'lifecycleValue',
         enumValues: LifecycleBehavior.values)
+    ..aOB(5, _omitFieldNames ? '' : 'userRequested')
+    ..aOB(6, _omitFieldNames ? '' : 'deviceRequired')
+    ..aOB(7, _omitFieldNames ? '' : 'accountRequired')
+    ..aOS(8, _omitFieldNames ? '' : 'accountPolicyId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -795,6 +808,282 @@ class ManagedSetting extends $pb.GeneratedMessage {
   $core.bool hasLifecycleValue() => $_has(3);
   @$pb.TagNumber(4)
   void clearLifecycleValue() => $_clearField(4);
+
+  /// Presence distinguishes an explicit false from an absent override.
+  @$pb.TagNumber(5)
+  $core.bool get userRequested => $_getBF(4);
+  @$pb.TagNumber(5)
+  set userRequested($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasUserRequested() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearUserRequested() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.bool get deviceRequired => $_getBF(5);
+  @$pb.TagNumber(6)
+  set deviceRequired($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasDeviceRequired() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearDeviceRequired() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.bool get accountRequired => $_getBF(6);
+  @$pb.TagNumber(7)
+  set accountRequired($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasAccountRequired() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearAccountRequired() => $_clearField(7);
+
+  /// Populated only from the authenticated account policy for this profile.
+  @$pb.TagNumber(8)
+  $core.String get accountPolicyId => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set accountPolicyId($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasAccountPolicyId() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearAccountPolicyId() => $_clearField(8);
+}
+
+/// A device-management assignment revision, independent of SnapshotMetadata.
+class DevicePolicyRef extends $pb.GeneratedMessage {
+  factory DevicePolicyRef({
+    $core.String? policyId,
+    $fixnum.Int64? revision,
+  }) {
+    final result = create();
+    if (policyId != null) result.policyId = policyId;
+    if (revision != null) result.revision = revision;
+    return result;
+  }
+
+  DevicePolicyRef._();
+
+  factory DevicePolicyRef.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory DevicePolicyRef.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DevicePolicyRef',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'policyId')
+    ..a<$fixnum.Int64>(
+        2, _omitFieldNames ? '' : 'revision', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DevicePolicyRef clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DevicePolicyRef copyWith(void Function(DevicePolicyRef) updates) =>
+      super.copyWith((message) => updates(message as DevicePolicyRef))
+          as DevicePolicyRef;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static DevicePolicyRef create() => DevicePolicyRef._();
+  @$core.override
+  DevicePolicyRef createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static DevicePolicyRef getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DevicePolicyRef>(create);
+  static DevicePolicyRef? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get policyId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set policyId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPolicyId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPolicyId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get revision => $_getI64(1);
+  @$pb.TagNumber(2)
+  set revision($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRevision() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRevision() => $_clearField(2);
+}
+
+class DevicePolicyObservation extends $pb.GeneratedMessage {
+  factory DevicePolicyObservation({
+    DevicePolicyScope? scope,
+    $core.String? deviceId,
+    $core.String? scopeId,
+    DevicePolicyState? state,
+    DevicePolicyRef? observed,
+    DevicePolicyRef? lastApplied,
+    $1.Timestamp? observedAt,
+    $1.Timestamp? lastAppliedAt,
+    $core.String? reasonKey,
+  }) {
+    final result = create();
+    if (scope != null) result.scope = scope;
+    if (deviceId != null) result.deviceId = deviceId;
+    if (scopeId != null) result.scopeId = scopeId;
+    if (state != null) result.state = state;
+    if (observed != null) result.observed = observed;
+    if (lastApplied != null) result.lastApplied = lastApplied;
+    if (observedAt != null) result.observedAt = observedAt;
+    if (lastAppliedAt != null) result.lastAppliedAt = lastAppliedAt;
+    if (reasonKey != null) result.reasonKey = reasonKey;
+    return result;
+  }
+
+  DevicePolicyObservation._();
+
+  factory DevicePolicyObservation.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory DevicePolicyObservation.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DevicePolicyObservation',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
+      createEmptyInstance: create)
+    ..aE<DevicePolicyScope>(1, _omitFieldNames ? '' : 'scope',
+        enumValues: DevicePolicyScope.values)
+    ..aOS(2, _omitFieldNames ? '' : 'deviceId')
+    ..aOS(3, _omitFieldNames ? '' : 'scopeId')
+    ..aE<DevicePolicyState>(4, _omitFieldNames ? '' : 'state',
+        enumValues: DevicePolicyState.values)
+    ..aOM<DevicePolicyRef>(5, _omitFieldNames ? '' : 'observed',
+        subBuilder: DevicePolicyRef.create)
+    ..aOM<DevicePolicyRef>(6, _omitFieldNames ? '' : 'lastApplied',
+        subBuilder: DevicePolicyRef.create)
+    ..aOM<$1.Timestamp>(7, _omitFieldNames ? '' : 'observedAt',
+        subBuilder: $1.Timestamp.create)
+    ..aOM<$1.Timestamp>(8, _omitFieldNames ? '' : 'lastAppliedAt',
+        subBuilder: $1.Timestamp.create)
+    ..aOS(9, _omitFieldNames ? '' : 'reasonKey')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DevicePolicyObservation clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DevicePolicyObservation copyWith(
+          void Function(DevicePolicyObservation) updates) =>
+      super.copyWith((message) => updates(message as DevicePolicyObservation))
+          as DevicePolicyObservation;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static DevicePolicyObservation create() => DevicePolicyObservation._();
+  @$core.override
+  DevicePolicyObservation createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static DevicePolicyObservation getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DevicePolicyObservation>(create);
+  static DevicePolicyObservation? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  DevicePolicyScope get scope => $_getN(0);
+  @$pb.TagNumber(1)
+  set scope(DevicePolicyScope value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasScope() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearScope() => $_clearField(1);
+
+  /// Opaque local identifiers, safe for the authenticated owner to display.
+  @$pb.TagNumber(2)
+  $core.String get deviceId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set deviceId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasDeviceId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearDeviceId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get scopeId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set scopeId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasScopeId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearScopeId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  DevicePolicyState get state => $_getN(3);
+  @$pb.TagNumber(4)
+  set state(DevicePolicyState value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasState() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearState() => $_clearField(4);
+
+  /// Assignment most recently read from the OS, absent on an empty read.
+  @$pb.TagNumber(5)
+  DevicePolicyRef get observed => $_getN(4);
+  @$pb.TagNumber(5)
+  set observed(DevicePolicyRef value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasObserved() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearObserved() => $_clearField(5);
+  @$pb.TagNumber(5)
+  DevicePolicyRef ensureObserved() => $_ensure(4);
+
+  /// Last assignment enforced, retained to identify removal or a failed replacement.
+  @$pb.TagNumber(6)
+  DevicePolicyRef get lastApplied => $_getN(5);
+  @$pb.TagNumber(6)
+  set lastApplied(DevicePolicyRef value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasLastApplied() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearLastApplied() => $_clearField(6);
+  @$pb.TagNumber(6)
+  DevicePolicyRef ensureLastApplied() => $_ensure(5);
+
+  @$pb.TagNumber(7)
+  $1.Timestamp get observedAt => $_getN(6);
+  @$pb.TagNumber(7)
+  set observedAt($1.Timestamp value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasObservedAt() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearObservedAt() => $_clearField(7);
+  @$pb.TagNumber(7)
+  $1.Timestamp ensureObservedAt() => $_ensure(6);
+
+  @$pb.TagNumber(8)
+  $1.Timestamp get lastAppliedAt => $_getN(7);
+  @$pb.TagNumber(8)
+  set lastAppliedAt($1.Timestamp value) => $_setField(8, value);
+  @$pb.TagNumber(8)
+  $core.bool hasLastAppliedAt() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearLastAppliedAt() => $_clearField(8);
+  @$pb.TagNumber(8)
+  $1.Timestamp ensureLastAppliedAt() => $_ensure(7);
+
+  /// Stable non-secret code, without raw platform payloads or exception text.
+  @$pb.TagNumber(9)
+  $core.String get reasonKey => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set reasonKey($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasReasonKey() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearReasonKey() => $_clearField(9);
 }
 
 class ExitNode extends $pb.GeneratedMessage {

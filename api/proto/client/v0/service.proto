@@ -599,11 +599,14 @@ message ResetPreferencesResponse {
 
 message ListManagedSettingsRequest {
   ProfileRef profile = 1;
+  // Re-read the trusted OS store and reconcile the runtime before answering.
+  bool refresh = 2;
 }
 
 message ListManagedSettingsResponse {
   repeated ManagedSetting settings = 1;
   SnapshotMetadata metadata = 2;
+  DevicePolicyObservation observation = 3;
 }
 
 message ListResourcesRequest {

@@ -97,6 +97,52 @@ message ManagedSetting {
     bool boolean_value = 3;
     LifecycleBehavior lifecycle_value = 4;
   }
+  // Presence distinguishes an explicit false from an absent override.
+  optional bool user_requested = 5;
+  optional bool device_required = 6;
+  optional bool account_required = 7;
+  // Populated only from the authenticated account policy for this profile.
+  string account_policy_id = 8;
+}
+
+// A device-management assignment revision, independent of SnapshotMetadata.
+message DevicePolicyRef {
+  string policy_id = 1;
+  uint64 revision = 2;
+}
+
+enum DevicePolicyScope {
+  DEVICE_POLICY_SCOPE_UNSPECIFIED = 0;
+  DEVICE_POLICY_SCOPE_WINDOWS_MACHINE = 1;
+  DEVICE_POLICY_SCOPE_ANDROID_WORK_PROFILE = 2;
+}
+
+enum DevicePolicyState {
+  DEVICE_POLICY_STATE_UNSPECIFIED = 0;
+  DEVICE_POLICY_STATE_UNCONFIRMED = 1;
+  DEVICE_POLICY_STATE_APPLIED = 2;
+  DEVICE_POLICY_STATE_REMOVED = 3;
+  DEVICE_POLICY_STATE_UNSUPPORTED = 4;
+  DEVICE_POLICY_STATE_FAILED = 5;
+  // A successful authoritative read found no policy and none was previously applied.
+  DEVICE_POLICY_STATE_UNASSIGNED = 6;
+  DEVICE_POLICY_STATE_CONFLICT = 7;
+}
+
+message DevicePolicyObservation {
+  DevicePolicyScope scope = 1;
+  // Opaque local identifiers, safe for the authenticated owner to display.
+  string device_id = 2;
+  string scope_id = 3;
+  DevicePolicyState state = 4;
+  // Assignment most recently read from the OS, absent on an empty read.
+  DevicePolicyRef observed = 5;
+  // Last assignment enforced, retained to identify removal or a failed replacement.
+  DevicePolicyRef last_applied = 6;
+  google.protobuf.Timestamp observed_at = 7;
+  google.protobuf.Timestamp last_applied_at = 8;
+  // Stable non-secret code, without raw platform payloads or exception text.
+  string reason_key = 9;
 }
 
 enum LanAccess {

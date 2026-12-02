@@ -5137,9 +5137,11 @@ class ResetPreferencesResponse extends $pb.GeneratedMessage {
 class ListManagedSettingsRequest extends $pb.GeneratedMessage {
   factory ListManagedSettingsRequest({
     $2.ProfileRef? profile,
+    $core.bool? refresh,
   }) {
     final result = create();
     if (profile != null) result.profile = profile;
+    if (refresh != null) result.refresh = refresh;
     return result;
   }
 
@@ -5158,6 +5160,7 @@ class ListManagedSettingsRequest extends $pb.GeneratedMessage {
       createEmptyInstance: create)
     ..aOM<$2.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
         subBuilder: $2.ProfileRef.create)
+    ..aOB(2, _omitFieldNames ? '' : 'refresh')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5191,16 +5194,28 @@ class ListManagedSettingsRequest extends $pb.GeneratedMessage {
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
   $2.ProfileRef ensureProfile() => $_ensure(0);
+
+  /// Re-read the trusted OS store and reconcile the runtime before answering.
+  @$pb.TagNumber(2)
+  $core.bool get refresh => $_getBF(1);
+  @$pb.TagNumber(2)
+  set refresh($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRefresh() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRefresh() => $_clearField(2);
 }
 
 class ListManagedSettingsResponse extends $pb.GeneratedMessage {
   factory ListManagedSettingsResponse({
     $core.Iterable<$4.ManagedSetting>? settings,
     $2.SnapshotMetadata? metadata,
+    $4.DevicePolicyObservation? observation,
   }) {
     final result = create();
     if (settings != null) result.settings.addAll(settings);
     if (metadata != null) result.metadata = metadata;
+    if (observation != null) result.observation = observation;
     return result;
   }
 
@@ -5221,6 +5236,8 @@ class ListManagedSettingsResponse extends $pb.GeneratedMessage {
         subBuilder: $4.ManagedSetting.create)
     ..aOM<$2.SnapshotMetadata>(2, _omitFieldNames ? '' : 'metadata',
         subBuilder: $2.SnapshotMetadata.create)
+    ..aOM<$4.DevicePolicyObservation>(3, _omitFieldNames ? '' : 'observation',
+        subBuilder: $4.DevicePolicyObservation.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5258,6 +5275,17 @@ class ListManagedSettingsResponse extends $pb.GeneratedMessage {
   void clearMetadata() => $_clearField(2);
   @$pb.TagNumber(2)
   $2.SnapshotMetadata ensureMetadata() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  $4.DevicePolicyObservation get observation => $_getN(2);
+  @$pb.TagNumber(3)
+  set observation($4.DevicePolicyObservation value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasObservation() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearObservation() => $_clearField(3);
+  @$pb.TagNumber(3)
+  $4.DevicePolicyObservation ensureObservation() => $_ensure(2);
 }
 
 class ListResourcesRequest extends $pb.GeneratedMessage {

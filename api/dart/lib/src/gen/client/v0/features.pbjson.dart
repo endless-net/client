@@ -79,6 +79,46 @@ final $typed_data.Uint8List preferenceKeyDescriptor = $convert.base64Decode(
     'X0tFWV9VU0VSX0xPR09GRhAGEhoKFlBSRUZFUkVOQ0VfS0VZX1NVU1BFTkQQBxIZChVQUkVGRV'
     'JFTkNFX0tFWV9SRVNVTUUQCA==');
 
+@$core.Deprecated('Use devicePolicyScopeDescriptor instead')
+const DevicePolicyScope$json = {
+  '1': 'DevicePolicyScope',
+  '2': [
+    {'1': 'DEVICE_POLICY_SCOPE_UNSPECIFIED', '2': 0},
+    {'1': 'DEVICE_POLICY_SCOPE_WINDOWS_MACHINE', '2': 1},
+    {'1': 'DEVICE_POLICY_SCOPE_ANDROID_WORK_PROFILE', '2': 2},
+  ],
+};
+
+/// Descriptor for `DevicePolicyScope`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List devicePolicyScopeDescriptor = $convert.base64Decode(
+    'ChFEZXZpY2VQb2xpY3lTY29wZRIjCh9ERVZJQ0VfUE9MSUNZX1NDT1BFX1VOU1BFQ0lGSUVEEA'
+    'ASJwojREVWSUNFX1BPTElDWV9TQ09QRV9XSU5ET1dTX01BQ0hJTkUQARIsCihERVZJQ0VfUE9M'
+    'SUNZX1NDT1BFX0FORFJPSURfV09SS19QUk9GSUxFEAI=');
+
+@$core.Deprecated('Use devicePolicyStateDescriptor instead')
+const DevicePolicyState$json = {
+  '1': 'DevicePolicyState',
+  '2': [
+    {'1': 'DEVICE_POLICY_STATE_UNSPECIFIED', '2': 0},
+    {'1': 'DEVICE_POLICY_STATE_UNCONFIRMED', '2': 1},
+    {'1': 'DEVICE_POLICY_STATE_APPLIED', '2': 2},
+    {'1': 'DEVICE_POLICY_STATE_REMOVED', '2': 3},
+    {'1': 'DEVICE_POLICY_STATE_UNSUPPORTED', '2': 4},
+    {'1': 'DEVICE_POLICY_STATE_FAILED', '2': 5},
+    {'1': 'DEVICE_POLICY_STATE_UNASSIGNED', '2': 6},
+    {'1': 'DEVICE_POLICY_STATE_CONFLICT', '2': 7},
+  ],
+};
+
+/// Descriptor for `DevicePolicyState`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List devicePolicyStateDescriptor = $convert.base64Decode(
+    'ChFEZXZpY2VQb2xpY3lTdGF0ZRIjCh9ERVZJQ0VfUE9MSUNZX1NUQVRFX1VOU1BFQ0lGSUVEEA'
+    'ASIwofREVWSUNFX1BPTElDWV9TVEFURV9VTkNPTkZJUk1FRBABEh8KG0RFVklDRV9QT0xJQ1lf'
+    'U1RBVEVfQVBQTElFRBACEh8KG0RFVklDRV9QT0xJQ1lfU1RBVEVfUkVNT1ZFRBADEiMKH0RFVk'
+    'lDRV9QT0xJQ1lfU1RBVEVfVU5TVVBQT1JURUQQBBIeChpERVZJQ0VfUE9MSUNZX1NUQVRFX0ZB'
+    'SUxFRBAFEiIKHkRFVklDRV9QT0xJQ1lfU1RBVEVfVU5BU1NJR05FRBAGEiAKHERFVklDRV9QT0'
+    'xJQ1lfU1RBVEVfQ09ORkxJQ1QQBw==');
+
 @$core.Deprecated('Use lanAccessDescriptor instead')
 const LanAccess$json = {
   '1': 'LanAccess',
@@ -616,9 +656,40 @@ const ManagedSetting$json = {
       '9': 0,
       '10': 'lifecycleValue'
     },
+    {
+      '1': 'user_requested',
+      '3': 5,
+      '4': 1,
+      '5': 8,
+      '9': 1,
+      '10': 'userRequested',
+      '17': true
+    },
+    {
+      '1': 'device_required',
+      '3': 6,
+      '4': 1,
+      '5': 8,
+      '9': 2,
+      '10': 'deviceRequired',
+      '17': true
+    },
+    {
+      '1': 'account_required',
+      '3': 7,
+      '4': 1,
+      '5': 8,
+      '9': 3,
+      '10': 'accountRequired',
+      '17': true
+    },
+    {'1': 'account_policy_id', '3': 8, '4': 1, '5': 9, '10': 'accountPolicyId'},
   ],
   '8': [
     {'1': 'effective_value'},
+    {'1': '_user_requested'},
+    {'1': '_device_required'},
+    {'1': '_account_required'},
   ],
 };
 
@@ -628,7 +699,95 @@ final $typed_data.Uint8List managedSettingDescriptor = $convert.base64Decode(
     'IDa2V5EjMKB2NvbnRyb2wYAiABKAsyGS5jbGllbnQudjAuU2V0dGluZ0NvbnRyb2xSB2NvbnRy'
     'b2wSJQoNYm9vbGVhbl92YWx1ZRgDIAEoCEgAUgxib29sZWFuVmFsdWUSRwoPbGlmZWN5Y2xlX3'
     'ZhbHVlGAQgASgOMhwuY2xpZW50LnYwLkxpZmVjeWNsZUJlaGF2aW9ySABSDmxpZmVjeWNsZVZh'
-    'bHVlQhEKD2VmZmVjdGl2ZV92YWx1ZQ==');
+    'bHVlEioKDnVzZXJfcmVxdWVzdGVkGAUgASgISAFSDXVzZXJSZXF1ZXN0ZWSIAQESLAoPZGV2aW'
+    'NlX3JlcXVpcmVkGAYgASgISAJSDmRldmljZVJlcXVpcmVkiAEBEi4KEGFjY291bnRfcmVxdWly'
+    'ZWQYByABKAhIA1IPYWNjb3VudFJlcXVpcmVkiAEBEioKEWFjY291bnRfcG9saWN5X2lkGAggAS'
+    'gJUg9hY2NvdW50UG9saWN5SWRCEQoPZWZmZWN0aXZlX3ZhbHVlQhEKD191c2VyX3JlcXVlc3Rl'
+    'ZEISChBfZGV2aWNlX3JlcXVpcmVkQhMKEV9hY2NvdW50X3JlcXVpcmVk');
+
+@$core.Deprecated('Use devicePolicyRefDescriptor instead')
+const DevicePolicyRef$json = {
+  '1': 'DevicePolicyRef',
+  '2': [
+    {'1': 'policy_id', '3': 1, '4': 1, '5': 9, '10': 'policyId'},
+    {'1': 'revision', '3': 2, '4': 1, '5': 4, '10': 'revision'},
+  ],
+};
+
+/// Descriptor for `DevicePolicyRef`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List devicePolicyRefDescriptor = $convert.base64Decode(
+    'Cg9EZXZpY2VQb2xpY3lSZWYSGwoJcG9saWN5X2lkGAEgASgJUghwb2xpY3lJZBIaCghyZXZpc2'
+    'lvbhgCIAEoBFIIcmV2aXNpb24=');
+
+@$core.Deprecated('Use devicePolicyObservationDescriptor instead')
+const DevicePolicyObservation$json = {
+  '1': 'DevicePolicyObservation',
+  '2': [
+    {
+      '1': 'scope',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.client.v0.DevicePolicyScope',
+      '10': 'scope'
+    },
+    {'1': 'device_id', '3': 2, '4': 1, '5': 9, '10': 'deviceId'},
+    {'1': 'scope_id', '3': 3, '4': 1, '5': 9, '10': 'scopeId'},
+    {
+      '1': 'state',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.client.v0.DevicePolicyState',
+      '10': 'state'
+    },
+    {
+      '1': 'observed',
+      '3': 5,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.DevicePolicyRef',
+      '10': 'observed'
+    },
+    {
+      '1': 'last_applied',
+      '3': 6,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.DevicePolicyRef',
+      '10': 'lastApplied'
+    },
+    {
+      '1': 'observed_at',
+      '3': 7,
+      '4': 1,
+      '5': 11,
+      '6': '.google.protobuf.Timestamp',
+      '10': 'observedAt'
+    },
+    {
+      '1': 'last_applied_at',
+      '3': 8,
+      '4': 1,
+      '5': 11,
+      '6': '.google.protobuf.Timestamp',
+      '10': 'lastAppliedAt'
+    },
+    {'1': 'reason_key', '3': 9, '4': 1, '5': 9, '10': 'reasonKey'},
+  ],
+};
+
+/// Descriptor for `DevicePolicyObservation`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List devicePolicyObservationDescriptor = $convert.base64Decode(
+    'ChdEZXZpY2VQb2xpY3lPYnNlcnZhdGlvbhIyCgVzY29wZRgBIAEoDjIcLmNsaWVudC52MC5EZX'
+    'ZpY2VQb2xpY3lTY29wZVIFc2NvcGUSGwoJZGV2aWNlX2lkGAIgASgJUghkZXZpY2VJZBIZCghz'
+    'Y29wZV9pZBgDIAEoCVIHc2NvcGVJZBIyCgVzdGF0ZRgEIAEoDjIcLmNsaWVudC52MC5EZXZpY2'
+    'VQb2xpY3lTdGF0ZVIFc3RhdGUSNgoIb2JzZXJ2ZWQYBSABKAsyGi5jbGllbnQudjAuRGV2aWNl'
+    'UG9saWN5UmVmUghvYnNlcnZlZBI9CgxsYXN0X2FwcGxpZWQYBiABKAsyGi5jbGllbnQudjAuRG'
+    'V2aWNlUG9saWN5UmVmUgtsYXN0QXBwbGllZBI7CgtvYnNlcnZlZF9hdBgHIAEoCzIaLmdvb2ds'
+    'ZS5wcm90b2J1Zi5UaW1lc3RhbXBSCm9ic2VydmVkQXQSQgoPbGFzdF9hcHBsaWVkX2F0GAggAS'
+    'gLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFINbGFzdEFwcGxpZWRBdBIdCgpyZWFzb25f'
+    'a2V5GAkgASgJUglyZWFzb25LZXk=');
 
 @$core.Deprecated('Use exitNodeDescriptor instead')
 const ExitNode$json = {

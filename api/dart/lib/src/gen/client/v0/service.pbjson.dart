@@ -1935,6 +1935,7 @@ const ListManagedSettingsRequest$json = {
       '6': '.client.v0.ProfileRef',
       '10': 'profile'
     },
+    {'1': 'refresh', '3': 2, '4': 1, '5': 8, '10': 'refresh'},
   ],
 };
 
@@ -1942,7 +1943,7 @@ const ListManagedSettingsRequest$json = {
 final $typed_data.Uint8List listManagedSettingsRequestDescriptor =
     $convert.base64Decode(
         'ChpMaXN0TWFuYWdlZFNldHRpbmdzUmVxdWVzdBIvCgdwcm9maWxlGAEgASgLMhUuY2xpZW50Ln'
-        'YwLlByb2ZpbGVSZWZSB3Byb2ZpbGU=');
+        'YwLlByb2ZpbGVSZWZSB3Byb2ZpbGUSGAoHcmVmcmVzaBgCIAEoCFIHcmVmcmVzaA==');
 
 @$core.Deprecated('Use listManagedSettingsResponseDescriptor instead')
 const ListManagedSettingsResponse$json = {
@@ -1964,15 +1965,23 @@ const ListManagedSettingsResponse$json = {
       '6': '.client.v0.SnapshotMetadata',
       '10': 'metadata'
     },
+    {
+      '1': 'observation',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.DevicePolicyObservation',
+      '10': 'observation'
+    },
   ],
 };
 
 /// Descriptor for `ListManagedSettingsResponse`. Decode as a `google.protobuf.DescriptorProto`.
-final $typed_data.Uint8List listManagedSettingsResponseDescriptor =
-    $convert.base64Decode(
-        'ChtMaXN0TWFuYWdlZFNldHRpbmdzUmVzcG9uc2USNQoIc2V0dGluZ3MYASADKAsyGS5jbGllbn'
-        'QudjAuTWFuYWdlZFNldHRpbmdSCHNldHRpbmdzEjcKCG1ldGFkYXRhGAIgASgLMhsuY2xpZW50'
-        'LnYwLlNuYXBzaG90TWV0YWRhdGFSCG1ldGFkYXRh');
+final $typed_data.Uint8List listManagedSettingsResponseDescriptor = $convert.base64Decode(
+    'ChtMaXN0TWFuYWdlZFNldHRpbmdzUmVzcG9uc2USNQoIc2V0dGluZ3MYASADKAsyGS5jbGllbn'
+    'QudjAuTWFuYWdlZFNldHRpbmdSCHNldHRpbmdzEjcKCG1ldGFkYXRhGAIgASgLMhsuY2xpZW50'
+    'LnYwLlNuYXBzaG90TWV0YWRhdGFSCG1ldGFkYXRhEkQKC29ic2VydmF0aW9uGAMgASgLMiIuY2'
+    'xpZW50LnYwLkRldmljZVBvbGljeU9ic2VydmF0aW9uUgtvYnNlcnZhdGlvbg==');
 
 @$core.Deprecated('Use listResourcesRequestDescriptor instead')
 const ListResourcesRequest$json = {

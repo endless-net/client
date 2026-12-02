@@ -118,6 +118,78 @@ class PreferenceKey extends $pb.ProtobufEnum {
   const PreferenceKey._(super.value, super.name);
 }
 
+class DevicePolicyScope extends $pb.ProtobufEnum {
+  static const DevicePolicyScope DEVICE_POLICY_SCOPE_UNSPECIFIED =
+      DevicePolicyScope._(
+          0, _omitEnumNames ? '' : 'DEVICE_POLICY_SCOPE_UNSPECIFIED');
+  static const DevicePolicyScope DEVICE_POLICY_SCOPE_WINDOWS_MACHINE =
+      DevicePolicyScope._(
+          1, _omitEnumNames ? '' : 'DEVICE_POLICY_SCOPE_WINDOWS_MACHINE');
+  static const DevicePolicyScope DEVICE_POLICY_SCOPE_ANDROID_WORK_PROFILE =
+      DevicePolicyScope._(
+          2, _omitEnumNames ? '' : 'DEVICE_POLICY_SCOPE_ANDROID_WORK_PROFILE');
+
+  static const $core.List<DevicePolicyScope> values = <DevicePolicyScope>[
+    DEVICE_POLICY_SCOPE_UNSPECIFIED,
+    DEVICE_POLICY_SCOPE_WINDOWS_MACHINE,
+    DEVICE_POLICY_SCOPE_ANDROID_WORK_PROFILE,
+  ];
+
+  static final $core.List<DevicePolicyScope?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static DevicePolicyScope? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const DevicePolicyScope._(super.value, super.name);
+}
+
+class DevicePolicyState extends $pb.ProtobufEnum {
+  static const DevicePolicyState DEVICE_POLICY_STATE_UNSPECIFIED =
+      DevicePolicyState._(
+          0, _omitEnumNames ? '' : 'DEVICE_POLICY_STATE_UNSPECIFIED');
+  static const DevicePolicyState DEVICE_POLICY_STATE_UNCONFIRMED =
+      DevicePolicyState._(
+          1, _omitEnumNames ? '' : 'DEVICE_POLICY_STATE_UNCONFIRMED');
+  static const DevicePolicyState DEVICE_POLICY_STATE_APPLIED =
+      DevicePolicyState._(
+          2, _omitEnumNames ? '' : 'DEVICE_POLICY_STATE_APPLIED');
+  static const DevicePolicyState DEVICE_POLICY_STATE_REMOVED =
+      DevicePolicyState._(
+          3, _omitEnumNames ? '' : 'DEVICE_POLICY_STATE_REMOVED');
+  static const DevicePolicyState DEVICE_POLICY_STATE_UNSUPPORTED =
+      DevicePolicyState._(
+          4, _omitEnumNames ? '' : 'DEVICE_POLICY_STATE_UNSUPPORTED');
+  static const DevicePolicyState DEVICE_POLICY_STATE_FAILED =
+      DevicePolicyState._(
+          5, _omitEnumNames ? '' : 'DEVICE_POLICY_STATE_FAILED');
+
+  /// A successful authoritative read found no policy and none was previously applied.
+  static const DevicePolicyState DEVICE_POLICY_STATE_UNASSIGNED =
+      DevicePolicyState._(
+          6, _omitEnumNames ? '' : 'DEVICE_POLICY_STATE_UNASSIGNED');
+  static const DevicePolicyState DEVICE_POLICY_STATE_CONFLICT =
+      DevicePolicyState._(
+          7, _omitEnumNames ? '' : 'DEVICE_POLICY_STATE_CONFLICT');
+
+  static const $core.List<DevicePolicyState> values = <DevicePolicyState>[
+    DEVICE_POLICY_STATE_UNSPECIFIED,
+    DEVICE_POLICY_STATE_UNCONFIRMED,
+    DEVICE_POLICY_STATE_APPLIED,
+    DEVICE_POLICY_STATE_REMOVED,
+    DEVICE_POLICY_STATE_UNSUPPORTED,
+    DEVICE_POLICY_STATE_FAILED,
+    DEVICE_POLICY_STATE_UNASSIGNED,
+    DEVICE_POLICY_STATE_CONFLICT,
+  ];
+
+  static final $core.List<DevicePolicyState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 7);
+  static DevicePolicyState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const DevicePolicyState._(super.value, super.name);
+}
+
 class LanAccess extends $pb.ProtobufEnum {
   static const LanAccess LAN_ACCESS_UNSPECIFIED =
       LanAccess._(0, _omitEnumNames ? '' : 'LAN_ACCESS_UNSPECIFIED');
