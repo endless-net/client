@@ -1075,16 +1075,19 @@ func TestSearchChildrenKeepOriginalCounterDeadlineAcrossProfiles(t *testing.T) {
 	if second.check() == nil || probe.check() == nil {
 		t.Fatal("child or attempt survived original parent deadline")
 	}
-	for failures := uint32(1); failures < 12; failures++ {
-		base := 15 * time.Second
-		for i := uint32(1); i < failures && base < 300*time.Second; i++ {
-			base = min(300*time.Second, 2*base)
-		}
-		lower := max(15*time.Second, base*4/5)
+	for _, tc := range []struct {
+		failures           uint32
+		minDelay, maxDelay time.Duration
+	}{
+		{1, 15 * time.Second, 15 * time.Second},
+		{2, 24 * time.Second, 30 * time.Second},
+		{3, 5 * time.Minute, 5 * time.Minute},
+		{4, 5 * time.Minute, 5 * time.Minute},
+	} {
 		for range 8 {
-			delay := directRetryDelay(failures)
-			if delay < lower || delay > base {
-				t.Fatal("retry jitter escaped approved bounds", failures, delay)
+			delay := directRetryDelay(tc.failures)
+			if delay < tc.minDelay || delay > tc.maxDelay {
+				t.Fatal("unexpected retry delay", tc.failures, delay)
 			}
 		}
 	}
