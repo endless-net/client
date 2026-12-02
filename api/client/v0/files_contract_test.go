@@ -12,7 +12,7 @@ import (
 func TestFileLocalMethodsRequireExistingOwner(t *testing.T) {
 	svc := clientv0.File_client_v0_service_proto.Services().ByName("ClientService")
 	for _, name := range []protoreflect.Name{
-		"StartFileTransfer", "GetFileTransfer", "ListFileTransfers", "CancelFileTransfer",
+		"StartFileTransfer", "AcceptFileTransfer", "GetFileTransfer", "ListFileTransfers", "CancelFileTransfer",
 		"SetSharedFolderGrant", "RevokeSharedFolderGrant", "ListSharedFolderGrants",
 		"ListSharedFolderEntries", "StartSharedFileOperation", "GetSharedFileResult",
 	} {
@@ -29,6 +29,12 @@ func TestFileLocalMethodsRequireExistingOwner(t *testing.T) {
 
 func TestFilePayloadIsStreamedOnlyOnThePeerService(t *testing.T) {
 	svc := filesv1.File_client_files_v1_exchange_proto.Services().ByName("FileExchangeService")
+	offer := svc.Methods().ByName("OfferFile")
+	if offer == nil || offer.IsStreamingClient() || offer.IsStreamingServer() || offer.Input().Fields().Len() != 3 ||
+		offer.Input().Fields().ByName("binding") == nil || offer.Input().Fields().ByName("file") == nil ||
+		offer.Input().Fields().ByName("size_bytes") == nil || offer.Output().Fields().Len() != 1 {
+		t.Fatal("offer must carry only binding, display metadata and size and return only a decision")
+	}
 	write := svc.Methods().ByName("WriteFile")
 	read := svc.Methods().ByName("ReadFile")
 	if !write.IsStreamingClient() || write.IsStreamingServer() || read.IsStreamingClient() || !read.IsStreamingServer() {

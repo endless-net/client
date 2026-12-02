@@ -428,6 +428,178 @@ class StartFileTransferResponse extends $pb.GeneratedMessage {
   FileDelivery ensureTransfer() => $_ensure(0);
 }
 
+/// Only the receiving profile's OS owner can accept an offered operation.
+/// Bind the destination before returning ACCEPTED. Never overwrite an existing
+/// file. Retrying the same command and destination must preserve the decision.
+class AcceptFileTransferRequest extends $pb.GeneratedMessage {
+  factory AcceptFileTransferRequest({
+    $0.ProfileRef? profile,
+    $0.MutationContext? mutation,
+    $core.String? operationId,
+    $core.String? commandId,
+    $core.String? localDestination,
+  }) {
+    final result = create();
+    if (profile != null) result.profile = profile;
+    if (mutation != null) result.mutation = mutation;
+    if (operationId != null) result.operationId = operationId;
+    if (commandId != null) result.commandId = commandId;
+    if (localDestination != null) result.localDestination = localDestination;
+    return result;
+  }
+
+  AcceptFileTransferRequest._();
+
+  factory AcceptFileTransferRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AcceptFileTransferRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AcceptFileTransferRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
+      createEmptyInstance: create)
+    ..aOM<$0.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $0.ProfileRef.create)
+    ..aOM<$0.MutationContext>(2, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $0.MutationContext.create)
+    ..aOS(3, _omitFieldNames ? '' : 'operationId')
+    ..aOS(4, _omitFieldNames ? '' : 'commandId')
+    ..aOS(5, _omitFieldNames ? '' : 'localDestination')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AcceptFileTransferRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AcceptFileTransferRequest copyWith(
+          void Function(AcceptFileTransferRequest) updates) =>
+      super.copyWith((message) => updates(message as AcceptFileTransferRequest))
+          as AcceptFileTransferRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AcceptFileTransferRequest create() => AcceptFileTransferRequest._();
+  @$core.override
+  AcceptFileTransferRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AcceptFileTransferRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AcceptFileTransferRequest>(create);
+  static AcceptFileTransferRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $0.ProfileRef get profile => $_getN(0);
+  @$pb.TagNumber(1)
+  set profile($0.ProfileRef value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasProfile() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearProfile() => $_clearField(1);
+  @$pb.TagNumber(1)
+  $0.ProfileRef ensureProfile() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  $0.MutationContext get mutation => $_getN(1);
+  @$pb.TagNumber(2)
+  set mutation($0.MutationContext value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasMutation() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearMutation() => $_clearField(2);
+  @$pb.TagNumber(2)
+  $0.MutationContext ensureMutation() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  $core.String get operationId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set operationId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasOperationId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearOperationId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get commandId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set commandId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasCommandId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearCommandId() => $_clearField(4);
+
+  /// Selected under the caller's OS rights; never sent to a peer or server.
+  @$pb.TagNumber(5)
+  $core.String get localDestination => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set localDestination($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasLocalDestination() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearLocalDestination() => $_clearField(5);
+}
+
+class AcceptFileTransferResponse extends $pb.GeneratedMessage {
+  factory AcceptFileTransferResponse({
+    FileDelivery? transfer,
+  }) {
+    final result = create();
+    if (transfer != null) result.transfer = transfer;
+    return result;
+  }
+
+  AcceptFileTransferResponse._();
+
+  factory AcceptFileTransferResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AcceptFileTransferResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AcceptFileTransferResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
+      createEmptyInstance: create)
+    ..aOM<FileDelivery>(1, _omitFieldNames ? '' : 'transfer',
+        subBuilder: FileDelivery.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AcceptFileTransferResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AcceptFileTransferResponse copyWith(
+          void Function(AcceptFileTransferResponse) updates) =>
+      super.copyWith(
+              (message) => updates(message as AcceptFileTransferResponse))
+          as AcceptFileTransferResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AcceptFileTransferResponse create() => AcceptFileTransferResponse._();
+  @$core.override
+  AcceptFileTransferResponse createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AcceptFileTransferResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AcceptFileTransferResponse>(create);
+  static AcceptFileTransferResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  FileDelivery get transfer => $_getN(0);
+  @$pb.TagNumber(1)
+  set transfer(FileDelivery value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTransfer() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTransfer() => $_clearField(1);
+  @$pb.TagNumber(1)
+  FileDelivery ensureTransfer() => $_ensure(0);
+}
+
 class GetFileTransferRequest extends $pb.GeneratedMessage {
   factory GetFileTransferRequest({
     $0.ProfileRef? profile,
@@ -756,6 +928,7 @@ class CancelFileTransferRequest extends $pb.GeneratedMessage {
       $pb.GeneratedMessage.$_defaultFor<CancelFileTransferRequest>(create);
   static CancelFileTransferRequest? _defaultInstance;
 
+  /// The recipient may also decline a pending offer with this command.
   @$pb.TagNumber(1)
   $0.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)

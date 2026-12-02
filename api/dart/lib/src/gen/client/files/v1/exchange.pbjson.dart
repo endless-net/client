@@ -72,6 +72,56 @@ const OfferedFile$json = {
 final $typed_data.Uint8List offeredFileDescriptor = $convert.base64Decode(
     'CgtPZmZlcmVkRmlsZRIhCgxkaXNwbGF5X25hbWUYASABKAlSC2Rpc3BsYXlOYW1l');
 
+@$core.Deprecated('Use offerFileRequestDescriptor instead')
+const OfferFileRequest$json = {
+  '1': 'OfferFileRequest',
+  '2': [
+    {
+      '1': 'binding',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.client.files.v1.FileOperationBinding',
+      '10': 'binding'
+    },
+    {
+      '1': 'file',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.client.files.v1.OfferedFile',
+      '10': 'file'
+    },
+    {'1': 'size_bytes', '3': 3, '4': 1, '5': 4, '10': 'sizeBytes'},
+  ],
+};
+
+/// Descriptor for `OfferFileRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List offerFileRequestDescriptor = $convert.base64Decode(
+    'ChBPZmZlckZpbGVSZXF1ZXN0Ej8KB2JpbmRpbmcYASABKAsyJS5jbGllbnQuZmlsZXMudjEuRm'
+    'lsZU9wZXJhdGlvbkJpbmRpbmdSB2JpbmRpbmcSMAoEZmlsZRgCIAEoCzIcLmNsaWVudC5maWxl'
+    'cy52MS5PZmZlcmVkRmlsZVIEZmlsZRIdCgpzaXplX2J5dGVzGAMgASgEUglzaXplQnl0ZXM=');
+
+@$core.Deprecated('Use offerFileResponseDescriptor instead')
+const OfferFileResponse$json = {
+  '1': 'OfferFileResponse',
+  '2': [
+    {
+      '1': 'state',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.client.v0.FileDeliveryState',
+      '10': 'state'
+    },
+  ],
+};
+
+/// Descriptor for `OfferFileResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List offerFileResponseDescriptor = $convert.base64Decode(
+    'ChFPZmZlckZpbGVSZXNwb25zZRIyCgVzdGF0ZRgBIAEoDjIcLmNsaWVudC52MC5GaWxlRGVsaX'
+    'ZlcnlTdGF0ZVIFc3RhdGU=');
+
 @$core.Deprecated('Use folderWriteDescriptor instead')
 const FolderWrite$json = {
   '1': 'FolderWrite',

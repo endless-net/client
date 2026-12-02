@@ -64,6 +64,14 @@ class FileDeliveryState extends $pb.ProtobufEnum {
       FileDeliveryState._(
           7, _omitEnumNames ? '' : 'FILE_DELIVERY_STATE_RESTRICTED');
 
+  /// No contents may be sent while the recipient chooses whether to accept.
+  static const FileDeliveryState FILE_DELIVERY_STATE_AWAITING_ACCEPTANCE =
+      FileDeliveryState._(
+          8, _omitEnumNames ? '' : 'FILE_DELIVERY_STATE_AWAITING_ACCEPTANCE');
+  static const FileDeliveryState FILE_DELIVERY_STATE_ACCEPTED =
+      FileDeliveryState._(
+          9, _omitEnumNames ? '' : 'FILE_DELIVERY_STATE_ACCEPTED');
+
   static const $core.List<FileDeliveryState> values = <FileDeliveryState>[
     FILE_DELIVERY_STATE_UNSPECIFIED,
     FILE_DELIVERY_STATE_PENDING,
@@ -73,10 +81,12 @@ class FileDeliveryState extends $pb.ProtobufEnum {
     FILE_DELIVERY_STATE_FAILED,
     FILE_DELIVERY_STATE_CANCELLED,
     FILE_DELIVERY_STATE_RESTRICTED,
+    FILE_DELIVERY_STATE_AWAITING_ACCEPTANCE,
+    FILE_DELIVERY_STATE_ACCEPTED,
   ];
 
   static final $core.List<FileDeliveryState?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 7);
+      $pb.ProtobufEnum.$_initByValueList(values, 9);
   static FileDeliveryState? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

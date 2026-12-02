@@ -20,6 +20,7 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	FileExchangeService_OfferFile_FullMethodName    = "/client.files.v1.FileExchangeService/OfferFile"
 	FileExchangeService_WriteFile_FullMethodName    = "/client.files.v1.FileExchangeService/WriteFile"
 	FileExchangeService_ReadFile_FullMethodName     = "/client.files.v1.FileExchangeService/ReadFile"
 	FileExchangeService_BrowseFolder_FullMethodName = "/client.files.v1.FileExchangeService/BrowseFolder"
@@ -37,6 +38,7 @@ const (
 // Every request binds the authenticated peer, action, grant revision, deadline
 // and operation. Stop open streams on revocation/expiry or lost live authority.
 type FileExchangeServiceClient interface {
+	OfferFile(ctx context.Context, in *OfferFileRequest, opts ...grpc.CallOption) (*OfferFileResponse, error)
 	WriteFile(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[WriteFileRequest, WriteFileResponse], error)
 	ReadFile(ctx context.Context, in *ReadFileRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ReadFileResponse], error)
 	BrowseFolder(ctx context.Context, in *BrowseFolderRequest, opts ...grpc.CallOption) (*BrowseFolderResponse, error)
@@ -50,6 +52,16 @@ type fileExchangeServiceClient struct {
 
 func NewFileExchangeServiceClient(cc grpc.ClientConnInterface) FileExchangeServiceClient {
 	return &fileExchangeServiceClient{cc}
+}
+
+func (c *fileExchangeServiceClient) OfferFile(ctx context.Context, in *OfferFileRequest, opts ...grpc.CallOption) (*OfferFileResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OfferFileResponse)
+	err := c.cc.Invoke(ctx, FileExchangeService_OfferFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *fileExchangeServiceClient) WriteFile(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[WriteFileRequest, WriteFileResponse], error) {
@@ -124,6 +136,7 @@ func (c *fileExchangeServiceClient) DeleteFile(ctx context.Context, in *DeleteFi
 // Every request binds the authenticated peer, action, grant revision, deadline
 // and operation. Stop open streams on revocation/expiry or lost live authority.
 type FileExchangeServiceServer interface {
+	OfferFile(context.Context, *OfferFileRequest) (*OfferFileResponse, error)
 	WriteFile(grpc.ClientStreamingServer[WriteFileRequest, WriteFileResponse]) error
 	ReadFile(*ReadFileRequest, grpc.ServerStreamingServer[ReadFileResponse]) error
 	BrowseFolder(context.Context, *BrowseFolderRequest) (*BrowseFolderResponse, error)
@@ -139,6 +152,9 @@ type FileExchangeServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedFileExchangeServiceServer struct{}
 
+func (UnimplementedFileExchangeServiceServer) OfferFile(context.Context, *OfferFileRequest) (*OfferFileResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method OfferFile not implemented")
+}
 func (UnimplementedFileExchangeServiceServer) WriteFile(grpc.ClientStreamingServer[WriteFileRequest, WriteFileResponse]) error {
 	return status.Errorf(codes.Unimplemented, "method WriteFile not implemented")
 }
@@ -173,6 +189,24 @@ func RegisterFileExchangeServiceServer(s grpc.ServiceRegistrar, srv FileExchange
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&FileExchangeService_ServiceDesc, srv)
+}
+
+func _FileExchangeService_OfferFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OfferFileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FileExchangeServiceServer).OfferFile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FileExchangeService_OfferFile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FileExchangeServiceServer).OfferFile(ctx, req.(*OfferFileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _FileExchangeService_WriteFile_Handler(srv interface{}, stream grpc.ServerStream) error {
@@ -254,6 +288,10 @@ var FileExchangeService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "client.files.v1.FileExchangeService",
 	HandlerType: (*FileExchangeServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "OfferFile",
+			Handler:    _FileExchangeService_OfferFile_Handler,
+		},
 		{
 			MethodName: "BrowseFolder",
 			Handler:    _FileExchangeService_BrowseFolder_Handler,

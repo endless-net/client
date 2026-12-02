@@ -98,6 +98,13 @@ class ClientServiceClient extends $grpc.Client {
     return $createUnaryCall(_$startFileTransfer, request, options: options);
   }
 
+  $grpc.ResponseFuture<$1.AcceptFileTransferResponse> acceptFileTransfer(
+    $1.AcceptFileTransferRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$acceptFileTransfer, request, options: options);
+  }
+
   $grpc.ResponseFuture<$1.GetFileTransferResponse> getFileTransfer(
     $1.GetFileTransferRequest request, {
     $grpc.CallOptions? options,
@@ -606,6 +613,11 @@ class ClientServiceClient extends $grpc.Client {
       '/client.v0.ClientService/StartFileTransfer',
       ($1.StartFileTransferRequest value) => value.writeToBuffer(),
       $1.StartFileTransferResponse.fromBuffer);
+  static final _$acceptFileTransfer = $grpc.ClientMethod<
+          $1.AcceptFileTransferRequest, $1.AcceptFileTransferResponse>(
+      '/client.v0.ClientService/AcceptFileTransfer',
+      ($1.AcceptFileTransferRequest value) => value.writeToBuffer(),
+      $1.AcceptFileTransferResponse.fromBuffer);
   static final _$getFileTransfer =
       $grpc.ClientMethod<$1.GetFileTransferRequest, $1.GetFileTransferResponse>(
           '/client.v0.ClientService/GetFileTransfer',
@@ -976,6 +988,15 @@ abstract class ClientServiceBase extends $grpc.Service {
         ($core.List<$core.int> value) =>
             $1.StartFileTransferRequest.fromBuffer(value),
         ($1.StartFileTransferResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$1.AcceptFileTransferRequest,
+            $1.AcceptFileTransferResponse>(
+        'AcceptFileTransfer',
+        acceptFileTransfer_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $1.AcceptFileTransferRequest.fromBuffer(value),
+        ($1.AcceptFileTransferResponse value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$1.GetFileTransferRequest,
             $1.GetFileTransferResponse>(
         'GetFileTransfer',
@@ -1543,6 +1564,15 @@ abstract class ClientServiceBase extends $grpc.Service {
 
   $async.Future<$1.StartFileTransferResponse> startFileTransfer(
       $grpc.ServiceCall call, $1.StartFileTransferRequest request);
+
+  $async.Future<$1.AcceptFileTransferResponse> acceptFileTransfer_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$1.AcceptFileTransferRequest> $request) async {
+    return acceptFileTransfer($call, await $request);
+  }
+
+  $async.Future<$1.AcceptFileTransferResponse> acceptFileTransfer(
+      $grpc.ServiceCall call, $1.AcceptFileTransferRequest request);
 
   $async.Future<$1.GetFileTransferResponse> getFileTransfer_Pre(
       $grpc.ServiceCall $call,

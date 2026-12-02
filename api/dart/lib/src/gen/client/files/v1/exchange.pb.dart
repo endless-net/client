@@ -309,6 +309,153 @@ class OfferedFile extends $pb.GeneratedMessage {
   void clearDisplayName() => $_clearField(1);
 }
 
+/// Metadata only, on the same authenticated overlay channel as WriteFile.
+/// Repeat the same immutable offer to read the recipient's durable decision.
+class OfferFileRequest extends $pb.GeneratedMessage {
+  factory OfferFileRequest({
+    FileOperationBinding? binding,
+    OfferedFile? file,
+    $fixnum.Int64? sizeBytes,
+  }) {
+    final result = create();
+    if (binding != null) result.binding = binding;
+    if (file != null) result.file = file;
+    if (sizeBytes != null) result.sizeBytes = sizeBytes;
+    return result;
+  }
+
+  OfferFileRequest._();
+
+  factory OfferFileRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory OfferFileRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'OfferFileRequest',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'client.files.v1'),
+      createEmptyInstance: create)
+    ..aOM<FileOperationBinding>(1, _omitFieldNames ? '' : 'binding',
+        subBuilder: FileOperationBinding.create)
+    ..aOM<OfferedFile>(2, _omitFieldNames ? '' : 'file',
+        subBuilder: OfferedFile.create)
+    ..a<$fixnum.Int64>(
+        3, _omitFieldNames ? '' : 'sizeBytes', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  OfferFileRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  OfferFileRequest copyWith(void Function(OfferFileRequest) updates) =>
+      super.copyWith((message) => updates(message as OfferFileRequest))
+          as OfferFileRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static OfferFileRequest create() => OfferFileRequest._();
+  @$core.override
+  OfferFileRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static OfferFileRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<OfferFileRequest>(create);
+  static OfferFileRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  FileOperationBinding get binding => $_getN(0);
+  @$pb.TagNumber(1)
+  set binding(FileOperationBinding value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasBinding() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearBinding() => $_clearField(1);
+  @$pb.TagNumber(1)
+  FileOperationBinding ensureBinding() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  OfferedFile get file => $_getN(1);
+  @$pb.TagNumber(2)
+  set file(OfferedFile value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasFile() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearFile() => $_clearField(2);
+  @$pb.TagNumber(2)
+  OfferedFile ensureFile() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get sizeBytes => $_getI64(2);
+  @$pb.TagNumber(3)
+  set sizeBytes($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSizeBytes() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSizeBytes() => $_clearField(3);
+}
+
+class OfferFileResponse extends $pb.GeneratedMessage {
+  factory OfferFileResponse({
+    $1.FileDeliveryState? state,
+  }) {
+    final result = create();
+    if (state != null) result.state = state;
+    return result;
+  }
+
+  OfferFileResponse._();
+
+  factory OfferFileResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory OfferFileResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'OfferFileResponse',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'client.files.v1'),
+      createEmptyInstance: create)
+    ..aE<$1.FileDeliveryState>(1, _omitFieldNames ? '' : 'state',
+        enumValues: $1.FileDeliveryState.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  OfferFileResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  OfferFileResponse copyWith(void Function(OfferFileResponse) updates) =>
+      super.copyWith((message) => updates(message as OfferFileResponse))
+          as OfferFileResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static OfferFileResponse create() => OfferFileResponse._();
+  @$core.override
+  OfferFileResponse createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static OfferFileResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<OfferFileResponse>(create);
+  static OfferFileResponse? _defaultInstance;
+
+  /// AWAITING_ACCEPTANCE forbids payload frames. ACCEPTED allows the sender to
+  /// start WriteFile for this offer. CANCELLED also covers an explicit decline.
+  @$pb.TagNumber(1)
+  $1.FileDeliveryState get state => $_getN(0);
+  @$pb.TagNumber(1)
+  set state($1.FileDeliveryState value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasState() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearState() => $_clearField(1);
+}
+
 class FolderWrite extends $pb.GeneratedMessage {
   factory FolderWrite({
     $1.SharedFolderPath? path,

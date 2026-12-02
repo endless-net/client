@@ -43,6 +43,8 @@ const FileDeliveryState$json = {
     {'1': 'FILE_DELIVERY_STATE_FAILED', '2': 5},
     {'1': 'FILE_DELIVERY_STATE_CANCELLED', '2': 6},
     {'1': 'FILE_DELIVERY_STATE_RESTRICTED', '2': 7},
+    {'1': 'FILE_DELIVERY_STATE_AWAITING_ACCEPTANCE', '2': 8},
+    {'1': 'FILE_DELIVERY_STATE_ACCEPTED', '2': 9},
   ],
 };
 
@@ -53,7 +55,8 @@ final $typed_data.Uint8List fileDeliveryStateDescriptor = $convert.base64Decode(
     'RV9UUkFOU0ZFUlJJTkcQAhIjCh9GSUxFX0RFTElWRVJZX1NUQVRFX1VOQ09ORklSTUVEEAMSIQ'
     'odRklMRV9ERUxJVkVSWV9TVEFURV9ERUxJVkVSRUQQBBIeChpGSUxFX0RFTElWRVJZX1NUQVRF'
     'X0ZBSUxFRBAFEiEKHUZJTEVfREVMSVZFUllfU1RBVEVfQ0FOQ0VMTEVEEAYSIgoeRklMRV9ERU'
-    'xJVkVSWV9TVEFURV9SRVNUUklDVEVEEAc=');
+    'xJVkVSWV9TVEFURV9SRVNUUklDVEVEEAcSKwonRklMRV9ERUxJVkVSWV9TVEFURV9BV0FJVElO'
+    'R19BQ0NFUFRBTkNFEAgSIAocRklMRV9ERUxJVkVSWV9TVEFURV9BQ0NFUFRFRBAJ');
 
 @$core.Deprecated('Use sharedFolderViewDescriptor instead')
 const SharedFolderView$json = {
@@ -214,6 +217,67 @@ final $typed_data.Uint8List startFileTransferResponseDescriptor =
     $convert.base64Decode(
         'ChlTdGFydEZpbGVUcmFuc2ZlclJlc3BvbnNlEjMKCHRyYW5zZmVyGAEgASgLMhcuY2xpZW50Ln'
         'YwLkZpbGVEZWxpdmVyeVIIdHJhbnNmZXI=');
+
+@$core.Deprecated('Use acceptFileTransferRequestDescriptor instead')
+const AcceptFileTransferRequest$json = {
+  '1': 'AcceptFileTransferRequest',
+  '2': [
+    {
+      '1': 'profile',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.ProfileRef',
+      '10': 'profile'
+    },
+    {
+      '1': 'mutation',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.MutationContext',
+      '10': 'mutation'
+    },
+    {'1': 'operation_id', '3': 3, '4': 1, '5': 9, '10': 'operationId'},
+    {'1': 'command_id', '3': 4, '4': 1, '5': 9, '10': 'commandId'},
+    {
+      '1': 'local_destination',
+      '3': 5,
+      '4': 1,
+      '5': 9,
+      '10': 'localDestination'
+    },
+  ],
+};
+
+/// Descriptor for `AcceptFileTransferRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List acceptFileTransferRequestDescriptor = $convert.base64Decode(
+    'ChlBY2NlcHRGaWxlVHJhbnNmZXJSZXF1ZXN0Ei8KB3Byb2ZpbGUYASABKAsyFS5jbGllbnQudj'
+    'AuUHJvZmlsZVJlZlIHcHJvZmlsZRI2CghtdXRhdGlvbhgCIAEoCzIaLmNsaWVudC52MC5NdXRh'
+    'dGlvbkNvbnRleHRSCG11dGF0aW9uEiEKDG9wZXJhdGlvbl9pZBgDIAEoCVILb3BlcmF0aW9uSW'
+    'QSHQoKY29tbWFuZF9pZBgEIAEoCVIJY29tbWFuZElkEisKEWxvY2FsX2Rlc3RpbmF0aW9uGAUg'
+    'ASgJUhBsb2NhbERlc3RpbmF0aW9u');
+
+@$core.Deprecated('Use acceptFileTransferResponseDescriptor instead')
+const AcceptFileTransferResponse$json = {
+  '1': 'AcceptFileTransferResponse',
+  '2': [
+    {
+      '1': 'transfer',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.FileDelivery',
+      '10': 'transfer'
+    },
+  ],
+};
+
+/// Descriptor for `AcceptFileTransferResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List acceptFileTransferResponseDescriptor =
+    $convert.base64Decode(
+        'ChpBY2NlcHRGaWxlVHJhbnNmZXJSZXNwb25zZRIzCgh0cmFuc2ZlchgBIAEoCzIXLmNsaWVudC'
+        '52MC5GaWxlRGVsaXZlcnlSCHRyYW5zZmVy');
 
 @$core.Deprecated('Use getFileTransferRequestDescriptor instead')
 const GetFileTransferRequest$json = {

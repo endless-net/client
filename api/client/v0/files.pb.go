@@ -83,6 +83,9 @@ const (
 	FileDeliveryState_FILE_DELIVERY_STATE_FAILED       FileDeliveryState = 5
 	FileDeliveryState_FILE_DELIVERY_STATE_CANCELLED    FileDeliveryState = 6
 	FileDeliveryState_FILE_DELIVERY_STATE_RESTRICTED   FileDeliveryState = 7
+	// No contents may be sent while the recipient chooses whether to accept.
+	FileDeliveryState_FILE_DELIVERY_STATE_AWAITING_ACCEPTANCE FileDeliveryState = 8
+	FileDeliveryState_FILE_DELIVERY_STATE_ACCEPTED            FileDeliveryState = 9
 )
 
 // Enum value maps for FileDeliveryState.
@@ -96,16 +99,20 @@ var (
 		5: "FILE_DELIVERY_STATE_FAILED",
 		6: "FILE_DELIVERY_STATE_CANCELLED",
 		7: "FILE_DELIVERY_STATE_RESTRICTED",
+		8: "FILE_DELIVERY_STATE_AWAITING_ACCEPTANCE",
+		9: "FILE_DELIVERY_STATE_ACCEPTED",
 	}
 	FileDeliveryState_value = map[string]int32{
-		"FILE_DELIVERY_STATE_UNSPECIFIED":  0,
-		"FILE_DELIVERY_STATE_PENDING":      1,
-		"FILE_DELIVERY_STATE_TRANSFERRING": 2,
-		"FILE_DELIVERY_STATE_UNCONFIRMED":  3,
-		"FILE_DELIVERY_STATE_DELIVERED":    4,
-		"FILE_DELIVERY_STATE_FAILED":       5,
-		"FILE_DELIVERY_STATE_CANCELLED":    6,
-		"FILE_DELIVERY_STATE_RESTRICTED":   7,
+		"FILE_DELIVERY_STATE_UNSPECIFIED":         0,
+		"FILE_DELIVERY_STATE_PENDING":             1,
+		"FILE_DELIVERY_STATE_TRANSFERRING":        2,
+		"FILE_DELIVERY_STATE_UNCONFIRMED":         3,
+		"FILE_DELIVERY_STATE_DELIVERED":           4,
+		"FILE_DELIVERY_STATE_FAILED":              5,
+		"FILE_DELIVERY_STATE_CANCELLED":           6,
+		"FILE_DELIVERY_STATE_RESTRICTED":          7,
+		"FILE_DELIVERY_STATE_AWAITING_ACCEPTANCE": 8,
+		"FILE_DELIVERY_STATE_ACCEPTED":            9,
 	}
 )
 
@@ -470,6 +477,130 @@ func (x *StartFileTransferResponse) GetTransfer() *FileDelivery {
 	return nil
 }
 
+// Only the receiving profile's OS owner can accept an offered operation.
+// Bind the destination before returning ACCEPTED. Never overwrite an existing
+// file. Retrying the same command and destination must preserve the decision.
+type AcceptFileTransferRequest struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Profile     *ProfileRef            `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
+	Mutation    *MutationContext       `protobuf:"bytes,2,opt,name=mutation,proto3" json:"mutation,omitempty"`
+	OperationId string                 `protobuf:"bytes,3,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	CommandId   string                 `protobuf:"bytes,4,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	// Selected under the caller's OS rights; never sent to a peer or server.
+	LocalDestination string `protobuf:"bytes,5,opt,name=local_destination,json=localDestination,proto3" json:"local_destination,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AcceptFileTransferRequest) Reset() {
+	*x = AcceptFileTransferRequest{}
+	mi := &file_client_v0_files_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AcceptFileTransferRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AcceptFileTransferRequest) ProtoMessage() {}
+
+func (x *AcceptFileTransferRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_client_v0_files_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AcceptFileTransferRequest.ProtoReflect.Descriptor instead.
+func (*AcceptFileTransferRequest) Descriptor() ([]byte, []int) {
+	return file_client_v0_files_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *AcceptFileTransferRequest) GetProfile() *ProfileRef {
+	if x != nil {
+		return x.Profile
+	}
+	return nil
+}
+
+func (x *AcceptFileTransferRequest) GetMutation() *MutationContext {
+	if x != nil {
+		return x.Mutation
+	}
+	return nil
+}
+
+func (x *AcceptFileTransferRequest) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+func (x *AcceptFileTransferRequest) GetCommandId() string {
+	if x != nil {
+		return x.CommandId
+	}
+	return ""
+}
+
+func (x *AcceptFileTransferRequest) GetLocalDestination() string {
+	if x != nil {
+		return x.LocalDestination
+	}
+	return ""
+}
+
+type AcceptFileTransferResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Transfer      *FileDelivery          `protobuf:"bytes,1,opt,name=transfer,proto3" json:"transfer,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AcceptFileTransferResponse) Reset() {
+	*x = AcceptFileTransferResponse{}
+	mi := &file_client_v0_files_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AcceptFileTransferResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AcceptFileTransferResponse) ProtoMessage() {}
+
+func (x *AcceptFileTransferResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_client_v0_files_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AcceptFileTransferResponse.ProtoReflect.Descriptor instead.
+func (*AcceptFileTransferResponse) Descriptor() ([]byte, []int) {
+	return file_client_v0_files_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *AcceptFileTransferResponse) GetTransfer() *FileDelivery {
+	if x != nil {
+		return x.Transfer
+	}
+	return nil
+}
+
 type GetFileTransferRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Profile       *ProfileRef            `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
@@ -480,7 +611,7 @@ type GetFileTransferRequest struct {
 
 func (x *GetFileTransferRequest) Reset() {
 	*x = GetFileTransferRequest{}
-	mi := &file_client_v0_files_proto_msgTypes[4]
+	mi := &file_client_v0_files_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -492,7 +623,7 @@ func (x *GetFileTransferRequest) String() string {
 func (*GetFileTransferRequest) ProtoMessage() {}
 
 func (x *GetFileTransferRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[4]
+	mi := &file_client_v0_files_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -505,7 +636,7 @@ func (x *GetFileTransferRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFileTransferRequest.ProtoReflect.Descriptor instead.
 func (*GetFileTransferRequest) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{4}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetFileTransferRequest) GetProfile() *ProfileRef {
@@ -531,7 +662,7 @@ type GetFileTransferResponse struct {
 
 func (x *GetFileTransferResponse) Reset() {
 	*x = GetFileTransferResponse{}
-	mi := &file_client_v0_files_proto_msgTypes[5]
+	mi := &file_client_v0_files_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -543,7 +674,7 @@ func (x *GetFileTransferResponse) String() string {
 func (*GetFileTransferResponse) ProtoMessage() {}
 
 func (x *GetFileTransferResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[5]
+	mi := &file_client_v0_files_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -556,7 +687,7 @@ func (x *GetFileTransferResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFileTransferResponse.ProtoReflect.Descriptor instead.
 func (*GetFileTransferResponse) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{5}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetFileTransferResponse) GetTransfer() *FileDelivery {
@@ -577,7 +708,7 @@ type ListFileTransfersRequest struct {
 
 func (x *ListFileTransfersRequest) Reset() {
 	*x = ListFileTransfersRequest{}
-	mi := &file_client_v0_files_proto_msgTypes[6]
+	mi := &file_client_v0_files_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -589,7 +720,7 @@ func (x *ListFileTransfersRequest) String() string {
 func (*ListFileTransfersRequest) ProtoMessage() {}
 
 func (x *ListFileTransfersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[6]
+	mi := &file_client_v0_files_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -602,7 +733,7 @@ func (x *ListFileTransfersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFileTransfersRequest.ProtoReflect.Descriptor instead.
 func (*ListFileTransfersRequest) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{6}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListFileTransfersRequest) GetProfile() *ProfileRef {
@@ -636,7 +767,7 @@ type ListFileTransfersResponse struct {
 
 func (x *ListFileTransfersResponse) Reset() {
 	*x = ListFileTransfersResponse{}
-	mi := &file_client_v0_files_proto_msgTypes[7]
+	mi := &file_client_v0_files_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -648,7 +779,7 @@ func (x *ListFileTransfersResponse) String() string {
 func (*ListFileTransfersResponse) ProtoMessage() {}
 
 func (x *ListFileTransfersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[7]
+	mi := &file_client_v0_files_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -661,7 +792,7 @@ func (x *ListFileTransfersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFileTransfersResponse.ProtoReflect.Descriptor instead.
 func (*ListFileTransfersResponse) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{7}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListFileTransfersResponse) GetTransfers() []*FileDelivery {
@@ -679,18 +810,19 @@ func (x *ListFileTransfersResponse) GetNextPageToken() string {
 }
 
 type CancelFileTransferRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Profile       *ProfileRef            `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
-	Mutation      *MutationContext       `protobuf:"bytes,2,opt,name=mutation,proto3" json:"mutation,omitempty"`
-	OperationId   string                 `protobuf:"bytes,3,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
-	CommandId     string                 `protobuf:"bytes,4,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The recipient may also decline a pending offer with this command.
+	Profile       *ProfileRef      `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
+	Mutation      *MutationContext `protobuf:"bytes,2,opt,name=mutation,proto3" json:"mutation,omitempty"`
+	OperationId   string           `protobuf:"bytes,3,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	CommandId     string           `protobuf:"bytes,4,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CancelFileTransferRequest) Reset() {
 	*x = CancelFileTransferRequest{}
-	mi := &file_client_v0_files_proto_msgTypes[8]
+	mi := &file_client_v0_files_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -702,7 +834,7 @@ func (x *CancelFileTransferRequest) String() string {
 func (*CancelFileTransferRequest) ProtoMessage() {}
 
 func (x *CancelFileTransferRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[8]
+	mi := &file_client_v0_files_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -715,7 +847,7 @@ func (x *CancelFileTransferRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelFileTransferRequest.ProtoReflect.Descriptor instead.
 func (*CancelFileTransferRequest) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{8}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *CancelFileTransferRequest) GetProfile() *ProfileRef {
@@ -755,7 +887,7 @@ type CancelFileTransferResponse struct {
 
 func (x *CancelFileTransferResponse) Reset() {
 	*x = CancelFileTransferResponse{}
-	mi := &file_client_v0_files_proto_msgTypes[9]
+	mi := &file_client_v0_files_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -767,7 +899,7 @@ func (x *CancelFileTransferResponse) String() string {
 func (*CancelFileTransferResponse) ProtoMessage() {}
 
 func (x *CancelFileTransferResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[9]
+	mi := &file_client_v0_files_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -780,7 +912,7 @@ func (x *CancelFileTransferResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelFileTransferResponse.ProtoReflect.Descriptor instead.
 func (*CancelFileTransferResponse) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{9}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *CancelFileTransferResponse) GetTransfer() *FileDelivery {
@@ -809,7 +941,7 @@ type SharedFolderGrant struct {
 
 func (x *SharedFolderGrant) Reset() {
 	*x = SharedFolderGrant{}
-	mi := &file_client_v0_files_proto_msgTypes[10]
+	mi := &file_client_v0_files_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -821,7 +953,7 @@ func (x *SharedFolderGrant) String() string {
 func (*SharedFolderGrant) ProtoMessage() {}
 
 func (x *SharedFolderGrant) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[10]
+	mi := &file_client_v0_files_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -834,7 +966,7 @@ func (x *SharedFolderGrant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SharedFolderGrant.ProtoReflect.Descriptor instead.
 func (*SharedFolderGrant) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{10}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SharedFolderGrant) GetGrantId() string {
@@ -926,7 +1058,7 @@ type SetSharedFolderGrantRequest struct {
 
 func (x *SetSharedFolderGrantRequest) Reset() {
 	*x = SetSharedFolderGrantRequest{}
-	mi := &file_client_v0_files_proto_msgTypes[11]
+	mi := &file_client_v0_files_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -938,7 +1070,7 @@ func (x *SetSharedFolderGrantRequest) String() string {
 func (*SetSharedFolderGrantRequest) ProtoMessage() {}
 
 func (x *SetSharedFolderGrantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[11]
+	mi := &file_client_v0_files_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -951,7 +1083,7 @@ func (x *SetSharedFolderGrantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSharedFolderGrantRequest.ProtoReflect.Descriptor instead.
 func (*SetSharedFolderGrantRequest) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{11}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SetSharedFolderGrantRequest) GetProfile() *ProfileRef {
@@ -1033,7 +1165,7 @@ type SetSharedFolderGrantResponse struct {
 
 func (x *SetSharedFolderGrantResponse) Reset() {
 	*x = SetSharedFolderGrantResponse{}
-	mi := &file_client_v0_files_proto_msgTypes[12]
+	mi := &file_client_v0_files_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1045,7 +1177,7 @@ func (x *SetSharedFolderGrantResponse) String() string {
 func (*SetSharedFolderGrantResponse) ProtoMessage() {}
 
 func (x *SetSharedFolderGrantResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[12]
+	mi := &file_client_v0_files_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1058,7 +1190,7 @@ func (x *SetSharedFolderGrantResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSharedFolderGrantResponse.ProtoReflect.Descriptor instead.
 func (*SetSharedFolderGrantResponse) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{12}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SetSharedFolderGrantResponse) GetGrant() *SharedFolderGrant {
@@ -1081,7 +1213,7 @@ type RevokeSharedFolderGrantRequest struct {
 
 func (x *RevokeSharedFolderGrantRequest) Reset() {
 	*x = RevokeSharedFolderGrantRequest{}
-	mi := &file_client_v0_files_proto_msgTypes[13]
+	mi := &file_client_v0_files_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1093,7 +1225,7 @@ func (x *RevokeSharedFolderGrantRequest) String() string {
 func (*RevokeSharedFolderGrantRequest) ProtoMessage() {}
 
 func (x *RevokeSharedFolderGrantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[13]
+	mi := &file_client_v0_files_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1106,7 +1238,7 @@ func (x *RevokeSharedFolderGrantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSharedFolderGrantRequest.ProtoReflect.Descriptor instead.
 func (*RevokeSharedFolderGrantRequest) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{13}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RevokeSharedFolderGrantRequest) GetProfile() *ProfileRef {
@@ -1153,7 +1285,7 @@ type RevokeSharedFolderGrantResponse struct {
 
 func (x *RevokeSharedFolderGrantResponse) Reset() {
 	*x = RevokeSharedFolderGrantResponse{}
-	mi := &file_client_v0_files_proto_msgTypes[14]
+	mi := &file_client_v0_files_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1165,7 +1297,7 @@ func (x *RevokeSharedFolderGrantResponse) String() string {
 func (*RevokeSharedFolderGrantResponse) ProtoMessage() {}
 
 func (x *RevokeSharedFolderGrantResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[14]
+	mi := &file_client_v0_files_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1178,7 +1310,7 @@ func (x *RevokeSharedFolderGrantResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSharedFolderGrantResponse.ProtoReflect.Descriptor instead.
 func (*RevokeSharedFolderGrantResponse) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{14}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RevokeSharedFolderGrantResponse) GetGrant() *SharedFolderGrant {
@@ -1200,7 +1332,7 @@ type ListSharedFolderGrantsRequest struct {
 
 func (x *ListSharedFolderGrantsRequest) Reset() {
 	*x = ListSharedFolderGrantsRequest{}
-	mi := &file_client_v0_files_proto_msgTypes[15]
+	mi := &file_client_v0_files_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1212,7 +1344,7 @@ func (x *ListSharedFolderGrantsRequest) String() string {
 func (*ListSharedFolderGrantsRequest) ProtoMessage() {}
 
 func (x *ListSharedFolderGrantsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[15]
+	mi := &file_client_v0_files_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1225,7 +1357,7 @@ func (x *ListSharedFolderGrantsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSharedFolderGrantsRequest.ProtoReflect.Descriptor instead.
 func (*ListSharedFolderGrantsRequest) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{15}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListSharedFolderGrantsRequest) GetProfile() *ProfileRef {
@@ -1266,7 +1398,7 @@ type ListSharedFolderGrantsResponse struct {
 
 func (x *ListSharedFolderGrantsResponse) Reset() {
 	*x = ListSharedFolderGrantsResponse{}
-	mi := &file_client_v0_files_proto_msgTypes[16]
+	mi := &file_client_v0_files_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1278,7 +1410,7 @@ func (x *ListSharedFolderGrantsResponse) String() string {
 func (*ListSharedFolderGrantsResponse) ProtoMessage() {}
 
 func (x *ListSharedFolderGrantsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[16]
+	mi := &file_client_v0_files_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1291,7 +1423,7 @@ func (x *ListSharedFolderGrantsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSharedFolderGrantsResponse.ProtoReflect.Descriptor instead.
 func (*ListSharedFolderGrantsResponse) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{16}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListSharedFolderGrantsResponse) GetGrants() []*SharedFolderGrant {
@@ -1320,7 +1452,7 @@ type SharedFolderPath struct {
 
 func (x *SharedFolderPath) Reset() {
 	*x = SharedFolderPath{}
-	mi := &file_client_v0_files_proto_msgTypes[17]
+	mi := &file_client_v0_files_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1332,7 +1464,7 @@ func (x *SharedFolderPath) String() string {
 func (*SharedFolderPath) ProtoMessage() {}
 
 func (x *SharedFolderPath) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[17]
+	mi := &file_client_v0_files_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1345,7 +1477,7 @@ func (x *SharedFolderPath) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SharedFolderPath.ProtoReflect.Descriptor instead.
 func (*SharedFolderPath) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{17}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SharedFolderPath) GetComponents() []string {
@@ -1366,7 +1498,7 @@ type SharedFolderEntry struct {
 
 func (x *SharedFolderEntry) Reset() {
 	*x = SharedFolderEntry{}
-	mi := &file_client_v0_files_proto_msgTypes[18]
+	mi := &file_client_v0_files_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1378,7 +1510,7 @@ func (x *SharedFolderEntry) String() string {
 func (*SharedFolderEntry) ProtoMessage() {}
 
 func (x *SharedFolderEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[18]
+	mi := &file_client_v0_files_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1391,7 +1523,7 @@ func (x *SharedFolderEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SharedFolderEntry.ProtoReflect.Descriptor instead.
 func (*SharedFolderEntry) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{18}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SharedFolderEntry) GetName() string {
@@ -1429,7 +1561,7 @@ type ListSharedFolderEntriesRequest struct {
 
 func (x *ListSharedFolderEntriesRequest) Reset() {
 	*x = ListSharedFolderEntriesRequest{}
-	mi := &file_client_v0_files_proto_msgTypes[19]
+	mi := &file_client_v0_files_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1441,7 +1573,7 @@ func (x *ListSharedFolderEntriesRequest) String() string {
 func (*ListSharedFolderEntriesRequest) ProtoMessage() {}
 
 func (x *ListSharedFolderEntriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[19]
+	mi := &file_client_v0_files_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1454,7 +1586,7 @@ func (x *ListSharedFolderEntriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSharedFolderEntriesRequest.ProtoReflect.Descriptor instead.
 func (*ListSharedFolderEntriesRequest) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{19}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListSharedFolderEntriesRequest) GetProfile() *ProfileRef {
@@ -1509,7 +1641,7 @@ type ListSharedFolderEntriesResponse struct {
 
 func (x *ListSharedFolderEntriesResponse) Reset() {
 	*x = ListSharedFolderEntriesResponse{}
-	mi := &file_client_v0_files_proto_msgTypes[20]
+	mi := &file_client_v0_files_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1521,7 +1653,7 @@ func (x *ListSharedFolderEntriesResponse) String() string {
 func (*ListSharedFolderEntriesResponse) ProtoMessage() {}
 
 func (x *ListSharedFolderEntriesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[20]
+	mi := &file_client_v0_files_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1534,7 +1666,7 @@ func (x *ListSharedFolderEntriesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSharedFolderEntriesResponse.ProtoReflect.Descriptor instead.
 func (*ListSharedFolderEntriesResponse) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{20}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListSharedFolderEntriesResponse) GetEntries() []*SharedFolderEntry {
@@ -1561,7 +1693,7 @@ type ReadSharedFile struct {
 
 func (x *ReadSharedFile) Reset() {
 	*x = ReadSharedFile{}
-	mi := &file_client_v0_files_proto_msgTypes[21]
+	mi := &file_client_v0_files_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1573,7 +1705,7 @@ func (x *ReadSharedFile) String() string {
 func (*ReadSharedFile) ProtoMessage() {}
 
 func (x *ReadSharedFile) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[21]
+	mi := &file_client_v0_files_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1586,7 +1718,7 @@ func (x *ReadSharedFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadSharedFile.ProtoReflect.Descriptor instead.
 func (*ReadSharedFile) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{21}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ReadSharedFile) GetLocalDestination() string {
@@ -1607,7 +1739,7 @@ type WriteSharedFile struct {
 
 func (x *WriteSharedFile) Reset() {
 	*x = WriteSharedFile{}
-	mi := &file_client_v0_files_proto_msgTypes[22]
+	mi := &file_client_v0_files_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1619,7 +1751,7 @@ func (x *WriteSharedFile) String() string {
 func (*WriteSharedFile) ProtoMessage() {}
 
 func (x *WriteSharedFile) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[22]
+	mi := &file_client_v0_files_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1632,7 +1764,7 @@ func (x *WriteSharedFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteSharedFile.ProtoReflect.Descriptor instead.
 func (*WriteSharedFile) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{22}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *WriteSharedFile) GetLocalSource() string {
@@ -1658,7 +1790,7 @@ type RenameSharedFile struct {
 
 func (x *RenameSharedFile) Reset() {
 	*x = RenameSharedFile{}
-	mi := &file_client_v0_files_proto_msgTypes[23]
+	mi := &file_client_v0_files_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1670,7 +1802,7 @@ func (x *RenameSharedFile) String() string {
 func (*RenameSharedFile) ProtoMessage() {}
 
 func (x *RenameSharedFile) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[23]
+	mi := &file_client_v0_files_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1683,7 +1815,7 @@ func (x *RenameSharedFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameSharedFile.ProtoReflect.Descriptor instead.
 func (*RenameSharedFile) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{23}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *RenameSharedFile) GetDestination() *SharedFolderPath {
@@ -1701,7 +1833,7 @@ type DeleteSharedFile struct {
 
 func (x *DeleteSharedFile) Reset() {
 	*x = DeleteSharedFile{}
-	mi := &file_client_v0_files_proto_msgTypes[24]
+	mi := &file_client_v0_files_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1713,7 +1845,7 @@ func (x *DeleteSharedFile) String() string {
 func (*DeleteSharedFile) ProtoMessage() {}
 
 func (x *DeleteSharedFile) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[24]
+	mi := &file_client_v0_files_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1726,7 +1858,7 @@ func (x *DeleteSharedFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSharedFile.ProtoReflect.Descriptor instead.
 func (*DeleteSharedFile) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{24}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{26}
 }
 
 type StartSharedFileOperationRequest struct {
@@ -1750,7 +1882,7 @@ type StartSharedFileOperationRequest struct {
 
 func (x *StartSharedFileOperationRequest) Reset() {
 	*x = StartSharedFileOperationRequest{}
-	mi := &file_client_v0_files_proto_msgTypes[25]
+	mi := &file_client_v0_files_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1762,7 +1894,7 @@ func (x *StartSharedFileOperationRequest) String() string {
 func (*StartSharedFileOperationRequest) ProtoMessage() {}
 
 func (x *StartSharedFileOperationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[25]
+	mi := &file_client_v0_files_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1775,7 +1907,7 @@ func (x *StartSharedFileOperationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSharedFileOperationRequest.ProtoReflect.Descriptor instead.
 func (*StartSharedFileOperationRequest) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{25}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *StartSharedFileOperationRequest) GetProfile() *ProfileRef {
@@ -1903,7 +2035,7 @@ type SharedFileResult struct {
 
 func (x *SharedFileResult) Reset() {
 	*x = SharedFileResult{}
-	mi := &file_client_v0_files_proto_msgTypes[26]
+	mi := &file_client_v0_files_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1915,7 +2047,7 @@ func (x *SharedFileResult) String() string {
 func (*SharedFileResult) ProtoMessage() {}
 
 func (x *SharedFileResult) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[26]
+	mi := &file_client_v0_files_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1928,7 +2060,7 @@ func (x *SharedFileResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SharedFileResult.ProtoReflect.Descriptor instead.
 func (*SharedFileResult) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{26}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *SharedFileResult) GetOperationId() string {
@@ -1968,7 +2100,7 @@ type StartSharedFileOperationResponse struct {
 
 func (x *StartSharedFileOperationResponse) Reset() {
 	*x = StartSharedFileOperationResponse{}
-	mi := &file_client_v0_files_proto_msgTypes[27]
+	mi := &file_client_v0_files_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1980,7 +2112,7 @@ func (x *StartSharedFileOperationResponse) String() string {
 func (*StartSharedFileOperationResponse) ProtoMessage() {}
 
 func (x *StartSharedFileOperationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[27]
+	mi := &file_client_v0_files_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1993,7 +2125,7 @@ func (x *StartSharedFileOperationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSharedFileOperationResponse.ProtoReflect.Descriptor instead.
 func (*StartSharedFileOperationResponse) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{27}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *StartSharedFileOperationResponse) GetResult() *SharedFileResult {
@@ -2013,7 +2145,7 @@ type GetSharedFileResultRequest struct {
 
 func (x *GetSharedFileResultRequest) Reset() {
 	*x = GetSharedFileResultRequest{}
-	mi := &file_client_v0_files_proto_msgTypes[28]
+	mi := &file_client_v0_files_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2025,7 +2157,7 @@ func (x *GetSharedFileResultRequest) String() string {
 func (*GetSharedFileResultRequest) ProtoMessage() {}
 
 func (x *GetSharedFileResultRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[28]
+	mi := &file_client_v0_files_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2038,7 +2170,7 @@ func (x *GetSharedFileResultRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSharedFileResultRequest.ProtoReflect.Descriptor instead.
 func (*GetSharedFileResultRequest) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{28}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GetSharedFileResultRequest) GetProfile() *ProfileRef {
@@ -2064,7 +2196,7 @@ type GetSharedFileResultResponse struct {
 
 func (x *GetSharedFileResultResponse) Reset() {
 	*x = GetSharedFileResultResponse{}
-	mi := &file_client_v0_files_proto_msgTypes[29]
+	mi := &file_client_v0_files_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2076,7 +2208,7 @@ func (x *GetSharedFileResultResponse) String() string {
 func (*GetSharedFileResultResponse) ProtoMessage() {}
 
 func (x *GetSharedFileResultResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_files_proto_msgTypes[29]
+	mi := &file_client_v0_files_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2089,7 +2221,7 @@ func (x *GetSharedFileResultResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSharedFileResultResponse.ProtoReflect.Descriptor instead.
 func (*GetSharedFileResultResponse) Descriptor() ([]byte, []int) {
-	return file_client_v0_files_proto_rawDescGZIP(), []int{29}
+	return file_client_v0_files_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *GetSharedFileResultResponse) GetResult() *SharedFileResult {
@@ -2127,6 +2259,15 @@ const file_client_v0_files_proto_rawDesc = "" +
 	"\n" +
 	"expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"P\n" +
 	"\x19StartFileTransferResponse\x123\n" +
+	"\btransfer\x18\x01 \x01(\v2\x17.client.v0.FileDeliveryR\btransfer\"\xf3\x01\n" +
+	"\x19AcceptFileTransferRequest\x12/\n" +
+	"\aprofile\x18\x01 \x01(\v2\x15.client.v0.ProfileRefR\aprofile\x126\n" +
+	"\bmutation\x18\x02 \x01(\v2\x1a.client.v0.MutationContextR\bmutation\x12!\n" +
+	"\foperation_id\x18\x03 \x01(\tR\voperationId\x12\x1d\n" +
+	"\n" +
+	"command_id\x18\x04 \x01(\tR\tcommandId\x12+\n" +
+	"\x11local_destination\x18\x05 \x01(\tR\x10localDestination\"Q\n" +
+	"\x1aAcceptFileTransferResponse\x123\n" +
 	"\btransfer\x18\x01 \x01(\v2\x17.client.v0.FileDeliveryR\btransfer\"l\n" +
 	"\x16GetFileTransferRequest\x12/\n" +
 	"\aprofile\x18\x01 \x01(\v2\x15.client.v0.ProfileRefR\aprofile\x12!\n" +
@@ -2254,7 +2395,7 @@ const file_client_v0_files_proto_rawDesc = "" +
 	"\x10FolderAccessMode\x12\"\n" +
 	"\x1eFOLDER_ACCESS_MODE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17FOLDER_ACCESS_MODE_READ\x10\x01\x12!\n" +
-	"\x1dFOLDER_ACCESS_MODE_READ_WRITE\x10\x02*\xae\x02\n" +
+	"\x1dFOLDER_ACCESS_MODE_READ_WRITE\x10\x02*\xfd\x02\n" +
 	"\x11FileDeliveryState\x12#\n" +
 	"\x1fFILE_DELIVERY_STATE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bFILE_DELIVERY_STATE_PENDING\x10\x01\x12$\n" +
@@ -2263,7 +2404,9 @@ const file_client_v0_files_proto_rawDesc = "" +
 	"\x1dFILE_DELIVERY_STATE_DELIVERED\x10\x04\x12\x1e\n" +
 	"\x1aFILE_DELIVERY_STATE_FAILED\x10\x05\x12!\n" +
 	"\x1dFILE_DELIVERY_STATE_CANCELLED\x10\x06\x12\"\n" +
-	"\x1eFILE_DELIVERY_STATE_RESTRICTED\x10\a*u\n" +
+	"\x1eFILE_DELIVERY_STATE_RESTRICTED\x10\a\x12+\n" +
+	"'FILE_DELIVERY_STATE_AWAITING_ACCEPTANCE\x10\b\x12 \n" +
+	"\x1cFILE_DELIVERY_STATE_ACCEPTED\x10\t*u\n" +
 	"\x10SharedFolderView\x12\"\n" +
 	"\x1eSHARED_FOLDER_VIEW_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18SHARED_FOLDER_VIEW_OWNED\x10\x01\x12\x1f\n" +
@@ -2282,7 +2425,7 @@ func file_client_v0_files_proto_rawDescGZIP() []byte {
 }
 
 var file_client_v0_files_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_client_v0_files_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
+var file_client_v0_files_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_client_v0_files_proto_goTypes = []any{
 	(FolderAccessMode)(0),                    // 0: client.v0.FolderAccessMode
 	(FileDeliveryState)(0),                   // 1: client.v0.FileDeliveryState
@@ -2291,91 +2434,96 @@ var file_client_v0_files_proto_goTypes = []any{
 	(*FileDelivery)(nil),                     // 4: client.v0.FileDelivery
 	(*StartFileTransferRequest)(nil),         // 5: client.v0.StartFileTransferRequest
 	(*StartFileTransferResponse)(nil),        // 6: client.v0.StartFileTransferResponse
-	(*GetFileTransferRequest)(nil),           // 7: client.v0.GetFileTransferRequest
-	(*GetFileTransferResponse)(nil),          // 8: client.v0.GetFileTransferResponse
-	(*ListFileTransfersRequest)(nil),         // 9: client.v0.ListFileTransfersRequest
-	(*ListFileTransfersResponse)(nil),        // 10: client.v0.ListFileTransfersResponse
-	(*CancelFileTransferRequest)(nil),        // 11: client.v0.CancelFileTransferRequest
-	(*CancelFileTransferResponse)(nil),       // 12: client.v0.CancelFileTransferResponse
-	(*SharedFolderGrant)(nil),                // 13: client.v0.SharedFolderGrant
-	(*SetSharedFolderGrantRequest)(nil),      // 14: client.v0.SetSharedFolderGrantRequest
-	(*SetSharedFolderGrantResponse)(nil),     // 15: client.v0.SetSharedFolderGrantResponse
-	(*RevokeSharedFolderGrantRequest)(nil),   // 16: client.v0.RevokeSharedFolderGrantRequest
-	(*RevokeSharedFolderGrantResponse)(nil),  // 17: client.v0.RevokeSharedFolderGrantResponse
-	(*ListSharedFolderGrantsRequest)(nil),    // 18: client.v0.ListSharedFolderGrantsRequest
-	(*ListSharedFolderGrantsResponse)(nil),   // 19: client.v0.ListSharedFolderGrantsResponse
-	(*SharedFolderPath)(nil),                 // 20: client.v0.SharedFolderPath
-	(*SharedFolderEntry)(nil),                // 21: client.v0.SharedFolderEntry
-	(*ListSharedFolderEntriesRequest)(nil),   // 22: client.v0.ListSharedFolderEntriesRequest
-	(*ListSharedFolderEntriesResponse)(nil),  // 23: client.v0.ListSharedFolderEntriesResponse
-	(*ReadSharedFile)(nil),                   // 24: client.v0.ReadSharedFile
-	(*WriteSharedFile)(nil),                  // 25: client.v0.WriteSharedFile
-	(*RenameSharedFile)(nil),                 // 26: client.v0.RenameSharedFile
-	(*DeleteSharedFile)(nil),                 // 27: client.v0.DeleteSharedFile
-	(*StartSharedFileOperationRequest)(nil),  // 28: client.v0.StartSharedFileOperationRequest
-	(*SharedFileResult)(nil),                 // 29: client.v0.SharedFileResult
-	(*StartSharedFileOperationResponse)(nil), // 30: client.v0.StartSharedFileOperationResponse
-	(*GetSharedFileResultRequest)(nil),       // 31: client.v0.GetSharedFileResultRequest
-	(*GetSharedFileResultResponse)(nil),      // 32: client.v0.GetSharedFileResultResponse
-	(ErrorCode)(0),                           // 33: client.v0.ErrorCode
-	(*ProfileRef)(nil),                       // 34: client.v0.ProfileRef
-	(*MutationContext)(nil),                  // 35: client.v0.MutationContext
-	(*timestamppb.Timestamp)(nil),            // 36: google.protobuf.Timestamp
+	(*AcceptFileTransferRequest)(nil),        // 7: client.v0.AcceptFileTransferRequest
+	(*AcceptFileTransferResponse)(nil),       // 8: client.v0.AcceptFileTransferResponse
+	(*GetFileTransferRequest)(nil),           // 9: client.v0.GetFileTransferRequest
+	(*GetFileTransferResponse)(nil),          // 10: client.v0.GetFileTransferResponse
+	(*ListFileTransfersRequest)(nil),         // 11: client.v0.ListFileTransfersRequest
+	(*ListFileTransfersResponse)(nil),        // 12: client.v0.ListFileTransfersResponse
+	(*CancelFileTransferRequest)(nil),        // 13: client.v0.CancelFileTransferRequest
+	(*CancelFileTransferResponse)(nil),       // 14: client.v0.CancelFileTransferResponse
+	(*SharedFolderGrant)(nil),                // 15: client.v0.SharedFolderGrant
+	(*SetSharedFolderGrantRequest)(nil),      // 16: client.v0.SetSharedFolderGrantRequest
+	(*SetSharedFolderGrantResponse)(nil),     // 17: client.v0.SetSharedFolderGrantResponse
+	(*RevokeSharedFolderGrantRequest)(nil),   // 18: client.v0.RevokeSharedFolderGrantRequest
+	(*RevokeSharedFolderGrantResponse)(nil),  // 19: client.v0.RevokeSharedFolderGrantResponse
+	(*ListSharedFolderGrantsRequest)(nil),    // 20: client.v0.ListSharedFolderGrantsRequest
+	(*ListSharedFolderGrantsResponse)(nil),   // 21: client.v0.ListSharedFolderGrantsResponse
+	(*SharedFolderPath)(nil),                 // 22: client.v0.SharedFolderPath
+	(*SharedFolderEntry)(nil),                // 23: client.v0.SharedFolderEntry
+	(*ListSharedFolderEntriesRequest)(nil),   // 24: client.v0.ListSharedFolderEntriesRequest
+	(*ListSharedFolderEntriesResponse)(nil),  // 25: client.v0.ListSharedFolderEntriesResponse
+	(*ReadSharedFile)(nil),                   // 26: client.v0.ReadSharedFile
+	(*WriteSharedFile)(nil),                  // 27: client.v0.WriteSharedFile
+	(*RenameSharedFile)(nil),                 // 28: client.v0.RenameSharedFile
+	(*DeleteSharedFile)(nil),                 // 29: client.v0.DeleteSharedFile
+	(*StartSharedFileOperationRequest)(nil),  // 30: client.v0.StartSharedFileOperationRequest
+	(*SharedFileResult)(nil),                 // 31: client.v0.SharedFileResult
+	(*StartSharedFileOperationResponse)(nil), // 32: client.v0.StartSharedFileOperationResponse
+	(*GetSharedFileResultRequest)(nil),       // 33: client.v0.GetSharedFileResultRequest
+	(*GetSharedFileResultResponse)(nil),      // 34: client.v0.GetSharedFileResultResponse
+	(ErrorCode)(0),                           // 35: client.v0.ErrorCode
+	(*ProfileRef)(nil),                       // 36: client.v0.ProfileRef
+	(*MutationContext)(nil),                  // 37: client.v0.MutationContext
+	(*timestamppb.Timestamp)(nil),            // 38: google.protobuf.Timestamp
 }
 var file_client_v0_files_proto_depIdxs = []int32{
 	1,  // 0: client.v0.FileDelivery.state:type_name -> client.v0.FileDeliveryState
 	3,  // 1: client.v0.FileDelivery.sender:type_name -> client.v0.FileRecipient
 	3,  // 2: client.v0.FileDelivery.recipient:type_name -> client.v0.FileRecipient
-	33, // 3: client.v0.FileDelivery.error_code:type_name -> client.v0.ErrorCode
-	34, // 4: client.v0.StartFileTransferRequest.profile:type_name -> client.v0.ProfileRef
-	35, // 5: client.v0.StartFileTransferRequest.mutation:type_name -> client.v0.MutationContext
+	35, // 3: client.v0.FileDelivery.error_code:type_name -> client.v0.ErrorCode
+	36, // 4: client.v0.StartFileTransferRequest.profile:type_name -> client.v0.ProfileRef
+	37, // 5: client.v0.StartFileTransferRequest.mutation:type_name -> client.v0.MutationContext
 	3,  // 6: client.v0.StartFileTransferRequest.recipient:type_name -> client.v0.FileRecipient
-	36, // 7: client.v0.StartFileTransferRequest.expires_at:type_name -> google.protobuf.Timestamp
+	38, // 7: client.v0.StartFileTransferRequest.expires_at:type_name -> google.protobuf.Timestamp
 	4,  // 8: client.v0.StartFileTransferResponse.transfer:type_name -> client.v0.FileDelivery
-	34, // 9: client.v0.GetFileTransferRequest.profile:type_name -> client.v0.ProfileRef
-	4,  // 10: client.v0.GetFileTransferResponse.transfer:type_name -> client.v0.FileDelivery
-	34, // 11: client.v0.ListFileTransfersRequest.profile:type_name -> client.v0.ProfileRef
-	4,  // 12: client.v0.ListFileTransfersResponse.transfers:type_name -> client.v0.FileDelivery
-	34, // 13: client.v0.CancelFileTransferRequest.profile:type_name -> client.v0.ProfileRef
-	35, // 14: client.v0.CancelFileTransferRequest.mutation:type_name -> client.v0.MutationContext
-	4,  // 15: client.v0.CancelFileTransferResponse.transfer:type_name -> client.v0.FileDelivery
-	3,  // 16: client.v0.SharedFolderGrant.owner:type_name -> client.v0.FileRecipient
-	3,  // 17: client.v0.SharedFolderGrant.recipient:type_name -> client.v0.FileRecipient
-	0,  // 18: client.v0.SharedFolderGrant.mode:type_name -> client.v0.FolderAccessMode
-	36, // 19: client.v0.SharedFolderGrant.expires_at:type_name -> google.protobuf.Timestamp
-	36, // 20: client.v0.SharedFolderGrant.revoked_at:type_name -> google.protobuf.Timestamp
-	34, // 21: client.v0.SetSharedFolderGrantRequest.profile:type_name -> client.v0.ProfileRef
-	35, // 22: client.v0.SetSharedFolderGrantRequest.mutation:type_name -> client.v0.MutationContext
-	3,  // 23: client.v0.SetSharedFolderGrantRequest.recipient:type_name -> client.v0.FileRecipient
-	0,  // 24: client.v0.SetSharedFolderGrantRequest.mode:type_name -> client.v0.FolderAccessMode
-	36, // 25: client.v0.SetSharedFolderGrantRequest.expires_at:type_name -> google.protobuf.Timestamp
-	13, // 26: client.v0.SetSharedFolderGrantResponse.grant:type_name -> client.v0.SharedFolderGrant
-	34, // 27: client.v0.RevokeSharedFolderGrantRequest.profile:type_name -> client.v0.ProfileRef
-	35, // 28: client.v0.RevokeSharedFolderGrantRequest.mutation:type_name -> client.v0.MutationContext
-	13, // 29: client.v0.RevokeSharedFolderGrantResponse.grant:type_name -> client.v0.SharedFolderGrant
-	34, // 30: client.v0.ListSharedFolderGrantsRequest.profile:type_name -> client.v0.ProfileRef
-	2,  // 31: client.v0.ListSharedFolderGrantsRequest.view:type_name -> client.v0.SharedFolderView
-	13, // 32: client.v0.ListSharedFolderGrantsResponse.grants:type_name -> client.v0.SharedFolderGrant
-	34, // 33: client.v0.ListSharedFolderEntriesRequest.profile:type_name -> client.v0.ProfileRef
-	20, // 34: client.v0.ListSharedFolderEntriesRequest.directory:type_name -> client.v0.SharedFolderPath
-	21, // 35: client.v0.ListSharedFolderEntriesResponse.entries:type_name -> client.v0.SharedFolderEntry
-	20, // 36: client.v0.RenameSharedFile.destination:type_name -> client.v0.SharedFolderPath
-	34, // 37: client.v0.StartSharedFileOperationRequest.profile:type_name -> client.v0.ProfileRef
-	35, // 38: client.v0.StartSharedFileOperationRequest.mutation:type_name -> client.v0.MutationContext
-	20, // 39: client.v0.StartSharedFileOperationRequest.path:type_name -> client.v0.SharedFolderPath
-	24, // 40: client.v0.StartSharedFileOperationRequest.read:type_name -> client.v0.ReadSharedFile
-	25, // 41: client.v0.StartSharedFileOperationRequest.write:type_name -> client.v0.WriteSharedFile
-	26, // 42: client.v0.StartSharedFileOperationRequest.rename:type_name -> client.v0.RenameSharedFile
-	27, // 43: client.v0.StartSharedFileOperationRequest.delete:type_name -> client.v0.DeleteSharedFile
-	33, // 44: client.v0.SharedFileResult.error_code:type_name -> client.v0.ErrorCode
-	29, // 45: client.v0.StartSharedFileOperationResponse.result:type_name -> client.v0.SharedFileResult
-	34, // 46: client.v0.GetSharedFileResultRequest.profile:type_name -> client.v0.ProfileRef
-	29, // 47: client.v0.GetSharedFileResultResponse.result:type_name -> client.v0.SharedFileResult
-	48, // [48:48] is the sub-list for method output_type
-	48, // [48:48] is the sub-list for method input_type
-	48, // [48:48] is the sub-list for extension type_name
-	48, // [48:48] is the sub-list for extension extendee
-	0,  // [0:48] is the sub-list for field type_name
+	36, // 9: client.v0.AcceptFileTransferRequest.profile:type_name -> client.v0.ProfileRef
+	37, // 10: client.v0.AcceptFileTransferRequest.mutation:type_name -> client.v0.MutationContext
+	4,  // 11: client.v0.AcceptFileTransferResponse.transfer:type_name -> client.v0.FileDelivery
+	36, // 12: client.v0.GetFileTransferRequest.profile:type_name -> client.v0.ProfileRef
+	4,  // 13: client.v0.GetFileTransferResponse.transfer:type_name -> client.v0.FileDelivery
+	36, // 14: client.v0.ListFileTransfersRequest.profile:type_name -> client.v0.ProfileRef
+	4,  // 15: client.v0.ListFileTransfersResponse.transfers:type_name -> client.v0.FileDelivery
+	36, // 16: client.v0.CancelFileTransferRequest.profile:type_name -> client.v0.ProfileRef
+	37, // 17: client.v0.CancelFileTransferRequest.mutation:type_name -> client.v0.MutationContext
+	4,  // 18: client.v0.CancelFileTransferResponse.transfer:type_name -> client.v0.FileDelivery
+	3,  // 19: client.v0.SharedFolderGrant.owner:type_name -> client.v0.FileRecipient
+	3,  // 20: client.v0.SharedFolderGrant.recipient:type_name -> client.v0.FileRecipient
+	0,  // 21: client.v0.SharedFolderGrant.mode:type_name -> client.v0.FolderAccessMode
+	38, // 22: client.v0.SharedFolderGrant.expires_at:type_name -> google.protobuf.Timestamp
+	38, // 23: client.v0.SharedFolderGrant.revoked_at:type_name -> google.protobuf.Timestamp
+	36, // 24: client.v0.SetSharedFolderGrantRequest.profile:type_name -> client.v0.ProfileRef
+	37, // 25: client.v0.SetSharedFolderGrantRequest.mutation:type_name -> client.v0.MutationContext
+	3,  // 26: client.v0.SetSharedFolderGrantRequest.recipient:type_name -> client.v0.FileRecipient
+	0,  // 27: client.v0.SetSharedFolderGrantRequest.mode:type_name -> client.v0.FolderAccessMode
+	38, // 28: client.v0.SetSharedFolderGrantRequest.expires_at:type_name -> google.protobuf.Timestamp
+	15, // 29: client.v0.SetSharedFolderGrantResponse.grant:type_name -> client.v0.SharedFolderGrant
+	36, // 30: client.v0.RevokeSharedFolderGrantRequest.profile:type_name -> client.v0.ProfileRef
+	37, // 31: client.v0.RevokeSharedFolderGrantRequest.mutation:type_name -> client.v0.MutationContext
+	15, // 32: client.v0.RevokeSharedFolderGrantResponse.grant:type_name -> client.v0.SharedFolderGrant
+	36, // 33: client.v0.ListSharedFolderGrantsRequest.profile:type_name -> client.v0.ProfileRef
+	2,  // 34: client.v0.ListSharedFolderGrantsRequest.view:type_name -> client.v0.SharedFolderView
+	15, // 35: client.v0.ListSharedFolderGrantsResponse.grants:type_name -> client.v0.SharedFolderGrant
+	36, // 36: client.v0.ListSharedFolderEntriesRequest.profile:type_name -> client.v0.ProfileRef
+	22, // 37: client.v0.ListSharedFolderEntriesRequest.directory:type_name -> client.v0.SharedFolderPath
+	23, // 38: client.v0.ListSharedFolderEntriesResponse.entries:type_name -> client.v0.SharedFolderEntry
+	22, // 39: client.v0.RenameSharedFile.destination:type_name -> client.v0.SharedFolderPath
+	36, // 40: client.v0.StartSharedFileOperationRequest.profile:type_name -> client.v0.ProfileRef
+	37, // 41: client.v0.StartSharedFileOperationRequest.mutation:type_name -> client.v0.MutationContext
+	22, // 42: client.v0.StartSharedFileOperationRequest.path:type_name -> client.v0.SharedFolderPath
+	26, // 43: client.v0.StartSharedFileOperationRequest.read:type_name -> client.v0.ReadSharedFile
+	27, // 44: client.v0.StartSharedFileOperationRequest.write:type_name -> client.v0.WriteSharedFile
+	28, // 45: client.v0.StartSharedFileOperationRequest.rename:type_name -> client.v0.RenameSharedFile
+	29, // 46: client.v0.StartSharedFileOperationRequest.delete:type_name -> client.v0.DeleteSharedFile
+	35, // 47: client.v0.SharedFileResult.error_code:type_name -> client.v0.ErrorCode
+	31, // 48: client.v0.StartSharedFileOperationResponse.result:type_name -> client.v0.SharedFileResult
+	36, // 49: client.v0.GetSharedFileResultRequest.profile:type_name -> client.v0.ProfileRef
+	31, // 50: client.v0.GetSharedFileResultResponse.result:type_name -> client.v0.SharedFileResult
+	51, // [51:51] is the sub-list for method output_type
+	51, // [51:51] is the sub-list for method input_type
+	51, // [51:51] is the sub-list for extension type_name
+	51, // [51:51] is the sub-list for extension extendee
+	0,  // [0:51] is the sub-list for field type_name
 }
 
 func init() { file_client_v0_files_proto_init() }
@@ -2384,7 +2532,7 @@ func file_client_v0_files_proto_init() {
 		return
 	}
 	file_client_v0_common_proto_init()
-	file_client_v0_files_proto_msgTypes[25].OneofWrappers = []any{
+	file_client_v0_files_proto_msgTypes[27].OneofWrappers = []any{
 		(*StartSharedFileOperationRequest_Read)(nil),
 		(*StartSharedFileOperationRequest_Write)(nil),
 		(*StartSharedFileOperationRequest_Rename)(nil),
@@ -2396,7 +2544,7 @@ func file_client_v0_files_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_client_v0_files_proto_rawDesc), len(file_client_v0_files_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   30,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

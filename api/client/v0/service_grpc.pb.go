@@ -30,6 +30,7 @@ const (
 	ClientService_OpenRemoteAccessStream_FullMethodName    = "/client.v0.ClientService/OpenRemoteAccessStream"
 	ClientService_CloseRemoteAccess_FullMethodName         = "/client.v0.ClientService/CloseRemoteAccess"
 	ClientService_StartFileTransfer_FullMethodName         = "/client.v0.ClientService/StartFileTransfer"
+	ClientService_AcceptFileTransfer_FullMethodName        = "/client.v0.ClientService/AcceptFileTransfer"
 	ClientService_GetFileTransfer_FullMethodName           = "/client.v0.ClientService/GetFileTransfer"
 	ClientService_ListFileTransfers_FullMethodName         = "/client.v0.ClientService/ListFileTransfers"
 	ClientService_CancelFileTransfer_FullMethodName        = "/client.v0.ClientService/CancelFileTransfer"
@@ -102,6 +103,7 @@ type ClientServiceClient interface {
 	CloseRemoteAccess(ctx context.Context, in *CloseRemoteAccessRequest, opts ...grpc.CallOption) (*CloseRemoteAccessResponse, error)
 	// File operations are always bound to the local OS owner and current profile.
 	StartFileTransfer(ctx context.Context, in *StartFileTransferRequest, opts ...grpc.CallOption) (*StartFileTransferResponse, error)
+	AcceptFileTransfer(ctx context.Context, in *AcceptFileTransferRequest, opts ...grpc.CallOption) (*AcceptFileTransferResponse, error)
 	GetFileTransfer(ctx context.Context, in *GetFileTransferRequest, opts ...grpc.CallOption) (*GetFileTransferResponse, error)
 	ListFileTransfers(ctx context.Context, in *ListFileTransfersRequest, opts ...grpc.CallOption) (*ListFileTransfersResponse, error)
 	CancelFileTransfer(ctx context.Context, in *CancelFileTransferRequest, opts ...grpc.CallOption) (*CancelFileTransferResponse, error)
@@ -294,6 +296,16 @@ func (c *clientServiceClient) StartFileTransfer(ctx context.Context, in *StartFi
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(StartFileTransferResponse)
 	err := c.cc.Invoke(ctx, ClientService_StartFileTransfer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *clientServiceClient) AcceptFileTransfer(ctx context.Context, in *AcceptFileTransferRequest, opts ...grpc.CallOption) (*AcceptFileTransferResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AcceptFileTransferResponse)
+	err := c.cc.Invoke(ctx, ClientService_AcceptFileTransfer_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -892,6 +904,7 @@ type ClientServiceServer interface {
 	CloseRemoteAccess(context.Context, *CloseRemoteAccessRequest) (*CloseRemoteAccessResponse, error)
 	// File operations are always bound to the local OS owner and current profile.
 	StartFileTransfer(context.Context, *StartFileTransferRequest) (*StartFileTransferResponse, error)
+	AcceptFileTransfer(context.Context, *AcceptFileTransferRequest) (*AcceptFileTransferResponse, error)
 	GetFileTransfer(context.Context, *GetFileTransferRequest) (*GetFileTransferResponse, error)
 	ListFileTransfers(context.Context, *ListFileTransfersRequest) (*ListFileTransfersResponse, error)
 	CancelFileTransfer(context.Context, *CancelFileTransferRequest) (*CancelFileTransferResponse, error)
@@ -1030,6 +1043,9 @@ func (UnimplementedClientServiceServer) CloseRemoteAccess(context.Context, *Clos
 }
 func (UnimplementedClientServiceServer) StartFileTransfer(context.Context, *StartFileTransferRequest) (*StartFileTransferResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method StartFileTransfer not implemented")
+}
+func (UnimplementedClientServiceServer) AcceptFileTransfer(context.Context, *AcceptFileTransferRequest) (*AcceptFileTransferResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AcceptFileTransfer not implemented")
 }
 func (UnimplementedClientServiceServer) GetFileTransfer(context.Context, *GetFileTransferRequest) (*GetFileTransferResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetFileTransfer not implemented")
@@ -1352,6 +1368,24 @@ func _ClientService_StartFileTransfer_Handler(srv interface{}, ctx context.Conte
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ClientServiceServer).StartFileTransfer(ctx, req.(*StartFileTransferRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ClientService_AcceptFileTransfer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AcceptFileTransferRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).AcceptFileTransfer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_AcceptFileTransfer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).AcceptFileTransfer(ctx, req.(*AcceptFileTransferRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2409,6 +2443,10 @@ var ClientService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "StartFileTransfer",
 			Handler:    _ClientService_StartFileTransfer_Handler,
+		},
+		{
+			MethodName: "AcceptFileTransfer",
+			Handler:    _ClientService_AcceptFileTransfer_Handler,
 		},
 		{
 			MethodName: "GetFileTransfer",

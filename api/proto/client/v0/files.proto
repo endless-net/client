@@ -27,6 +27,9 @@ enum FileDeliveryState {
   FILE_DELIVERY_STATE_FAILED = 5;
   FILE_DELIVERY_STATE_CANCELLED = 6;
   FILE_DELIVERY_STATE_RESTRICTED = 7;
+  // No contents may be sent while the recipient chooses whether to accept.
+  FILE_DELIVERY_STATE_AWAITING_ACCEPTANCE = 8;
+  FILE_DELIVERY_STATE_ACCEPTED = 9;
 }
 message FileDelivery {
   string operation_id = 1;
@@ -52,6 +55,20 @@ message StartFileTransferRequest {
 message StartFileTransferResponse {
   FileDelivery transfer = 1;
 }
+// Only the receiving profile's OS owner can accept an offered operation.
+// Bind the destination before returning ACCEPTED. Never overwrite an existing
+// file. Retrying the same command and destination must preserve the decision.
+message AcceptFileTransferRequest {
+  ProfileRef profile = 1;
+  MutationContext mutation = 2;
+  string operation_id = 3;
+  string command_id = 4;
+  // Selected under the caller's OS rights; never sent to a peer or server.
+  string local_destination = 5;
+}
+message AcceptFileTransferResponse {
+  FileDelivery transfer = 1;
+}
 message GetFileTransferRequest {
   ProfileRef profile = 1;
   string operation_id = 2;
@@ -69,6 +86,7 @@ message ListFileTransfersResponse {
   string next_page_token = 2;
 }
 message CancelFileTransferRequest {
+  // The recipient may also decline a pending offer with this command.
   ProfileRef profile = 1;
   MutationContext mutation = 2;
   string operation_id = 3;

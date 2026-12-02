@@ -242,6 +242,114 @@ func (x *OfferedFile) GetDisplayName() string {
 	return ""
 }
 
+// Metadata only, on the same authenticated overlay channel as WriteFile.
+// Repeat the same immutable offer to read the recipient's durable decision.
+type OfferFileRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Binding       *FileOperationBinding  `protobuf:"bytes,1,opt,name=binding,proto3" json:"binding,omitempty"`
+	File          *OfferedFile           `protobuf:"bytes,2,opt,name=file,proto3" json:"file,omitempty"`
+	SizeBytes     uint64                 `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OfferFileRequest) Reset() {
+	*x = OfferFileRequest{}
+	mi := &file_client_files_v1_exchange_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OfferFileRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OfferFileRequest) ProtoMessage() {}
+
+func (x *OfferFileRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_client_files_v1_exchange_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OfferFileRequest.ProtoReflect.Descriptor instead.
+func (*OfferFileRequest) Descriptor() ([]byte, []int) {
+	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *OfferFileRequest) GetBinding() *FileOperationBinding {
+	if x != nil {
+		return x.Binding
+	}
+	return nil
+}
+
+func (x *OfferFileRequest) GetFile() *OfferedFile {
+	if x != nil {
+		return x.File
+	}
+	return nil
+}
+
+func (x *OfferFileRequest) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+type OfferFileResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// AWAITING_ACCEPTANCE forbids payload frames. ACCEPTED allows the sender to
+	// start WriteFile for this offer. CANCELLED also covers an explicit decline.
+	State         v0.FileDeliveryState `protobuf:"varint,1,opt,name=state,proto3,enum=client.v0.FileDeliveryState" json:"state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OfferFileResponse) Reset() {
+	*x = OfferFileResponse{}
+	mi := &file_client_files_v1_exchange_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OfferFileResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OfferFileResponse) ProtoMessage() {}
+
+func (x *OfferFileResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_client_files_v1_exchange_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OfferFileResponse.ProtoReflect.Descriptor instead.
+func (*OfferFileResponse) Descriptor() ([]byte, []int) {
+	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *OfferFileResponse) GetState() v0.FileDeliveryState {
+	if x != nil {
+		return x.State
+	}
+	return v0.FileDeliveryState(0)
+}
+
 type FolderWrite struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Path          *v0.SharedFolderPath   `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
@@ -252,7 +360,7 @@ type FolderWrite struct {
 
 func (x *FolderWrite) Reset() {
 	*x = FolderWrite{}
-	mi := &file_client_files_v1_exchange_proto_msgTypes[4]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -264,7 +372,7 @@ func (x *FolderWrite) String() string {
 func (*FolderWrite) ProtoMessage() {}
 
 func (x *FolderWrite) ProtoReflect() protoreflect.Message {
-	mi := &file_client_files_v1_exchange_proto_msgTypes[4]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -277,7 +385,7 @@ func (x *FolderWrite) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderWrite.ProtoReflect.Descriptor instead.
 func (*FolderWrite) Descriptor() ([]byte, []int) {
-	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{4}
+	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *FolderWrite) GetPath() *v0.SharedFolderPath {
@@ -310,7 +418,7 @@ type FileWriteHeader struct {
 
 func (x *FileWriteHeader) Reset() {
 	*x = FileWriteHeader{}
-	mi := &file_client_files_v1_exchange_proto_msgTypes[5]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -322,7 +430,7 @@ func (x *FileWriteHeader) String() string {
 func (*FileWriteHeader) ProtoMessage() {}
 
 func (x *FileWriteHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_client_files_v1_exchange_proto_msgTypes[5]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -335,7 +443,7 @@ func (x *FileWriteHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileWriteHeader.ProtoReflect.Descriptor instead.
 func (*FileWriteHeader) Descriptor() ([]byte, []int) {
-	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{5}
+	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *FileWriteHeader) GetBinding() *FileOperationBinding {
@@ -409,7 +517,7 @@ type WriteFileRequest struct {
 
 func (x *WriteFileRequest) Reset() {
 	*x = WriteFileRequest{}
-	mi := &file_client_files_v1_exchange_proto_msgTypes[6]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -421,7 +529,7 @@ func (x *WriteFileRequest) String() string {
 func (*WriteFileRequest) ProtoMessage() {}
 
 func (x *WriteFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_files_v1_exchange_proto_msgTypes[6]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -434,7 +542,7 @@ func (x *WriteFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteFileRequest.ProtoReflect.Descriptor instead.
 func (*WriteFileRequest) Descriptor() ([]byte, []int) {
-	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{6}
+	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *WriteFileRequest) GetFrame() isWriteFileRequest_Frame {
@@ -503,7 +611,7 @@ type WriteFileResponse struct {
 
 func (x *WriteFileResponse) Reset() {
 	*x = WriteFileResponse{}
-	mi := &file_client_files_v1_exchange_proto_msgTypes[7]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -515,7 +623,7 @@ func (x *WriteFileResponse) String() string {
 func (*WriteFileResponse) ProtoMessage() {}
 
 func (x *WriteFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_files_v1_exchange_proto_msgTypes[7]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -528,7 +636,7 @@ func (x *WriteFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteFileResponse.ProtoReflect.Descriptor instead.
 func (*WriteFileResponse) Descriptor() ([]byte, []int) {
-	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{7}
+	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *WriteFileResponse) GetOperationId() string {
@@ -548,7 +656,7 @@ type ReadFileRequest struct {
 
 func (x *ReadFileRequest) Reset() {
 	*x = ReadFileRequest{}
-	mi := &file_client_files_v1_exchange_proto_msgTypes[8]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -560,7 +668,7 @@ func (x *ReadFileRequest) String() string {
 func (*ReadFileRequest) ProtoMessage() {}
 
 func (x *ReadFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_files_v1_exchange_proto_msgTypes[8]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -573,7 +681,7 @@ func (x *ReadFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadFileRequest.ProtoReflect.Descriptor instead.
 func (*ReadFileRequest) Descriptor() ([]byte, []int) {
-	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{8}
+	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ReadFileRequest) GetBinding() *FileOperationBinding {
@@ -599,7 +707,7 @@ type FileReadHeader struct {
 
 func (x *FileReadHeader) Reset() {
 	*x = FileReadHeader{}
-	mi := &file_client_files_v1_exchange_proto_msgTypes[9]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -611,7 +719,7 @@ func (x *FileReadHeader) String() string {
 func (*FileReadHeader) ProtoMessage() {}
 
 func (x *FileReadHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_client_files_v1_exchange_proto_msgTypes[9]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -624,7 +732,7 @@ func (x *FileReadHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileReadHeader.ProtoReflect.Descriptor instead.
 func (*FileReadHeader) Descriptor() ([]byte, []int) {
-	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{9}
+	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *FileReadHeader) GetSizeBytes() uint64 {
@@ -648,7 +756,7 @@ type ReadFileResponse struct {
 
 func (x *ReadFileResponse) Reset() {
 	*x = ReadFileResponse{}
-	mi := &file_client_files_v1_exchange_proto_msgTypes[10]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -660,7 +768,7 @@ func (x *ReadFileResponse) String() string {
 func (*ReadFileResponse) ProtoMessage() {}
 
 func (x *ReadFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_files_v1_exchange_proto_msgTypes[10]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -673,7 +781,7 @@ func (x *ReadFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadFileResponse.ProtoReflect.Descriptor instead.
 func (*ReadFileResponse) Descriptor() ([]byte, []int) {
-	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{10}
+	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ReadFileResponse) GetFrame() isReadFileResponse_Frame {
@@ -744,7 +852,7 @@ type BrowseFolderRequest struct {
 
 func (x *BrowseFolderRequest) Reset() {
 	*x = BrowseFolderRequest{}
-	mi := &file_client_files_v1_exchange_proto_msgTypes[11]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -756,7 +864,7 @@ func (x *BrowseFolderRequest) String() string {
 func (*BrowseFolderRequest) ProtoMessage() {}
 
 func (x *BrowseFolderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_files_v1_exchange_proto_msgTypes[11]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -769,7 +877,7 @@ func (x *BrowseFolderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrowseFolderRequest.ProtoReflect.Descriptor instead.
 func (*BrowseFolderRequest) Descriptor() ([]byte, []int) {
-	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{11}
+	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *BrowseFolderRequest) GetBinding() *FileOperationBinding {
@@ -810,7 +918,7 @@ type BrowseFolderResponse struct {
 
 func (x *BrowseFolderResponse) Reset() {
 	*x = BrowseFolderResponse{}
-	mi := &file_client_files_v1_exchange_proto_msgTypes[12]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -822,7 +930,7 @@ func (x *BrowseFolderResponse) String() string {
 func (*BrowseFolderResponse) ProtoMessage() {}
 
 func (x *BrowseFolderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_files_v1_exchange_proto_msgTypes[12]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -835,7 +943,7 @@ func (x *BrowseFolderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrowseFolderResponse.ProtoReflect.Descriptor instead.
 func (*BrowseFolderResponse) Descriptor() ([]byte, []int) {
-	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{12}
+	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *BrowseFolderResponse) GetEntries() []*v0.SharedFolderEntry {
@@ -863,7 +971,7 @@ type RenameFileRequest struct {
 
 func (x *RenameFileRequest) Reset() {
 	*x = RenameFileRequest{}
-	mi := &file_client_files_v1_exchange_proto_msgTypes[13]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -875,7 +983,7 @@ func (x *RenameFileRequest) String() string {
 func (*RenameFileRequest) ProtoMessage() {}
 
 func (x *RenameFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_files_v1_exchange_proto_msgTypes[13]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -888,7 +996,7 @@ func (x *RenameFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameFileRequest.ProtoReflect.Descriptor instead.
 func (*RenameFileRequest) Descriptor() ([]byte, []int) {
-	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{13}
+	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RenameFileRequest) GetBinding() *FileOperationBinding {
@@ -921,7 +1029,7 @@ type RenameFileResponse struct {
 
 func (x *RenameFileResponse) Reset() {
 	*x = RenameFileResponse{}
-	mi := &file_client_files_v1_exchange_proto_msgTypes[14]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -933,7 +1041,7 @@ func (x *RenameFileResponse) String() string {
 func (*RenameFileResponse) ProtoMessage() {}
 
 func (x *RenameFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_files_v1_exchange_proto_msgTypes[14]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -946,7 +1054,7 @@ func (x *RenameFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameFileResponse.ProtoReflect.Descriptor instead.
 func (*RenameFileResponse) Descriptor() ([]byte, []int) {
-	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{14}
+	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RenameFileResponse) GetOperationId() string {
@@ -966,7 +1074,7 @@ type DeleteFileRequest struct {
 
 func (x *DeleteFileRequest) Reset() {
 	*x = DeleteFileRequest{}
-	mi := &file_client_files_v1_exchange_proto_msgTypes[15]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -978,7 +1086,7 @@ func (x *DeleteFileRequest) String() string {
 func (*DeleteFileRequest) ProtoMessage() {}
 
 func (x *DeleteFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_files_v1_exchange_proto_msgTypes[15]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -991,7 +1099,7 @@ func (x *DeleteFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteFileRequest.ProtoReflect.Descriptor instead.
 func (*DeleteFileRequest) Descriptor() ([]byte, []int) {
-	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{15}
+	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *DeleteFileRequest) GetBinding() *FileOperationBinding {
@@ -1017,7 +1125,7 @@ type DeleteFileResponse struct {
 
 func (x *DeleteFileResponse) Reset() {
 	*x = DeleteFileResponse{}
-	mi := &file_client_files_v1_exchange_proto_msgTypes[16]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1029,7 +1137,7 @@ func (x *DeleteFileResponse) String() string {
 func (*DeleteFileResponse) ProtoMessage() {}
 
 func (x *DeleteFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_files_v1_exchange_proto_msgTypes[16]
+	mi := &file_client_files_v1_exchange_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1042,7 +1150,7 @@ func (x *DeleteFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteFileResponse.ProtoReflect.Descriptor instead.
 func (*DeleteFileResponse) Descriptor() ([]byte, []int) {
-	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{16}
+	return file_client_files_v1_exchange_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DeleteFileResponse) GetOperationId() string {
@@ -1071,7 +1179,14 @@ const file_client_files_v1_exchange_proto_rawDesc = "" +
 	"\n" +
 	"size_bytes\x18\x02 \x01(\x04R\tsizeBytes\"0\n" +
 	"\vOfferedFile\x12!\n" +
-	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\"X\n" +
+	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\"\xa4\x01\n" +
+	"\x10OfferFileRequest\x12?\n" +
+	"\abinding\x18\x01 \x01(\v2%.client.files.v1.FileOperationBindingR\abinding\x120\n" +
+	"\x04file\x18\x02 \x01(\v2\x1c.client.files.v1.OfferedFileR\x04file\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x03 \x01(\x04R\tsizeBytes\"G\n" +
+	"\x11OfferFileResponse\x122\n" +
+	"\x05state\x18\x01 \x01(\x0e2\x1c.client.v0.FileDeliveryStateR\x05state\"X\n" +
 	"\vFolderWrite\x12/\n" +
 	"\x04path\x18\x01 \x01(\v2\x1b.client.v0.SharedFolderPathR\x04path\x12\x18\n" +
 	"\areplace\x18\x02 \x01(\bR\areplace\"\xef\x01\n" +
@@ -1119,8 +1234,9 @@ const file_client_files_v1_exchange_proto_rawDesc = "" +
 	"\abinding\x18\x01 \x01(\v2%.client.files.v1.FileOperationBindingR\abinding\x12/\n" +
 	"\x04path\x18\x02 \x01(\v2\x1b.client.v0.SharedFolderPathR\x04path\"7\n" +
 	"\x12DeleteFileResponse\x12!\n" +
-	"\foperation_id\x18\x01 \x01(\tR\voperationId2\xc9\x03\n" +
-	"\x13FileExchangeService\x12T\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId2\x9d\x04\n" +
+	"\x13FileExchangeService\x12R\n" +
+	"\tOfferFile\x12!.client.files.v1.OfferFileRequest\x1a\".client.files.v1.OfferFileResponse\x12T\n" +
 	"\tWriteFile\x12!.client.files.v1.WriteFileRequest\x1a\".client.files.v1.WriteFileResponse(\x01\x12Q\n" +
 	"\bReadFile\x12 .client.files.v1.ReadFileRequest\x1a!.client.files.v1.ReadFileResponse0\x01\x12[\n" +
 	"\fBrowseFolder\x12$.client.files.v1.BrowseFolderRequest\x1a%.client.files.v1.BrowseFolderResponse\x12U\n" +
@@ -1141,64 +1257,72 @@ func file_client_files_v1_exchange_proto_rawDescGZIP() []byte {
 	return file_client_files_v1_exchange_proto_rawDescData
 }
 
-var file_client_files_v1_exchange_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_client_files_v1_exchange_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_client_files_v1_exchange_proto_goTypes = []any{
 	(*FileOperationBinding)(nil), // 0: client.files.v1.FileOperationBinding
 	(*FilePayloadChunk)(nil),     // 1: client.files.v1.FilePayloadChunk
 	(*FilePayloadEnd)(nil),       // 2: client.files.v1.FilePayloadEnd
 	(*OfferedFile)(nil),          // 3: client.files.v1.OfferedFile
-	(*FolderWrite)(nil),          // 4: client.files.v1.FolderWrite
-	(*FileWriteHeader)(nil),      // 5: client.files.v1.FileWriteHeader
-	(*WriteFileRequest)(nil),     // 6: client.files.v1.WriteFileRequest
-	(*WriteFileResponse)(nil),    // 7: client.files.v1.WriteFileResponse
-	(*ReadFileRequest)(nil),      // 8: client.files.v1.ReadFileRequest
-	(*FileReadHeader)(nil),       // 9: client.files.v1.FileReadHeader
-	(*ReadFileResponse)(nil),     // 10: client.files.v1.ReadFileResponse
-	(*BrowseFolderRequest)(nil),  // 11: client.files.v1.BrowseFolderRequest
-	(*BrowseFolderResponse)(nil), // 12: client.files.v1.BrowseFolderResponse
-	(*RenameFileRequest)(nil),    // 13: client.files.v1.RenameFileRequest
-	(*RenameFileResponse)(nil),   // 14: client.files.v1.RenameFileResponse
-	(*DeleteFileRequest)(nil),    // 15: client.files.v1.DeleteFileRequest
-	(*DeleteFileResponse)(nil),   // 16: client.files.v1.DeleteFileResponse
-	(*v0.SharedFolderPath)(nil),  // 17: client.v0.SharedFolderPath
-	(*v0.SharedFolderEntry)(nil), // 18: client.v0.SharedFolderEntry
+	(*OfferFileRequest)(nil),     // 4: client.files.v1.OfferFileRequest
+	(*OfferFileResponse)(nil),    // 5: client.files.v1.OfferFileResponse
+	(*FolderWrite)(nil),          // 6: client.files.v1.FolderWrite
+	(*FileWriteHeader)(nil),      // 7: client.files.v1.FileWriteHeader
+	(*WriteFileRequest)(nil),     // 8: client.files.v1.WriteFileRequest
+	(*WriteFileResponse)(nil),    // 9: client.files.v1.WriteFileResponse
+	(*ReadFileRequest)(nil),      // 10: client.files.v1.ReadFileRequest
+	(*FileReadHeader)(nil),       // 11: client.files.v1.FileReadHeader
+	(*ReadFileResponse)(nil),     // 12: client.files.v1.ReadFileResponse
+	(*BrowseFolderRequest)(nil),  // 13: client.files.v1.BrowseFolderRequest
+	(*BrowseFolderResponse)(nil), // 14: client.files.v1.BrowseFolderResponse
+	(*RenameFileRequest)(nil),    // 15: client.files.v1.RenameFileRequest
+	(*RenameFileResponse)(nil),   // 16: client.files.v1.RenameFileResponse
+	(*DeleteFileRequest)(nil),    // 17: client.files.v1.DeleteFileRequest
+	(*DeleteFileResponse)(nil),   // 18: client.files.v1.DeleteFileResponse
+	(v0.FileDeliveryState)(0),    // 19: client.v0.FileDeliveryState
+	(*v0.SharedFolderPath)(nil),  // 20: client.v0.SharedFolderPath
+	(*v0.SharedFolderEntry)(nil), // 21: client.v0.SharedFolderEntry
 }
 var file_client_files_v1_exchange_proto_depIdxs = []int32{
-	17, // 0: client.files.v1.FolderWrite.path:type_name -> client.v0.SharedFolderPath
-	0,  // 1: client.files.v1.FileWriteHeader.binding:type_name -> client.files.v1.FileOperationBinding
-	3,  // 2: client.files.v1.FileWriteHeader.transfer:type_name -> client.files.v1.OfferedFile
-	4,  // 3: client.files.v1.FileWriteHeader.folder:type_name -> client.files.v1.FolderWrite
-	5,  // 4: client.files.v1.WriteFileRequest.header:type_name -> client.files.v1.FileWriteHeader
-	1,  // 5: client.files.v1.WriteFileRequest.chunk:type_name -> client.files.v1.FilePayloadChunk
-	2,  // 6: client.files.v1.WriteFileRequest.end:type_name -> client.files.v1.FilePayloadEnd
-	0,  // 7: client.files.v1.ReadFileRequest.binding:type_name -> client.files.v1.FileOperationBinding
-	17, // 8: client.files.v1.ReadFileRequest.path:type_name -> client.v0.SharedFolderPath
-	9,  // 9: client.files.v1.ReadFileResponse.header:type_name -> client.files.v1.FileReadHeader
-	1,  // 10: client.files.v1.ReadFileResponse.chunk:type_name -> client.files.v1.FilePayloadChunk
-	2,  // 11: client.files.v1.ReadFileResponse.end:type_name -> client.files.v1.FilePayloadEnd
-	0,  // 12: client.files.v1.BrowseFolderRequest.binding:type_name -> client.files.v1.FileOperationBinding
-	17, // 13: client.files.v1.BrowseFolderRequest.directory:type_name -> client.v0.SharedFolderPath
-	18, // 14: client.files.v1.BrowseFolderResponse.entries:type_name -> client.v0.SharedFolderEntry
-	0,  // 15: client.files.v1.RenameFileRequest.binding:type_name -> client.files.v1.FileOperationBinding
-	17, // 16: client.files.v1.RenameFileRequest.source:type_name -> client.v0.SharedFolderPath
-	17, // 17: client.files.v1.RenameFileRequest.destination:type_name -> client.v0.SharedFolderPath
-	0,  // 18: client.files.v1.DeleteFileRequest.binding:type_name -> client.files.v1.FileOperationBinding
-	17, // 19: client.files.v1.DeleteFileRequest.path:type_name -> client.v0.SharedFolderPath
-	6,  // 20: client.files.v1.FileExchangeService.WriteFile:input_type -> client.files.v1.WriteFileRequest
-	8,  // 21: client.files.v1.FileExchangeService.ReadFile:input_type -> client.files.v1.ReadFileRequest
-	11, // 22: client.files.v1.FileExchangeService.BrowseFolder:input_type -> client.files.v1.BrowseFolderRequest
-	13, // 23: client.files.v1.FileExchangeService.RenameFile:input_type -> client.files.v1.RenameFileRequest
-	15, // 24: client.files.v1.FileExchangeService.DeleteFile:input_type -> client.files.v1.DeleteFileRequest
-	7,  // 25: client.files.v1.FileExchangeService.WriteFile:output_type -> client.files.v1.WriteFileResponse
-	10, // 26: client.files.v1.FileExchangeService.ReadFile:output_type -> client.files.v1.ReadFileResponse
-	12, // 27: client.files.v1.FileExchangeService.BrowseFolder:output_type -> client.files.v1.BrowseFolderResponse
-	14, // 28: client.files.v1.FileExchangeService.RenameFile:output_type -> client.files.v1.RenameFileResponse
-	16, // 29: client.files.v1.FileExchangeService.DeleteFile:output_type -> client.files.v1.DeleteFileResponse
-	25, // [25:30] is the sub-list for method output_type
-	20, // [20:25] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	0,  // 0: client.files.v1.OfferFileRequest.binding:type_name -> client.files.v1.FileOperationBinding
+	3,  // 1: client.files.v1.OfferFileRequest.file:type_name -> client.files.v1.OfferedFile
+	19, // 2: client.files.v1.OfferFileResponse.state:type_name -> client.v0.FileDeliveryState
+	20, // 3: client.files.v1.FolderWrite.path:type_name -> client.v0.SharedFolderPath
+	0,  // 4: client.files.v1.FileWriteHeader.binding:type_name -> client.files.v1.FileOperationBinding
+	3,  // 5: client.files.v1.FileWriteHeader.transfer:type_name -> client.files.v1.OfferedFile
+	6,  // 6: client.files.v1.FileWriteHeader.folder:type_name -> client.files.v1.FolderWrite
+	7,  // 7: client.files.v1.WriteFileRequest.header:type_name -> client.files.v1.FileWriteHeader
+	1,  // 8: client.files.v1.WriteFileRequest.chunk:type_name -> client.files.v1.FilePayloadChunk
+	2,  // 9: client.files.v1.WriteFileRequest.end:type_name -> client.files.v1.FilePayloadEnd
+	0,  // 10: client.files.v1.ReadFileRequest.binding:type_name -> client.files.v1.FileOperationBinding
+	20, // 11: client.files.v1.ReadFileRequest.path:type_name -> client.v0.SharedFolderPath
+	11, // 12: client.files.v1.ReadFileResponse.header:type_name -> client.files.v1.FileReadHeader
+	1,  // 13: client.files.v1.ReadFileResponse.chunk:type_name -> client.files.v1.FilePayloadChunk
+	2,  // 14: client.files.v1.ReadFileResponse.end:type_name -> client.files.v1.FilePayloadEnd
+	0,  // 15: client.files.v1.BrowseFolderRequest.binding:type_name -> client.files.v1.FileOperationBinding
+	20, // 16: client.files.v1.BrowseFolderRequest.directory:type_name -> client.v0.SharedFolderPath
+	21, // 17: client.files.v1.BrowseFolderResponse.entries:type_name -> client.v0.SharedFolderEntry
+	0,  // 18: client.files.v1.RenameFileRequest.binding:type_name -> client.files.v1.FileOperationBinding
+	20, // 19: client.files.v1.RenameFileRequest.source:type_name -> client.v0.SharedFolderPath
+	20, // 20: client.files.v1.RenameFileRequest.destination:type_name -> client.v0.SharedFolderPath
+	0,  // 21: client.files.v1.DeleteFileRequest.binding:type_name -> client.files.v1.FileOperationBinding
+	20, // 22: client.files.v1.DeleteFileRequest.path:type_name -> client.v0.SharedFolderPath
+	4,  // 23: client.files.v1.FileExchangeService.OfferFile:input_type -> client.files.v1.OfferFileRequest
+	8,  // 24: client.files.v1.FileExchangeService.WriteFile:input_type -> client.files.v1.WriteFileRequest
+	10, // 25: client.files.v1.FileExchangeService.ReadFile:input_type -> client.files.v1.ReadFileRequest
+	13, // 26: client.files.v1.FileExchangeService.BrowseFolder:input_type -> client.files.v1.BrowseFolderRequest
+	15, // 27: client.files.v1.FileExchangeService.RenameFile:input_type -> client.files.v1.RenameFileRequest
+	17, // 28: client.files.v1.FileExchangeService.DeleteFile:input_type -> client.files.v1.DeleteFileRequest
+	5,  // 29: client.files.v1.FileExchangeService.OfferFile:output_type -> client.files.v1.OfferFileResponse
+	9,  // 30: client.files.v1.FileExchangeService.WriteFile:output_type -> client.files.v1.WriteFileResponse
+	12, // 31: client.files.v1.FileExchangeService.ReadFile:output_type -> client.files.v1.ReadFileResponse
+	14, // 32: client.files.v1.FileExchangeService.BrowseFolder:output_type -> client.files.v1.BrowseFolderResponse
+	16, // 33: client.files.v1.FileExchangeService.RenameFile:output_type -> client.files.v1.RenameFileResponse
+	18, // 34: client.files.v1.FileExchangeService.DeleteFile:output_type -> client.files.v1.DeleteFileResponse
+	29, // [29:35] is the sub-list for method output_type
+	23, // [23:29] is the sub-list for method input_type
+	23, // [23:23] is the sub-list for extension type_name
+	23, // [23:23] is the sub-list for extension extendee
+	0,  // [0:23] is the sub-list for field type_name
 }
 
 func init() { file_client_files_v1_exchange_proto_init() }
@@ -1206,16 +1330,16 @@ func file_client_files_v1_exchange_proto_init() {
 	if File_client_files_v1_exchange_proto != nil {
 		return
 	}
-	file_client_files_v1_exchange_proto_msgTypes[5].OneofWrappers = []any{
+	file_client_files_v1_exchange_proto_msgTypes[7].OneofWrappers = []any{
 		(*FileWriteHeader_Transfer)(nil),
 		(*FileWriteHeader_Folder)(nil),
 	}
-	file_client_files_v1_exchange_proto_msgTypes[6].OneofWrappers = []any{
+	file_client_files_v1_exchange_proto_msgTypes[8].OneofWrappers = []any{
 		(*WriteFileRequest_Header)(nil),
 		(*WriteFileRequest_Chunk)(nil),
 		(*WriteFileRequest_End)(nil),
 	}
-	file_client_files_v1_exchange_proto_msgTypes[10].OneofWrappers = []any{
+	file_client_files_v1_exchange_proto_msgTypes[12].OneofWrappers = []any{
 		(*ReadFileResponse_Header)(nil),
 		(*ReadFileResponse_Chunk)(nil),
 		(*ReadFileResponse_End)(nil),
@@ -1226,7 +1350,7 @@ func file_client_files_v1_exchange_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_client_files_v1_exchange_proto_rawDesc), len(file_client_files_v1_exchange_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   17,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

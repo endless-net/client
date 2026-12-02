@@ -37,6 +37,13 @@ class FileExchangeServiceClient extends $grpc.Client {
 
   FileExchangeServiceClient(super.channel, {super.options, super.interceptors});
 
+  $grpc.ResponseFuture<$0.OfferFileResponse> offerFile(
+    $0.OfferFileRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$offerFile, request, options: options);
+  }
+
   $grpc.ResponseFuture<$0.WriteFileResponse> writeFile(
     $async.Stream<$0.WriteFileRequest> request, {
     $grpc.CallOptions? options,
@@ -76,6 +83,11 @@ class FileExchangeServiceClient extends $grpc.Client {
 
   // method descriptors
 
+  static final _$offerFile =
+      $grpc.ClientMethod<$0.OfferFileRequest, $0.OfferFileResponse>(
+          '/client.files.v1.FileExchangeService/OfferFile',
+          ($0.OfferFileRequest value) => value.writeToBuffer(),
+          $0.OfferFileResponse.fromBuffer);
   static final _$writeFile =
       $grpc.ClientMethod<$0.WriteFileRequest, $0.WriteFileResponse>(
           '/client.files.v1.FileExchangeService/WriteFile',
@@ -108,6 +120,13 @@ abstract class FileExchangeServiceBase extends $grpc.Service {
   $core.String get $name => 'client.files.v1.FileExchangeService';
 
   FileExchangeServiceBase() {
+    $addMethod($grpc.ServiceMethod<$0.OfferFileRequest, $0.OfferFileResponse>(
+        'OfferFile',
+        offerFile_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $0.OfferFileRequest.fromBuffer(value),
+        ($0.OfferFileResponse value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$0.WriteFileRequest, $0.WriteFileResponse>(
         'WriteFile',
         writeFile,
@@ -146,6 +165,14 @@ abstract class FileExchangeServiceBase extends $grpc.Service {
         ($core.List<$core.int> value) => $0.DeleteFileRequest.fromBuffer(value),
         ($0.DeleteFileResponse value) => value.writeToBuffer()));
   }
+
+  $async.Future<$0.OfferFileResponse> offerFile_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.OfferFileRequest> $request) async {
+    return offerFile($call, await $request);
+  }
+
+  $async.Future<$0.OfferFileResponse> offerFile(
+      $grpc.ServiceCall call, $0.OfferFileRequest request);
 
   $async.Future<$0.WriteFileResponse> writeFile(
       $grpc.ServiceCall call, $async.Stream<$0.WriteFileRequest> request);

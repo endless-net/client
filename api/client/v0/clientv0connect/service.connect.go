@@ -60,6 +60,9 @@ const (
 	// ClientServiceStartFileTransferProcedure is the fully-qualified name of the ClientService's
 	// StartFileTransfer RPC.
 	ClientServiceStartFileTransferProcedure = "/client.v0.ClientService/StartFileTransfer"
+	// ClientServiceAcceptFileTransferProcedure is the fully-qualified name of the ClientService's
+	// AcceptFileTransfer RPC.
+	ClientServiceAcceptFileTransferProcedure = "/client.v0.ClientService/AcceptFileTransfer"
 	// ClientServiceGetFileTransferProcedure is the fully-qualified name of the ClientService's
 	// GetFileTransfer RPC.
 	ClientServiceGetFileTransferProcedure = "/client.v0.ClientService/GetFileTransfer"
@@ -239,6 +242,7 @@ type ClientServiceClient interface {
 	CloseRemoteAccess(context.Context, *connect.Request[v0.CloseRemoteAccessRequest]) (*connect.Response[v0.CloseRemoteAccessResponse], error)
 	// File operations are always bound to the local OS owner and current profile.
 	StartFileTransfer(context.Context, *connect.Request[v0.StartFileTransferRequest]) (*connect.Response[v0.StartFileTransferResponse], error)
+	AcceptFileTransfer(context.Context, *connect.Request[v0.AcceptFileTransferRequest]) (*connect.Response[v0.AcceptFileTransferResponse], error)
 	GetFileTransfer(context.Context, *connect.Request[v0.GetFileTransferRequest]) (*connect.Response[v0.GetFileTransferResponse], error)
 	ListFileTransfers(context.Context, *connect.Request[v0.ListFileTransfersRequest]) (*connect.Response[v0.ListFileTransfersResponse], error)
 	CancelFileTransfer(context.Context, *connect.Request[v0.CancelFileTransferRequest]) (*connect.Response[v0.CancelFileTransferResponse], error)
@@ -403,6 +407,12 @@ func NewClientServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+ClientServiceStartFileTransferProcedure,
 			connect.WithSchema(clientServiceMethods.ByName("StartFileTransfer")),
+			connect.WithClientOptions(opts...),
+		),
+		acceptFileTransfer: connect.NewClient[v0.AcceptFileTransferRequest, v0.AcceptFileTransferResponse](
+			httpClient,
+			baseURL+ClientServiceAcceptFileTransferProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("AcceptFileTransfer")),
 			connect.WithClientOptions(opts...),
 		),
 		getFileTransfer: connect.NewClient[v0.GetFileTransferRequest, v0.GetFileTransferResponse](
@@ -760,6 +770,7 @@ type clientServiceClient struct {
 	openRemoteAccessStream    *connect.Client[v0.OpenRemoteAccessStreamRequest, v0.OpenRemoteAccessStreamResponse]
 	closeRemoteAccess         *connect.Client[v0.CloseRemoteAccessRequest, v0.CloseRemoteAccessResponse]
 	startFileTransfer         *connect.Client[v0.StartFileTransferRequest, v0.StartFileTransferResponse]
+	acceptFileTransfer        *connect.Client[v0.AcceptFileTransferRequest, v0.AcceptFileTransferResponse]
 	getFileTransfer           *connect.Client[v0.GetFileTransferRequest, v0.GetFileTransferResponse]
 	listFileTransfers         *connect.Client[v0.ListFileTransfersRequest, v0.ListFileTransfersResponse]
 	cancelFileTransfer        *connect.Client[v0.CancelFileTransferRequest, v0.CancelFileTransferResponse]
@@ -857,6 +868,11 @@ func (c *clientServiceClient) CloseRemoteAccess(ctx context.Context, req *connec
 // StartFileTransfer calls client.v0.ClientService.StartFileTransfer.
 func (c *clientServiceClient) StartFileTransfer(ctx context.Context, req *connect.Request[v0.StartFileTransferRequest]) (*connect.Response[v0.StartFileTransferResponse], error) {
 	return c.startFileTransfer.CallUnary(ctx, req)
+}
+
+// AcceptFileTransfer calls client.v0.ClientService.AcceptFileTransfer.
+func (c *clientServiceClient) AcceptFileTransfer(ctx context.Context, req *connect.Request[v0.AcceptFileTransferRequest]) (*connect.Response[v0.AcceptFileTransferResponse], error) {
+	return c.acceptFileTransfer.CallUnary(ctx, req)
 }
 
 // GetFileTransfer calls client.v0.ClientService.GetFileTransfer.
@@ -1155,6 +1171,7 @@ type ClientServiceHandler interface {
 	CloseRemoteAccess(context.Context, *connect.Request[v0.CloseRemoteAccessRequest]) (*connect.Response[v0.CloseRemoteAccessResponse], error)
 	// File operations are always bound to the local OS owner and current profile.
 	StartFileTransfer(context.Context, *connect.Request[v0.StartFileTransferRequest]) (*connect.Response[v0.StartFileTransferResponse], error)
+	AcceptFileTransfer(context.Context, *connect.Request[v0.AcceptFileTransferRequest]) (*connect.Response[v0.AcceptFileTransferResponse], error)
 	GetFileTransfer(context.Context, *connect.Request[v0.GetFileTransferRequest]) (*connect.Response[v0.GetFileTransferResponse], error)
 	ListFileTransfers(context.Context, *connect.Request[v0.ListFileTransfersRequest]) (*connect.Response[v0.ListFileTransfersResponse], error)
 	CancelFileTransfer(context.Context, *connect.Request[v0.CancelFileTransferRequest]) (*connect.Response[v0.CancelFileTransferResponse], error)
@@ -1315,6 +1332,12 @@ func NewClientServiceHandler(svc ClientServiceHandler, opts ...connect.HandlerOp
 		ClientServiceStartFileTransferProcedure,
 		svc.StartFileTransfer,
 		connect.WithSchema(clientServiceMethods.ByName("StartFileTransfer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceAcceptFileTransferHandler := connect.NewUnaryHandler(
+		ClientServiceAcceptFileTransferProcedure,
+		svc.AcceptFileTransfer,
+		connect.WithSchema(clientServiceMethods.ByName("AcceptFileTransfer")),
 		connect.WithHandlerOptions(opts...),
 	)
 	clientServiceGetFileTransferHandler := connect.NewUnaryHandler(
@@ -1677,6 +1700,8 @@ func NewClientServiceHandler(svc ClientServiceHandler, opts ...connect.HandlerOp
 			clientServiceCloseRemoteAccessHandler.ServeHTTP(w, r)
 		case ClientServiceStartFileTransferProcedure:
 			clientServiceStartFileTransferHandler.ServeHTTP(w, r)
+		case ClientServiceAcceptFileTransferProcedure:
+			clientServiceAcceptFileTransferHandler.ServeHTTP(w, r)
 		case ClientServiceGetFileTransferProcedure:
 			clientServiceGetFileTransferHandler.ServeHTTP(w, r)
 		case ClientServiceListFileTransfersProcedure:
@@ -1830,6 +1855,10 @@ func (UnimplementedClientServiceHandler) CloseRemoteAccess(context.Context, *con
 
 func (UnimplementedClientServiceHandler) StartFileTransfer(context.Context, *connect.Request[v0.StartFileTransferRequest]) (*connect.Response[v0.StartFileTransferResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.StartFileTransfer is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) AcceptFileTransfer(context.Context, *connect.Request[v0.AcceptFileTransferRequest]) (*connect.Response[v0.AcceptFileTransferResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.AcceptFileTransfer is not implemented"))
 }
 
 func (UnimplementedClientServiceHandler) GetFileTransfer(context.Context, *connect.Request[v0.GetFileTransferRequest]) (*connect.Response[v0.GetFileTransferResponse], error) {

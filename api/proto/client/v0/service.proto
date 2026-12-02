@@ -39,6 +39,9 @@ service ClientService {
   rpc StartFileTransfer(StartFileTransferRequest) returns (StartFileTransferResponse) {
     option (access) = ACCESS_OWNER;
   }
+  rpc AcceptFileTransfer(AcceptFileTransferRequest) returns (AcceptFileTransferResponse) {
+    option (access) = ACCESS_OWNER;
+  }
   rpc GetFileTransfer(GetFileTransferRequest) returns (GetFileTransferResponse) {
     option (access) = ACCESS_OWNER;
   }

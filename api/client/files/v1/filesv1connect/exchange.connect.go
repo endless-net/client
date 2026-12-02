@@ -34,6 +34,9 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
+	// FileExchangeServiceOfferFileProcedure is the fully-qualified name of the FileExchangeService's
+	// OfferFile RPC.
+	FileExchangeServiceOfferFileProcedure = "/client.files.v1.FileExchangeService/OfferFile"
 	// FileExchangeServiceWriteFileProcedure is the fully-qualified name of the FileExchangeService's
 	// WriteFile RPC.
 	FileExchangeServiceWriteFileProcedure = "/client.files.v1.FileExchangeService/WriteFile"
@@ -53,6 +56,7 @@ const (
 
 // FileExchangeServiceClient is a client for the client.files.v1.FileExchangeService service.
 type FileExchangeServiceClient interface {
+	OfferFile(context.Context, *connect.Request[v1.OfferFileRequest]) (*connect.Response[v1.OfferFileResponse], error)
 	WriteFile(context.Context) *connect.ClientStreamForClient[v1.WriteFileRequest, v1.WriteFileResponse]
 	ReadFile(context.Context, *connect.Request[v1.ReadFileRequest]) (*connect.ServerStreamForClient[v1.ReadFileResponse], error)
 	BrowseFolder(context.Context, *connect.Request[v1.BrowseFolderRequest]) (*connect.Response[v1.BrowseFolderResponse], error)
@@ -71,6 +75,12 @@ func NewFileExchangeServiceClient(httpClient connect.HTTPClient, baseURL string,
 	baseURL = strings.TrimRight(baseURL, "/")
 	fileExchangeServiceMethods := v1.File_client_files_v1_exchange_proto.Services().ByName("FileExchangeService").Methods()
 	return &fileExchangeServiceClient{
+		offerFile: connect.NewClient[v1.OfferFileRequest, v1.OfferFileResponse](
+			httpClient,
+			baseURL+FileExchangeServiceOfferFileProcedure,
+			connect.WithSchema(fileExchangeServiceMethods.ByName("OfferFile")),
+			connect.WithClientOptions(opts...),
+		),
 		writeFile: connect.NewClient[v1.WriteFileRequest, v1.WriteFileResponse](
 			httpClient,
 			baseURL+FileExchangeServiceWriteFileProcedure,
@@ -106,11 +116,17 @@ func NewFileExchangeServiceClient(httpClient connect.HTTPClient, baseURL string,
 
 // fileExchangeServiceClient implements FileExchangeServiceClient.
 type fileExchangeServiceClient struct {
+	offerFile    *connect.Client[v1.OfferFileRequest, v1.OfferFileResponse]
 	writeFile    *connect.Client[v1.WriteFileRequest, v1.WriteFileResponse]
 	readFile     *connect.Client[v1.ReadFileRequest, v1.ReadFileResponse]
 	browseFolder *connect.Client[v1.BrowseFolderRequest, v1.BrowseFolderResponse]
 	renameFile   *connect.Client[v1.RenameFileRequest, v1.RenameFileResponse]
 	deleteFile   *connect.Client[v1.DeleteFileRequest, v1.DeleteFileResponse]
+}
+
+// OfferFile calls client.files.v1.FileExchangeService.OfferFile.
+func (c *fileExchangeServiceClient) OfferFile(ctx context.Context, req *connect.Request[v1.OfferFileRequest]) (*connect.Response[v1.OfferFileResponse], error) {
+	return c.offerFile.CallUnary(ctx, req)
 }
 
 // WriteFile calls client.files.v1.FileExchangeService.WriteFile.
@@ -141,6 +157,7 @@ func (c *fileExchangeServiceClient) DeleteFile(ctx context.Context, req *connect
 // FileExchangeServiceHandler is an implementation of the client.files.v1.FileExchangeService
 // service.
 type FileExchangeServiceHandler interface {
+	OfferFile(context.Context, *connect.Request[v1.OfferFileRequest]) (*connect.Response[v1.OfferFileResponse], error)
 	WriteFile(context.Context, *connect.ClientStream[v1.WriteFileRequest]) (*connect.Response[v1.WriteFileResponse], error)
 	ReadFile(context.Context, *connect.Request[v1.ReadFileRequest], *connect.ServerStream[v1.ReadFileResponse]) error
 	BrowseFolder(context.Context, *connect.Request[v1.BrowseFolderRequest]) (*connect.Response[v1.BrowseFolderResponse], error)
@@ -155,6 +172,12 @@ type FileExchangeServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewFileExchangeServiceHandler(svc FileExchangeServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	fileExchangeServiceMethods := v1.File_client_files_v1_exchange_proto.Services().ByName("FileExchangeService").Methods()
+	fileExchangeServiceOfferFileHandler := connect.NewUnaryHandler(
+		FileExchangeServiceOfferFileProcedure,
+		svc.OfferFile,
+		connect.WithSchema(fileExchangeServiceMethods.ByName("OfferFile")),
+		connect.WithHandlerOptions(opts...),
+	)
 	fileExchangeServiceWriteFileHandler := connect.NewClientStreamHandler(
 		FileExchangeServiceWriteFileProcedure,
 		svc.WriteFile,
@@ -187,6 +210,8 @@ func NewFileExchangeServiceHandler(svc FileExchangeServiceHandler, opts ...conne
 	)
 	return "/client.files.v1.FileExchangeService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case FileExchangeServiceOfferFileProcedure:
+			fileExchangeServiceOfferFileHandler.ServeHTTP(w, r)
 		case FileExchangeServiceWriteFileProcedure:
 			fileExchangeServiceWriteFileHandler.ServeHTTP(w, r)
 		case FileExchangeServiceReadFileProcedure:
@@ -205,6 +230,10 @@ func NewFileExchangeServiceHandler(svc FileExchangeServiceHandler, opts ...conne
 
 // UnimplementedFileExchangeServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedFileExchangeServiceHandler struct{}
+
+func (UnimplementedFileExchangeServiceHandler) OfferFile(context.Context, *connect.Request[v1.OfferFileRequest]) (*connect.Response[v1.OfferFileResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.files.v1.FileExchangeService.OfferFile is not implemented"))
+}
 
 func (UnimplementedFileExchangeServiceHandler) WriteFile(context.Context, *connect.ClientStream[v1.WriteFileRequest]) (*connect.Response[v1.WriteFileResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.files.v1.FileExchangeService.WriteFile is not implemented"))
