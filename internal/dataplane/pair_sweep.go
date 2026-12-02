@@ -36,6 +36,7 @@ type pairSweep struct {
 	mu                    sync.Mutex
 	ready                 []uint32
 	seen                  map[uint32]bool
+	ports                 map[uint32]sweepPort
 }
 
 func (s *directSearch) stopSweeps() {
@@ -155,7 +156,14 @@ func (r *pairSweep) pass() {
 				failed++
 				continue
 			}
-			msg, err := stun.Build(stun.BindingRequest, stun.NewTransactionIDSetter(r.transaction(r.ordinal(i, j))), stun.NewUsername(r.localName), r.key)
+			ordinal := r.ordinal(i, j)
+			r.mu.Lock()
+			pending := r.ports[ordinal]
+			r.mu.Unlock()
+			if pending.endpoint.IsValid() && !pending.verified {
+				r.sendPortChallenge(local, pending)
+			}
+			msg, err := stun.Build(stun.BindingRequest, stun.NewTransactionIDSetter(r.transaction(ordinal)), stun.NewUsername(r.localName), r.key)
 			if err != nil || r.write(local, peer, msg.Raw) != nil {
 				failed++
 			} else {
@@ -202,11 +210,89 @@ func (r *pairSweep) run() {
 	}
 }
 
+// One return-path challenge per signed pair and round. Its response can
+// nominate the pair, but only a separate peer binding may select a wire path.
+type sweepPort struct {
+	endpoint netip.AddrPort
+	tx       [stun.TransactionIDSize]byte
+	verified bool
+}
+
+func (r *pairSweep) checkPort(local, from netip.AddrPort, ordinal uint32, msg *stun.Message) bool {
+	r.mu.Lock()
+	port, exists := r.ports[ordinal]
+	if msg.Type == stun.BindingSuccess {
+		valid := exists && port.endpoint == from && port.tx == msg.TransactionID
+		if valid {
+			port.verified = true
+			r.ports[ordinal] = port
+		}
+		r.mu.Unlock()
+		return valid
+	}
+	if exists || len(r.ports) >= maxProbeEntries {
+		r.mu.Unlock()
+		return false
+	}
+	if r.ports == nil {
+		r.ports = make(map[uint32]sweepPort)
+	}
+	port = sweepPort{endpoint: from, tx: stun.NewTransactionID()}
+	r.ports[ordinal] = port
+	r.mu.Unlock()
+	r.sendPortChallenge(local, port)
+	return false
+}
+
+func (r *pairSweep) sendPortChallenge(local netip.AddrPort, port sweepPort) {
+	req, err := stun.Build(stun.BindingRequest, stun.NewTransactionIDSetter(port.tx), stun.NewUsername(r.localName), r.key)
+	if err == nil {
+		_ = r.write(local, port.endpoint, req.Raw)
+	}
+}
+
+func (s *sessionUDP) observedSweepPort(a candidateAssignment) netip.AddrPort {
+	s.mu.Lock()
+	var match *pairSweep
+	for _, r := range s.sweeps {
+		if r.a.lease == a.lease && r.a.offer.Profile.ID == a.offer.Profile.ID && r.a.sameChannel(a) {
+			match = r
+			break
+		}
+	}
+	s.mu.Unlock()
+	if match == nil || !match.active() {
+		return netip.AddrPort{}
+	}
+	i := slices.Index(match.a.offer.LocalEndpoints, a.localEndpoint)
+	j := slices.Index(match.a.offer.PeerEndpoints, a.peerEndpoint)
+	if i < 0 || j < 0 {
+		return netip.AddrPort{}
+	}
+	match.mu.Lock()
+	defer match.mu.Unlock()
+	port := match.ports[match.ordinal(i, j)]
+	if port.verified {
+		return port.endpoint
+	}
+	return netip.AddrPort{}
+}
+
 func (r *pairSweep) receive(msg *stun.Message, from netip.AddrPort, dst netip.Addr) {
 	if !dst.Is4() || !from.Addr().Is4() {
 		return
 	}
 	j := slices.Index(r.a.offer.PeerEndpoints, from.String())
+	changedPort := j < 0
+	if changedPort {
+		if !from.Addr().IsGlobalUnicast() || from.Port() == 0 {
+			return
+		}
+		j = slices.IndexFunc(r.a.offer.PeerEndpoints, func(value string) bool {
+			signed, err := netip.ParseAddrPort(value)
+			return err == nil && signed.Addr() == from.Addr()
+		})
+	}
 	if j < 0 || !r.active() || r.key.Check(msg) != nil || r.attempt.chargeDatagram(len(msg.Raw)) != nil {
 		return
 	}
@@ -215,16 +301,23 @@ func (r *pairSweep) receive(msg *stun.Message, from netip.AddrPort, dst netip.Ad
 		if err != nil || r.channel.source(local) != dst {
 			continue
 		}
+		ordinal := r.ordinal(i, j)
 		if msg.Type == stun.BindingRequest {
 			mapped := stun.XORMappedAddress{IP: net.IP(from.Addr().AsSlice()), Port: int(from.Port())}
 			reply, err := stun.Build(stun.BindingSuccess, stun.NewTransactionIDSetter(msg.TransactionID), stun.NewUsername(r.localName), mapped, r.key)
 			if err == nil {
 				_ = r.write(local, from, reply.Raw)
 			}
+			if changedPort {
+				r.checkPort(local, from, ordinal, msg)
+			}
 			return
 		}
-		ordinal := r.ordinal(i, j)
-		if r.transaction(ordinal) != msg.TransactionID {
+		if changedPort {
+			if !r.checkPort(local, from, ordinal, msg) {
+				continue
+			}
+		} else if r.transaction(ordinal) != msg.TransactionID {
 			continue
 		}
 		r.mu.Lock()

@@ -69,15 +69,25 @@ func (b *candidateBind) retryPeerBinding(p *probeAttempt) error {
 func (c *sessionChannel) sendBindingRequest(check *peerBinding) error {
 	b := c.bind.Load()
 	b.mu.Lock()
-	dest, err := netip.ParseAddrPort(b.assignment.peerEndpoint)
+	a := b.assignment
+	b.mu.Unlock()
+	observed := c.session.observedSweepPort(a)
+	b.mu.Lock()
+	dest, err := netip.ParseAddrPort(a.peerEndpoint)
+	tx := stun.NewTransactionID()
 	if b.reflexive.wire.IsValid() {
 		dest = b.reflexive.wire
+	} else if observed.IsValid() && (!check.pending.IsValid() || check.pending == observed) {
+		if !check.pending.IsValid() {
+			check.pending, check.tx = observed, tx
+		}
+		dest, tx = observed, check.tx
 	}
 	b.mu.Unlock()
 	if err != nil {
 		return ErrNoAuthority
 	}
-	msg, err := stun.Build(stun.BindingRequest, stun.TransactionID, stun.NewUsername(check.local), check.key)
+	msg, err := stun.Build(stun.BindingRequest, stun.NewTransactionIDSetter(tx), stun.NewUsername(check.local), check.key)
 	if err != nil {
 		return err
 	}
