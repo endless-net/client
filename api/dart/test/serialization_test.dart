@@ -4,6 +4,20 @@ import 'package:protobuf/protobuf.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('file delivery distinguishes a lost receipt from a completed copy', () {
+    final original = FileDelivery(
+      operationId: 'original',
+      state: FileDeliveryState.FILE_DELIVERY_STATE_UNCONFIRMED,
+      recipient: FileRecipient(userId: 'recipient', nodeId: 'device'),
+      sizeBytes: Int64(1073741824),
+    );
+    final received = FileDelivery.fromBuffer(original.writeToBuffer());
+    expect(received.operationId, 'original');
+    expect(received.state, FileDeliveryState.FILE_DELIVERY_STATE_UNCONFIRMED);
+    expect(received.recipient.nodeId, 'device');
+    expect(received.sizeBytes, Int64(1073741824));
+  });
+
   test('007 link observations survive independently of peer path counts', () {
     final status = Status(
       apiLink: LinkObservation(

@@ -1,0 +1,202 @@
+syntax = "proto3";
+
+package client.v0;
+
+import "client/v0/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/endless-net/client/api/client/v0;clientv0";
+
+// Protected local IPC only. Select paths under the authenticated OS user's
+// rights. Never pass local paths to control services, diagnostics or audit.
+message FileRecipient {
+  string user_id = 1;
+  string node_id = 2;
+}
+enum FolderAccessMode {
+  FOLDER_ACCESS_MODE_UNSPECIFIED = 0;
+  FOLDER_ACCESS_MODE_READ = 1;
+  FOLDER_ACCESS_MODE_READ_WRITE = 2;
+}
+enum FileDeliveryState {
+  FILE_DELIVERY_STATE_UNSPECIFIED = 0;
+  FILE_DELIVERY_STATE_PENDING = 1;
+  FILE_DELIVERY_STATE_TRANSFERRING = 2;
+  FILE_DELIVERY_STATE_UNCONFIRMED = 3;
+  FILE_DELIVERY_STATE_DELIVERED = 4;
+  FILE_DELIVERY_STATE_FAILED = 5;
+  FILE_DELIVERY_STATE_CANCELLED = 6;
+  FILE_DELIVERY_STATE_RESTRICTED = 7;
+}
+message FileDelivery {
+  string operation_id = 1;
+  FileDeliveryState state = 2;
+  FileRecipient sender = 3;
+  FileRecipient recipient = 4;
+  // Untrusted display name, never a destination path.
+  string display_name = 5;
+  uint64 size_bytes = 6;
+  // Available only to the receiving local owner after complete publication.
+  string received_local_path = 7;
+  ErrorCode error_code = 8;
+}
+message StartFileTransferRequest {
+  ProfileRef profile = 1;
+  MutationContext mutation = 2;
+  // Canonical UUID preserved before dispatch; changed arguments conflict.
+  string operation_id = 3;
+  FileRecipient recipient = 4;
+  string local_source = 5;
+  google.protobuf.Timestamp expires_at = 6;
+}
+message StartFileTransferResponse {
+  FileDelivery transfer = 1;
+}
+message GetFileTransferRequest {
+  ProfileRef profile = 1;
+  string operation_id = 2;
+}
+message GetFileTransferResponse {
+  FileDelivery transfer = 1;
+}
+message ListFileTransfersRequest {
+  ProfileRef profile = 1;
+  uint32 page_size = 2;
+  string page_token = 3;
+}
+message ListFileTransfersResponse {
+  repeated FileDelivery transfers = 1;
+  string next_page_token = 2;
+}
+message CancelFileTransferRequest {
+  ProfileRef profile = 1;
+  MutationContext mutation = 2;
+  string operation_id = 3;
+  string command_id = 4;
+}
+message CancelFileTransferResponse {
+  FileDelivery transfer = 1;
+}
+
+message SharedFolderGrant {
+  string grant_id = 1;
+  string folder_id = 2;
+  FileRecipient owner = 3;
+  FileRecipient recipient = 4;
+  FolderAccessMode mode = 5;
+  google.protobuf.Timestamp expires_at = 6;
+  uint64 revision = 7;
+  google.protobuf.Timestamp revoked_at = 8;
+  uint64 applied_revision = 9;
+  // Local display only. Never a server-side identifier or authorization input.
+  string display_name = 10;
+}
+message SetSharedFolderGrantRequest {
+  ProfileRef profile = 1;
+  MutationContext mutation = 2;
+  string command_id = 3;
+  string grant_id = 4;
+  string folder_id = 5;
+  FileRecipient recipient = 6;
+  FolderAccessMode mode = 7;
+  google.protobuf.Timestamp expires_at = 8;
+  uint64 expected_revision = 9;
+  // Only when publishing a previously unbound folder_id. Cannot rebind a root.
+  string local_folder = 10;
+}
+message SetSharedFolderGrantResponse {
+  SharedFolderGrant grant = 1;
+}
+message RevokeSharedFolderGrantRequest {
+  ProfileRef profile = 1;
+  MutationContext mutation = 2;
+  string command_id = 3;
+  string grant_id = 4;
+  uint64 expected_revision = 5;
+}
+message RevokeSharedFolderGrantResponse {
+  SharedFolderGrant grant = 1;
+}
+enum SharedFolderView {
+  SHARED_FOLDER_VIEW_UNSPECIFIED = 0;
+  SHARED_FOLDER_VIEW_OWNED = 1;
+  SHARED_FOLDER_VIEW_RECEIVED = 2;
+}
+message ListSharedFolderGrantsRequest {
+  ProfileRef profile = 1;
+  SharedFolderView view = 2;
+  uint32 page_size = 3;
+  string page_token = 4;
+}
+message ListSharedFolderGrantsResponse {
+  repeated SharedFolderGrant grants = 1;
+  string next_page_token = 2;
+}
+
+// Components, relative to the published directory. Empty means its root.
+// Reject dot, parent, separators, device names, ADS and absolute components.
+// Validate the actual opened OS object remains in the published tree.
+message SharedFolderPath {
+  repeated string components = 1;
+}
+message SharedFolderEntry {
+  string name = 1;
+  bool directory = 2;
+  uint64 size_bytes = 3;
+}
+message ListSharedFolderEntriesRequest {
+  ProfileRef profile = 1;
+  string grant_id = 2;
+  uint64 grant_revision = 3;
+  SharedFolderPath directory = 4;
+  uint32 page_size = 5;
+  string page_token = 6;
+}
+message ListSharedFolderEntriesResponse {
+  repeated SharedFolderEntry entries = 1;
+  string next_page_token = 2;
+}
+
+message ReadSharedFile {
+  // New local file selected by the recipient; preserve any existing file.
+  string local_destination = 1;
+}
+message WriteSharedFile {
+  string local_source = 1;
+  // False creates exclusively. True replaces an existing regular file.
+  bool replace = 2;
+}
+message RenameSharedFile {
+  SharedFolderPath destination = 1;
+}
+message DeleteSharedFile {}
+message StartSharedFileOperationRequest {
+  ProfileRef profile = 1;
+  MutationContext mutation = 2;
+  string operation_id = 3;
+  string grant_id = 4;
+  uint64 grant_revision = 5;
+  SharedFolderPath path = 6;
+  oneof action {
+    ReadSharedFile read = 7;
+    WriteSharedFile write = 8;
+    RenameSharedFile rename = 9;
+    DeleteSharedFile delete = 10;
+  }
+}
+message SharedFileResult {
+  string operation_id = 1;
+  bool completed = 2;
+  bool outcome_confirmed = 3;
+  ErrorCode error_code = 4;
+}
+message StartSharedFileOperationResponse {
+  SharedFileResult result = 1;
+}
+message GetSharedFileResultRequest {
+  ProfileRef profile = 1;
+  string operation_id = 2;
+}
+message GetSharedFileResultResponse {
+  SharedFileResult result = 1;
+}

@@ -36,6 +36,36 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
+	// ClientServiceStartFileTransferProcedure is the fully-qualified name of the ClientService's
+	// StartFileTransfer RPC.
+	ClientServiceStartFileTransferProcedure = "/client.v0.ClientService/StartFileTransfer"
+	// ClientServiceGetFileTransferProcedure is the fully-qualified name of the ClientService's
+	// GetFileTransfer RPC.
+	ClientServiceGetFileTransferProcedure = "/client.v0.ClientService/GetFileTransfer"
+	// ClientServiceListFileTransfersProcedure is the fully-qualified name of the ClientService's
+	// ListFileTransfers RPC.
+	ClientServiceListFileTransfersProcedure = "/client.v0.ClientService/ListFileTransfers"
+	// ClientServiceCancelFileTransferProcedure is the fully-qualified name of the ClientService's
+	// CancelFileTransfer RPC.
+	ClientServiceCancelFileTransferProcedure = "/client.v0.ClientService/CancelFileTransfer"
+	// ClientServiceSetSharedFolderGrantProcedure is the fully-qualified name of the ClientService's
+	// SetSharedFolderGrant RPC.
+	ClientServiceSetSharedFolderGrantProcedure = "/client.v0.ClientService/SetSharedFolderGrant"
+	// ClientServiceRevokeSharedFolderGrantProcedure is the fully-qualified name of the ClientService's
+	// RevokeSharedFolderGrant RPC.
+	ClientServiceRevokeSharedFolderGrantProcedure = "/client.v0.ClientService/RevokeSharedFolderGrant"
+	// ClientServiceListSharedFolderGrantsProcedure is the fully-qualified name of the ClientService's
+	// ListSharedFolderGrants RPC.
+	ClientServiceListSharedFolderGrantsProcedure = "/client.v0.ClientService/ListSharedFolderGrants"
+	// ClientServiceListSharedFolderEntriesProcedure is the fully-qualified name of the ClientService's
+	// ListSharedFolderEntries RPC.
+	ClientServiceListSharedFolderEntriesProcedure = "/client.v0.ClientService/ListSharedFolderEntries"
+	// ClientServiceStartSharedFileOperationProcedure is the fully-qualified name of the ClientService's
+	// StartSharedFileOperation RPC.
+	ClientServiceStartSharedFileOperationProcedure = "/client.v0.ClientService/StartSharedFileOperation"
+	// ClientServiceGetSharedFileResultProcedure is the fully-qualified name of the ClientService's
+	// GetSharedFileResult RPC.
+	ClientServiceGetSharedFileResultProcedure = "/client.v0.ClientService/GetSharedFileResult"
 	// ClientServiceListNodeRevocationTargetsProcedure is the fully-qualified name of the
 	// ClientService's ListNodeRevocationTargets RPC.
 	ClientServiceListNodeRevocationTargetsProcedure = "/client.v0.ClientService/ListNodeRevocationTargets"
@@ -179,6 +209,17 @@ const (
 
 // ClientServiceClient is a client for the client.v0.ClientService service.
 type ClientServiceClient interface {
+	// File operations are always bound to the local OS owner and current profile.
+	StartFileTransfer(context.Context, *connect.Request[v0.StartFileTransferRequest]) (*connect.Response[v0.StartFileTransferResponse], error)
+	GetFileTransfer(context.Context, *connect.Request[v0.GetFileTransferRequest]) (*connect.Response[v0.GetFileTransferResponse], error)
+	ListFileTransfers(context.Context, *connect.Request[v0.ListFileTransfersRequest]) (*connect.Response[v0.ListFileTransfersResponse], error)
+	CancelFileTransfer(context.Context, *connect.Request[v0.CancelFileTransferRequest]) (*connect.Response[v0.CancelFileTransferResponse], error)
+	SetSharedFolderGrant(context.Context, *connect.Request[v0.SetSharedFolderGrantRequest]) (*connect.Response[v0.SetSharedFolderGrantResponse], error)
+	RevokeSharedFolderGrant(context.Context, *connect.Request[v0.RevokeSharedFolderGrantRequest]) (*connect.Response[v0.RevokeSharedFolderGrantResponse], error)
+	ListSharedFolderGrants(context.Context, *connect.Request[v0.ListSharedFolderGrantsRequest]) (*connect.Response[v0.ListSharedFolderGrantsResponse], error)
+	ListSharedFolderEntries(context.Context, *connect.Request[v0.ListSharedFolderEntriesRequest]) (*connect.Response[v0.ListSharedFolderEntriesResponse], error)
+	StartSharedFileOperation(context.Context, *connect.Request[v0.StartSharedFileOperationRequest]) (*connect.Response[v0.StartSharedFileOperationResponse], error)
+	GetSharedFileResult(context.Context, *connect.Request[v0.GetSharedFileResultRequest]) (*connect.Response[v0.GetSharedFileResultResponse], error)
 	// 006: native human session, active profile Network; listing is not a grant.
 	ListNodeRevocationTargets(context.Context, *connect.Request[v0.ListNodeRevocationTargetsRequest]) (*connect.Response[v0.ListNodeRevocationTargetsResponse], error)
 	// Persist the caller's command/target before dispatch. Exact replay keeps both.
@@ -288,6 +329,66 @@ func NewClientServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 	baseURL = strings.TrimRight(baseURL, "/")
 	clientServiceMethods := v0.File_client_v0_service_proto.Services().ByName("ClientService").Methods()
 	return &clientServiceClient{
+		startFileTransfer: connect.NewClient[v0.StartFileTransferRequest, v0.StartFileTransferResponse](
+			httpClient,
+			baseURL+ClientServiceStartFileTransferProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("StartFileTransfer")),
+			connect.WithClientOptions(opts...),
+		),
+		getFileTransfer: connect.NewClient[v0.GetFileTransferRequest, v0.GetFileTransferResponse](
+			httpClient,
+			baseURL+ClientServiceGetFileTransferProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("GetFileTransfer")),
+			connect.WithClientOptions(opts...),
+		),
+		listFileTransfers: connect.NewClient[v0.ListFileTransfersRequest, v0.ListFileTransfersResponse](
+			httpClient,
+			baseURL+ClientServiceListFileTransfersProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("ListFileTransfers")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelFileTransfer: connect.NewClient[v0.CancelFileTransferRequest, v0.CancelFileTransferResponse](
+			httpClient,
+			baseURL+ClientServiceCancelFileTransferProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("CancelFileTransfer")),
+			connect.WithClientOptions(opts...),
+		),
+		setSharedFolderGrant: connect.NewClient[v0.SetSharedFolderGrantRequest, v0.SetSharedFolderGrantResponse](
+			httpClient,
+			baseURL+ClientServiceSetSharedFolderGrantProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("SetSharedFolderGrant")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeSharedFolderGrant: connect.NewClient[v0.RevokeSharedFolderGrantRequest, v0.RevokeSharedFolderGrantResponse](
+			httpClient,
+			baseURL+ClientServiceRevokeSharedFolderGrantProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("RevokeSharedFolderGrant")),
+			connect.WithClientOptions(opts...),
+		),
+		listSharedFolderGrants: connect.NewClient[v0.ListSharedFolderGrantsRequest, v0.ListSharedFolderGrantsResponse](
+			httpClient,
+			baseURL+ClientServiceListSharedFolderGrantsProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("ListSharedFolderGrants")),
+			connect.WithClientOptions(opts...),
+		),
+		listSharedFolderEntries: connect.NewClient[v0.ListSharedFolderEntriesRequest, v0.ListSharedFolderEntriesResponse](
+			httpClient,
+			baseURL+ClientServiceListSharedFolderEntriesProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("ListSharedFolderEntries")),
+			connect.WithClientOptions(opts...),
+		),
+		startSharedFileOperation: connect.NewClient[v0.StartSharedFileOperationRequest, v0.StartSharedFileOperationResponse](
+			httpClient,
+			baseURL+ClientServiceStartSharedFileOperationProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("StartSharedFileOperation")),
+			connect.WithClientOptions(opts...),
+		),
+		getSharedFileResult: connect.NewClient[v0.GetSharedFileResultRequest, v0.GetSharedFileResultResponse](
+			httpClient,
+			baseURL+ClientServiceGetSharedFileResultProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("GetSharedFileResult")),
+			connect.WithClientOptions(opts...),
+		),
 		listNodeRevocationTargets: connect.NewClient[v0.ListNodeRevocationTargetsRequest, v0.ListNodeRevocationTargetsResponse](
 			httpClient,
 			baseURL+ClientServiceListNodeRevocationTargetsProcedure,
@@ -581,6 +682,16 @@ func NewClientServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // clientServiceClient implements ClientServiceClient.
 type clientServiceClient struct {
+	startFileTransfer         *connect.Client[v0.StartFileTransferRequest, v0.StartFileTransferResponse]
+	getFileTransfer           *connect.Client[v0.GetFileTransferRequest, v0.GetFileTransferResponse]
+	listFileTransfers         *connect.Client[v0.ListFileTransfersRequest, v0.ListFileTransfersResponse]
+	cancelFileTransfer        *connect.Client[v0.CancelFileTransferRequest, v0.CancelFileTransferResponse]
+	setSharedFolderGrant      *connect.Client[v0.SetSharedFolderGrantRequest, v0.SetSharedFolderGrantResponse]
+	revokeSharedFolderGrant   *connect.Client[v0.RevokeSharedFolderGrantRequest, v0.RevokeSharedFolderGrantResponse]
+	listSharedFolderGrants    *connect.Client[v0.ListSharedFolderGrantsRequest, v0.ListSharedFolderGrantsResponse]
+	listSharedFolderEntries   *connect.Client[v0.ListSharedFolderEntriesRequest, v0.ListSharedFolderEntriesResponse]
+	startSharedFileOperation  *connect.Client[v0.StartSharedFileOperationRequest, v0.StartSharedFileOperationResponse]
+	getSharedFileResult       *connect.Client[v0.GetSharedFileResultRequest, v0.GetSharedFileResultResponse]
 	listNodeRevocationTargets *connect.Client[v0.ListNodeRevocationTargetsRequest, v0.ListNodeRevocationTargetsResponse]
 	revokeNodeAccess          *connect.Client[v0.RevokeNodeAccessRequest, v0.RevokeNodeAccessResponse]
 	getNodeRevocation         *connect.Client[v0.GetNodeRevocationRequest, v0.GetNodeRevocationResponse]
@@ -629,6 +740,56 @@ type clientServiceClient struct {
 	listDashboardSpaces       *connect.Client[v0.ListDashboardSpacesRequest, v0.ListDashboardSpacesResponse]
 	getDashboardBoard         *connect.Client[v0.GetDashboardBoardRequest, v0.GetDashboardBoardResponse]
 	replaceDashboardBoard     *connect.Client[v0.ReplaceDashboardBoardRequest, v0.ReplaceDashboardBoardResponse]
+}
+
+// StartFileTransfer calls client.v0.ClientService.StartFileTransfer.
+func (c *clientServiceClient) StartFileTransfer(ctx context.Context, req *connect.Request[v0.StartFileTransferRequest]) (*connect.Response[v0.StartFileTransferResponse], error) {
+	return c.startFileTransfer.CallUnary(ctx, req)
+}
+
+// GetFileTransfer calls client.v0.ClientService.GetFileTransfer.
+func (c *clientServiceClient) GetFileTransfer(ctx context.Context, req *connect.Request[v0.GetFileTransferRequest]) (*connect.Response[v0.GetFileTransferResponse], error) {
+	return c.getFileTransfer.CallUnary(ctx, req)
+}
+
+// ListFileTransfers calls client.v0.ClientService.ListFileTransfers.
+func (c *clientServiceClient) ListFileTransfers(ctx context.Context, req *connect.Request[v0.ListFileTransfersRequest]) (*connect.Response[v0.ListFileTransfersResponse], error) {
+	return c.listFileTransfers.CallUnary(ctx, req)
+}
+
+// CancelFileTransfer calls client.v0.ClientService.CancelFileTransfer.
+func (c *clientServiceClient) CancelFileTransfer(ctx context.Context, req *connect.Request[v0.CancelFileTransferRequest]) (*connect.Response[v0.CancelFileTransferResponse], error) {
+	return c.cancelFileTransfer.CallUnary(ctx, req)
+}
+
+// SetSharedFolderGrant calls client.v0.ClientService.SetSharedFolderGrant.
+func (c *clientServiceClient) SetSharedFolderGrant(ctx context.Context, req *connect.Request[v0.SetSharedFolderGrantRequest]) (*connect.Response[v0.SetSharedFolderGrantResponse], error) {
+	return c.setSharedFolderGrant.CallUnary(ctx, req)
+}
+
+// RevokeSharedFolderGrant calls client.v0.ClientService.RevokeSharedFolderGrant.
+func (c *clientServiceClient) RevokeSharedFolderGrant(ctx context.Context, req *connect.Request[v0.RevokeSharedFolderGrantRequest]) (*connect.Response[v0.RevokeSharedFolderGrantResponse], error) {
+	return c.revokeSharedFolderGrant.CallUnary(ctx, req)
+}
+
+// ListSharedFolderGrants calls client.v0.ClientService.ListSharedFolderGrants.
+func (c *clientServiceClient) ListSharedFolderGrants(ctx context.Context, req *connect.Request[v0.ListSharedFolderGrantsRequest]) (*connect.Response[v0.ListSharedFolderGrantsResponse], error) {
+	return c.listSharedFolderGrants.CallUnary(ctx, req)
+}
+
+// ListSharedFolderEntries calls client.v0.ClientService.ListSharedFolderEntries.
+func (c *clientServiceClient) ListSharedFolderEntries(ctx context.Context, req *connect.Request[v0.ListSharedFolderEntriesRequest]) (*connect.Response[v0.ListSharedFolderEntriesResponse], error) {
+	return c.listSharedFolderEntries.CallUnary(ctx, req)
+}
+
+// StartSharedFileOperation calls client.v0.ClientService.StartSharedFileOperation.
+func (c *clientServiceClient) StartSharedFileOperation(ctx context.Context, req *connect.Request[v0.StartSharedFileOperationRequest]) (*connect.Response[v0.StartSharedFileOperationResponse], error) {
+	return c.startSharedFileOperation.CallUnary(ctx, req)
+}
+
+// GetSharedFileResult calls client.v0.ClientService.GetSharedFileResult.
+func (c *clientServiceClient) GetSharedFileResult(ctx context.Context, req *connect.Request[v0.GetSharedFileResultRequest]) (*connect.Response[v0.GetSharedFileResultResponse], error) {
+	return c.getSharedFileResult.CallUnary(ctx, req)
 }
 
 // ListNodeRevocationTargets calls client.v0.ClientService.ListNodeRevocationTargets.
@@ -873,6 +1034,17 @@ func (c *clientServiceClient) ReplaceDashboardBoard(ctx context.Context, req *co
 
 // ClientServiceHandler is an implementation of the client.v0.ClientService service.
 type ClientServiceHandler interface {
+	// File operations are always bound to the local OS owner and current profile.
+	StartFileTransfer(context.Context, *connect.Request[v0.StartFileTransferRequest]) (*connect.Response[v0.StartFileTransferResponse], error)
+	GetFileTransfer(context.Context, *connect.Request[v0.GetFileTransferRequest]) (*connect.Response[v0.GetFileTransferResponse], error)
+	ListFileTransfers(context.Context, *connect.Request[v0.ListFileTransfersRequest]) (*connect.Response[v0.ListFileTransfersResponse], error)
+	CancelFileTransfer(context.Context, *connect.Request[v0.CancelFileTransferRequest]) (*connect.Response[v0.CancelFileTransferResponse], error)
+	SetSharedFolderGrant(context.Context, *connect.Request[v0.SetSharedFolderGrantRequest]) (*connect.Response[v0.SetSharedFolderGrantResponse], error)
+	RevokeSharedFolderGrant(context.Context, *connect.Request[v0.RevokeSharedFolderGrantRequest]) (*connect.Response[v0.RevokeSharedFolderGrantResponse], error)
+	ListSharedFolderGrants(context.Context, *connect.Request[v0.ListSharedFolderGrantsRequest]) (*connect.Response[v0.ListSharedFolderGrantsResponse], error)
+	ListSharedFolderEntries(context.Context, *connect.Request[v0.ListSharedFolderEntriesRequest]) (*connect.Response[v0.ListSharedFolderEntriesResponse], error)
+	StartSharedFileOperation(context.Context, *connect.Request[v0.StartSharedFileOperationRequest]) (*connect.Response[v0.StartSharedFileOperationResponse], error)
+	GetSharedFileResult(context.Context, *connect.Request[v0.GetSharedFileResultRequest]) (*connect.Response[v0.GetSharedFileResultResponse], error)
 	// 006: native human session, active profile Network; listing is not a grant.
 	ListNodeRevocationTargets(context.Context, *connect.Request[v0.ListNodeRevocationTargetsRequest]) (*connect.Response[v0.ListNodeRevocationTargetsResponse], error)
 	// Persist the caller's command/target before dispatch. Exact replay keeps both.
@@ -978,6 +1150,66 @@ type ClientServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewClientServiceHandler(svc ClientServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	clientServiceMethods := v0.File_client_v0_service_proto.Services().ByName("ClientService").Methods()
+	clientServiceStartFileTransferHandler := connect.NewUnaryHandler(
+		ClientServiceStartFileTransferProcedure,
+		svc.StartFileTransfer,
+		connect.WithSchema(clientServiceMethods.ByName("StartFileTransfer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceGetFileTransferHandler := connect.NewUnaryHandler(
+		ClientServiceGetFileTransferProcedure,
+		svc.GetFileTransfer,
+		connect.WithSchema(clientServiceMethods.ByName("GetFileTransfer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceListFileTransfersHandler := connect.NewUnaryHandler(
+		ClientServiceListFileTransfersProcedure,
+		svc.ListFileTransfers,
+		connect.WithSchema(clientServiceMethods.ByName("ListFileTransfers")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceCancelFileTransferHandler := connect.NewUnaryHandler(
+		ClientServiceCancelFileTransferProcedure,
+		svc.CancelFileTransfer,
+		connect.WithSchema(clientServiceMethods.ByName("CancelFileTransfer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceSetSharedFolderGrantHandler := connect.NewUnaryHandler(
+		ClientServiceSetSharedFolderGrantProcedure,
+		svc.SetSharedFolderGrant,
+		connect.WithSchema(clientServiceMethods.ByName("SetSharedFolderGrant")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceRevokeSharedFolderGrantHandler := connect.NewUnaryHandler(
+		ClientServiceRevokeSharedFolderGrantProcedure,
+		svc.RevokeSharedFolderGrant,
+		connect.WithSchema(clientServiceMethods.ByName("RevokeSharedFolderGrant")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceListSharedFolderGrantsHandler := connect.NewUnaryHandler(
+		ClientServiceListSharedFolderGrantsProcedure,
+		svc.ListSharedFolderGrants,
+		connect.WithSchema(clientServiceMethods.ByName("ListSharedFolderGrants")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceListSharedFolderEntriesHandler := connect.NewUnaryHandler(
+		ClientServiceListSharedFolderEntriesProcedure,
+		svc.ListSharedFolderEntries,
+		connect.WithSchema(clientServiceMethods.ByName("ListSharedFolderEntries")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceStartSharedFileOperationHandler := connect.NewUnaryHandler(
+		ClientServiceStartSharedFileOperationProcedure,
+		svc.StartSharedFileOperation,
+		connect.WithSchema(clientServiceMethods.ByName("StartSharedFileOperation")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceGetSharedFileResultHandler := connect.NewUnaryHandler(
+		ClientServiceGetSharedFileResultProcedure,
+		svc.GetSharedFileResult,
+		connect.WithSchema(clientServiceMethods.ByName("GetSharedFileResult")),
+		connect.WithHandlerOptions(opts...),
+	)
 	clientServiceListNodeRevocationTargetsHandler := connect.NewUnaryHandler(
 		ClientServiceListNodeRevocationTargetsProcedure,
 		svc.ListNodeRevocationTargets,
@@ -1268,6 +1500,26 @@ func NewClientServiceHandler(svc ClientServiceHandler, opts ...connect.HandlerOp
 	)
 	return "/client.v0.ClientService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case ClientServiceStartFileTransferProcedure:
+			clientServiceStartFileTransferHandler.ServeHTTP(w, r)
+		case ClientServiceGetFileTransferProcedure:
+			clientServiceGetFileTransferHandler.ServeHTTP(w, r)
+		case ClientServiceListFileTransfersProcedure:
+			clientServiceListFileTransfersHandler.ServeHTTP(w, r)
+		case ClientServiceCancelFileTransferProcedure:
+			clientServiceCancelFileTransferHandler.ServeHTTP(w, r)
+		case ClientServiceSetSharedFolderGrantProcedure:
+			clientServiceSetSharedFolderGrantHandler.ServeHTTP(w, r)
+		case ClientServiceRevokeSharedFolderGrantProcedure:
+			clientServiceRevokeSharedFolderGrantHandler.ServeHTTP(w, r)
+		case ClientServiceListSharedFolderGrantsProcedure:
+			clientServiceListSharedFolderGrantsHandler.ServeHTTP(w, r)
+		case ClientServiceListSharedFolderEntriesProcedure:
+			clientServiceListSharedFolderEntriesHandler.ServeHTTP(w, r)
+		case ClientServiceStartSharedFileOperationProcedure:
+			clientServiceStartSharedFileOperationHandler.ServeHTTP(w, r)
+		case ClientServiceGetSharedFileResultProcedure:
+			clientServiceGetSharedFileResultHandler.ServeHTTP(w, r)
 		case ClientServiceListNodeRevocationTargetsProcedure:
 			clientServiceListNodeRevocationTargetsHandler.ServeHTTP(w, r)
 		case ClientServiceRevokeNodeAccessProcedure:
@@ -1372,6 +1624,46 @@ func NewClientServiceHandler(svc ClientServiceHandler, opts ...connect.HandlerOp
 
 // UnimplementedClientServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedClientServiceHandler struct{}
+
+func (UnimplementedClientServiceHandler) StartFileTransfer(context.Context, *connect.Request[v0.StartFileTransferRequest]) (*connect.Response[v0.StartFileTransferResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.StartFileTransfer is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) GetFileTransfer(context.Context, *connect.Request[v0.GetFileTransferRequest]) (*connect.Response[v0.GetFileTransferResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.GetFileTransfer is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) ListFileTransfers(context.Context, *connect.Request[v0.ListFileTransfersRequest]) (*connect.Response[v0.ListFileTransfersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.ListFileTransfers is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) CancelFileTransfer(context.Context, *connect.Request[v0.CancelFileTransferRequest]) (*connect.Response[v0.CancelFileTransferResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.CancelFileTransfer is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) SetSharedFolderGrant(context.Context, *connect.Request[v0.SetSharedFolderGrantRequest]) (*connect.Response[v0.SetSharedFolderGrantResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.SetSharedFolderGrant is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) RevokeSharedFolderGrant(context.Context, *connect.Request[v0.RevokeSharedFolderGrantRequest]) (*connect.Response[v0.RevokeSharedFolderGrantResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.RevokeSharedFolderGrant is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) ListSharedFolderGrants(context.Context, *connect.Request[v0.ListSharedFolderGrantsRequest]) (*connect.Response[v0.ListSharedFolderGrantsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.ListSharedFolderGrants is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) ListSharedFolderEntries(context.Context, *connect.Request[v0.ListSharedFolderEntriesRequest]) (*connect.Response[v0.ListSharedFolderEntriesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.ListSharedFolderEntries is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) StartSharedFileOperation(context.Context, *connect.Request[v0.StartSharedFileOperationRequest]) (*connect.Response[v0.StartSharedFileOperationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.StartSharedFileOperation is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) GetSharedFileResult(context.Context, *connect.Request[v0.GetSharedFileResultRequest]) (*connect.Response[v0.GetSharedFileResultResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.GetSharedFileResult is not implemented"))
+}
 
 func (UnimplementedClientServiceHandler) ListNodeRevocationTargets(context.Context, *connect.Request[v0.ListNodeRevocationTargetsRequest]) (*connect.Response[v0.ListNodeRevocationTargetsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.ListNodeRevocationTargets is not implemented"))

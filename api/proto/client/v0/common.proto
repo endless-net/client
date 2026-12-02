@@ -55,6 +55,8 @@ enum Capability {
   // Explicit same-user browser login, separate from seamless renewal.
   CAPABILITY_SESSION_LOGIN = 18;
   CAPABILITY_DASHBOARD = 19;
+  CAPABILITY_FILE_TRANSFER = 20;
+  CAPABILITY_SHARED_FOLDERS = 21;
 }
 
 enum Availability {

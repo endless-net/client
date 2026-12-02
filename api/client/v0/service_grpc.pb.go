@@ -22,6 +22,16 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	ClientService_StartFileTransfer_FullMethodName         = "/client.v0.ClientService/StartFileTransfer"
+	ClientService_GetFileTransfer_FullMethodName           = "/client.v0.ClientService/GetFileTransfer"
+	ClientService_ListFileTransfers_FullMethodName         = "/client.v0.ClientService/ListFileTransfers"
+	ClientService_CancelFileTransfer_FullMethodName        = "/client.v0.ClientService/CancelFileTransfer"
+	ClientService_SetSharedFolderGrant_FullMethodName      = "/client.v0.ClientService/SetSharedFolderGrant"
+	ClientService_RevokeSharedFolderGrant_FullMethodName   = "/client.v0.ClientService/RevokeSharedFolderGrant"
+	ClientService_ListSharedFolderGrants_FullMethodName    = "/client.v0.ClientService/ListSharedFolderGrants"
+	ClientService_ListSharedFolderEntries_FullMethodName   = "/client.v0.ClientService/ListSharedFolderEntries"
+	ClientService_StartSharedFileOperation_FullMethodName  = "/client.v0.ClientService/StartSharedFileOperation"
+	ClientService_GetSharedFileResult_FullMethodName       = "/client.v0.ClientService/GetSharedFileResult"
 	ClientService_ListNodeRevocationTargets_FullMethodName = "/client.v0.ClientService/ListNodeRevocationTargets"
 	ClientService_RevokeNodeAccess_FullMethodName          = "/client.v0.ClientService/RevokeNodeAccess"
 	ClientService_GetNodeRevocation_FullMethodName         = "/client.v0.ClientService/GetNodeRevocation"
@@ -76,6 +86,17 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type ClientServiceClient interface {
+	// File operations are always bound to the local OS owner and current profile.
+	StartFileTransfer(ctx context.Context, in *StartFileTransferRequest, opts ...grpc.CallOption) (*StartFileTransferResponse, error)
+	GetFileTransfer(ctx context.Context, in *GetFileTransferRequest, opts ...grpc.CallOption) (*GetFileTransferResponse, error)
+	ListFileTransfers(ctx context.Context, in *ListFileTransfersRequest, opts ...grpc.CallOption) (*ListFileTransfersResponse, error)
+	CancelFileTransfer(ctx context.Context, in *CancelFileTransferRequest, opts ...grpc.CallOption) (*CancelFileTransferResponse, error)
+	SetSharedFolderGrant(ctx context.Context, in *SetSharedFolderGrantRequest, opts ...grpc.CallOption) (*SetSharedFolderGrantResponse, error)
+	RevokeSharedFolderGrant(ctx context.Context, in *RevokeSharedFolderGrantRequest, opts ...grpc.CallOption) (*RevokeSharedFolderGrantResponse, error)
+	ListSharedFolderGrants(ctx context.Context, in *ListSharedFolderGrantsRequest, opts ...grpc.CallOption) (*ListSharedFolderGrantsResponse, error)
+	ListSharedFolderEntries(ctx context.Context, in *ListSharedFolderEntriesRequest, opts ...grpc.CallOption) (*ListSharedFolderEntriesResponse, error)
+	StartSharedFileOperation(ctx context.Context, in *StartSharedFileOperationRequest, opts ...grpc.CallOption) (*StartSharedFileOperationResponse, error)
+	GetSharedFileResult(ctx context.Context, in *GetSharedFileResultRequest, opts ...grpc.CallOption) (*GetSharedFileResultResponse, error)
 	// 006: native human session, active profile Network; listing is not a grant.
 	ListNodeRevocationTargets(ctx context.Context, in *ListNodeRevocationTargetsRequest, opts ...grpc.CallOption) (*ListNodeRevocationTargetsResponse, error)
 	// Persist the caller's command/target before dispatch. Exact replay keeps both.
@@ -180,6 +201,106 @@ type clientServiceClient struct {
 
 func NewClientServiceClient(cc grpc.ClientConnInterface) ClientServiceClient {
 	return &clientServiceClient{cc}
+}
+
+func (c *clientServiceClient) StartFileTransfer(ctx context.Context, in *StartFileTransferRequest, opts ...grpc.CallOption) (*StartFileTransferResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StartFileTransferResponse)
+	err := c.cc.Invoke(ctx, ClientService_StartFileTransfer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *clientServiceClient) GetFileTransfer(ctx context.Context, in *GetFileTransferRequest, opts ...grpc.CallOption) (*GetFileTransferResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetFileTransferResponse)
+	err := c.cc.Invoke(ctx, ClientService_GetFileTransfer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *clientServiceClient) ListFileTransfers(ctx context.Context, in *ListFileTransfersRequest, opts ...grpc.CallOption) (*ListFileTransfersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListFileTransfersResponse)
+	err := c.cc.Invoke(ctx, ClientService_ListFileTransfers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *clientServiceClient) CancelFileTransfer(ctx context.Context, in *CancelFileTransferRequest, opts ...grpc.CallOption) (*CancelFileTransferResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CancelFileTransferResponse)
+	err := c.cc.Invoke(ctx, ClientService_CancelFileTransfer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *clientServiceClient) SetSharedFolderGrant(ctx context.Context, in *SetSharedFolderGrantRequest, opts ...grpc.CallOption) (*SetSharedFolderGrantResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetSharedFolderGrantResponse)
+	err := c.cc.Invoke(ctx, ClientService_SetSharedFolderGrant_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *clientServiceClient) RevokeSharedFolderGrant(ctx context.Context, in *RevokeSharedFolderGrantRequest, opts ...grpc.CallOption) (*RevokeSharedFolderGrantResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RevokeSharedFolderGrantResponse)
+	err := c.cc.Invoke(ctx, ClientService_RevokeSharedFolderGrant_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *clientServiceClient) ListSharedFolderGrants(ctx context.Context, in *ListSharedFolderGrantsRequest, opts ...grpc.CallOption) (*ListSharedFolderGrantsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSharedFolderGrantsResponse)
+	err := c.cc.Invoke(ctx, ClientService_ListSharedFolderGrants_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *clientServiceClient) ListSharedFolderEntries(ctx context.Context, in *ListSharedFolderEntriesRequest, opts ...grpc.CallOption) (*ListSharedFolderEntriesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSharedFolderEntriesResponse)
+	err := c.cc.Invoke(ctx, ClientService_ListSharedFolderEntries_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *clientServiceClient) StartSharedFileOperation(ctx context.Context, in *StartSharedFileOperationRequest, opts ...grpc.CallOption) (*StartSharedFileOperationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StartSharedFileOperationResponse)
+	err := c.cc.Invoke(ctx, ClientService_StartSharedFileOperation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *clientServiceClient) GetSharedFileResult(ctx context.Context, in *GetSharedFileResultRequest, opts ...grpc.CallOption) (*GetSharedFileResultResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetSharedFileResultResponse)
+	err := c.cc.Invoke(ctx, ClientService_GetSharedFileResult_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *clientServiceClient) ListNodeRevocationTargets(ctx context.Context, in *ListNodeRevocationTargetsRequest, opts ...grpc.CallOption) (*ListNodeRevocationTargetsResponse, error) {
@@ -675,6 +796,17 @@ func (c *clientServiceClient) ReplaceDashboardBoard(ctx context.Context, in *Rep
 // All implementations must embed UnimplementedClientServiceServer
 // for forward compatibility.
 type ClientServiceServer interface {
+	// File operations are always bound to the local OS owner and current profile.
+	StartFileTransfer(context.Context, *StartFileTransferRequest) (*StartFileTransferResponse, error)
+	GetFileTransfer(context.Context, *GetFileTransferRequest) (*GetFileTransferResponse, error)
+	ListFileTransfers(context.Context, *ListFileTransfersRequest) (*ListFileTransfersResponse, error)
+	CancelFileTransfer(context.Context, *CancelFileTransferRequest) (*CancelFileTransferResponse, error)
+	SetSharedFolderGrant(context.Context, *SetSharedFolderGrantRequest) (*SetSharedFolderGrantResponse, error)
+	RevokeSharedFolderGrant(context.Context, *RevokeSharedFolderGrantRequest) (*RevokeSharedFolderGrantResponse, error)
+	ListSharedFolderGrants(context.Context, *ListSharedFolderGrantsRequest) (*ListSharedFolderGrantsResponse, error)
+	ListSharedFolderEntries(context.Context, *ListSharedFolderEntriesRequest) (*ListSharedFolderEntriesResponse, error)
+	StartSharedFileOperation(context.Context, *StartSharedFileOperationRequest) (*StartSharedFileOperationResponse, error)
+	GetSharedFileResult(context.Context, *GetSharedFileResultRequest) (*GetSharedFileResultResponse, error)
 	// 006: native human session, active profile Network; listing is not a grant.
 	ListNodeRevocationTargets(context.Context, *ListNodeRevocationTargetsRequest) (*ListNodeRevocationTargetsResponse, error)
 	// Persist the caller's command/target before dispatch. Exact replay keeps both.
@@ -781,6 +913,36 @@ type ClientServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedClientServiceServer struct{}
 
+func (UnimplementedClientServiceServer) StartFileTransfer(context.Context, *StartFileTransferRequest) (*StartFileTransferResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StartFileTransfer not implemented")
+}
+func (UnimplementedClientServiceServer) GetFileTransfer(context.Context, *GetFileTransferRequest) (*GetFileTransferResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetFileTransfer not implemented")
+}
+func (UnimplementedClientServiceServer) ListFileTransfers(context.Context, *ListFileTransfersRequest) (*ListFileTransfersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListFileTransfers not implemented")
+}
+func (UnimplementedClientServiceServer) CancelFileTransfer(context.Context, *CancelFileTransferRequest) (*CancelFileTransferResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CancelFileTransfer not implemented")
+}
+func (UnimplementedClientServiceServer) SetSharedFolderGrant(context.Context, *SetSharedFolderGrantRequest) (*SetSharedFolderGrantResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetSharedFolderGrant not implemented")
+}
+func (UnimplementedClientServiceServer) RevokeSharedFolderGrant(context.Context, *RevokeSharedFolderGrantRequest) (*RevokeSharedFolderGrantResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RevokeSharedFolderGrant not implemented")
+}
+func (UnimplementedClientServiceServer) ListSharedFolderGrants(context.Context, *ListSharedFolderGrantsRequest) (*ListSharedFolderGrantsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListSharedFolderGrants not implemented")
+}
+func (UnimplementedClientServiceServer) ListSharedFolderEntries(context.Context, *ListSharedFolderEntriesRequest) (*ListSharedFolderEntriesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListSharedFolderEntries not implemented")
+}
+func (UnimplementedClientServiceServer) StartSharedFileOperation(context.Context, *StartSharedFileOperationRequest) (*StartSharedFileOperationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StartSharedFileOperation not implemented")
+}
+func (UnimplementedClientServiceServer) GetSharedFileResult(context.Context, *GetSharedFileResultRequest) (*GetSharedFileResultResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetSharedFileResult not implemented")
+}
 func (UnimplementedClientServiceServer) ListNodeRevocationTargets(context.Context, *ListNodeRevocationTargetsRequest) (*ListNodeRevocationTargetsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListNodeRevocationTargets not implemented")
 }
@@ -944,6 +1106,186 @@ func RegisterClientServiceServer(s grpc.ServiceRegistrar, srv ClientServiceServe
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&ClientService_ServiceDesc, srv)
+}
+
+func _ClientService_StartFileTransfer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartFileTransferRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).StartFileTransfer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_StartFileTransfer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).StartFileTransfer(ctx, req.(*StartFileTransferRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ClientService_GetFileTransfer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetFileTransferRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).GetFileTransfer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_GetFileTransfer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).GetFileTransfer(ctx, req.(*GetFileTransferRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ClientService_ListFileTransfers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListFileTransfersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).ListFileTransfers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_ListFileTransfers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).ListFileTransfers(ctx, req.(*ListFileTransfersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ClientService_CancelFileTransfer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CancelFileTransferRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).CancelFileTransfer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_CancelFileTransfer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).CancelFileTransfer(ctx, req.(*CancelFileTransferRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ClientService_SetSharedFolderGrant_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetSharedFolderGrantRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).SetSharedFolderGrant(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_SetSharedFolderGrant_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).SetSharedFolderGrant(ctx, req.(*SetSharedFolderGrantRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ClientService_RevokeSharedFolderGrant_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeSharedFolderGrantRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).RevokeSharedFolderGrant(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_RevokeSharedFolderGrant_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).RevokeSharedFolderGrant(ctx, req.(*RevokeSharedFolderGrantRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ClientService_ListSharedFolderGrants_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSharedFolderGrantsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).ListSharedFolderGrants(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_ListSharedFolderGrants_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).ListSharedFolderGrants(ctx, req.(*ListSharedFolderGrantsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ClientService_ListSharedFolderEntries_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSharedFolderEntriesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).ListSharedFolderEntries(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_ListSharedFolderEntries_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).ListSharedFolderEntries(ctx, req.(*ListSharedFolderEntriesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ClientService_StartSharedFileOperation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartSharedFileOperationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).StartSharedFileOperation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_StartSharedFileOperation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).StartSharedFileOperation(ctx, req.(*StartSharedFileOperationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ClientService_GetSharedFileResult_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSharedFileResultRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ClientServiceServer).GetSharedFileResult(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ClientService_GetSharedFileResult_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ClientServiceServer).GetSharedFileResult(ctx, req.(*GetSharedFileResultRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _ClientService_ListNodeRevocationTargets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -1810,6 +2152,46 @@ var ClientService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "client.v0.ClientService",
 	HandlerType: (*ClientServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "StartFileTransfer",
+			Handler:    _ClientService_StartFileTransfer_Handler,
+		},
+		{
+			MethodName: "GetFileTransfer",
+			Handler:    _ClientService_GetFileTransfer_Handler,
+		},
+		{
+			MethodName: "ListFileTransfers",
+			Handler:    _ClientService_ListFileTransfers_Handler,
+		},
+		{
+			MethodName: "CancelFileTransfer",
+			Handler:    _ClientService_CancelFileTransfer_Handler,
+		},
+		{
+			MethodName: "SetSharedFolderGrant",
+			Handler:    _ClientService_SetSharedFolderGrant_Handler,
+		},
+		{
+			MethodName: "RevokeSharedFolderGrant",
+			Handler:    _ClientService_RevokeSharedFolderGrant_Handler,
+		},
+		{
+			MethodName: "ListSharedFolderGrants",
+			Handler:    _ClientService_ListSharedFolderGrants_Handler,
+		},
+		{
+			MethodName: "ListSharedFolderEntries",
+			Handler:    _ClientService_ListSharedFolderEntries_Handler,
+		},
+		{
+			MethodName: "StartSharedFileOperation",
+			Handler:    _ClientService_StartSharedFileOperation_Handler,
+		},
+		{
+			MethodName: "GetSharedFileResult",
+			Handler:    _ClientService_GetSharedFileResult_Handler,
+		},
 		{
 			MethodName: "ListNodeRevocationTargets",
 			Handler:    _ClientService_ListNodeRevocationTargets_Handler,
