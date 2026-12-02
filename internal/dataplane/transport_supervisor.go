@@ -102,6 +102,7 @@ type transportSupervisor struct {
 	relayDialing       bool
 	statusCursor       connectivity.Map
 	hints              *transportHintRuntime
+	rememberedUDPPort  uint16
 }
 
 type relayOpener func(context.Context, connectivity.Map, string) (*RelayTransport, error)

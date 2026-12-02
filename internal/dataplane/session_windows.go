@@ -32,6 +32,7 @@ type WindowsSessionConfig struct {
 	MaxPeers, MaxGrants, MaxProtected, MaxInventoryRows, MaxInterfaces int
 	MTU                                                                int
 	ListenPort                                                         uint16
+	RandomListenPort                                                   bool
 	RouteMetric                                                        uint32
 	DADPollInterval, TransactionWait, ApplyTimeout                     time.Duration
 	RelayDialTimeout, RelayIOTimeout, RelayHeartbeatInterval           time.Duration
@@ -519,7 +520,8 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 		return err
 	}
 	s.packets.flows.Store(&s.flows)
-	socket := &sessionUDP{Bind: s.outer, reportBinding: s.config.ReportSTUNBinding, logger: s.resources.budget.logger}
+	socket := &sessionUDP{Bind: s.outer, reportBinding: s.config.ReportSTUNBinding, logger: s.resources.budget.logger,
+		preferredPort: preferredSessionPort(current, s.config.RandomListenPort)}
 	s.engine, err = NewEngine(wireGuardPort{s.packets.primary}, socket, s.config.MaxPeers, s.config.ListenPort, s.lease)
 	if err != nil {
 		return err

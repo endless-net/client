@@ -16,7 +16,7 @@ type hintLookup struct {
 	epoch     uint64
 	value     connectivity.Map
 	context   string
-	preferred []state.TransportHintKey
+	preferred []state.TransportHint
 	err       error
 }
 
@@ -40,6 +40,7 @@ type transportHintRuntime struct {
 	value      connectivity.Map
 	epoch      uint64
 	pending    map[state.TransportHintKey]*state.TransportHint
+	port       state.DirectUDPBind
 	reset      bool
 	result     hintLookup
 }
@@ -81,7 +82,7 @@ func (h *transportHintRuntime) lookup(epoch uint64, value connectivity.Map) (hin
 		return hintLookup{}, false
 	}
 	result := h.result
-	result.preferred = append([]state.TransportHintKey(nil), result.preferred...)
+	result.preferred = append([]state.TransportHint(nil), result.preferred...)
 	return result, true
 }
 
@@ -98,31 +99,61 @@ func (h *transportHintRuntime) change(key state.TransportHintKey, value *state.T
 	h.signal()
 }
 
-func hintKeys(value connectivity.Map, profile, contextDigest string, now time.Time) ([]state.TransportHintKey, error) {
+func (h *transportHintRuntime) rememberPort(port state.DirectUDPBind) {
+	h.mu.Lock()
+	if port.ConfirmedAt.After(h.port.ConfirmedAt) {
+		h.port = port
+	}
+	h.mu.Unlock()
+	h.signal()
+}
+
+// An acknowledged shared bind keeps its port for the lifetime of the engine.
+// One confirmation is enough to persist that port for the next session.
+func (g *transportSupervisor) rememberDirectPort(port uint16, confirmedAt time.Time) {
+	if g.hints != nil && port != 0 && !confirmedAt.IsZero() && port != g.rememberedUDPPort {
+		g.hints.rememberPort(state.DirectUDPBind{Port: port, ConfirmedAt: confirmedAt})
+		g.rememberedUDPPort = port
+	}
+}
+
+func hintKeys(value connectivity.Map, profile, contextDigest string, now time.Time) ([]state.TransportHintKey, func(state.TransportHintKey) bool, error) {
 	if contextDigest == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if !transport.ValidDigest(contextDigest) || value.Denied() {
-		return nil, ErrNoAuthority
+		return nil, nil, ErrNoAuthority
 	}
-	snapshot, err := value.Snapshot()
+	snapshot, err := value.TransportSnapshot()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	peers, err := permittedTransportPeers(snapshot)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var keys []state.TransportHintKey
+	awaiting := make(map[string]string)
 	for _, peer := range snapshot.Peers {
-		if peer.Transport == nil || !peers[peer.ID] || !coordinator.TransportPlanCurrent(*peer.Transport, now) {
+		if !peers[peer.ID] {
+			continue
+		}
+		if peer.Transport == nil {
+			awaiting[peer.ID] = peer.PublicKey
+			continue
+		}
+		if !coordinator.TransportPlanCurrent(*peer.Transport, now) {
 			continue
 		}
 		for _, offer := range peer.Transport.Profiles {
 			keys = append(keys, state.TransportHintKey{LocalProfileID: profile, AccountID: snapshot.Network.AccountID, NetworkID: snapshot.Network.ID, LocalNodeID: snapshot.Node.ID, PeerNodeID: peer.ID, LocalPublicKey: snapshot.Node.PublicKey, PeerPublicKey: peer.PublicKey, ContextDigest: contextDigest, Engine: offer.Profile.Engine, ProtocolVersion: offer.Profile.ProtocolVersion, TransportProfileID: offer.Profile.ID, ProfileDigest: offer.Digest, ProfileVersion: offer.Profile.Version})
 		}
 	}
-	return keys, nil
+	return keys, func(key state.TransportHintKey) bool {
+		return key.AccountID == snapshot.Network.AccountID && key.NetworkID == snapshot.Network.ID &&
+			key.LocalNodeID == snapshot.Node.ID && key.LocalPublicKey == snapshot.Node.PublicKey &&
+			key.PeerPublicKey == awaiting[key.PeerNodeID]
+	}, nil
 }
 
 func (h *transportHintRuntime) current(value connectivity.Map) bool {
@@ -136,7 +167,7 @@ func clearHintStoreKeys(value state.State) {
 	}
 }
 
-func (h *transportHintRuntime) operate(ctx context.Context, value connectivity.Map, changes map[state.TransportHintKey]*state.TransportHint, reset bool) (hintLookup, error) {
+func (h *transportHintRuntime) operate(ctx context.Context, value connectivity.Map, changes map[state.TransportHintKey]*state.TransportHint, reset bool, port state.DirectUDPBind) (hintLookup, error) {
 	result := hintLookup{value: value}
 	if !h.current(value) {
 		return result, ErrNoAuthority
@@ -149,7 +180,7 @@ func (h *transportHintRuntime) operate(ctx context.Context, value connectivity.M
 		return result, ErrNoAuthority
 	}
 	for ctx.Err() == nil {
-		preferred, err := func() ([]state.TransportHintKey, error) {
+		preferred, err := func() ([]state.TransportHint, error) {
 			stored, err := h.store.Load(ctx)
 			if err != nil {
 				return nil, err
@@ -161,10 +192,10 @@ func (h *transportHintRuntime) operate(ctx context.Context, value connectivity.M
 			}
 			// An empty cache has no prior success or durable clock watermark to
 			// renew. Merely discovering capabilities must not write State.
-			if len(stored.TransportHints) == 0 && len(changes) == 0 && !reset {
+			if len(stored.TransportHints) == 0 && len(changes) == 0 && !reset && port.Port == 0 {
 				return nil, nil
 			}
-			var preferred []state.TransportHintKey
+			var preferred []state.TransportHint
 			err = h.store.Update(ctx, stored.Revision, func(next *state.State) error {
 				p := next.Profiles[h.profile]
 				if !h.current(value) || next.ActiveProfileID != h.profile || p.Connection == nil || p.Connection.Intent != state.IntentConnected || p.Connection.Generation != h.generation {
@@ -174,7 +205,8 @@ func (h *transportHintRuntime) operate(ctx context.Context, value connectivity.M
 				if err != nil {
 					return err
 				}
-				keys, err := hintKeys(value, h.profile, digest, sample.Wall)
+				clockCurrent := !sample.Wall.Before(next.HintObservedAt)
+				keys, awaitingPlan, err := hintKeys(value, h.profile, digest, sample.Wall)
 				if err != nil {
 					return err
 				}
@@ -183,12 +215,17 @@ func (h *transportHintRuntime) operate(ctx context.Context, value connectivity.M
 					allowed[key] = true
 				}
 				if reset {
-					if _, err := next.ReconcileTransportHints(h.profile, "", nil, sample.Wall); err != nil {
+					if _, err := next.ReconcileTransportHints(h.profile, "", nil, nil, sample.Wall); err != nil {
 						return err
 					}
 				}
-				if _, err := next.ReconcileTransportHints(h.profile, digest, keys, sample.Wall); err != nil {
+				if _, err := next.ReconcileTransportHints(h.profile, digest, keys, awaitingPlan, sample.Wall); err != nil {
 					return err
+				}
+				if clockCurrent && port.Port != 0 && !sample.Wall.Before(port.ConfirmedAt) {
+					if err := next.RecordDirectUDPBind(h.profile, port); err != nil {
+						return err
+					}
 				}
 				for key, success := range changes {
 					if key.LocalProfileID != h.profile {
@@ -204,7 +241,7 @@ func (h *transportHintRuntime) operate(ctx context.Context, value connectivity.M
 						}
 					}
 				}
-				preferred, err = next.ReconcileTransportHints(h.profile, digest, keys, sample.Wall)
+				preferred, err = next.ReconcileTransportHints(h.profile, digest, keys, awaitingPlan, sample.Wall)
 				return err
 			})
 			return preferred, err
@@ -232,15 +269,18 @@ func (h *transportHintRuntime) run() {
 		case <-h.wake:
 		}
 		h.mu.Lock()
-		value, epoch, changes, reset := h.value, h.epoch, h.pending, h.reset
-		h.pending, h.reset = make(map[state.TransportHintKey]*state.TransportHint), false
+		value, epoch, changes, reset, port := h.value, h.epoch, h.pending, h.reset, h.port
+		h.pending, h.reset, h.port = make(map[state.TransportHintKey]*state.TransportHint), false, state.DirectUDPBind{}
 		h.mu.Unlock()
 		ctx, cancel := context.WithTimeout(h.ctx, time.Duration(transport.MaxProbeMillis)*time.Millisecond)
-		result, err := h.operate(ctx, value, changes, reset)
+		result, err := h.operate(ctx, value, changes, reset, port)
 		cancel()
 		result.epoch, result.err = epoch, err
 		h.mu.Lock()
 		if err != nil {
+			if port.ConfirmedAt.After(h.port.ConfirmedAt) {
+				h.port = port
+			}
 			// Keep failed invalidations until a subsequent lookup/write can commit.
 			// A failed lookup exposes no priority in the meantime.
 			if reset || len(h.pending)+len(changes) > state.MaxTransportHints {

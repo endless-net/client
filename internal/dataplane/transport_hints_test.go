@@ -69,20 +69,11 @@ func hintStoreFixture(t *testing.T, f *candidateFixture) (*state.Store, *hintTes
 	p := f.profile
 	p.Secrets.RequestProof = strings.Repeat("fixture-request-proof", 2)
 	p.Secrets.RegistrationID, p.Secrets.RegistrationRequest = p.Attempt.RequestID, "fixture original request"
-	const installation = "d3f97458-1548-48f7-b053-48c03342bf43"
-	v := state.State{Version: state.CurrentVersion, InstallationID: installation, Revision: 1, OwnerSID: p.Attempt.Owner, ActiveProfileID: p.ID, Profiles: map[string]state.Profile{p.ID: p}}
-	if err := v.Validate(installation); err != nil {
+	v := state.State{Version: state.CurrentVersion, InstallationID: hintTestInstallation, Revision: 1, OwnerSID: p.Attempt.Owner, ActiveProfileID: p.ID, Profiles: map[string]state.Profile{p.ID: p}}
+	if err := v.Validate(hintTestInstallation); err != nil {
 		t.Fatal("hint fixture rejected", err)
 	}
-	block, err := aes.NewCipher(bytes.Repeat([]byte{87}, 32))
-	if err != nil {
-		t.Fatal(err)
-	}
-	aead, err := cipher.NewGCM(block)
-	if err != nil {
-		t.Fatal(err)
-	}
-	codec := hintTestCodec{aead}
+	codec := newHintTestCodec(t)
 	raw, err := json.Marshal(v)
 	if err != nil {
 		t.Fatal(err)
@@ -93,11 +84,31 @@ func hintStoreFixture(t *testing.T, f *candidateFixture) (*state.Store, *hintTes
 		t.Fatal(err)
 	}
 	backend := &hintTestBackend{data: sealed}
-	store, err := state.New(backend, codec, installation, 1<<20, 2<<20)
+	return openHintTestStore(t, backend), backend
+}
+
+const hintTestInstallation = "d3f97458-1548-48f7-b053-48c03342bf43"
+
+func newHintTestCodec(t *testing.T) hintTestCodec {
+	t.Helper()
+	block, err := aes.NewCipher(bytes.Repeat([]byte{87}, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return store, backend
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hintTestCodec{aead}
+}
+
+func openHintTestStore(t *testing.T, backend *hintTestBackend) *state.Store {
+	t.Helper()
+	store, err := state.New(backend, newHintTestCodec(t), hintTestInstallation, 1<<20, 2<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store
 }
 
 func TestRuntimeHintStorageUsesCurrentContextAndNeverRenewsSuccess(t *testing.T) {
@@ -111,18 +122,18 @@ func TestRuntimeHintStorageUsesCurrentContextAndNeverRenewsSuccess(t *testing.T)
 		return digest, nil
 	}}
 	sample, _ := f.clock.Sample()
-	keys, err := hintKeys(f.verified, f.profile.ID, digest, sample.Wall)
+	keys, _, err := hintKeys(f.verified, f.profile.ID, digest, sample.Wall)
 	if err != nil || len(keys) != 1 {
 		t.Fatal("authorized binding missing", err)
 	}
 	success := state.TransportHint{Key: keys[0], SucceededAt: sample.Wall, ExpiresAt: sample.Wall.Add(state.TransportHintTTL), RTT: time.Millisecond, StableSpan: 5 * time.Second, SuccessfulProbes: 3}
 	backend.uncertain = true
-	result, err := h.operate(t.Context(), f.verified, map[state.TransportHintKey]*state.TransportHint{keys[0]: &success}, false)
+	result, err := h.operate(t.Context(), f.verified, map[state.TransportHintKey]*state.TransportHint{keys[0]: &success}, false, state.DirectUDPBind{})
 	if err != nil || len(result.preferred) != 1 {
 		t.Fatal("committed ACK loss did not reconcile", err)
 	}
 	f.clock.advance(time.Second, time.Second)
-	result, err = h.operate(t.Context(), f.verified, nil, false)
+	result, err = h.operate(t.Context(), f.verified, nil, false, state.DirectUDPBind{})
 	if err != nil || len(result.preferred) != 1 {
 		t.Fatal("restart-equivalent lookup lost success", err)
 	}
@@ -134,20 +145,20 @@ func TestRuntimeHintStorageUsesCurrentContextAndNeverRenewsSuccess(t *testing.T)
 	if len(v.TransportHints) != 1 || !v.TransportHints[0].SucceededAt.Equal(success.SucceededAt) || !v.TransportHints[0].ExpiresAt.Equal(success.ExpiresAt) {
 		t.Fatal("lookup renewed cached success")
 	}
-	result, err = h.operate(t.Context(), f.verified, map[state.TransportHintKey]*state.TransportHint{keys[0]: nil}, false)
+	result, err = h.operate(t.Context(), f.verified, map[state.TransportHintKey]*state.TransportHint{keys[0]: nil}, false, state.DirectUDPBind{})
 	if err != nil || len(result.preferred) != 0 {
 		t.Fatal("failed candidate kept its priority", err)
 	}
-	if _, err := h.operate(t.Context(), f.verified, map[state.TransportHintKey]*state.TransportHint{keys[0]: &success}, false); err != nil {
+	if _, err := h.operate(t.Context(), f.verified, map[state.TransportHintKey]*state.TransportHint{keys[0]: &success}, false, state.DirectUDPBind{}); err != nil {
 		t.Fatal(err)
 	}
 	digest = strings.Repeat("2", 64)
-	result, err = h.operate(t.Context(), f.verified, nil, false)
+	result, err = h.operate(t.Context(), f.verified, nil, false, state.DirectUDPBind{})
 	if err != nil || len(result.preferred) != 0 {
 		t.Fatal("network change inherited old priority", err)
 	}
 	digest = ""
-	result, err = h.operate(t.Context(), f.verified, nil, false)
+	result, err = h.operate(t.Context(), f.verified, nil, false, state.DirectUDPBind{})
 	if err != nil || result.context != "" || len(result.preferred) != 0 {
 		t.Fatal("unknown context inherited priority", err)
 	}
@@ -170,11 +181,11 @@ func TestRuntimeHintRejectsOldIntentAndUnauthorizedMap(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.operate(t.Context(), f.verified, nil, false); !errors.Is(err, ErrNoAuthority) {
+	if _, err := h.operate(t.Context(), f.verified, nil, false, state.DirectUDPBind{}); !errors.Is(err, ErrNoAuthority) {
 		t.Fatal("old intent performed hint mutation", err)
 	}
 	f.lease.Revoke()
-	if _, err := h.operate(t.Context(), f.verified, nil, false); !errors.Is(err, ErrNoAuthority) {
+	if _, err := h.operate(t.Context(), f.verified, nil, false, state.DirectUDPBind{}); !errors.Is(err, ErrNoAuthority) {
 		t.Fatal("revoked lease performed hint lookup", err)
 	}
 }
@@ -254,12 +265,12 @@ func TestHintLookupPrunesExpiredOfferWhileMapLeaseRemainsCurrent(t *testing.T) {
 	digest := strings.Repeat("1", 64)
 	h := &transportHintRuntime{ctx: t.Context(), store: store, clock: f.clock, lease: f.lease, profile: f.profile.ID, generation: 1, source: func(context.Context, []byte) (string, error) { return digest, nil }}
 	sample, _ := f.clock.Sample()
-	keys, err := hintKeys(f.verified, f.profile.ID, digest, sample.Wall)
+	keys, _, err := hintKeys(f.verified, f.profile.ID, digest, sample.Wall)
 	if err != nil || len(keys) != 1 {
 		t.Fatal("authorized key missing", err)
 	}
 	success := state.TransportHint{Key: keys[0], SucceededAt: sample.Wall, ExpiresAt: sample.Wall.Add(state.TransportHintTTL), StableSpan: 5 * time.Second, SuccessfulProbes: 3}
-	if _, err := h.operate(t.Context(), f.verified, map[state.TransportHintKey]*state.TransportHint{keys[0]: &success}, false); err != nil {
+	if _, err := h.operate(t.Context(), f.verified, map[state.TransportHintKey]*state.TransportHint{keys[0]: &success}, false, state.DirectUDPBind{}); err != nil {
 		t.Fatal(err)
 	}
 	f.planTTL = 2 * time.Second
@@ -270,7 +281,7 @@ func TestHintLookupPrunesExpiredOfferWhileMapLeaseRemainsCurrent(t *testing.T) {
 	if !f.lease.Permissions().NewFlows {
 		t.Fatal("test expired whole map instead of the Direct offer")
 	}
-	result, err := h.operate(t.Context(), f.verified, nil, false)
+	result, err := h.operate(t.Context(), f.verified, nil, false, state.DirectUDPBind{})
 	if err != nil || len(result.preferred) != 0 {
 		t.Fatal("expired Direct envelope retained priority", err)
 	}

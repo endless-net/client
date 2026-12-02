@@ -364,10 +364,13 @@ func (g *transportSupervisor) checkPairSweeps(p *supervisedRelay) {
 			continue
 		}
 		index = uint32(local*len(offer.PeerEndpoints) + peer)
+		if s.hintPair.matches(offer, index) {
+			continue
+		}
 		if s.candidate != nil {
 			g.releaseCandidate(p, false, "reachable endpoint pair")
 		}
-		id = fmt.Sprintf("%08x", index) + id[8:]
+		id = candidateIDWithOrdinal(id, index)
 		if g.prepareCandidate(p, offer, id) == nil {
 			s.nominated = true
 		}

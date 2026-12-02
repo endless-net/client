@@ -1,8 +1,10 @@
 package dataplane
 
 import (
+	"errors"
 	"net"
 	"net/netip"
+	"syscall"
 
 	"github.com/endless-net/client/internal/underlay"
 	"golang.org/x/net/ipv4"
@@ -10,6 +12,9 @@ import (
 
 func openNetworkUDP(port uint16) (*net.UDPConn, error) {
 	c, err := openNATUDP(netip.IPv4Unspecified(), port)
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return nil, errUDPPortUnavailable
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ecdh"
 	"encoding/base64"
+	"net/netip"
 	"sort"
 	"strings"
 	"time"
@@ -34,9 +35,52 @@ type TransportHintKey struct {
 
 type TransportHint struct {
 	Key                    TransportHintKey
+	Route                  TransportHintRoute `json:",omitzero"`
 	SucceededAt, ExpiresAt time.Time
 	RTT, StableSpan        time.Duration
 	SuccessfulProbes       uint32
+}
+
+// TransportHintRoute records the signed pair used to negotiate and the peer
+// address that actually carried the qualified path (possibly peer-reflexive).
+type TransportHintRoute struct {
+	Local, Peer, ConfirmedPeer netip.AddrPort
+	InitiatorOpensFirst        bool
+}
+
+// DirectUDPBind is the last local socket port confirmed by a Direct route
+// for this profile. Route expiry or loss does not change the local bind hint.
+type DirectUDPBind struct {
+	Port        uint16
+	ConfirmedAt time.Time
+}
+
+func (b DirectUDPBind) valid(p Profile, observedAt time.Time) bool {
+	return b == (DirectUDPBind{}) || b.Port != 0 && !b.ConfirmedAt.IsZero() && !b.ConfirmedAt.After(observedAt) &&
+		p.Attempt != nil && p.Attempt.Phase == enrollment.Registered
+}
+
+// RecordDirectUDPBind updates the local port under the same Store.Update and
+// wall watermark as the Direct route hints.
+func (s *State) RecordDirectUDPBind(profile string, b DirectUDPBind) error {
+	p := s.Profiles[profile]
+	if !b.valid(p, s.HintObservedAt) {
+		return ErrCorrupt
+	}
+	if b.ConfirmedAt.After(p.LastDirectUDPBind.ConfirmedAt) {
+		p.LastDirectUDPBind = b
+		s.Profiles[profile] = p
+	}
+	return nil
+}
+
+func (r TransportHintRoute) valid() bool {
+	for _, ep := range []netip.AddrPort{r.Local, r.Peer, r.ConfirmedPeer} {
+		if !ep.Addr().Is4() || !ep.Addr().IsGlobalUnicast() || ep.Port() == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func (TransportHintKey) String() string   { return "[private transport hint binding]" }
@@ -75,7 +119,7 @@ func (k TransportHintKey) validate(s State) error {
 }
 
 func (h TransportHint) validate(s State) error {
-	if h.Key.validate(s) != nil || h.SucceededAt.IsZero() || !h.ExpiresAt.Equal(h.SucceededAt.Add(TransportHintTTL)) || h.SuccessfulProbes < 3 || h.StableSpan < 5*time.Second || h.StableSpan > 30*time.Second || h.RTT < 0 || h.RTT > 3*time.Second {
+	if h.Key.validate(s) != nil || h.Route != (TransportHintRoute{}) && !h.Route.valid() || h.SucceededAt.IsZero() || !h.ExpiresAt.Equal(h.SucceededAt.Add(TransportHintTTL)) || h.SuccessfulProbes < 3 || h.StableSpan < 5*time.Second || h.StableSpan > 30*time.Second || h.RTT < 0 || h.RTT > 3*time.Second {
 		return ErrCorrupt
 	}
 	return nil
@@ -129,7 +173,7 @@ func (s *State) RecordTransportSuccess(h TransportHint, now time.Time) error {
 	}
 	for i, old := range s.TransportHints {
 		if old.Key == h.Key {
-			if h.SucceededAt.Before(old.SucceededAt) || h.SucceededAt.Equal(old.SucceededAt) && (h.RTT != old.RTT || h.StableSpan != old.StableSpan || h.SuccessfulProbes != old.SuccessfulProbes) {
+			if h.SucceededAt.Before(old.SucceededAt) || h.SucceededAt.Equal(old.SucceededAt) && (h.Route != old.Route || h.RTT != old.RTT || h.StableSpan != old.StableSpan || h.SuccessfulProbes != old.SuccessfulProbes) {
 				return ErrStale
 			}
 			s.TransportHints[i] = h
@@ -154,10 +198,12 @@ func (s *State) RecordTransportSuccess(h TransportHint, now time.Time) error {
 
 // ReconcileTransportHints receives ALL current permitted pair/profile bindings
 // of one local profile, derived from a fresh signed map and known OS context.
+// awaitingPlan can retain (but never prefer) a permitted peer's record while
+// the map has no pair plan yet, for example before the new socket advertises.
 // Unknown context (empty digest/current set) removes that profile's priorities.
-// Returned keys are hints only: every choice still requires new path probes.
+// Returned records are hints only: every choice still requires new path probes.
 // Reads are committed with Store.Update so expired hints cannot revive on restart.
-func (s *State) ReconcileTransportHints(profile, contextDigest string, current []TransportHintKey, now time.Time) ([]TransportHintKey, error) {
+func (s *State) ReconcileTransportHints(profile, contextDigest string, current []TransportHintKey, awaitingPlan func(TransportHintKey) bool, now time.Time) ([]TransportHint, error) {
 	if _, ok := s.Profiles[profile]; !ok {
 		return nil, ErrStale
 	}
@@ -182,6 +228,8 @@ func (s *State) ReconcileTransportHints(profile, contextDigest string, current [
 		} else if allowed[h.Key] {
 			kept = append(kept, h)
 			preferred = append(preferred, h)
+		} else if contextDigest != "" && h.Key.ContextDigest == contextDigest && awaitingPlan != nil && awaitingPlan(h.Key) {
+			kept = append(kept, h)
 		}
 	}
 	s.TransportHints = kept
@@ -191,11 +239,7 @@ func (s *State) ReconcileTransportHints(profile, contextDigest string, current [
 		}
 		return preferred[i].RTT < preferred[j].RTT
 	})
-	result := make([]TransportHintKey, len(preferred))
-	for i, h := range preferred {
-		result[i] = h.Key
-	}
-	return result, nil
+	return preferred, nil
 }
 
 // ForgetTransportHint removes priority after a new failed probe. It does not

@@ -112,6 +112,7 @@ type Profile struct {
 	DefaultTarget         *DefaultTargetProgress      `json:",omitempty"`
 	Approval              *ApprovalProgress           `json:",omitempty"`
 	Connection            *ConnectionState            `json:",omitempty"`
+	LastDirectUDPBind     DirectUDPBind               `json:",omitzero"`
 	RemoteRevocations     map[string]RemoteRevocation `json:",omitempty"`
 	// Persisted by the worker before a remote mutation; cancellation must not
 	// imply rollback of a call whose response is still unresolved.
@@ -172,6 +173,9 @@ func (s State) Validate(installation string) error {
 		return ErrCorrupt
 	}
 	for id, p := range s.Profiles {
+		if !p.LastDirectUDPBind.valid(p, s.HintObservedAt) {
+			return ErrCorrupt
+		}
 		if validateSessionLogins(p) != nil {
 			return ErrCorrupt
 		}

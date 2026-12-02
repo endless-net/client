@@ -4,6 +4,7 @@ package dataplane
 
 import (
 	"encoding/binary"
+	"errors"
 
 	"net"
 	"net/netip"
@@ -14,6 +15,23 @@ import (
 	"github.com/endless-net/client/api/transport"
 	"github.com/tailscale/wireguard-go/conn"
 )
+
+func TestActualSessionBindFallsBackFromBusyCachedPort(t *testing.T) {
+	holder, err := openNetworkUDP(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = holder.Close() })
+	busy := holder.LocalAddr().(*net.UDPAddr).AddrPort().Port()
+	socket := &sessionUDP{Bind: &networkBind{}, preferredPort: busy}
+	t.Cleanup(func() { _ = socket.Close() })
+	if _, port, err := socket.Open(busy); !errors.Is(err, errUDPPortUnavailable) || port != 0 {
+		t.Fatalf("explicit busy port %d: opened %d, err=%v", busy, port, err)
+	}
+	if _, port, err := socket.Open(0); err != nil || port == 0 || port == busy {
+		t.Fatalf("cached busy port %d: opened %d, err=%v", busy, port, err)
+	}
+}
 
 func TestSessionSocketSTUNAndTwoPeerChannels(t *testing.T) {
 	openPeer := func() *net.UDPConn {

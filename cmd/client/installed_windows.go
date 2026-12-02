@@ -9,7 +9,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/endless-net/client/internal/app"
@@ -132,17 +131,21 @@ func installedSettings(settings map[string]string, directory, id, owner, origin 
 		approval = "https://admin.endlessnet.ru/"
 	}
 	setDefault("APPROVAL_BASE", approval)
+	port, _, err := app.ParseListenPort(settings[prefix+"CONNECTION_LISTEN_PORT"])
+	if err != nil {
+		return nil, app.ErrConfig
+	}
 	if _, present := settings[prefix+"CONNECTION_ENDPOINT"]; !present {
-		setDefault("CONNECTION_LISTEN_PORT", "51820")
-		port, err := strconv.ParseUint(settings[prefix+"CONNECTION_LISTEN_PORT"], 10, 16)
-		if err != nil || port == 0 {
-			return nil, app.ErrConfig
+		if port == 0 {
+			// This is the address preference before the engine reports its
+			// actual port. Online announcements always use BoundPort.
+			port = app.DefaultListenPort
 		}
 		ip, err := address()
 		if err != nil {
 			return nil, err
 		}
-		settings[prefix+"CONNECTION_ENDPOINT"] = netip.AddrPortFrom(ip, uint16(port)).String()
+		settings[prefix+"CONNECTION_ENDPOINT"] = netip.AddrPortFrom(ip, port).String()
 	}
 	return settings, nil
 }

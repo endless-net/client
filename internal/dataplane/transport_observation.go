@@ -74,6 +74,11 @@ func (g *transportSupervisor) publishTransportStatus(now connectivity.ClockSampl
 			v.Engine, v.ProtocolVersion = "wireguard", "1"
 			v.ReasonKey = "client.transport.direct"
 			v.CheckedAt = timestamppb.New(path.ConfirmedAt)
+			if g.hints != nil && g.config.sessionUDP != nil && g.rememberedUDPPort == 0 && g.lease.Permissions().NewFlows {
+				if port, err := g.primary.BoundPort(); err == nil {
+					g.rememberDirectPort(port, path.ConfirmedAt)
+				}
+			}
 		}
 		if peer.Transport == nil || len(peer.Transport.Profiles) == 0 {
 			v.SearchState = clientv0.TransportSearchState_TRANSPORT_SEARCH_STATE_EXHAUSTED

@@ -416,7 +416,7 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 		stores[f.snapshot.Node.ID] = store
 		if preferAWG || filterWG {
 			sample, _ := f.clock.Sample()
-			keys, err := hintKeys(f.verified, f.profile.ID, contextDigest, sample.Wall)
+			keys, _, err := hintKeys(f.verified, f.profile.ID, contextDigest, sample.Wall)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -429,6 +429,13 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 				for _, key := range keys {
 					if preferAWG && key.Engine == transport.AmneziaWG || filterWG && key.Engine == transport.WireGuard {
 						h := state.TransportHint{Key: key, SucceededAt: sample.Wall, ExpiresAt: sample.Wall.Add(state.TransportHintTTL), StableSpan: 5 * time.Second, SuccessfulProbes: 3}
+						if preferAWG {
+							local, peer := windowsAddr, serverAddr
+							if f == b {
+								local, peer = peer, local
+							}
+							h.Route = state.TransportHintRoute{Local: local, Peer: peer, ConfirmedPeer: peer}
+						}
 						return next.RecordTransportSuccess(h, sample.Wall)
 					}
 				}
@@ -843,6 +850,22 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 			if count == 1 {
 				h := v.TransportHints[0]
 				fresh = h.Key.PeerNodeID != f.snapshot.Node.ID && h.Key.ContextDigest == contextDigest && h.SuccessfulProbes >= 3 && h.StableSpan >= 5*time.Second && h.SucceededAt.After(f.profile.Connection.AcceptedAt.Add(5*time.Second))
+				if fresh {
+					if !h.Route.Local.IsValid() || !h.Route.Peer.IsValid() || !h.Route.ConfirmedPeer.IsValid() {
+						t.Error("selected qualification did not persist its endpoints")
+					}
+					if nat != nil && nat.reflexive && f == b && (h.Route.Peer != windowsAddr || h.Route.ConfirmedPeer != netip.MustParseAddrPort("198.51.100.71:4534")) {
+						t.Error("cache did not distinguish the confirmed peer-reflexive endpoint from the signed candidate")
+					}
+					if nat != nil {
+						local := windowsAddr
+						if f == b {
+							local = serverAddr
+						}
+						port := v.Profiles[f.profile.ID].LastDirectUDPBind
+						fresh = port.Port == local.Port() && !port.ConfirmedAt.IsZero()
+					}
+				}
 			}
 			clearHintStoreKeys(v)
 			if fresh {

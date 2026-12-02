@@ -1,6 +1,7 @@
 package dataplane
 
 import (
+	"errors"
 	"net"
 	"net/netip"
 
@@ -8,7 +9,14 @@ import (
 )
 
 func openNetworkUDP(port uint16) (*net.UDPConn, error) {
-	return openNATUDP(netip.IPv4Unspecified(), port)
+	socket, err := openNATUDP(netip.IPv4Unspecified(), port)
+	var operation *net.OpError
+	if errors.Is(err, windows.WSAEADDRINUSE) || errors.As(err, &operation) && operation.Op == "listen" && errors.Is(err, windows.WSAEACCES) {
+		// Exclusive Windows bind owners and excluded port ranges can
+		// report access denied instead of address in use.
+		return nil, errUDPPortUnavailable
+	}
+	return socket, err
 }
 func writeNetworkUDP(c *net.UDPConn, raw []byte, peer netip.AddrPort, source netip.Addr, index uint32) (int, error) {
 	if !source.Is4() && index == 0 {

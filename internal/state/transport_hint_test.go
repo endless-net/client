@@ -59,7 +59,7 @@ func TestTransportHintRestartPriorityNeverRenewsTTL(t *testing.T) {
 	}
 	for _, elapsed := range []time.Duration{time.Hour, 23 * time.Hour, 24 * time.Hour} {
 		if err := mutateTransportHints(t, restarted, func(v *State) error {
-			keys, err := v.ReconcileTransportHints(profileID, h.Key.ContextDigest, []TransportHintKey{h.Key}, h.SucceededAt.Add(elapsed))
+			keys, err := v.ReconcileTransportHints(profileID, h.Key.ContextDigest, []TransportHintKey{h.Key}, nil, h.SucceededAt.Add(elapsed))
 			if err != nil {
 				return err
 			}
@@ -75,7 +75,7 @@ func TestTransportHintRestartPriorityNeverRenewsTTL(t *testing.T) {
 		}
 	}
 	if err := mutateTransportHints(t, restarted, func(v *State) error {
-		keys, err := v.ReconcileTransportHints(profileID, h.Key.ContextDigest, []TransportHintKey{h.Key}, h.SucceededAt.Add(23*time.Hour))
+		keys, err := v.ReconcileTransportHints(profileID, h.Key.ContextDigest, []TransportHintKey{h.Key}, nil, h.SucceededAt.Add(23*time.Hour))
 		if len(keys) != 0 || len(v.TransportHints) != 0 {
 			t.Fatal("expired priority revived after wall rollback")
 		}
@@ -149,7 +149,7 @@ func TestTransportHintReconciliationInvalidatesCurrentBindingChanges(t *testing.
 				current[0] = next
 			}
 			if err := mutateTransportHints(t, s, func(v *State) error {
-				keys, err := v.ReconcileTransportHints(profileID, next.ContextDigest, current, h.SucceededAt.Add(time.Second))
+				keys, err := v.ReconcileTransportHints(profileID, next.ContextDigest, current, nil, h.SucceededAt.Add(time.Second))
 				if len(keys) != 0 || len(v.TransportHints) != 0 {
 					t.Fatal("changed/removed binding inherited priority")
 				}

@@ -42,7 +42,6 @@ const (
 	linuxMaxConnections  = 8
 	linuxMaxPeers        = 16
 	linuxMaxGrants       = 32
-	linuxListenPort      = 51820
 )
 
 func openLinuxState(ctx context.Context, directory string, initialize bool) (*state.Store, error) {
@@ -260,6 +259,10 @@ func composeLinux(lc fx.Lifecycle, shutdown fx.Shutdowner, t *Telemetry, store *
 
 func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock connectivity.Clock, instance, clientVersion string, bootstrap *control.Bootstrap,
 	credentials *control.Credentials, transport *connectivity.Transport, signals *Signals, publications *publicationproxy.LinuxRuntime) (*ConnectionWorker, error) {
+	port, random, err := ParseListenPort(os.Getenv("ENDLESSNET_CLIENT_CONNECTION_LISTEN_PORT"))
+	if err != nil {
+		return nil, err
+	}
 	resources, err := dataplane.NewTransportResources(linuxMaxPeers, signals.logger)
 	if err != nil {
 		return nil, err
@@ -268,6 +271,7 @@ func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock
 		ReportSTUNBinding: signals.stunBinding,
 		Publication:       publications,
 		FlowCapacity:      128, FlowDumpBytes: linuxMessageBytes,
+		ListenPort: port, RandomListenPort: random,
 		MTU: 1420, MaxPeers: linuxMaxPeers, MaxGrants: linuxMaxGrants, MaxProtected: 32,
 		ProbeInterval: time.Second, RetryInterval: time.Second,
 		Relay: dataplane.RelayConfig{DialTimeout: 3 * time.Second, IOTimeout: 5 * time.Second, HeartbeatInterval: time.Second, Now: func() time.Time {
@@ -291,6 +295,7 @@ func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock
 			EndpointTTL: 120 * time.Second, RenewalInterval: 30 * time.Second, RetryInterval: time.Second,
 			ProbeInterval: time.Second, WriteBudget: linuxWriteBudget, MaxQueuedMaps: 8,
 			ApplyTimeout: 20 * time.Second,
+			ListenPort:   port,
 
 			ReportFailure: func(generation uint64, stage string, err error) {
 				if err != nil && !errors.Is(err, context.Canceled) {
@@ -330,5 +335,5 @@ func linuxUnderlayEndpoint() (netip.AddrPort, error) {
 	if !address.Is4() || !address.IsGlobalUnicast() {
 		return netip.AddrPort{}, connectivity.FailurePath
 	}
-	return netip.AddrPortFrom(address, linuxListenPort), nil
+	return netip.AddrPortFrom(address, DefaultListenPort), nil
 }

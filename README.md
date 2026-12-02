@@ -279,9 +279,10 @@ Renewal после потерянного ACK повторяет тот же fro
 `MAX_MAP_BYTES`, `MAX_STREAM_RECORDS`, `MAX_CALLS`, `MAX_STREAMS`, `STREAM_DURATION`,
 `READ_IDLE_TIMEOUT`, `ENDPOINT_TTL`, `RENEWAL_INTERVAL`, `RETRY_INTERVAL`,
 `PROBE_INTERVAL`, `POLL_INTERVAL`, `DAD_POLL_INTERVAL`,
-`TRANSACTION_WAIT`, `APPLY_TIMEOUT`. ENDPOINT — явно заданный numeric IPv4:port,
-не loopback; external port может отличаться от LISTEN_PORT без автоматического
-NAT discovery. TTL не более300s, renewal раньше expiry, apply не более30s.
+`TRANSACTION_WAIT`, `APPLY_TIMEOUT`. `ENDPOINT` задаёт предпочтительный адрес
+объявления в формате IPv4:port. Активное объявление получает порт открытого
+сокета. Внешнее STUN-сопоставление учитывается отдельно. TTL не более300s,
+renewal раньше expiry, apply не более30s.
 После сбоя подключения Windows Client отводит на каждый проход фоновой очистки
 30 секунд. Срок задан в коде. При остановке службы действует общий предел STOP_TIMEOUT. Parsing не обращается к сети/ОС.
 Один native Clock с epoch runtime UUID используется Controller/Worker/Session.
@@ -320,12 +321,10 @@ bind. Peer refresh сохраняет engine sessions, удаляет исчез
 routes, directed filters и Client lifecycle соединены через WindowsSession;
 unit fixture использует TUN/bind без OS handles и не доказывает сетевую связь.
 
-Engine требует explicit nonzero UDP listen port. Initial UAPI задаёт его один
-раз, refresh peers не меняет listener. Bind wrapper проверяет exact returned port
-и receive functions; ошибка/другой port закрывают engine без random fallback.
-BoundPort сообщает только подтверждённый local listener, без IpcGet или keys.
-Будущий endpoint worker должен связать его с отдельно заданным externally reachable
-Direct endpoint; сам факт bind не означает право или доступность peer.
+Engine принимает фиксированный или автоматически выбранный UDP-порт. Обновление
+карты сохраняет открытый сокет. Bind wrapper проверяет возвращённый порт и функции
+приёма. `BoundPort` сообщает фактический порт локального сокета. Доступность
+Direct подтверждается отдельным двусторонним обменом.
 
 Windows amd64 packaging включает официальный Wintun0.14.1 `wintun.dll` и лицензию
 по exact archive/file SHA256 из `internal/wintundriver/manifest.json`.
@@ -520,7 +519,22 @@ state не заменяется. MSI должен вызывать её толь
 останавливает запуск. MSI сохраняет ID установки и SID владельца в
 `HKLM\SOFTWARE\EndlessNet\Client`. В общей поставке адрес сервера берётся из `launch-policy.json`.
 При первой регистрации без профиля служба создаёт UUID и сохраняет его вместе с заявкой.
-UI получает активный профиль из локального Client API. Порт по умолчанию — 51820.
+UI получает активный профиль из локального Client API.
+
+Настройка `ENDLESSNET_CLIENT_CONNECTION_LISTEN_PORT` управляет общим UDP-сокетом
+на Windows и Linux. На Windows её можно задать в `config.json`, на Linux — в
+окружении службы.
+
+| Значение | При запуске туннеля |
+| --- | --- |
+| Отсутствует, `auto` или `0` | Сначала пробует сохранённый локальный порт последнего подтверждённого Direct для профиля. При занятом порте или отсутствии записи ОС выбирает свободный. |
+| `default` | Занимает фиксированный UDP 52888. |
+| `random` | Просит ОС выбрать свободный UDP-порт без учёта сохранённого порта. |
+| Число от `1` до `65535` | Занимает указанный фиксированный порт. |
+
+Если фиксированный порт занят, запуск туннеля завершается ошибкой. После свежего
+подтверждения Direct клиент сохраняет фактический локальный порт общего сокета
+в защищённом состоянии профиля.
 
 ## Самостоятельный Windows Client без UI
 

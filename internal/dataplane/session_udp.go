@@ -1,12 +1,14 @@
 package dataplane
 
 import (
+	"errors"
 	"log/slog"
 	"net/netip"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/endless-net/client/internal/state"
 	"github.com/tailscale/wireguard-go/conn"
 )
 
@@ -20,6 +22,7 @@ type sessionUDP struct {
 	channels      []*sessionChannel
 	mu            sync.Mutex
 	port          uint16
+	preferredPort uint16
 	discoveries   map[netip.AddrPort]*stunObservation
 }
 
@@ -34,14 +37,34 @@ type stunObservation struct {
 
 const stunMappingTTL = 30 * time.Second
 
+var errUDPPortUnavailable = errors.New("UDP listen port unavailable")
+
+func preferredSessionPort(profile state.Profile, random bool) uint16 {
+	if random {
+		return 0
+	}
+	return profile.LastDirectUDPBind.Port
+}
+
 func (o *stunObservation) fresh(now time.Time) bool {
 	return o.public.IsValid() && now.Sub(o.observed) < stunMappingTTL
 }
 
 func (s *sessionUDP) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
-	receivers, actual, err := s.Bind.Open(port)
+	requested := port
+	if requested == 0 {
+		requested = s.preferredPort
+	}
+	receivers, actual, err := s.Bind.Open(requested)
+	if port == 0 && requested != 0 && errors.Is(err, errUDPPortUnavailable) {
+		receivers, actual, err = s.Bind.Open(0)
+		requested = 0
+	}
 	if err != nil {
 		return nil, 0, err
+	}
+	if requested != 0 && actual != requested {
+		return nil, 0, errors.Join(ErrEngine, s.Bind.Close())
 	}
 	s.mu.Lock()
 	s.port = actual

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"math/big"
+	"net/netip"
 	"runtime"
 	"slices"
 	"sort"
@@ -42,9 +43,12 @@ type directSearch struct {
 	hintEpoch         uint64
 	hintBudget        *probeAttempt
 	hintReady         bool
+	hintPriorityDone  bool
 	resumeFirst       bool
 	hintContext       string
 	hintSaved         bool
+	hintPair          hintedDirectPair
+	hintActive        bool
 }
 
 func randomCandidateID() (string, error) {
@@ -353,13 +357,19 @@ func (g *transportSupervisor) releaseCandidate(p *supervisedRelay, failed bool, 
 	if c := s.candidate; c != nil {
 		if failed {
 			s.lastPairFailure, _ = g.clock.Sample()
-			c.bind.mu.Lock()
-			offer := c.bind.assignment.offer
-			c.bind.mu.Unlock()
 			if s.pairFailures == nil {
 				s.pairFailures = make(map[string]uint64)
 			}
 			s.pairFailures[c.profileID]++
+			g.forgetCandidateHint(s, c)
+		}
+		if failed && s.hintActive {
+			// The priority trial did not move the ordinary cursor.
+			delete(s.tried, c.profileID)
+		} else if failed {
+			c.bind.mu.Lock()
+			offer := c.bind.assignment.offer
+			c.bind.mu.Unlock()
 			if s.pairFailures[c.profileID] < 2*uint64(len(offer.LocalEndpoints))*uint64(len(offer.PeerEndpoints)) {
 				delete(s.tried, c.profileID)
 				// Give other mutual profiles a turn before retrying this one.
@@ -367,7 +377,6 @@ func (g *transportSupervisor) releaseCandidate(p *supervisedRelay, failed bool, 
 					s.order = append(slices.Delete(s.order, i, i+1), c.profileID)
 				}
 			}
-			g.forgetCandidateHint(s, c)
 		}
 		if failed && c == p.spare {
 			p.spare = nil
@@ -382,7 +391,7 @@ func (g *transportSupervisor) releaseCandidate(p *supervisedRelay, failed bool, 
 		}
 	}
 	s.child, s.candidate, s.negotiation = nil, nil, nil
-	s.rx, s.finished = false, false
+	s.rx, s.finished, s.hintActive = false, false, false
 }
 
 // Capture the peer's connected Relay transport. Routed adapters recheck it
@@ -772,7 +781,7 @@ func (g *transportSupervisor) collectNegotiation(p *supervisedRelay) {
 func (g *transportSupervisor) finishBudgetLimitedTrial(p *supervisedRelay) {
 	s := p.search
 	n := s.negotiation
-	if n.initiator && !s.nominated {
+	if n.initiator && !s.nominated && !s.hintActive {
 		p.nextPair[n.direct.profileID] = s.pairCursor
 	}
 	g.finishSearch(p, true, "probe budget exhausted")
@@ -793,28 +802,13 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 		g.finishSearch(p, !s.finished, "search: "+directAttemptReason(err))
 		return
 	}
-	g.checkPairSweeps(p)
-	if g.hints != nil && s.hintEpoch != 0 && !s.hintReady {
-		if result, ready := g.hints.lookup(s.hintEpoch, g.current); ready {
-			if errors.Is(result.err, ErrNoAuthority) && g.mapAvailable(g.current) {
-				s.hintEpoch = g.hints.request(g.current)
-			} else {
-				s.hintReady = true
-			}
-			if result.err == nil {
-				s.hintContext = result.context
-				if s.candidate == nil && p.scope.localID < p.scope.peerID {
-					if (p.spare != nil || s.resumeFirst) && len(s.order) > 0 {
-						s.order = append([]string{s.order[0]}, prioritizeHintProfiles(s.order[1:], result.preferred, p.scope.peerID)...)
-					} else {
-						s.order = prioritizeHintProfiles(s.order, result.preferred, p.scope.peerID)
-					}
-				}
-			}
-		}
-		if !s.hintReady && s.candidate == nil && p.scope.localID < p.scope.peerID && s.hintBudget != nil && s.hintBudget.check() == nil {
-			return
-		}
+	if g.waitForHintPriority(p) {
+		return
+	}
+	// Lightweight nominations may shorten normal search, but they must
+	// not supersede the remembered pair before its fresh trial finishes.
+	if !s.hintActive {
+		g.checkPairSweeps(p)
 	}
 	if s.candidate == nil {
 		if p.scope.localID > p.scope.peerID {
@@ -836,6 +830,12 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 					p.nextPair = make(map[string]uint32)
 				}
 				cursor := p.nextPair[id]
+				ordinal := preferredPairOrdinal(offer, cursor)
+				if s.hintPair.matches(offer, ordinal) {
+					cursor++
+					p.nextPair[id] = cursor
+					ordinal = preferredPairOrdinal(offer, cursor)
+				}
 				// A failed opening can leave a short-lived NAT mapping for
 				// this tuple. Let it go quiet before reversing the order.
 				if cursor%2 == 1 && !s.lastPairFailure.Wall.IsZero() {
@@ -844,10 +844,7 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 						return
 					}
 				}
-				ordinal := preferredPairOrdinal(offer, cursor)
-				var prefix [4]byte
-				binary.BigEndian.PutUint32(prefix[:], ordinal)
-				candidate = hex.EncodeToString(prefix[:]) + candidate[8:]
+				candidate = candidateIDWithOrdinal(candidate, ordinal)
 				if err := g.prepareCandidate(p, offer, candidate); err != nil {
 					// A map handoff can fence I/O while the pinned device is
 					// opening. That is not a failed transport experiment and
@@ -1074,29 +1071,6 @@ func (g *transportSupervisor) watchDirectHealth(probe *pathChallenge) {
 	}()
 }
 
-func prioritizeHintProfiles(order []string, hints []state.TransportHintKey, peer string) []string {
-	result := make([]string, 0, len(order))
-	seen := make(map[string]bool, len(order))
-	for _, h := range hints {
-		if h.PeerNodeID != peer {
-			continue
-		}
-		for _, id := range order {
-			if id == h.TransportProfileID && !seen[id] {
-				result = append(result, id)
-				seen[id] = true
-			}
-		}
-	}
-	for _, id := range order {
-		if !seen[id] {
-			result = append(result, id)
-			seen[id] = true
-		}
-	}
-	return result
-}
-
 func preferProfile(order []string, profile string) []string {
 	for i, id := range order {
 		if id == profile {
@@ -1117,7 +1091,7 @@ func (g *transportSupervisor) candidateHintKey(s *directSearch, c *assignedCiphe
 	if err != nil {
 		return nil
 	}
-	keys, err := hintKeys(g.current, g.profile, s.hintContext, sample.Wall)
+	keys, _, err := hintKeys(g.current, g.profile, s.hintContext, sample.Wall)
 	if err != nil {
 		return nil
 	}
@@ -1130,17 +1104,33 @@ func (g *transportSupervisor) candidateHintKey(s *directSearch, c *assignedCiphe
 }
 
 func (g *transportSupervisor) recordCandidateHint(s *directSearch, c *assignedCipher) *state.TransportHintKey {
-	if s.hintSaved {
-		return nil
-	}
-	key := g.candidateHintKey(s, c)
-	if key == nil || s.negotiation == nil {
+	if g.hints == nil || s.hintSaved || s.negotiation == nil {
 		return nil
 	}
 	history := s.negotiation.history
 	history.mu.Lock()
-	success := state.TransportHint{Key: *key, SucceededAt: history.last.Wall, ExpiresAt: history.last.Wall.Add(state.TransportHintTTL), RTT: history.worstRTT, StableSpan: min(history.last.Uptime-history.first.UpperUptime, history.last.Wall.Sub(history.first.Wall)), SuccessfulProbes: uint32(len(history.seen))}
+	success := state.TransportHint{SucceededAt: history.last.Wall, ExpiresAt: history.last.Wall.Add(state.TransportHintTTL), RTT: history.worstRTT, StableSpan: min(history.last.Uptime-history.first.UpperUptime, history.last.Wall.Sub(history.first.Wall)), SuccessfulProbes: uint32(len(history.seen))}
 	history.mu.Unlock()
+	var port uint16
+	c.bind.mu.Lock()
+	success.Route.ConfirmedPeer = c.bind.reflexive.wire
+	if channel, ok := c.bind.socket.(*sessionChannel); ok {
+		port = channel.port
+	}
+	c.bind.mu.Unlock()
+	g.rememberDirectPort(port, success.SucceededAt)
+	key := g.candidateHintKey(s, c)
+	if key == nil {
+		return nil
+	}
+	success.Key = *key
+	assignment := s.negotiation.assignment
+	success.Route.Local, _ = netip.ParseAddrPort(assignment.localEndpoint)
+	success.Route.Peer, _ = netip.ParseAddrPort(assignment.peerEndpoint)
+	success.Route.InitiatorOpensFirst = s.negotiation.initiatorOpensFirst()
+	if !success.Route.ConfirmedPeer.IsValid() {
+		success.Route.ConfirmedPeer = success.Route.Peer
+	}
 	g.hints.change(*key, &success)
 	s.hintSaved = true
 	return key

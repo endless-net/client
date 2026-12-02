@@ -33,6 +33,7 @@ type LinuxSessionConfig struct {
 	FlowCapacity, FlowDumpBytes            int
 	MTU, MaxPeers, MaxGrants, MaxProtected int
 	ListenPort                             uint16
+	RandomListenPort                       bool
 	Relay                                  RelayConfig
 	ProbeInterval, RetryInterval           time.Duration
 }
@@ -246,7 +247,7 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 	}
 	if first {
 		steps.Next("start_transport")
-		if err := s.startTransport(ctx, value, profile.Keys.WireGuardPrivate, paths); err != nil {
+		if err := s.startTransport(ctx, value, profile, paths); err != nil {
 			return err
 		}
 	} else {
@@ -326,7 +327,7 @@ func (b linuxUnderlayBind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error)
 	return receivers, actual, nil
 }
 
-func (s *LinuxSession) startTransport(ctx context.Context, value connectivity.Map, key []byte, paths []connectivity.ResourcePath) error {
+func (s *LinuxSession) startTransport(ctx context.Context, value connectivity.Map, profile state.Profile, paths []connectivity.ResourcePath) error {
 	reservation, err := s.resources.budget.reserve(s.lease, "", enginePrimary)
 	if err != nil {
 		return err
@@ -336,7 +337,8 @@ func (s *LinuxSession) startTransport(ctx context.Context, value connectivity.Ma
 		reservation.release()
 		return err
 	}
-	socket := &sessionUDP{Bind: &networkBind{}, reportBinding: s.config.ReportSTUNBinding, logger: s.resources.budget.logger}
+	socket := &sessionUDP{Bind: &networkBind{}, reportBinding: s.config.ReportSTUNBinding, logger: s.resources.budget.logger,
+		preferredPort: preferredSessionPort(profile, s.config.RandomListenPort)}
 	s.engine, err = NewEngine(wireGuardPort{s.packets.primary}, socket, s.config.MaxPeers, s.config.ListenPort, s.lease)
 	if err != nil {
 		reservation.release()
@@ -351,10 +353,10 @@ func (s *LinuxSession) startTransport(ctx context.Context, value connectivity.Ma
 	if err := s.packets.updatePaths(value, paths); err != nil {
 		return err
 	}
-	if err := s.engine.applyPaths(ctx, snapshot, key, paths); err != nil {
+	if err := s.engine.applyPaths(ctx, snapshot, profile.Keys.WireGuardPrivate, paths); err != nil {
 		return err
 	}
-	s.supervisor, err = newTransportSupervisor(s.ctx, value, s.lease, s.clock, s.profile, s.generation, key,
+	s.supervisor, err = newTransportSupervisor(s.ctx, value, s.lease, s.clock, s.profile, s.generation, profile.Keys.WireGuardPrivate,
 		s.resources.budget, s.packets, s.engine, supervisorConfig{sessionUDP: socket,
 			hostKernel: s.prepareHostCandidate, selectDirect: s.selectHostDirect, hintStore: s.store, networkContext: linuxTransportContext,
 			relay: s.config.Relay, probeInterval: s.config.ProbeInterval, retry: s.config.RetryInterval,

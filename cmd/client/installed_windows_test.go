@@ -18,7 +18,7 @@ func TestInstalledSettingsWithAndWithoutOverrideFile(t *testing.T) {
 	path := filepath.Join(dir, "config.json")
 	for _, override := range []bool{false, true} {
 		if override {
-			if err := os.WriteFile(path, []byte(`{"ENDLESSNET_CLIENT_CONNECTION_LISTEN_PORT":"52888","ENDLESSNET_CLIENT_LOG_LEVEL":"debug"}`), 0600); err != nil {
+			if err := os.WriteFile(path, []byte(`{"ENDLESSNET_CLIENT_CONNECTION_LISTEN_PORT":"52889","ENDLESSNET_CLIENT_LOG_LEVEL":"debug"}`), 0600); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -30,7 +30,7 @@ func TestInstalledSettingsWithAndWithoutOverrideFile(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if override && (c.Endpoint != "192.0.2.1:52888" || c.LogLevel != "debug") || !override && (c.Endpoint != "192.0.2.1:51820" || c.LogLevel != "info") {
+		if override && (c.Endpoint != "192.0.2.1:52889" || c.LogLevel != "debug") || !override && (c.Endpoint != "192.0.2.1:52888" || c.LogLevel != "info") {
 			t.Fatal(c.Endpoint, c.LogLevel)
 		}
 	}

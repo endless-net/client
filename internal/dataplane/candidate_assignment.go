@@ -177,7 +177,7 @@ func preferredEndpointIndex(endpoints []string, rank uint64) uint64 {
 	for _, public := range []bool{true, false} {
 		for i, value := range endpoints {
 			ep, err := netip.ParseAddrPort(value)
-			if (err == nil && ep.Addr().IsGlobalUnicast() && !ep.Addr().IsPrivate()) != public {
+			if (err == nil && publicCandidate(ep)) != public {
 				continue
 			}
 			if rank == 0 {
@@ -187,6 +187,10 @@ func preferredEndpointIndex(endpoints []string, rank uint64) uint64 {
 		}
 	}
 	return 0
+}
+
+func publicCandidate(ep netip.AddrPort) bool {
+	return ep.Addr().IsGlobalUnicast() && !ep.Addr().IsPrivate()
 }
 
 // keepPair retains a qualified path across unrelated additions or withdrawals.
