@@ -454,7 +454,7 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 			port = 21001
 		}
 		shared := &sessionUDP{Bind: &inertBind{}}
-		if nat != nil {
+		if nat != nil || multipleLAN {
 			local, remote := windowsAddr, serverAddr
 			if f == b {
 				local, remote = remote, local
@@ -465,7 +465,12 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 				if blockDirect || src != local.Addr() {
 					return
 				}
-				from, deliver := nat.route(local, to, windowsAddr, serverAddr)
+				from, deliver := local, to == remote
+				if nat != nil {
+					from, deliver = nat.route(local, to, windowsAddr, serverAddr)
+				} else if !deliver {
+					failedLANWrites++
+				}
 				if deliver {
 					select {
 					case inboxes[remote] <- peerDatagram{bytes.Clone(raw), from}:
@@ -681,7 +686,12 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 		}
 	}
 	lastAdvance = time.Now()
-	selectionWait := time.Duration(25) * time.Second
+	selectionWait := 25 * time.Second
+	if filterWG {
+		// A fully filtered protocol can consume a Direct attempt before
+		// the peer starts qualifying the next transport profile.
+		selectionWait = directSearchTimeout
+	}
 	if multipleLAN || nat != nil {
 		selectionWait = 90 * time.Second
 	} // Includes bounded cooldown between discovery cycles.
@@ -737,6 +747,20 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 			return
 		}
 		statusA, statusB := ga.transportStatuses(a.verified), gb.transportStatuses(b.verified)
+		if scenario == directTestOneSidedLoss {
+			pb.mu.Lock()
+			route := pb.routes[a.snapshot.Node.ID]
+			pb.mu.Unlock()
+			if route != nil {
+				route.mu.Lock()
+				standby := route.relayReadyLocked()
+				route.mu.Unlock()
+				if !standby {
+					time.Sleep(10 * time.Millisecond)
+					continue
+				}
+			}
+		}
 		if ga.outputChoices()["peer"] == peerRouteDirect && gb.outputChoices()["node"] == peerRouteDirect && len(statusA) == 1 && len(statusB) == 1 && statusA[0].SelectedPath == clientv0.PathKind_PATH_KIND_DIRECT && statusB[0].SelectedPath == clientv0.PathKind_PATH_KIND_DIRECT {
 			break
 		}
@@ -896,7 +920,7 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 	}
 	withdrawnLAN = multipleLAN
 	lastAdvance = time.Now()
-	until := lastAdvance.Add(15 * time.Second)
+	until := lastAdvance.Add(2*directAttemptTimeout + 10*time.Second)
 	for ga.outputChoices()["peer"] != peerRouteRelay || gb.outputChoices()["node"] != peerRouteRelay {
 		now := time.Now()
 		if now.After(until) {
@@ -905,7 +929,8 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 		elapsed := now.Sub(lastAdvance)
 		lastAdvance = now
 		if setupRoute == nil {
-			a.clock.advance(elapsed, elapsed)
+			// Advance the fixture clock across both unanswered health probes.
+			a.clock.advance(4*elapsed, 4*elapsed)
 		}
 		update()
 		ga.notify()

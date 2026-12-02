@@ -18,25 +18,29 @@ const (
 
 var ErrProbeBudget = errors.New("transport probe budget exhausted")
 
+const directAttemptTimeout = 15 * time.Second
+const directSearchTimeout = 120 * time.Second
+
 // probeCycle is one candidate's frozen cycle receipt, independent of the accepted
 // Connect budget. Its parent is the supervisor's shared search-cycle context.
 // New signatures or repeated control messages cannot renew either deadline.
 type probeCycle struct {
-	udp        attemptUDP
-	onEvidence func()
-	mu         sync.Mutex
-	ctx        context.Context
-	cancel     context.CancelFunc
-	clock      connectivity.Clock
-	timer      *connectivity.OperationBudget
-	profile    string
-	generation uint64
-	id         string
-	wire       *probeWireBudget
-	failure    error
-	attempts   map[string]*probeAttempt
-	budget     *transportBudget
-	parent     *probeCycle
+	directSearch bool
+	udp          attemptUDP
+	onEvidence   func()
+	mu           sync.Mutex
+	ctx          context.Context
+	cancel       context.CancelFunc
+	clock        connectivity.Clock
+	timer        *connectivity.OperationBudget
+	profile      string
+	generation   uint64
+	id           string
+	wire         *probeWireBudget
+	failure      error
+	attempts     map[string]*probeAttempt
+	budget       *transportBudget
+	parent       *probeCycle
 }
 
 // One profile's traffic allowance within a frozen peer search. Candidate IDs
@@ -107,6 +111,10 @@ func (p *probeAttempt) abort(err error) {
 }
 
 func newProbeCycle(parent context.Context, clock connectivity.Clock, profile string, generation uint64, id string) (*probeCycle, error) {
+	return newTimedProbeCycle(parent, clock, profile, generation, id, false)
+}
+
+func newTimedProbeCycle(parent context.Context, clock connectivity.Clock, profile string, generation uint64, id string, direct bool) (*probeCycle, error) {
 	if parent == nil || parent.Err() != nil || clock == nil || id == "" || len(id) > 128 {
 		return nil, ErrConfiguration
 	}
@@ -114,12 +122,18 @@ func newProbeCycle(parent context.Context, clock connectivity.Clock, profile str
 	if err != nil {
 		return nil, connectivity.ErrClock
 	}
-	timer, err := connectivity.NewOperationBudget(clock, profile, generation, receipt, 30*time.Second)
+	duration := 30 * time.Second
+	newBudget := connectivity.NewOperationBudget
+	if direct {
+		duration = directSearchTimeout
+		newBudget = connectivity.NewDirectSearchBudget
+	}
+	timer, err := newBudget(clock, profile, generation, receipt, duration)
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
-	return &probeCycle{ctx: ctx, cancel: cancel, clock: clock, timer: timer, profile: profile, generation: generation, id: id, wire: &probeWireBudget{}, attempts: map[string]*probeAttempt{}}, nil
+	ctx, cancel := context.WithTimeout(parent, duration)
+	return &probeCycle{directSearch: direct, ctx: ctx, cancel: cancel, clock: clock, timer: timer, profile: profile, generation: generation, id: id, wire: &probeWireBudget{}, attempts: map[string]*probeAttempt{}}, nil
 }
 
 func (c *probeCycle) check() error {
@@ -153,7 +167,7 @@ func (c *probeCycle) child(id string) (*probeCycle, error) {
 	if err := c.check(); err != nil {
 		return nil, err
 	}
-	child, err := newProbeCycle(c.ctx, c.clock, c.profile, c.generation, id)
+	child, err := newTimedProbeCycle(c.ctx, c.clock, c.profile, c.generation, id, c.directSearch)
 	if err != nil {
 		return nil, err
 	}
@@ -208,6 +222,14 @@ func (p *probeAttempt) chargeDatagram(payload int) error {
 }
 
 func (c *probeCycle) attempt(id string) (*probeAttempt, error) {
+	limit := 3 * time.Second
+	if c.directSearch {
+		limit = directAttemptTimeout
+	}
+	return c.attemptFor(id, limit)
+}
+
+func (c *probeCycle) attemptFor(id string, limit time.Duration) (*probeAttempt, error) {
 	if id == "" || len(id) > 128 {
 		return nil, ErrConfiguration
 	}
@@ -228,7 +250,7 @@ func (c *probeCycle) attempt(id string) (*probeAttempt, error) {
 	if len(c.attempts) >= maxProbeEntries {
 		return nil, ErrProbeBudget
 	}
-	duration := min(3*time.Second, remaining)
+	duration := min(limit, remaining)
 	receipt, err := c.clock.Sample()
 	if err != nil {
 		return nil, connectivity.ErrClock

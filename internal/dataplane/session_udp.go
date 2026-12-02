@@ -16,6 +16,7 @@ type sessionUDP struct {
 	conn.Bind
 	logger        *slog.Logger
 	reportBinding func(string)
+	sweeps        map[string]*pairSweep
 	channels      []*sessionChannel
 	mu            sync.Mutex
 	port          uint16
@@ -81,6 +82,10 @@ func (s *sessionUDP) Close() error {
 		c.once.Do(func() { close(c.done) })
 	}
 	s.channels = nil
+	for _, sweep := range s.sweeps {
+		sweep.cycle.cancel()
+	}
+	clear(s.sweeps)
 	s.clearMappings("session_closed")
 	s.port = 0
 	s.mu.Unlock()

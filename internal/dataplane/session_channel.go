@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/pion/stun/v3"
+
 	"github.com/tailscale/wireguard-go/conn"
 )
 
@@ -159,6 +161,25 @@ func (s *sessionUDP) deliverPeer(ep conn.Endpoint, raw []byte) bool {
 	s.mu.Lock()
 	channels := s.channels // Registration and removal publish a new slice.
 	s.mu.Unlock()
+	if msg := parsePeerBinding(raw); msg != nil {
+		user, _ := msg.Get(stun.AttrUsername)
+		s.mu.Lock()
+		sweep := s.sweeps[string(user)]
+		s.mu.Unlock()
+		if sweep != nil {
+			if from, err := netip.ParseAddrPort(ep.DstToString()); err == nil {
+				sweep.receive(msg, from, ep.SrcIP())
+			}
+			return true
+		}
+		for _, c := range channels {
+			from, err := netip.ParseAddrPort(ep.DstToString())
+			if err == nil && c.handleBinding(msg, from, ep.SrcIP()) {
+				return true
+			}
+		}
+		return true
+	}
 	if len(channels) == 0 {
 		return false
 	}
@@ -167,14 +188,7 @@ func (s *sessionUDP) deliverPeer(ep conn.Endpoint, raw []byte) bool {
 	if err != nil {
 		return false
 	}
-	if msg := parsePeerBinding(raw); msg != nil {
-		for _, c := range channels {
-			if c.handleBinding(msg, from, ep.SrcIP()) {
-				return true
-			}
-		}
-		return true
-	}
+
 	var target *sessionChannel
 	var logical netip.AddrPort
 	var selected *candidateBind

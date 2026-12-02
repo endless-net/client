@@ -33,6 +33,11 @@ func NewOperationBudget(clock Clock, profile string, generation uint64, receipt 
 	return newCounterBudget(clock, profile, generation, receipt, duration, 30*time.Second)
 }
 
+// NewDirectSearchBudget bounds background path discovery independently of Connect.
+func NewDirectSearchBudget(clock Clock, profile string, generation uint64, receipt ClockSample, duration time.Duration) (*OperationBudget, error) {
+	return newCounterBudget(clock, profile, generation, receipt, duration, 2*time.Minute)
+}
+
 func newCounterBudget(clock Clock, profile string, generation uint64, receipt ClockSample, duration, maximum time.Duration) (*OperationBudget, error) {
 	if clock == nil || !identifier(profile) || generation == 0 || !receipt.valid() || duration <= 0 || duration > maximum || receipt.Uptime > time.Duration(1<<63-1)-duration {
 		return nil, ErrConfig

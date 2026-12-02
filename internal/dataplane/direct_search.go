@@ -22,6 +22,9 @@ import (
 )
 
 type directSearch struct {
+	sweeps            []*pairSweep
+	swept             bool
+	nominated         bool
 	attemptID         string
 	pairCursor        uint32
 	lastPairFailure   connectivity.ClockSample
@@ -117,10 +120,12 @@ func (g *transportSupervisor) startSearch(p *supervisedRelay) error {
 	if err != nil {
 		return err
 	}
-	parent, err := g.budget.newCycle(g.ctx, g.clock, g.profile, g.generation, id)
+	parent, err := newTimedProbeCycle(g.ctx, g.clock, g.profile, g.generation, id, true)
 	if err != nil {
 		return err
 	}
+	parent.budget = g.budget
+	parent.wire.logger = g.budget.logger
 	s := &directSearch{parent: parent, tried: make(map[string]bool), seen: make(map[string]bool), traffic: make(map[string]*probeWireBudget)}
 	s.order = g.profileOrder(p)
 	if p.resumeProfile != "" {
@@ -134,7 +139,7 @@ func (g *transportSupervisor) startSearch(p *supervisedRelay) error {
 	p.resumeProfile = ""
 	p.search, p.cooldown = s, nil
 	if g.hints != nil {
-		s.hintBudget, err = parent.attempt("hint-priority")
+		s.hintBudget, err = parent.attemptFor("hint-priority", 3*time.Second)
 		if err != nil {
 			parent.cancel()
 			p.search = nil
@@ -207,6 +212,7 @@ func (g *transportSupervisor) refreshProfileSet(p *supervisedRelay) {
 	p.cooldown, p.failures, p.resumeProfile = nil, 0, ""
 	if s := p.search; s != nil && !s.finished {
 		s.order = g.profileOrder(p)
+		s.stopSweeps()
 		for id, profile := range next {
 			if previous[id] != profile {
 				delete(s.tried, id)
@@ -321,6 +327,7 @@ func (g *transportSupervisor) finishSearch(p *supervisedRelay, failed bool, reas
 			s.candidate.Close()
 		}
 	}
+	s.stopSweeps()
 	s.parent.cancel()
 	p.search = nil
 	if failed {
@@ -339,6 +346,7 @@ func (g *transportSupervisor) releaseCandidate(p *supervisedRelay, failed bool, 
 		return
 	}
 	g.endDirectAttempt(p, reason)
+	s.nominated = false
 	if s.child != nil {
 		s.child.cancel()
 	}
@@ -671,7 +679,7 @@ func (g *transportSupervisor) acceptPeerControl(p *supervisedRelay, value transp
 	}
 	if p.pendingPrepare == nil || !sameControl(p.pendingPrepare.value, value) {
 		p.pendingPrepare = &pendingDirectPrepare{
-			value: value, epoch: now.Epoch, expiresAt: now.Uptime + 3*time.Second, retryAt: now.UpperUptime + 250*time.Millisecond,
+			value: value, epoch: now.Epoch, expiresAt: now.Uptime + directAttemptTimeout, retryAt: now.UpperUptime + 250*time.Millisecond,
 		}
 	}
 }
@@ -755,6 +763,7 @@ func (g *transportSupervisor) collectNegotiation(p *supervisedRelay) {
 	p.directHint = g.recordCandidateHint(s, c)
 	p.failures, p.cooldown = 0, nil
 	s.finished, s.rx = true, true
+	s.stopSweeps()
 	g.endDirectAttempt(p, "")
 }
 
@@ -763,7 +772,7 @@ func (g *transportSupervisor) collectNegotiation(p *supervisedRelay) {
 func (g *transportSupervisor) finishBudgetLimitedTrial(p *supervisedRelay) {
 	s := p.search
 	n := s.negotiation
-	if n.initiator {
+	if n.initiator && !s.nominated {
 		p.nextPair[n.direct.profileID] = s.pairCursor
 	}
 	g.finishSearch(p, true, "probe budget exhausted")
@@ -784,6 +793,7 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 		g.finishSearch(p, !s.finished, "search: "+directAttemptReason(err))
 		return
 	}
+	g.checkPairSweeps(p)
 	if g.hints != nil && s.hintEpoch != 0 && !s.hintReady {
 		if result, ready := g.hints.lookup(s.hintEpoch, g.current); ready {
 			if errors.Is(result.err, ErrNoAuthority) && g.mapAvailable(g.current) {
@@ -867,6 +877,11 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 			s.tried[id] = true
 		}
 		if s.candidate == nil {
+			for _, sweep := range s.sweeps {
+				if sweep.active() {
+					return
+				}
+			}
 			g.finishSearch(p, true, "profiles exhausted")
 			return
 		}
@@ -920,8 +935,7 @@ func (g *transportSupervisor) tickDirect(now connectivity.ClockSample) {
 		}
 		g.healthDirect(p, now)
 		// Negotiation uses the Coordinator stream while Relay opens independently.
-		// The responder starts its bounded cycle on the first authenticated PREPARE.
-		// Starting it on a local tick would spend its window waiting for the initiator.
+		// Both ends of a multi-pair round open their signed UDP paths.
 		selected := p.route.Current()
 		if selected == peerRouteNone {
 			g.wakeDirectInitiator(p, time.Now())
@@ -931,7 +945,8 @@ func (g *transportSupervisor) tickDirect(now connectivity.ClockSample) {
 			// before starting (or accepting) a fresh candidate.
 			g.finishSearch(p, false, "")
 		}
-		if p.scope.localID < p.scope.peerID && p.search == nil && g.signalPath() != nil && selected != peerRouteDirect {
+		parallel := g.config.sessionUDP != nil && multipleEndpointPairs(g.offers(p))
+		if (p.scope.localID < p.scope.peerID || parallel) && p.search == nil && g.signalPath() != nil && selected != peerRouteDirect {
 			_ = g.startSearch(p)
 		}
 		hadCandidate := p.search != nil && p.search.candidate != nil
@@ -1001,10 +1016,12 @@ func (g *transportSupervisor) healthDirect(p *supervisedRelay, now connectivity.
 	if err != nil {
 		return
 	}
-	cycle, err := g.budget.newCycle(g.ctx, g.clock, g.profile, g.generation, id)
+	cycle, err := newTimedProbeCycle(g.ctx, g.clock, g.profile, g.generation, id, true)
 	if err != nil {
 		return
 	}
+	cycle.budget = g.budget
+	cycle.wire.logger = g.budget.logger
 	if p.search != nil && p.search.candidate == p.direct {
 		cycle.wire = p.search.child.wire
 	}

@@ -183,9 +183,10 @@ func testThreeSearchPeers(t *testing.T, hubWG searchTestBackend, hubAWG directPe
 	}
 	a, b, c := nodes["node"], nodes["peer"], nodes["third"]
 	last := time.Now()
+	waitLimit := 25 * time.Second
 	wait := func(ready func() bool) {
 		t.Helper()
-		for end := time.Now().Add(25 * time.Second); !ready(); {
+		for end := time.Now().Add(waitLimit); !ready(); {
 			now := time.Now()
 			if now.After(end) {
 				for _, f := range fixtures {
@@ -325,6 +326,7 @@ func testThreeSearchPeers(t *testing.T, hubWG searchTestBackend, hubAWG directPe
 	}
 	exchange(c, "100.70.0.3", 20)
 	links.disconnectFirst()
+	waitLimit = 2*directAttemptTimeout + 10*time.Second
 	var exchanges int
 	wait(func() bool {
 		if a.supervisor.outputChoices()["third"] != peerRouteDirect || c.supervisor.outputChoices()["node"] != peerRouteDirect {

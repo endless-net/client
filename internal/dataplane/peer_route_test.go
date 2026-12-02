@@ -389,7 +389,13 @@ func TestNativeRouteCommitRechecksProofAfterOSUpdate(t *testing.T) {
 				}
 				return nil
 			})
-			if err == nil || token.used.Load() || n.direct.bind.transmitConfirmed || route.kind != peerRouteRelay {
+			n.direct.bind.mu.Lock()
+			confirmed := n.direct.bind.transmitConfirmed
+			n.direct.bind.mu.Unlock()
+			route.mu.Lock()
+			kind := route.kind
+			route.mu.Unlock()
+			if err == nil || token.used.Load() || confirmed || kind != peerRouteRelay {
 				t.Fatal("published Direct after its proof became stale during OS update")
 			}
 		})
