@@ -105,7 +105,7 @@ func PrepareFilterPlan(ctx context.Context, m connectivity.Map, sessionID string
 	if ctx.Err() != nil {
 		return FilterPlan{}, ctx.Err()
 	}
-	plan, err := restrictedFilterPlan(snapshot, sessionID, luid, index, maxGrants, maxProtected, offline, m.Restrictions())
+	plan, err := restrictedFilterPlan(m.WithOfflineRouteGuards(snapshot), sessionID, luid, index, maxGrants, maxProtected, offline, m.Restrictions())
 	if err != nil || len(snapshot.Peers) == 0 && len(plan.exitGroups) == 0 {
 		return plan, err
 	}

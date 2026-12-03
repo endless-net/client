@@ -167,9 +167,16 @@ func (v *Verifier) currentTrust(parent context.Context) (mapTrust, error) {
 	return mapTrust{ServerKeyResponse: trust, announcement: announcement, rootVerified: rootVerified}, nil
 }
 
+// DirectoryPeer identifies a permitted device without an active endpoint.
+type DirectoryPeer struct {
+	ID, Hostname, Address string
+	ValidUntil            time.Time
+}
+
 // Map is immutable verified input. Its cursor may be durably recorded before
 // application, but it is never restored as authority after a daemon restart.
 type Map struct {
+	offlinePeers    []DirectoryPeer
 	accountPolicy   state.AccountPolicySnapshot
 	restrictions    managedsettings.Restrictions
 	signals         *DirectSignals
@@ -220,6 +227,31 @@ func (m Map) CheckBinding(p state.Profile, generation uint64) error {
 func (m Map) FreshSince(sample ClockSample) bool {
 	return m.snapshot.MapSignature != nil && sample.valid() && m.verified.valid() && m.verified.Epoch == sample.Epoch && m.verified.Uptime > sample.UpperUptime && !m.verified.Wall.Before(sample.Wall)
 }
+
+// OfflinePeers returns the directory rows whose policy window is still current.
+func (m Map) OfflinePeers(lease *Lease, now time.Time) []DirectoryPeer {
+	var peers []DirectoryPeer
+	for _, peer := range m.offlinePeers {
+		if peer.ValidUntil.IsZero() || lease.WindowCurrent(m, time.Time{}, peer.ValidUntil, now) {
+			peers = append(peers, peer)
+		}
+	}
+	return peers
+}
+
+// WithOfflineRouteGuards adds drop-only destinations for native route and
+// firewall installation. No endpoint, packet grants or transport key is supplied.
+func (m Map) WithOfflineRouteGuards(s coordinator.NetworkMapSnapshot) coordinator.NetworkMapSnapshot {
+	if len(m.offlinePeers) == 0 {
+		return s
+	}
+	s.Peers = slices.Clone(s.Peers)
+	for _, p := range m.offlinePeers {
+		s.Peers = append(s.Peers, coordinator.Peer{ID: p.ID, Status: "offline", AllowedIPs: []string{p.Address + "/32"}, ACLRestricted: true})
+	}
+	return s
+}
+
 func (m Map) Cursor() state.MapCursor {
 	if m.snapshot.MapSignature == nil {
 		return state.MapCursor{}
@@ -414,6 +446,7 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 		servicePeers = servicePeerAuthorities(*value)
 	}
 	m := Map{servicePeers: servicePeers, snapshot: *value, profileID: v.profileID, anchorID: v.anchorID, generation: v.generation, denied: denied, verified: sample, timeProof: timeProof}
+	m.extractOfflinePeers()
 	if value.Network.ClientPolicy != nil {
 		fields, err := m.AccountSettings(v.config.MobileManagedSettings)
 		if err != nil {
@@ -428,6 +461,33 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 		return m, ErrReplay
 	}
 	return m, nil
+}
+
+func (m *Map) extractOfflinePeers() {
+	// Keep directory-only rows out of all packet, relay and DNS adapters.
+	for _, p := range m.snapshot.Peers {
+		if p.Status != "offline" {
+			continue
+		}
+		row := DirectoryPeer{ID: p.ID, Hostname: p.Hostname, Address: strings.TrimSuffix(p.AllowedIPs[0], "/32")}
+		unbounded := false
+		for _, grants := range [][]coordinator.ACLGrant{p.ACLGrants, p.IngressACLGrants} {
+			for _, grant := range grants {
+				if grant.ValidUntil == nil {
+					unbounded = true
+				} else if grant.ValidUntil.After(row.ValidUntil) {
+					row.ValidUntil = *grant.ValidUntil
+				}
+			}
+		}
+		if unbounded {
+			row.ValidUntil = time.Time{}
+		}
+		m.offlinePeers = append(m.offlinePeers, row)
+	}
+	if len(m.offlinePeers) > 0 {
+		m.snapshot.Peers = slices.DeleteFunc(slices.Clone(m.snapshot.Peers), func(p coordinator.Peer) bool { return p.Status == "offline" })
+	}
 }
 
 func sameSignature(a, b *coordinator.MapSignature) bool {
@@ -498,8 +558,11 @@ func (v *Verifier) profile(value coordinator.NetworkMapSnapshot, now time.Time, 
 		if !ok || ips[peerAddress.String()] || peer.AllowedIPs[0] != peerAddress.String()+"/32" {
 			return ErrMap
 		}
-		endpoint, err := netip.ParseAddrPort(peer.Endpoint)
-		if err != nil || !endpoint.Addr().Is4() || endpoint.Addr().IsUnspecified() || endpoint.Addr().IsLoopback() || endpoint.Addr().IsMulticast() || endpoint.Port() == 0 || endpoint.String() != peer.Endpoint || peer.EndpointGeneration == 0 || peer.EndpointExpiresAt == nil || peer.EndpointExpiresAt.IsZero() {
+		if peer.Status == "offline" {
+			if peer.Endpoint != "" || peer.EndpointGeneration != 0 || peer.EndpointExpiresAt != nil || peer.Transport != nil || len(peer.ACLGrants)+len(peer.IngressACLGrants) == 0 {
+				return ErrMap
+			}
+		} else if endpoint, err := netip.ParseAddrPort(peer.Endpoint); err != nil || !endpoint.Addr().Is4() || endpoint.Addr().IsUnspecified() || endpoint.Addr().IsLoopback() || endpoint.Addr().IsMulticast() || endpoint.Port() == 0 || endpoint.String() != peer.Endpoint || peer.EndpointGeneration == 0 || peer.EndpointExpiresAt == nil || peer.EndpointExpiresAt.IsZero() {
 			return ErrMap
 		}
 		for _, direction := range []struct {

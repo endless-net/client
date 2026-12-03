@@ -63,7 +63,7 @@ func PrepareIPPlan(m connectivity.Map, adapterID string, luid uint64, metric uin
 	if err != nil || m.Denied() {
 		return IPPlan{}, ErrConfiguration
 	}
-	plan, err := ipPlan(snapshot, adapterID, luid, metric, maxPeers)
+	plan, err := ipPlan(m.WithOfflineRouteGuards(snapshot), adapterID, luid, metric, maxPeers)
 	if err == nil && m.Restrictions().DeclineRoutes {
 		plan.routes = slices.DeleteFunc(plan.routes, func(row winipcfg.MibIPforwardRow2) bool { return plan.resources[row.DestinationPrefix.Prefix()] })
 		plan.resources = nil
@@ -102,11 +102,13 @@ func ipPlan(m coordinator.NetworkMapSnapshot, adapterID string, luid uint64, met
 		if err != nil || !hostIPv4(prefix.Addr()) || prefix.Bits() != 32 || prefix.String() != peer.AllowedIPs[0] || addresses[prefix.Addr()] {
 			return IPPlan{}, ErrConfiguration
 		}
-		endpoint, err := netip.ParseAddrPort(peer.Endpoint)
-		if err != nil || !hostIPv4(endpoint.Addr()) || endpoint.Port() == 0 {
-			return IPPlan{}, ErrConfiguration
+		if peer.Status != "offline" {
+			endpoint, err := netip.ParseAddrPort(peer.Endpoint)
+			if err != nil || !hostIPv4(endpoint.Addr()) || endpoint.Port() == 0 {
+				return IPPlan{}, ErrConfiguration
+			}
+			endpoints = append(endpoints, endpoint.Addr())
 		}
-		endpoints = append(endpoints, endpoint.Addr())
 		addresses[prefix.Addr()] = true
 		destinations[prefix] = true
 		if peer.Transport != nil {

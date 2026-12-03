@@ -184,7 +184,7 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 		return ErrConfiguration
 	}
 	steps.Next("prepare_filter")
-	policy, err := prepareLinuxFilter(snapshot, s.config.MaxGrants, s.config.MaxProtected)
+	policy, err := prepareLinuxFilter(value.WithOfflineRouteGuards(snapshot), s.config.MaxGrants, s.config.MaxProtected)
 	if err != nil {
 		return err
 	}

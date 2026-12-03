@@ -59,6 +59,10 @@ func transportObservation(value connectivity.Map, lease *connectivity.Lease, eng
 				})
 			}
 		}
+		for _, peer := range value.OfflinePeers(lease, time.Now()) {
+			v.Peers = append(v.Peers, &clientv0.Peer{Id: peer.ID, Hostname: peer.Hostname, OverlayAddresses: []string{peer.Address}, SelectionReasonKey: "client.transport.no_endpoint"})
+			v.PeerCount++
+		}
 	}
 	v.SoleNodeReady = v.PeerCount == 0 && ready
 	if supervisor != nil {

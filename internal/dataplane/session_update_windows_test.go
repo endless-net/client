@@ -48,7 +48,9 @@ func nextSessionMap(t *testing.T, s *WindowsSession, previous connectivity.Map, 
 	}
 	expires := sample.Wall.Add(time.Minute)
 	for i := range snapshot.Peers {
-		snapshot.Peers[i].EndpointExpiresAt = &expires
+		if snapshot.Peers[i].Endpoint != "" {
+			snapshot.Peers[i].EndpointExpiresAt = &expires
+		}
 	}
 	trust, err := control.DecodeAnnouncement(p.ControlOrigin, p.Trust.Bundle, sample.Wall)
 	if err != nil {
@@ -79,6 +81,48 @@ func nextSessionMap(t *testing.T, s *WindowsSession, previous connectivity.Map, 
 		t.Fatal(err)
 	}
 	return m
+}
+
+func TestWindowsOfflinePeerRemainsVisibleUntilRevoked(t *testing.T) {
+	s, _, _, first, ip, _, _, _, clock := wiredSessionFixture(t)
+	if err := startSessionFixture(t, s, first); err != nil {
+		t.Fatal(err)
+	}
+	clock.advance(time.Second)
+	offline := nextSessionMap(t, s, first, clock, func(m *coordinator.NetworkMapSnapshot) {
+		p := &m.Peers[0]
+		p.Status, p.Endpoint, p.EndpointGeneration, p.EndpointExpiresAt, p.Transport = "offline", "", 0, nil, nil
+	})
+	if err := s.Refresh(t.Context(), offline); err != nil {
+		t.Fatal(err)
+	}
+	observed := s.ConnectionLocal()
+	if observed.PeerCount != 1 || len(observed.Peers) != 1 || observed.DirectPaths != 0 || observed.RelayPaths != 0 {
+		t.Fatalf("unexpected offline observation: %+v", observed)
+	}
+	p := observed.Peers[0]
+	if len(p.OverlayAddresses) != 1 || p.SelectionReasonKey != "client.transport.no_endpoint" || len(p.Candidates) != 0 {
+		t.Fatal(p)
+	}
+	hasPeerRoute := func() bool {
+		for _, row := range ip.forward {
+			if row.DestinationPrefix.Prefix().String() == p.OverlayAddresses[0]+"/32" {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasPeerRoute() {
+		t.Fatal("missing protected overlay route")
+	}
+	clock.advance(time.Second)
+	revoked := nextSessionMap(t, s, offline, clock, func(m *coordinator.NetworkMapSnapshot) { m.Peers = nil })
+	if err := s.Refresh(t.Context(), revoked); err != nil {
+		t.Fatal(err)
+	}
+	if after := s.ConnectionLocal(); after.PeerCount != 0 || len(after.Peers) != 0 || hasPeerRoute() {
+		t.Fatal("revoked directory row or route retained")
+	}
 }
 
 func TestWindowsOfflineGrantExpiryUpdatesInstalledFilters(t *testing.T) {

@@ -2,6 +2,7 @@ package connectivity
 
 import (
 	"reflect"
+	"slices"
 	"time"
 
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
@@ -23,6 +24,9 @@ func (m Map) continuesWith(next Map) bool {
 // SameTunnelConfiguration compares the effective data plane independently of
 // the renewed signature. Shortened deadlines still require reconciliation.
 func (m Map) SameTunnelConfiguration(next Map) bool {
+	if !slices.EqualFunc(m.offlinePeers, next.offlinePeers, func(a, b DirectoryPeer) bool { return a.Address == b.Address }) {
+		return false
+	}
 	if m.restrictions != next.restrictions || !m.continuesWith(next) || len(m.snapshot.Peers) != len(next.snapshot.Peers) {
 		return false
 	}

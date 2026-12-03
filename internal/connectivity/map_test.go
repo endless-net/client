@@ -200,6 +200,40 @@ func TestVerifierAuthenticatesSubjectDirectionExpiryAndProtectsSnapshot(t *testi
 	}
 }
 
+func TestOfflineDirectoryPeerHasNoTransportAuthority(t *testing.T) {
+	f, _, clock, lease, cancel := leaseFixture(t, time.Minute)
+	defer cancel()
+	f.config.IndependentGrantExpiry = true
+	verifier, err := NewVerifier(f.profile, f.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &f.value.Peers[0]
+	p.Endpoint, p.EndpointGeneration, p.EndpointExpiresAt, p.Status = "", 0, nil, "offline"
+	end := f.now.Add(10 * time.Second)
+	p.ACLGrants[0].ValidUntil, p.IngressACLGrants = &end, nil
+	m, err := verifier.Verify(context.Background(), f.sign(t, nil, f.now), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.Confirm(m); err != nil {
+		t.Fatal(err)
+	}
+	rows := m.OfflinePeers(lease, f.now)
+	active, err := m.TransportSnapshot()
+	if err != nil || len(rows) != 1 || rows[0].ID != p.ID || rows[0].Address != "100.70.0.2" || len(active.Peers) != 0 || lease.AllowsPeerPath(m, p.ID) {
+		t.Fatalf("unexpected directory or transport: rows=%v peers=%v err=%v", rows, active.Peers, err)
+	}
+	guards := m.WithOfflineRouteGuards(active).Peers
+	if len(guards) != 1 || guards[0].AllowedIPs[0] != "100.70.0.2/32" || len(guards[0].ACLGrants)+len(guards[0].IngressACLGrants) != 0 || guards[0].PublicKey != "" {
+		t.Fatal(guards)
+	}
+	clock.advance(10*time.Second, 10*time.Second)
+	if len(m.OfflinePeers(lease, end)) != 0 {
+		t.Fatal("expired directory grant remained visible")
+	}
+}
+
 func TestResyncAcceptsOtherPeerWhileEndpointExpiresDuringTrustFetch(t *testing.T) {
 	f := newMapFixture(t)
 	v, err := NewVerifier(f.profile, f.config)
