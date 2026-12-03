@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/endless-net/client/internal/enrollment"
+	"github.com/endless-net/client/internal/managedsettings"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 )
 
@@ -192,9 +193,34 @@ func endpointRequestUpdate(before, after *ConnectionState) bool {
 	return true
 }
 
+// AccountPolicySnapshot preserves local preference locks while the live session
+// is unavailable. Only a fresh signed map can authorize network traffic.
+type AccountPolicySnapshot struct {
+	AccountID, NetworkID, NodeID          string
+	AllowInbound, AcceptDNS, AcceptRoutes managedsettings.AccountValue
+}
+
+func (p Profile) LastAccountSettings() map[managedsettings.Key]managedsettings.AccountValue {
+	if p.Attempt == nil || p.Connection == nil || p.Connection.MapCursor == nil {
+		return nil
+	}
+	policy := p.Connection.MapCursor.AccountPolicy
+	if policy.AccountID == "" || policy.AccountID != p.Attempt.AccountID || policy.NetworkID != p.Attempt.NetworkID || policy.NodeID != p.Attempt.NodeID {
+		return nil
+	}
+	fields := map[managedsettings.Key]managedsettings.AccountValue{}
+	for k, v := range map[managedsettings.Key]managedsettings.AccountValue{managedsettings.AllowInbound: policy.AllowInbound, managedsettings.AcceptDNS: policy.AcceptDNS, managedsettings.AcceptRoutes: policy.AcceptRoutes} {
+		if v.PolicyID != "" {
+			fields[k] = v
+		}
+	}
+	return fields
+}
+
 // MapCursor is an anti-rollback high-water mark, not a cached access grant.
 // Restart still requires a fresh authenticated map before enabling traffic.
 type MapCursor struct {
+	AccountPolicy       AccountPolicySnapshot           `json:",omitzero"`
 	MetricsUntil        time.Time                       `json:",omitzero"`
 	ClientSettings      coordinator.MapClientSettings   `json:",omitzero"`
 	WindowsUpdatePolicy coordinator.WindowsUpdatePolicy `json:",omitzero"`
@@ -235,7 +261,7 @@ func cursorUpdate(before, after *MapCursor) bool {
 		return false
 	}
 	if before.PayloadHash == after.PayloadHash {
-		if old != next || settings != previous || !before.MetricsUntil.IsZero() && !before.MetricsUntil.Equal(after.MetricsUntil) {
+		if before.AccountPolicy != after.AccountPolicy || old != next || settings != previous || !before.MetricsUntil.IsZero() && !before.MetricsUntil.Equal(after.MetricsUntil) {
 			return false
 		}
 		return before.Revision == after.Revision && before.IssuedAt.Equal(after.IssuedAt)
@@ -247,7 +273,7 @@ func sameCursor(before, after *MapCursor) bool {
 	if before == nil || after == nil {
 		return before == nil && after == nil
 	}
-	return before.MetricsUntil.Equal(after.MetricsUntil) && before.ClientSettings == after.ClientSettings && before.WindowsUpdatePolicy == after.WindowsUpdatePolicy && before.Revision == after.Revision && before.PayloadHash == after.PayloadHash && before.IssuedAt.Equal(after.IssuedAt)
+	return before.AccountPolicy == after.AccountPolicy && before.MetricsUntil.Equal(after.MetricsUntil) && before.ClientSettings == after.ClientSettings && before.WindowsUpdatePolicy == after.WindowsUpdatePolicy && before.Revision == after.Revision && before.PayloadHash == after.PayloadHash && before.IssuedAt.Equal(after.IssuedAt)
 }
 
 func (c *ConnectionState) AcceptIntent(intent DesiredIntent, now time.Time) (bool, error) {

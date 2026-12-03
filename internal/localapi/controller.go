@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/fileexchange"
 	"github.com/endless-net/client/internal/localipc"
+	"github.com/endless-net/client/internal/remotechannel"
 	"github.com/endless-net/client/internal/state"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -37,6 +39,9 @@ type Runner interface {
 
 type Config struct {
 	StartSharedFile                       func(context.Context, localipc.Principal, state.Profile, *clientv0.StartSharedFileOperationRequest) (*clientv0.SharedFileResult, error)
+	RemoteAccess                          RemoteAccessControl
+	RemotePeerDial                        remotechannel.PeerDial
+	RemotePaths                           connectivity.RemotePaths
 	FileGrants                            FolderGrants
 	BrowseFolder                          func(context.Context, state.Profile, *clientv0.ListSharedFolderEntriesRequest) (*clientv0.ListSharedFolderEntriesResponse, error)
 	OpenSharedRoot                        func(context.Context, localipc.Principal, string) (*fileexchange.Directory, error)
@@ -47,6 +52,7 @@ type Config struct {
 	FilePeerAvailable                     func(state.Profile, string) bool
 	NotifyFileSend                        func()
 	NotifyFileReceipt                     func()
+	Managed                               *ManagedBackend
 	RecentLogs                            func(before uint64, limit int) ([]RecentLog, error)
 	LogPageKey                            [32]byte
 	LogResponseBytes                      int
@@ -72,6 +78,8 @@ type Config struct {
 }
 
 type Controller struct {
+	remoteMu      sync.Mutex
+	remoteStreams map[string]localRemoteStream
 	clientv0.UnimplementedClientServiceServer
 	store  *state.Store
 	runner Runner
@@ -101,6 +109,9 @@ func clearProfileKeys(s state.State) {
 
 func New(store *state.Store, runner Runner, config Config) (*Controller, error) {
 	if config.RecentLogs != nil && (config.LogPageKey == [32]byte{} || config.LogResponseBytes <= 0) {
+		return nil, state.ErrCorrupt
+	}
+	if config.Managed != nil && (config.Managed.WithSession == nil || config.Managed.Read == nil || (config.Managed.Scope != clientv0.DevicePolicyScope_DEVICE_POLICY_SCOPE_WINDOWS_MACHINE && config.Managed.Scope != clientv0.DevicePolicyScope_DEVICE_POLICY_SCOPE_ANDROID_WORK_PROFILE)) {
 		return nil, state.ErrCorrupt
 	}
 	if config.SessionLogins != nil && config.MaxSessionLogins <= 0 {
@@ -265,6 +276,24 @@ func (c *Controller) runtimeInfo(ctx context.Context, p localipc.Principal) (*cl
 		access = clientv0.Access_ACCESS_ADMINISTRATOR
 	}
 	capabilities := enrollmentCapabilities(s, p, c.config.Build.Platform)
+	if _, ok := c.remoteDevice(); ok {
+		restriction := &clientv0.Restriction{Availability: clientv0.Availability_AVAILABILITY_AVAILABLE}
+		if s.OwnerSID != p.SID {
+			restriction = &clientv0.Restriction{Availability: clientv0.Availability_AVAILABILITY_PERMISSION_REQUIRED, ReasonKey: "client.owner.required", ActionOwner: clientv0.ActionOwner_ACTION_OWNER_USER}
+		}
+		for _, capability := range []clientv0.Capability{clientv0.Capability_CAPABILITY_REMOTE_SSH, clientv0.Capability_CAPABILITY_REMOTE_RDP} {
+			capabilities = append(capabilities, &clientv0.CapabilityStatus{Capability: capability, Restriction: restriction, Platform: c.config.Build.Platform})
+		}
+	}
+	if c.config.Managed != nil {
+		restriction := &clientv0.Restriction{Availability: clientv0.Availability_AVAILABILITY_AVAILABLE}
+		if s.OwnerSID != p.SID {
+			restriction = &clientv0.Restriction{Availability: clientv0.Availability_AVAILABILITY_PERMISSION_REQUIRED, ReasonKey: "client.owner.required", ActionOwner: clientv0.ActionOwner_ACTION_OWNER_USER}
+		}
+		for _, capability := range []clientv0.Capability{clientv0.Capability_CAPABILITY_PREFERENCES, clientv0.Capability_CAPABILITY_MANAGED_SETTINGS} {
+			capabilities = append(capabilities, &clientv0.CapabilityStatus{Capability: capability, Restriction: restriction, Platform: c.config.Build.Platform})
+		}
+	}
 	if c.config.SessionLogins != nil {
 		restriction := &clientv0.Restriction{Availability: clientv0.Availability_AVAILABILITY_PERMISSION_REQUIRED, ReasonKey: "client.owner.required", ActionOwner: clientv0.ActionOwner_ACTION_OWNER_USER}
 		if s.OwnerSID != "" && s.OwnerSID == p.SID {

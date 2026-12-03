@@ -15,6 +15,7 @@ import (
 )
 
 type WindowsConnectionConfig struct {
+	managed                                                                 *windowsManagedSettings
 	Logger                                                                  *slog.Logger
 	ClientVersion                                                           string
 	Verifier                                                                connectivity.VerifierConfig
@@ -53,7 +54,14 @@ func NewWindowsConnectionFactory(store *state.Store, transport *connectivity.Tra
 		return underlayEndpoint(c.Endpoint, c.Native.MaxInventoryRows, c.Native.MaxInterfaces)
 	}
 	f.makeNative = func(ctx context.Context, profile string, generation uint64) (nativeConnectionSession, error) {
-		return dataplane.NewWindowsSession(ctx, store, c.Verifier.Clock, profile, generation, c.Native, resources)
+		session, err := dataplane.NewWindowsSession(ctx, store, c.Verifier.Clock, profile, generation, c.Native, resources)
+		if err != nil {
+			return nil, err
+		}
+		if c.managed != nil {
+			c.managed.bind(session)
+		}
+		return session, nil
 	}
 	f.cleanup = func(ctx context.Context, profile string) error {
 		value, err := store.Load(ctx)

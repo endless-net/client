@@ -20,6 +20,7 @@ import (
 
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/enrollment"
+	"github.com/endless-net/client/internal/managedsettings"
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	signing "github.com/endless-net/signing/api/contract"
@@ -47,6 +48,7 @@ var (
 )
 
 type VerifierConfig struct {
+	ManagedSettings, MobileManagedSettings bool
 	// OnStreamResponse observes liveness only after receipt of a verified control record.
 	OnMetricsConsent                                 func(context.Context, string, uint64, state.MapCursor, time.Time)
 	OnStreamResponse                                 func(received time.Time, idleTimeout time.Duration)
@@ -168,6 +170,8 @@ func (v *Verifier) currentTrust(parent context.Context) (mapTrust, error) {
 // Map is immutable verified input. Its cursor may be durably recorded before
 // application, but it is never restored as authority after a daemon restart.
 type Map struct {
+	accountPolicy   state.AccountPolicySnapshot
+	restrictions    managedsettings.Restrictions
 	signals         *DirectSignals
 	access          *deviceSession
 	candidateNonce  string
@@ -185,6 +189,16 @@ type Map struct {
 
 func (Map) String() string   { return "[verified connectivity map]" }
 func (Map) GoString() string { return "[verified connectivity map]" }
+
+// WithRestrictions attaches local enforcement inputs without altering signed data.
+func (m Map) WithRestrictions(r managedsettings.Restrictions) Map { m.restrictions = r; return m }
+func (m Map) Restrictions() managedsettings.Restrictions          { return m.restrictions }
+func (m Map) AccountSettings(mobile bool) (map[managedsettings.Key]managedsettings.AccountValue, error) {
+	if m.snapshot.MapSignature == nil {
+		return nil, ErrMap
+	}
+	return managedsettings.AccountSettings(m.snapshot.Network.ClientPolicy, mobile)
+}
 
 func (m Map) Denied() bool { return m.denied }
 
@@ -211,6 +225,7 @@ func (m Map) Cursor() state.MapCursor {
 		return state.MapCursor{}
 	}
 	cursor := state.MapCursor{Revision: m.snapshot.Revision, PayloadHash: m.snapshot.MapSignature.PayloadHash, IssuedAt: m.snapshot.MapSignature.IssuedAt}
+	cursor.AccountPolicy = m.accountPolicy
 	if settings := m.snapshot.Network.ClientSettings; settings != nil {
 		cursor.ClientSettings = *settings
 	}
@@ -399,6 +414,16 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 		servicePeers = servicePeerAuthorities(*value)
 	}
 	m := Map{servicePeers: servicePeers, snapshot: *value, profileID: v.profileID, anchorID: v.anchorID, generation: v.generation, denied: denied, verified: sample, timeProof: timeProof}
+	if value.Network.ClientPolicy != nil {
+		fields, err := m.AccountSettings(v.config.MobileManagedSettings)
+		if err != nil {
+			return empty, ErrMapProfile
+		}
+		if len(fields) > 0 {
+			m.accountPolicy = state.AccountPolicySnapshot{AccountID: v.account, NetworkID: v.network, NodeID: v.node,
+				AllowInbound: fields[managedsettings.AllowInbound], AcceptDNS: fields[managedsettings.AcceptDNS], AcceptRoutes: fields[managedsettings.AcceptRoutes]}
+		}
+	}
 	if replay {
 		return m, ErrReplay
 	}
@@ -430,7 +455,7 @@ func wireGuardKey(value string) bool {
 
 func (v *Verifier) profile(value coordinator.NetworkMapSnapshot, now time.Time, denied bool) error {
 	n := value.Network
-	if !validSTUNEndpoints(value.STUNEndpoints) || n.IPv6CIDR != "" || len(n.DNS) != 0 || n.ClientPolicy != nil || len(n.SharePeerGrants) != 0 || value.Node.AssignedIPv6 != "" || len(value.Node.AdvertisedIPs) != 0 || len(value.Peers) > v.config.MaxPeers {
+	if !validSTUNEndpoints(value.STUNEndpoints) || n.IPv6CIDR != "" || len(n.DNS) != 0 || n.ClientPolicy != nil && !v.config.ManagedSettings || len(n.SharePeerGrants) != 0 || value.Node.AssignedIPv6 != "" || len(value.Node.AdvertisedIPs) != 0 || len(value.Peers) > v.config.MaxPeers {
 		return ErrMap
 	}
 	if len(n.Applications) > 0 {

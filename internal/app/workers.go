@@ -31,6 +31,7 @@ type Workers struct {
 	ipc, enrollment, connection func(context.Context) error
 	sessionLogin                func(context.Context) error
 	fileReceipts                func(context.Context) error
+	remoteTarget                func(context.Context) error
 	fileTransfers               func(context.Context) error
 	shutdown                    fx.Shutdowner
 	signals                     *Signals
@@ -91,6 +92,9 @@ func (w *Workers) start(ctx context.Context) error {
 	}
 	if w.fileTransfers != nil {
 		loops = append(loops, workerLoop{"file_transfers", w.fileTransfers})
+	}
+	if w.remoteTarget != nil {
+		loops = append(loops, workerLoop{"remote_target", w.remoteTarget})
 	}
 	joined.Add(len(loops))
 	for _, worker := range loops {

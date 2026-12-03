@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"slices"
 	"sort"
 
 	"github.com/endless-net/client/internal/connectivity"
@@ -62,7 +63,13 @@ func PrepareIPPlan(m connectivity.Map, adapterID string, luid uint64, metric uin
 	if err != nil || m.Denied() {
 		return IPPlan{}, ErrConfiguration
 	}
-	return ipPlan(snapshot, adapterID, luid, metric, maxPeers)
+	plan, err := ipPlan(snapshot, adapterID, luid, metric, maxPeers)
+	if err == nil && m.Restrictions().DeclineRoutes {
+		plan.routes = slices.DeleteFunc(plan.routes, func(row winipcfg.MibIPforwardRow2) bool { return plan.resources[row.DestinationPrefix.Prefix()] })
+		plan.resources = nil
+		plan.exit = false
+	}
+	return plan, err
 }
 
 func ipPlan(m coordinator.NetworkMapSnapshot, adapterID string, luid uint64, metric uint32, maxPeers int) (IPPlan, error) {

@@ -12,7 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// Upgrade directly preserves v1–v9 data in v10 before startup Load.
+// Upgrade directly preserves v1–v10 data in v11 before startup Load.
 // It neither initializes missing state nor repairs unknown/corrupt state. The
 // protected backend uses the same installation/DPAPI binding and atomic Replace;
 // a lost Replace ACK remains uncertain and must be resolved by a fresh read.
@@ -42,7 +42,13 @@ func (s *Store) Upgrade(parent context.Context) error {
 		if value.Version < 5 && len(value.BootstrapCheckpoints) != 0 {
 			return ErrCorrupt
 		}
+		if value.Version < 11 && value.DevicePolicy != nil {
+			return ErrCorrupt
+		}
 		for id, profile := range value.Profiles {
+			if value.Version < 11 && profile.Preferences != nil {
+				return ErrCorrupt
+			}
 			if value.Version < 6 && profile.DefaultTarget != nil {
 				return ErrCorrupt
 			}

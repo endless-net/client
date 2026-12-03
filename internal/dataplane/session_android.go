@@ -20,6 +20,7 @@ import (
 // actor. The caller must own the OS VPN and the active local connection intent.
 type AndroidRelayConfig struct {
 	Preferences   *state.Store
+	Managed       *androidvpn.InboundPolicy
 	MTU           int
 	Clock         connectivity.Clock
 	Relay         RelayConfig
@@ -99,6 +100,9 @@ func OpenAndroidRelay(
 		return fail(err)
 	}
 	session.filtered = filtered
+	if err := filtered.BindPolicy(config.Managed, value); err != nil {
+		return fail(err)
+	}
 	maxPeers := resources.budget.maxPeers
 	session.packet, err = newPacketSwitch(ctx, filtered, session.lease, value, config.MTU, maxPeers)
 	if err != nil {
@@ -211,6 +215,9 @@ func (s *AndroidRelay) Close() error {
 		s.stop()
 		if s.lease != nil {
 			s.lease.Revoke()
+		}
+		if s.filtered != nil {
+			s.filtered.DropPolicy()
 		}
 		if s.supervisor != nil {
 			s.supervisor.Close()

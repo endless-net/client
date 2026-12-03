@@ -4,8 +4,13 @@ package dataplane
 
 import (
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/state"
 	"google.golang.org/protobuf/proto"
 )
+
+func (s *WindowsSession) RemotePeer(p state.Profile, ref connectivity.RemotePeerSelector) (connectivity.RemotePeerPath, bool) {
+	return s.observed.Load().remotePeer(p, ref)
+}
 
 func (s *WindowsSession) publishAppliedView() {
 	s.observed.Store(&appliedView{s.current, s.engine, s.packets, s.supervisor})

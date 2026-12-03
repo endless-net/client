@@ -188,6 +188,9 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 	if err != nil {
 		return err
 	}
+	if value.Restrictions().BlockInbound {
+		policy.remoteIngress = nil
+	}
 	// Keep old destination guards through route removal. There is no interval
 	// during which a protected address can fall through to a foreign route.
 	steps.Next("plan_routes")
@@ -802,6 +805,10 @@ func (s *LinuxSession) AdvertisementSignal() <-chan struct{} { return s.advertis
 func (s *LinuxSession) MapEpoch(m connectivity.Map) uint64   { return s.lease.MapEpoch(m) }
 func (s *LinuxSession) BlockSource() uint64                  { return s.lease.BlockSource() }
 func (s *LinuxSession) RevokeSource()                        { s.lease.Revoke(); s.cancel() }
+
+func (s *LinuxSession) RemotePeer(p state.Profile, ref connectivity.RemotePeerSelector) (connectivity.RemotePeerPath, bool) {
+	return s.observed.Load().remotePeer(p, ref)
+}
 
 func (s *LinuxSession) ConnectionLocal() connectivity.LocalObservation {
 	if !s.mu.TryLock() {

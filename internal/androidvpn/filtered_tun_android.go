@@ -10,9 +10,10 @@ import (
 // FilteredTunnel applies the Android userspace permissions at the OS boundary.
 type FilteredTunnel struct {
 	*Tunnel
-	mu     sync.Mutex
-	filter *DatagramFilter
-	clock  connectivity.Clock
+	mu      sync.Mutex
+	filter  *DatagramFilter
+	managed *InboundPolicy
+	clock   connectivity.Clock
 }
 
 var _ tun.Device = (*FilteredTunnel)(nil)
@@ -33,8 +34,29 @@ func (t *FilteredTunnel) UpdateMap(value connectivity.Map, lease *connectivity.L
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	filter, err := NewDatagramFilter(value, lease)
+	if err == nil {
+		err = t.managed.Attach(filter, value)
+	}
+	if err != nil {
+		t.managed.Detach(t.filter)
+		t.filter = nil
+		return err
+	}
 	t.filter = filter
 	return err
+}
+
+func (t *FilteredTunnel) BindPolicy(policy *InboundPolicy, value connectivity.Map) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.managed = policy
+	return policy.Attach(t.filter, value)
+}
+
+func (t *FilteredTunnel) DropPolicy() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.managed.Detach(t.filter)
 }
 
 func (t *FilteredTunnel) allowed(payload []byte, outbound bool) bool {

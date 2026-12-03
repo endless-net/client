@@ -33,7 +33,7 @@ func run() error {
 		return err
 	}
 	if len(os.Args) == 2 && (os.Args[1] == "--help" || os.Args[1] == "help") {
-		_, err := fmt.Fprintln(os.Stdout, "endlessnet status — состояние службы и соединения\nendlessnet down — отключить туннель, сохранив регистрацию\nendlessnet up — войти в EndlessNet и подключиться\nendlessnet enroll ACCOUNT NETWORK — подать заявку на регистрацию сервера; ключ читается из файла или канала через stdin"+platformHelp)
+		_, err := fmt.Fprintln(os.Stdout, "endlessnet status — состояние службы и соединения\nendlessnet down — отключить туннель, сохранив регистрацию\nendlessnet up — войти в EndlessNet и подключиться\nendlessnet enroll ACCOUNT NETWORK — подать заявку на регистрацию сервера; ключ читается из файла или канала через stdin\nendlessnet settings [--refresh | set КЛЮЧ true/false | reset КЛЮЧ] — показать или изменить настройки профиля"+platformHelp)
 		if err == nil {
 			_, err = fmt.Fprintln(os.Stdout, headless.FileHelp)
 			if err == nil {
@@ -45,7 +45,8 @@ func run() error {
 	enroll := len(os.Args) == 4 && os.Args[1] == "enroll"
 	files := len(os.Args) >= 2 && os.Args[1] == "files"
 	folders := len(os.Args) >= 2 && os.Args[1] == "folders"
-	if !files && !folders && !enroll && (len(os.Args) != 2 || (os.Args[1] != "up" && os.Args[1] != "status" && os.Args[1] != "down")) {
+	settings := len(os.Args) >= 2 && os.Args[1] == "settings"
+	if !files && !folders && !settings && !enroll && (len(os.Args) != 2 || (os.Args[1] != "up" && os.Args[1] != "status" && os.Args[1] != "down")) {
 		return fmt.Errorf("использование команды описано в endlessnet --help")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -73,6 +74,9 @@ func run() error {
 	}
 	if files {
 		return headless.Files(ctx, client, os.Args[2:], os.Stdout)
+	}
+	if settings {
+		return headless.Settings(ctx, client, os.Args[2:], os.Stdout)
 	}
 	if enroll {
 		info, err := os.Stdin.Stat()

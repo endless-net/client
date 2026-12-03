@@ -29,6 +29,29 @@ type DNSRoutes struct {
 	source   DNSFilterSource
 }
 
+// PrivateGuards retains only protected names. Empty local zones answer
+// negatively and cannot dispatch a query to a network or physical resolver.
+func (r DNSRoutes) PrivateGuards(config *coordinator.DNSConfig) DNSRoutes {
+	blocked := DNSRoutes{zones: make(map[string][]netip.Addr), local: make(map[string]localDNSZone), services: make(map[string][]serviceAddress)}
+	guard := func(name string) {
+		if domain, ok := dnsDomain(name); ok {
+			blocked.zones[domain] = nil
+			blocked.local[domain] = localDNSZone{}
+		}
+	}
+	for zone := range r.zones {
+		guard(zone)
+	}
+	for _, name := range config.SearchDomains {
+		guard(name)
+	}
+	guard(config.Suffix)
+	for name := range r.services {
+		blocked.services[name] = []serviceAddress{}
+	}
+	return blocked
+}
+
 func dnsDomain(raw string) (string, bool) {
 	name := strings.TrimSuffix(raw, ".")
 	if len(name) > 253 {

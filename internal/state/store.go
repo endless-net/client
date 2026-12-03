@@ -99,6 +99,7 @@ func (p Profile) DeniedJoinReceipt() DeniedJoin {
 type Profile struct {
 	FolderMutations                map[string]FolderMutation    `json:",omitempty"`
 	SharedFiles                    map[string]SharedFileCommand `json:",omitempty"`
+	RemoteViews                    map[string]RemoteView        `json:",omitempty"`
 	IncomingFiles                  map[string]FileReceipt       `json:",omitempty"`
 	OutgoingFiles                  map[string]FileSend          `json:",omitempty"`
 	SharedRoots                    map[string]FolderRoot        `json:",omitempty"`
@@ -142,6 +143,7 @@ type BootstrapCheckpoint struct {
 }
 
 type State struct {
+	DevicePolicy         *managedsettings.Receipt `json:",omitempty"`
 	Version              uint32
 	BootstrapCheckpoints map[string]BootstrapCheckpoint `json:",omitempty"`
 	// Stable local installation binding, distinct from the per-start IPC
@@ -156,12 +158,15 @@ type State struct {
 }
 
 const (
-	CurrentVersion uint32 = 10
+	CurrentVersion uint32 = 11
 	MaxPlainBytes         = 64 << 20
 	MaxCipherBytes        = MaxPlainBytes + (1 << 20)
 )
 
 func (s State) Validate(installation string) error {
+	if !s.DevicePolicy.Valid() {
+		return ErrCorrupt
+	}
 	if s.Version != CurrentVersion || !validID(s.InstallationID) || s.InstallationID != installation || s.Revision == 0 || (len(s.Profiles) == 0) != (s.OwnerSID == "") {
 		return ErrCorrupt
 	}
@@ -205,6 +210,9 @@ func (s State) Validate(installation string) error {
 			return ErrCorrupt
 		}
 		if validateRevocations(s.OwnerSID, p) != nil {
+			return ErrCorrupt
+		}
+		if !validRemoteViews(p) {
 			return ErrCorrupt
 		}
 		if validateConnection(p) != nil {
@@ -513,6 +521,11 @@ func (s *Store) update(ctx context.Context, expected *uint64, change func(*State
 			}
 			if !validFileUpdate(p, next) || !validSendUpdate(p, next) || !validRootUpdate(p, next) || !validSharedFileUpdate(p, next) || !validFolderMutationUpdate(p, next) || len(p.FileTLSSeed) != 0 && !bytes.Equal(p.FileTLSSeed, next.FileTLSSeed) {
 				return ErrCorrupt
+			}
+			for attempt, old := range p.RemoteViews {
+				if current, exists := next.RemoteViews[attempt]; exists && current != old {
+					return ErrCorrupt
+				}
 			}
 			if defaultTargetUpdate(p, next) != nil {
 				return ErrCorrupt

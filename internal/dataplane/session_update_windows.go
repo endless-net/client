@@ -216,8 +216,6 @@ func (s *WindowsSession) retainedPlan(ctx context.Context, m connectivity.Map, j
 // may run concurrently and revokes the Lease before waiting for either method.
 // Unchanged peers retain their actual WG objects and established sessions.
 func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (err error) {
-	steps := diagnostics.Start(parent, "map.refresh", "preflight", "generation", s.generation, "network_revision", m.Cursor().Revision.Network)
-	defer func() { steps.End(err) }()
 	if m.Denied() {
 		s.lease.Revoke()
 	}
@@ -229,17 +227,36 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 	if s.stopped || s.engine == nil {
 		return ErrClosed
 	}
+	if s.config.ManagedSettings && m.CandidateSerial() == 0 {
+		m, err = s.managedMap(parent, m)
+		if err != nil {
+			return s.failUpdate(err)
+		}
+	}
+	return s.refreshLocked(parent, m, false)
+}
+
+func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Map, localChange bool) (err error) {
+	steps := diagnostics.Start(parent, "map.refresh", "preflight", "generation", s.generation, "network_revision", m.Cursor().Revision.Network)
+	defer func() { steps.End(err) }()
+	if s.stopped || s.engine == nil {
+		return ErrClosed
+	}
 	if m.CandidateSerial() != 0 {
 		if m.Cursor() == s.current.Cursor() && s.supervisor != nil {
 			s.supervisor.Update(m)
 		}
 		return nil
 	}
-	if m.Cursor() == s.current.Cursor() {
+	if !localChange && m.Cursor() == s.current.Cursor() {
 		return connectivity.ErrReplay
 	}
 	sourceEpoch := s.sourceEpoch(parent)
-	s.lease.PauseForApply(m)
+	if localChange {
+		s.lease.PausePackets(true)
+	} else {
+		s.lease.PauseForApply(m)
+	}
 	defer func() {
 		if err != nil {
 			err = s.failUpdate(err)
@@ -256,15 +273,17 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 		return err
 	}
 	defer clear(p.Keys.WireGuardPrivate)
-	steps.Next("persist_cursor")
-	if err := connectivity.PersistCursor(ctx, s.store, s.generation, m); err != nil {
-		return err
+	if !localChange {
+		steps.Next("persist_cursor")
+		if err := connectivity.PersistCursor(ctx, s.store, s.generation, m); err != nil {
+			return err
+		}
+		steps.Next("confirm_lease")
+		if err := s.lease.Confirm(m); err != nil {
+			return err
+		}
 	}
-	steps.Next("confirm_lease")
-	if err := s.lease.Confirm(m); err != nil {
-		return err
-	}
-	if s.current.SameTunnelConfiguration(m) && s.directAssignmentsCurrent(m) {
+	if !localChange && s.current.SameTunnelConfiguration(m) && s.directAssignmentsCurrent(m) {
 		steps.Next("refresh_paths")
 		if err := s.refreshObservedPaths(ctx, m, p.Keys.WireGuardPrivate, true); err != nil {
 			return err
@@ -283,16 +302,19 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 			if err != nil {
 				return err
 			}
-			if snapshot.Network.DNSConfig != nil && snapshot.Network.DNSConfig.PublicFilter != nil && dnsFilterPlatform() {
+			if !m.Restrictions().DeclineDNS && snapshot.Network.DNSConfig != nil && snapshot.Network.DNSConfig.PublicFilter != nil && dnsFilterPlatform() {
 				if err := s.effectiveDNS(ctx, nil, s.dns); err != nil {
 					s.finishDNS(s.beginDNS(snapshot), false, err)
 					return err
 				}
 			}
 			s.dns.proxy.unconfirmed.Store(false)
+			if m.Restrictions().DeclineDNS {
+				routes = routes.PrivateGuards(connectivity.MapDNSConfig(snapshot))
+			}
 			s.dns.proxy.routes.Store(&routes)
 			s.dns.authority.Store(&m)
-			s.finishDNS(s.beginDNS(snapshot), false, nil)
+			s.finishDNS(s.beginDNS(snapshot), m.Restrictions().DeclineDNS, nil)
 		}
 		return s.finishMapRefresh(ctx, m, sourceEpoch)
 	}
@@ -456,6 +478,15 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 		return err
 	}
 	s.policy = plan
+	if localChange {
+		s.current = m
+		if err := s.scheduleGrantExpiry(ctx); err != nil {
+			return err
+		}
+		s.publishAppliedView()
+		s.lease.PausePackets(false)
+		return nil
+	}
 	return s.finishMapRefresh(ctx, m, sourceEpoch)
 }
 
@@ -520,6 +551,9 @@ func (s *WindowsSession) refreshObservedPaths(ctx context.Context, m connectivit
 	paths, err := observedResourcePaths(snapshot, s.resourceEvidence, sample)
 	if err != nil {
 		return err
+	}
+	if m.Restrictions().DeclineRoutes {
+		paths = nil
 	}
 	if err := s.packets.updatePaths(m, paths); err != nil {
 		return err

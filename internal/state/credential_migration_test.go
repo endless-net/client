@@ -92,3 +92,31 @@ func TestV9UpgradeDropsObsoleteSecretsAndPreservesRegisteredDevice(t *testing.T)
 		}
 	}
 }
+
+func TestV10UpgradeLeavesManagedSettingsUnassigned(t *testing.T) {
+	store, backend, _ := registeredStateFixture(t)
+	before, err := store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	before.Version = 10
+	raw, err := json.Marshal(before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend.data, err = store.protector.Seal(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Upgrade(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	after, err := store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Version != CurrentVersion || after.Revision != before.Revision+1 || after.DevicePolicy != nil ||
+		!reflect.DeepEqual(before.Profiles, after.Profiles) || after.InstallationID != before.InstallationID {
+		t.Fatal("upgrade lost a profile or invented a managed assignment")
+	}
+}

@@ -20,6 +20,7 @@ import (
 	"go4.org/netipx"
 
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/managedsettings"
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	"github.com/google/uuid"
@@ -104,8 +105,8 @@ func PrepareFilterPlan(ctx context.Context, m connectivity.Map, sessionID string
 	if ctx.Err() != nil {
 		return FilterPlan{}, ctx.Err()
 	}
-	plan, err := filterPlan(snapshot, sessionID, luid, index, maxGrants, maxProtected, offline)
-	if err != nil || len(plan.exitGroups) == 0 {
+	plan, err := restrictedFilterPlan(snapshot, sessionID, luid, index, maxGrants, maxProtected, offline, m.Restrictions())
+	if err != nil || len(snapshot.Peers) == 0 && len(plan.exitGroups) == 0 {
 		return plan, err
 	}
 	executable, err := os.Executable()
@@ -116,10 +117,18 @@ func PrepareFilterPlan(ctx context.Context, m connectivity.Map, sessionID string
 	if err != nil {
 		return FilterPlan{}, err
 	}
+	plan, err = plan.withRemoteTransport(app, snapshot, offline, m.Restrictions().BlockInbound)
+	if err != nil || len(plan.exitGroups) == 0 {
+		return plan, err
+	}
 	return plan.withExitTransport(app)
 }
 
 func filterPlan(m coordinator.NetworkMapSnapshot, sessionID string, luid uint64, index uint32, maxGrants, maxProtected int, offline bool) (FilterPlan, error) {
+	return restrictedFilterPlan(m, sessionID, luid, index, maxGrants, maxProtected, offline, managedsettings.Restrictions{})
+}
+
+func restrictedFilterPlan(m coordinator.NetworkMapSnapshot, sessionID string, luid uint64, index uint32, maxGrants, maxProtected int, offline bool, restrictions managedsettings.Restrictions) (FilterPlan, error) {
 	session, err := uuid.Parse(sessionID)
 	if err != nil || session.String() != sessionID || session == uuid.Nil || luid == 0 || index == 0 || maxGrants <= 0 || maxProtected <= 0 {
 		return FilterPlan{}, ErrConfiguration
@@ -172,6 +181,9 @@ func filterPlan(m coordinator.NetworkMapSnapshot, sessionID string, luid uint64,
 			{peer.ACLGrants, wf.LayerALEAuthConnectV4, remote.String(), wf.FieldIPRemotePort},
 			{peer.IngressACLGrants, wf.LayerALEAuthRecvAcceptV4, local.String() + "/32", wf.FieldIPLocalPort},
 		} {
+			if direction.layer == wf.LayerALEAuthRecvAcceptV4 && restrictions.BlockInbound {
+				continue
+			}
 			for _, grant := range direction.grants {
 				if len(grant.DestinationCIDRs) != 1 || grant.DestinationCIDRs[0] != direction.destination || len(grant.AllowedPorts) == 0 {
 					return FilterPlan{}, ErrConfiguration
@@ -244,7 +256,7 @@ func filterPlan(m coordinator.NetworkMapSnapshot, sessionID string, luid uint64,
 				plan.blockResource(prefix)
 			}
 		}
-		if rule.peer == "" {
+		if rule.peer == "" || restrictions.DeclineRoutes {
 			continue
 		}
 		// Emit disjoint permit prefixes. An unreachable nested resource and

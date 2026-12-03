@@ -23,7 +23,7 @@ func (m Map) continuesWith(next Map) bool {
 // SameTunnelConfiguration compares the effective data plane independently of
 // the renewed signature. Shortened deadlines still require reconciliation.
 func (m Map) SameTunnelConfiguration(next Map) bool {
-	if !m.continuesWith(next) || len(m.snapshot.Peers) != len(next.snapshot.Peers) {
+	if m.restrictions != next.restrictions || !m.continuesWith(next) || len(m.snapshot.Peers) != len(next.snapshot.Peers) {
 		return false
 	}
 	for i, peer := range m.snapshot.Peers {

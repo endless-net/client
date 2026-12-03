@@ -17,6 +17,7 @@ import (
 	"github.com/endless-net/client/internal/fileexchange"
 	"github.com/endless-net/client/internal/localapi"
 	"github.com/endless-net/client/internal/localipc"
+	"github.com/endless-net/client/internal/remotechannel"
 	"github.com/endless-net/client/internal/windowsservice"
 	signing "github.com/endless-net/signing/api/contract"
 	"go.uber.org/fx"
@@ -105,6 +106,13 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 				return err
 			}
 			driver := c.connectionDriver(clock, bootstrap)
+			var managed *localapi.ManagedBackend
+			if windowsManagedTarget() {
+				driver.managed = &windowsManagedSettings{}
+				driver.Native.ManagedSettings = true
+				driver.Verifier.ManagedSettings = true
+				managed = driver.managed.backend()
+			}
 			driver.ClientVersion = build.GetVersion()
 			driver.Verifier.OnMetricsConsent = t.Signals().observeMetricsConsent
 			driver.Logger = t.Signals().logger
@@ -144,10 +152,17 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 			if err != nil {
 				return err
 			}
+			remoteAccess, err := control.NewRemoteAccess(r.http, bootstrap, min(c.MaxRequestBytes, c.MaxResponseBytes), time.Now)
+			if err != nil {
+				return err
+			}
 			receipts := newFileReceipts(r.state.Store(), fileGrants, c.RetryInterval)
 			sources := fileexchange.NewSources(c.MaxPending, fileexchange.OpenWindowsSource)
 			transfers := newFileTransfers(r.state.Store(), fileGrants, r.connection, sources, fileexchange.OpenWindowsDestination, fileexchange.RecoverWindowsDestination, c.RetryInterval, c.MaxQueryCalls, c.MaxPending, receipts.notify)
-			r.controller, err = localapi.New(r.state.Store(), worker, localapi.Config{FileGrants: fileGrants, BrowseFolder: transfers.browseFolder, StartSharedFile: transfers.startShared, NotifyFileReceipt: receipts.notify, FileSource: sources.Bind, FileDestination: transfers.destinations.Bind, OpenSharedRoot: fileexchange.OpenWindowsSharedRoot, PublishSharedRoot: transfers.publishDirectory, RestoreSharedRoot: transfers.restoreDirectory, FilePeerAvailable: transfers.peerAvailable, NotifyFileSend: transfers.notify, RecentLogs: t.RecentLogs, LogPageKey: pageKey, LogResponseBytes: c.MaxMessageBytes, Revocations: revocations, Connections: r.connection, SessionLogins: sessionLogin, MaxSessionLogins: c.MaxPending, ConnectionClock: clock, ConnectionObservations: r.connection, SubscribeConnection: r.connection.SubscribeConnection, WatchInterval: c.PollInterval, Targets: targets, Dashboard: dashboard, TargetPageKey: pageKey, Announcements: bootstrap, RuntimeID: instance, DefaultControlOrigin: c.ControlOrigin, DefaultProfileDisplayName: c.ProfileDisplayName, ContractDigest: digest, Build: build, MaxRegistrationBytes: c.MaxRequestBytes, MaxDisplayNameBytes: c.MaxDisplayNameBytes, MaxHostnameBytes: c.MaxHostnameBytes, Now: time.Now})
+			r.controller, err = localapi.New(r.state.Store(), worker, localapi.Config{
+				RemoteAccess: remoteAccess, RemotePaths: r.connection, RemotePeerDial: remotechannel.DialCarrier,
+				FileGrants: fileGrants, BrowseFolder: transfers.browseFolder, StartSharedFile: transfers.startShared, NotifyFileReceipt: receipts.notify, FileSource: sources.Bind, FileDestination: transfers.destinations.Bind, OpenSharedRoot: fileexchange.OpenWindowsSharedRoot, PublishSharedRoot: transfers.publishDirectory, RestoreSharedRoot: transfers.restoreDirectory, FilePeerAvailable: transfers.peerAvailable, NotifyFileSend: transfers.notify, Managed: managed, RecentLogs: t.RecentLogs, LogPageKey: pageKey, LogResponseBytes: c.MaxMessageBytes, Revocations: revocations, Connections: r.connection, SessionLogins: sessionLogin, MaxSessionLogins: c.MaxPending, ConnectionClock: clock, ConnectionObservations: r.connection, SubscribeConnection: r.connection.SubscribeConnection, WatchInterval: c.PollInterval, Targets: targets, Dashboard: dashboard, TargetPageKey: pageKey, Announcements: bootstrap, RuntimeID: instance, DefaultControlOrigin: c.ControlOrigin, DefaultProfileDisplayName: c.ProfileDisplayName, ContractDigest: digest, Build: build, MaxRegistrationBytes: c.MaxRequestBytes, MaxDisplayNameBytes: c.MaxDisplayNameBytes, MaxHostnameBytes: c.MaxHostnameBytes, Now: time.Now,
+			})
 			if err != nil {
 				return err
 			}
@@ -156,9 +171,16 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 				return err
 			}
 			r.workers, err = NewWorkers(lc, shutdown, t.Signals(), r.ipc.Run, worker.Run, func(ctx context.Context) error {
-				return r.connection.RunWindows(ctx, c.MaxInventoryRows, c.MaxInterfaces)
+				run := func(ctx context.Context) error {
+					return r.connection.RunWindows(ctx, c.MaxInventoryRows, c.MaxInterfaces)
+				}
+				if managed != nil {
+					return runWithMachinePolicy(ctx, r.controller, run)
+				}
+				return run(ctx)
 			}, sessionLogin.Run)
 			if err == nil {
+				r.workers.remoteTarget = (remoteTargetServer{store: r.state.Store(), routes: r.connection, authority: remoteAccess, clock: clock, interval: c.PollInterval, capacity: c.MaxConnections}).run
 				r.workers.fileReceipts = receipts.run
 				r.workers.fileTransfers = transfers.Run
 			}

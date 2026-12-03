@@ -38,6 +38,7 @@ type linuxTransitGrant struct {
 }
 
 type linuxFilterPlan struct {
+	remoteIngress   []linuxFlowGrant
 	probes          []linuxProbeBinding
 	address         netip.Addr
 	protected       []netip.Addr
@@ -72,6 +73,9 @@ func prepareLinuxFilter(snapshot coordinator.NetworkMapSnapshot, maxGrants, maxP
 		}
 		seen[remote.Addr()] = true
 		plan.protected = append(plan.protected, remote.Addr())
+		if end, ok := extraCarrierGrant(peer.IngressACLGrants); ok {
+			plan.remoteIngress = append(plan.remoteIngress, linuxFlowGrant{source: remote.Addr(), destination: netip.PrefixFrom(local, 32), protocol: "tcp", port: int(connectivity.RemoteCarrierPort), validUntil: end})
+		}
 		for _, direction := range []struct {
 			from, to netip.Addr
 			grants   []coordinator.ACLGrant
@@ -313,6 +317,11 @@ func (p linuxFilterPlan) transaction(id linuxFilterIdentity, install bool, mode 
 	for _, prefix := range p.activeResources {
 		resources[prefix] = nil
 	}
+	if mode == linuxOnline {
+		for _, g := range p.remoteIngress {
+			p.writeHostFlow(&rules, id, table, mode, g, true)
+		}
+	}
 	for _, grant := range p.grants {
 		if _, ok := resources[grant.destination]; ok {
 			resources[grant.destination] = append(resources[grant.destination], grant)
@@ -396,6 +405,10 @@ func (p linuxFilterPlan) transaction(id linuxFilterIdentity, install bool, mode 
 }
 
 func (p linuxFilterPlan) writeFlowGrant(rules *strings.Builder, id linuxFilterIdentity, table string, mode linuxFilterMode, grant linuxFlowGrant) {
+	p.writeHostFlow(rules, id, table, mode, grant, false)
+}
+
+func (p linuxFilterPlan) writeHostFlow(rules *strings.Builder, id linuxFilterIdentity, table string, mode linuxFilterMode, grant linuxFlowGrant, remoteService bool) {
 	originalChain, originalInterface, replyChain, replyInterface := "input", "iifname", "output", "oifname"
 	if grant.egress {
 		originalChain, originalInterface, replyChain, replyInterface = replyChain, replyInterface, originalChain, originalInterface
@@ -429,6 +442,11 @@ func (p linuxFilterPlan) writeFlowGrant(rules *strings.Builder, id linuxFilterId
 		bound := fmt.Sprintf(" meta time < %d", until)
 		forward += bound
 		reply += bound
+	}
+	if remoteService {
+		// Only a listener bound on the actual overlay address by the service
+		// can admit the original flow. The private conntrack zone gates replies.
+		forward += fmt.Sprintf(" socket wildcard 0 socket mark %#x", connectivity.RemoteSocketMark)
 	}
 	original := forward + " ct direction original"
 	if grant.protocol != coordinator.ProtocolAll {

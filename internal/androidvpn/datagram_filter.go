@@ -18,12 +18,21 @@ type peerGrants struct {
 
 // DatagramFilter is owned by a serialized packet loop for one verified map.
 // A new map creates a new filter, so earlier reply state cannot create grants.
+type packetLease interface {
+	Permissions() connectivity.Permission
+	AllowsPathMap(connectivity.Map) bool
+	AllowsPeerPath(connectivity.Map, string) bool
+	GrantDeadlineCurrent(connectivity.Map, time.Time) bool
+}
+
 type DatagramFilter struct {
-	value   connectivity.Map
-	lease   *connectivity.Lease
-	local   netip.Addr
-	peers   map[netip.Addr]peerGrants
-	replies map[datagram]time.Time
+	managed              *InboundPolicy
+	accountBlocksInbound bool
+	value                connectivity.Map
+	lease                packetLease
+	local                netip.Addr
+	peers                map[netip.Addr]peerGrants
+	replies              map[datagram]time.Time
 }
 
 func NewDatagramFilter(value connectivity.Map, lease *connectivity.Lease) (*DatagramFilter, error) {
@@ -78,6 +87,9 @@ func (f *DatagramFilter) Allow(packet []byte, outbound bool, now time.Time) bool
 			delete(f.replies, d)
 		}
 		return true
+	}
+	if !outbound && (f.accountBlocksInbound || f.managed != nil && f.managed.blocked.Load()) {
+		return false
 	}
 	if !permission.NewFlows || d.protocol == 1 && d.icmpType != 8 {
 		return false

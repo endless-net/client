@@ -165,6 +165,18 @@ func (w *ConnectionWorker) ConnectionSnapshot() connectivity.Observation {
 	return v
 }
 
+func (w *ConnectionWorker) RemotePeer(p state.Profile, ref connectivity.RemotePeerSelector) (connectivity.RemotePeerPath, bool) {
+	w.mu.Lock()
+	paths, ok := w.observer.(connectivity.RemotePaths)
+	available := ok && w.running && w.view.Phase == ConnectionConnected && p.Connection != nil &&
+		w.view.Profile == p.ID && w.view.Generation == p.Connection.Generation
+	w.mu.Unlock()
+	if !available {
+		return connectivity.RemotePeerPath{}, false
+	}
+	return paths.RemotePeer(p, ref)
+}
+
 func (w *ConnectionWorker) Retryable(profile string, generation uint64) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()

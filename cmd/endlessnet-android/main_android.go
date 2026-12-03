@@ -74,6 +74,9 @@ func run() error {
 	if e = store.Initialize(ctx); e != nil && !errors.Is(e, state.ErrStale) {
 		return e
 	}
+	if e = store.Upgrade(ctx); e != nil {
+		return e
+	}
 	h := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	boot, e := control.NewVerifiedBootstrap(h, 65536, time.Now, control.EmbeddedBootstrapRoots(), store)
 	if e != nil {
@@ -123,17 +126,36 @@ func run() error {
 		return errors.New("invalid Android runtime contract identity")
 	}
 	copy(digest[:], raw)
-	c, e := localapi.New(store, worker, localapi.Config{WatchInterval: 100 * time.Millisecond, Announcements: boot, RuntimeID: uuid.NewString(), DefaultControlOrigin: "https://api.endlessnet.ru", DefaultProfileDisplayName: "EndlessNet", ContractDigest: digest, Build: &v.BuildIdentity{Version: version, Commit: commit, Platform: v.Platform_PLATFORM_ANDROID, Architecture: runtime.GOARCH}, MaxRegistrationBytes: 65536, MaxDisplayNameBytes: 128, MaxHostnameBytes: 128, Now: time.Now})
+	gate := &androidvpn.InboundPolicy{}
+	managed := androidPolicyBackend(dir, gate)
+	c, e := localapi.New(store, worker, localapi.Config{Managed: managed, WatchInterval: 100 * time.Millisecond, Announcements: boot, RuntimeID: uuid.NewString(), DefaultControlOrigin: "https://api.endlessnet.ru", DefaultProfileDisplayName: "EndlessNet", ContractDigest: digest, Build: &v.BuildIdentity{Version: version, Commit: commit, Platform: v.Platform_PLATFORM_ANDROID, Architecture: runtime.GOARCH}, MaxRegistrationBytes: 65536, MaxDisplayNameBytes: 128, MaxHostnameBytes: 128, Now: time.Now})
 	if e != nil {
 		return e
 	}
+	if managed != nil {
+		saved, err := store.Load(ctx)
+		if err != nil {
+			return err
+		}
+		p := saved.Profiles[saved.ActiveProfileID]
+		for _, profile := range saved.Profiles {
+			clear(profile.Keys.IdentityPrivate)
+			clear(profile.Keys.WireGuardPrivate)
+		}
+		if err := gate.Restore(ctx, p.Preferences, saved.DevicePolicy); err != nil {
+			return err
+		}
+		if err := c.RefreshMachine(ctx); err != nil {
+			return err
+		}
+	}
 	if mode == "settings" {
-		serveSettings(ctx, c)
+		serveSettings(ctx, c, managed != nil)
 		return nil
 	}
-	go serveSettings(ctx, c)
+	go serveSettings(ctx, c, managed != nil)
 	if mode == "connect" {
-		return connectAndroid(ctx, store, h, boot, dir, worker, digest)
+		return connectAndroid(ctx, store, h, boot, dir, worker, digest, gate, managed != nil)
 	}
 	go func() {
 		if err := worker.Run(ctx); err != nil {
@@ -183,7 +205,7 @@ func run() error {
 		}
 	}
 }
-func connectAndroid(ctx context.Context, store *state.Store, h *http.Client, boot *control.Bootstrap, dir string, worker *control.LoginWorker, digest [32]byte) error {
+func connectAndroid(ctx context.Context, store *state.Store, h *http.Client, boot *control.Bootstrap, dir string, worker *control.LoginWorker, digest [32]byte, gate *androidvpn.InboundPolicy, managed bool) error {
 	snapshot, err := store.Load(ctx)
 	if err != nil {
 		return err
@@ -215,9 +237,9 @@ func connectAndroid(ctx context.Context, store *state.Store, h *http.Client, boo
 	if err != nil {
 		return err
 	}
-	vc := connectivity.VerifierConfig{IndependentGrantExpiry: true, Announcements: boot, Clock: clock, Now: time.Now, CallTimeout: 15 * time.Second,
+	vc := connectivity.VerifierConfig{ManagedSettings: managed, MobileManagedSettings: true, IndependentGrantExpiry: true, Announcements: boot, Clock: clock, Now: time.Now, CallTimeout: 15 * time.Second,
 		MaxBytes: 65536, MaxPeers: maxPeers, MaxRules: 32, MaxCredentialBytes: 16384}
-	rc := dataplane.AndroidRelayConfig{MTU: 1280, Clock: clock, ProbeInterval: time.Second, RetryInterval: time.Second,
+	rc := dataplane.AndroidRelayConfig{Managed: gate, MTU: 1280, Clock: clock, ProbeInterval: time.Second, RetryInterval: time.Second,
 		Relay: dataplane.RelayConfig{DialTimeout: 3 * time.Second, IOTimeout: 5 * time.Second, HeartbeatInterval: time.Second, Now: time.Now}}
 	return app.RunAndroidVPN(ctx, store, tr, vc, rc, resources, func(call context.Context, routes app.AndroidVPNRoutes) (*androidvpn.Tunnel, *androidvpn.Bridge, error) {
 		path := filepath.Join(dir, "v-"+uuid.NewString()[:8]+".sock")

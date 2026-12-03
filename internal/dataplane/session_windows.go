@@ -27,6 +27,7 @@ import (
 )
 
 type WindowsSessionConfig struct {
+	ManagedSettings                                                    bool
 	ReportSTUNBinding                                                  func(string)
 	ReportFailure                                                      func(uint64, string, error)
 	MaxPeers, MaxGrants, MaxProtected, MaxInventoryRows, MaxInterfaces int
@@ -332,6 +333,12 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 		return err
 	}
 	sourceEpoch := s.sourceEpoch(ctx)
+	if s.config.ManagedSettings {
+		m, err = s.managedMap(ctx, m)
+		if err != nil {
+			return err
+		}
+	}
 	p, err := s.profile(operation, m, false)
 	if err != nil {
 		return err

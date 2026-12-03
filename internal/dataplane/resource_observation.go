@@ -85,6 +85,9 @@ func (s *resourcePathState) reconcile(m coordinator.NetworkMapSnapshot, sample c
 	if err != nil {
 		return err
 	}
+	if current.Restrictions().DeclineRoutes {
+		paths = nil
+	}
 	rules, _, err := recipientRulesForPaths(m, paths)
 	if err != nil {
 		return err

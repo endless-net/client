@@ -400,17 +400,24 @@ func (l *Lease) windowCurrent(proof mapTimeAuthority, issued, expires, wall time
 // which it was classified, including across a renewal of the same policy.
 // Packet delivery also checks the current map, lease and route epoch.
 func (l *Lease) GrantDeadlineCurrent(m Map, end time.Time) bool {
+	return l.GrantTimeRemaining(m, end) > 0
+}
+
+func (l *Lease) GrantTimeRemaining(m Map, end time.Time) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if !l.active || l.revoked || l.ctx.Err() != nil || m.denied || m.profileID != l.profileID || m.generation != l.generation {
-		return false
+		return 0
 	}
 	sample, err := l.sample()
 	if err != nil {
-		return false
+		return 0
 	}
 	advance, err := m.WallDeadlineAdvance(sample)
-	return err == nil && sample.Wall.Add(advance).Before(end)
+	if err != nil {
+		return 0
+	}
+	return max(0, end.Sub(sample.Wall.Add(advance)))
 }
 
 // CurrentMap returns only the last immutable verifier result accepted by this

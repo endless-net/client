@@ -27,6 +27,10 @@ type windowsDNSAssignment struct {
 }
 
 func prepareWindowsDNS(ctx context.Context, snapshot coordinator.NetworkMapSnapshot, timeout time.Duration, active func() bool, current func(time.Time) bool) (*windowsDNSAssignment, error) {
+	return prepareRestrictedDNS(ctx, snapshot, timeout, active, current, false)
+}
+
+func prepareRestrictedDNS(ctx context.Context, snapshot coordinator.NetworkMapSnapshot, timeout time.Duration, active func() bool, current func(time.Time) bool, decline bool) (*windowsDNSAssignment, error) {
 	config := connectivity.MapDNSConfig(snapshot)
 	if config == nil {
 		return nil, nil
@@ -36,7 +40,19 @@ func prepareWindowsDNS(ctx context.Context, snapshot coordinator.NetworkMapSnaps
 		return nil, err
 	}
 	a := &windowsDNSAssignment{}
-	a.namespaces, a.search, err = windowsResolverNamespaces(routes, config.SearchDomains)
+	search := config.SearchDomains
+	if decline {
+		routes = routes.PrivateGuards(config)
+		search = nil
+		domains, err := routes.ResolverDomains(nil)
+		if err != nil {
+			return nil, err
+		}
+		if len(domains) == 0 {
+			return nil, nil
+		}
+	}
+	a.namespaces, a.search, err = windowsResolverNamespaces(routes, search)
 	if err != nil {
 		return nil, err
 	}
@@ -183,12 +199,12 @@ func (s *WindowsSession) applyDNS(ctx context.Context, m connectivity.Map) (err 
 		return nil
 	}
 	pending := s.beginDNS(snapshot)
-	defer func() { s.finishDNS(pending, config == nil, err) }()
+	defer func() { s.finishDNS(pending, config == nil || m.Restrictions().DeclineDNS, err) }()
 	authority := new(atomic.Pointer[connectivity.Map])
 	authority.Store(&m)
-	next, err := prepareWindowsDNS(s.lifetime, snapshot, s.config.RelayIOTimeout, func() bool {
+	next, err := prepareRestrictedDNS(s.lifetime, snapshot, s.config.RelayIOTimeout, func() bool {
 		return s.lease.Permissions().NewFlows && s.lease.MatchesMap(*authority.Load())
-	}, func(end time.Time) bool { return s.lease.GrantDeadlineCurrent(*authority.Load(), end) })
+	}, func(end time.Time) bool { return s.lease.GrantDeadlineCurrent(*authority.Load(), end) }, m.Restrictions().DeclineDNS)
 	if err != nil {
 		return err
 	}

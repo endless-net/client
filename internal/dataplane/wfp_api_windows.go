@@ -376,6 +376,9 @@ func supportedNativeRule(r *wf.Rule) bool {
 			return true
 		}
 	}
+	if remoteCarrierRule(r) {
+		return true
+	}
 	if r.Persistent || r.Layer != wf.LayerALEAuthConnectV4 && r.Layer != wf.LayerALEAuthRecvAcceptV4 {
 		return false
 	}

@@ -184,7 +184,7 @@ func wiredSessionFixtureAt(t *testing.T, now time.Time) (*WindowsSession, *state
 		if err != nil {
 			return FilterPlan{}, err
 		}
-		return filterPlan(snapshot, id, luid, index, maxGrants, maxProtected, offline)
+		return restrictedFilterPlan(snapshot, id, luid, index, maxGrants, maxProtected, offline, m.Restrictions())
 	}
 	s.makeBind = func() conn.Bind { return &inertBind{} }
 	ip.afterCreate = func() {

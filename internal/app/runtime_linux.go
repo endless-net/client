@@ -232,6 +232,10 @@ func composeLinux(lc fx.Lifecycle, shutdown fx.Shutdowner, t *Telemetry, store *
 	if err != nil {
 		return err
 	}
+	remoteAccess, err := control.NewRemoteAccess(client, bootstrap, linuxMessageBytes, time.Now)
+	if err != nil {
+		return err
+	}
 	fileGrants, err := control.NewFileGrants(client, bootstrap, linuxMessageBytes, time.Now)
 	if err != nil {
 		return err
@@ -264,6 +268,7 @@ func composeLinux(lc fx.Lifecycle, shutdown fx.Shutdowner, t *Telemetry, store *
 	}
 	workers, err := NewWorkers(lc, shutdown, signals, ipc.Run, enrollment.Run, connections.Run, sessionLogin.Run)
 	if err == nil {
+		workers.remoteTarget = (remoteTargetServer{store: store, routes: connections, authority: remoteAccess, clock: clock, interval: linuxPollInterval, capacity: linuxMaxConnections}).run
 		workers.fileReceipts = receipts.run
 		workers.fileTransfers = transfers.Run
 	}

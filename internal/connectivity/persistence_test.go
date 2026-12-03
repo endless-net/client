@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/control"
+	"github.com/endless-net/client/internal/managedsettings"
 	"github.com/endless-net/client/internal/state"
+	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	signing "github.com/endless-net/signing/api/contract"
 )
 
@@ -289,5 +291,53 @@ func TestMapPersistenceRejectsChangedTrustAndRetainsCursorOnDisconnect(t *testin
 		return nil
 	}); !errors.Is(err, state.ErrCorrupt) {
 		t.Fatal("late disconnected cursor write accepted", err)
+	}
+}
+
+func TestMandatoryAccountReceiptSurvivesDisconnectUntilSignedRemoval(t *testing.T) {
+	f := newMapFixture(t)
+	f.config.ManagedSettings = true
+	f.value.Network.ClientPolicy = &coordinator.ClientPolicy{Settings: []coordinator.ManagedClientSetting{{Key: "allow_inbound", PolicyID: "org", Source: "account_policy", Locked: true, BooleanValue: new(bool)}}}
+	verifier, err := NewVerifier(f.profile, f.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, _ := cursorStore(t, f)
+	m, err := verifier.Verify(t.Context(), f.sign(t, nil, f.now), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := PersistCursor(t.Context(), store, 1, m); err != nil {
+		t.Fatal(err)
+	}
+	current, err := store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := current.Profiles[f.profile.ID]
+	if got := p.LastAccountSettings(); len(got) != 1 || got[managedsettings.AllowInbound] != (managedsettings.AccountValue{PolicyID: "org", Value: false}) {
+		t.Fatal(got)
+	}
+	foreign := *p.Attempt
+	foreign.AccountID = "other"
+	p.Attempt = &foreign
+	if len(p.LastAccountSettings()) != 0 {
+		t.Fatal("retained another account's requirement")
+	}
+	prior := m.Cursor()
+	f.now = f.now.Add(time.Second)
+	f.value.Network.ClientPolicy = nil
+	f.value.Revision.Network++
+	f.value.Network.Revision++
+	m, err = verifier.Verify(t.Context(), f.sign(t, &prior, f.now), &prior)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = PersistCursor(t.Context(), store, 1, m); err != nil {
+		t.Fatal(err)
+	}
+	current, err = store.Load(t.Context())
+	if err != nil || len(current.Profiles[f.profile.ID].LastAccountSettings()) != 0 {
+		t.Fatal("signed removal retained account policy", err)
 	}
 }

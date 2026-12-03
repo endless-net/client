@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/netip"
 	"reflect"
+	"runtime"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -47,6 +48,7 @@ type packetSwitch struct {
 	mapValue     connectivity.Map
 	packetPolicy
 	fragments          tcpFragments
+	remotePermits      map[*remoteTCPPermit]struct{}
 	routes             map[string]*peerRoute
 	nextEpoch          uint64
 	routeEpoch         map[string]uint64
@@ -109,12 +111,21 @@ func (w grantWindows) match(port coordinator.ACLPort) (time.Time, bool) {
 }
 
 type packetGrants struct {
-	egress, ingress grantWindows
-	firstEnd        time.Time
+	egress, ingress               grantWindows
+	egressCarrier, ingressCarrier carrierWindow
+	firstEnd                      time.Time
 }
 
 func windowsForPeer(peer coordinator.Peer) packetGrants {
 	g := packetGrants{egress: directionWindows(peer.ACLGrants), ingress: directionWindows(peer.IngressACLGrants)}
+	// Only the two native OS filters with service-socket ownership checks
+	// grant this additional endpoint. Ubuntu implements the target role only.
+	if runtime.GOOS == "windows" {
+		g.egressCarrier = carrierFor(g.egress)
+	}
+	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
+		g.ingressCarrier = carrierFor(g.ingress)
+	}
 	for _, direction := range []grantWindows{g.egress, g.ingress} {
 		for port := range direction {
 			end, _ := direction.match(port)
@@ -181,11 +192,13 @@ func (g packetGrants) peerPacketWindow(raw []byte, outbound bool) (time.Time, bo
 
 func (g packetGrants) tupleWindow(protocol string, source, destination uint16, flags byte, outbound bool) (time.Time, bool) {
 	forward, reverse := g.egress, g.ingress
+	outCarrier, inCarrier := g.egressCarrier, g.ingressCarrier
 	if !outbound {
+		outCarrier, inCarrier = inCarrier, outCarrier
 		forward, reverse = reverse, forward
 	}
-	origin, canOpen := forward.match(coordinator.ACLPort{Protocol: protocol, Port: int(destination)})
-	response, canReply := reverse.match(coordinator.ACLPort{Protocol: protocol, Port: int(source)})
+	origin, canOpen := transportWindow(forward, outCarrier, protocol, destination)
+	response, canReply := transportWindow(reverse, inCarrier, protocol, source)
 	if protocol == "tcp" && flags&0x02 != 0 {
 		if flags&0x10 != 0 {
 			return response, canReply
@@ -394,7 +407,12 @@ func (s *packetSwitch) updatePolicy(value connectivity.Map, paths []connectivity
 	if err != nil {
 		return err
 	}
-	if observed {
+	if observed || value.Restrictions().DeclineRoutes {
+		if value.Restrictions().DeclineRoutes {
+			paths = nil
+			policy.wakeRoutes = nil
+			policy.standby = nil
+		}
 		m, err := value.Snapshot()
 		if err != nil {
 			return err
@@ -451,6 +469,14 @@ func (s *packetSwitch) updatePolicy(value connectivity.Map, paths []connectivity
 			s.removeWakePacketLocked(id)
 		}
 	}
+	// A remove/regrant between application frames must not revive old
+	// sessions. Only changes affecting the bound peer, direction and port count.
+	for permit := range s.remotePermits {
+		if permit.grantRemaining(s.packetPolicy, s.mapValue) <= 0 || permit.grantRemaining(policy, value) <= 0 ||
+			!s.lease.PeerBindingCurrent(s.mapValue.Cursor(), permit.binding.peerID) {
+			delete(s.remotePermits, permit)
+		}
+	}
 	s.mapValue, s.packetPolicy, s.routeEpoch = value, policy, epochs
 	s.mu.Unlock()
 	for _, route := range removed {
@@ -460,7 +486,14 @@ func (s *packetSwitch) updatePolicy(value connectivity.Map, paths []connectivity
 }
 
 func (s *packetSwitch) admittedLocked() bool {
-	return !s.closed && !s.switchingResources && s.ctx.Err() == nil && s.lease.AllowsPathMap(s.mapValue) && s.lease.Permissions().ExistingFlows
+	return s.permissionLocked().ExistingFlows
+}
+
+func (s *packetSwitch) permissionLocked() connectivity.Permission {
+	if s.closed || s.switchingResources || s.ctx.Err() != nil || !s.lease.AllowsPathMap(s.mapValue) {
+		return connectivity.Permission{}
+	}
+	return s.lease.Permissions()
 }
 
 // NetBird's default userspace peer inactivity interval. Control probes do

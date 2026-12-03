@@ -157,6 +157,17 @@ func (d *connectionDriver) ConnectionLocal() connectivity.LocalObservation {
 	return local
 }
 
+func (d *connectionDriver) RemotePeer(p state.Profile, ref connectivity.RemotePeerSelector) (connectivity.RemotePeerPath, bool) {
+	d.mu.Lock()
+	native, ok := d.native.(connectivity.RemotePaths)
+	available := ok && !d.sourceFailed && !d.recovering.Load() && !d.mapOffline.Load() && !d.revokedMap.Load()
+	d.mu.Unlock()
+	if !available {
+		return connectivity.RemotePeerPath{}, false
+	}
+	return native.RemotePeer(p, ref)
+}
+
 func (f *connectionFactory) newOwner(lifetime context.Context, profile string, generation uint64) (ConnectionSession, error) {
 	if lifetime == nil || lifetime.Err() != nil || !validConfigID(profile) || generation == 0 {
 		return nil, ErrConnectionWorker

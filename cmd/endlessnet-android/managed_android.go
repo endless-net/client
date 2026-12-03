@@ -8,12 +8,31 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 
 	api "github.com/endless-net/client/api/client/v0"
+	"github.com/endless-net/client/internal/androidvpn"
 	"github.com/endless-net/client/internal/localapi"
+	ms "github.com/endless-net/client/internal/managedsettings"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
+
+// The Android owner replaces this app-private file atomically after reading
+// RestrictionsManager in its own user. Flutter submits only Client API calls.
+func androidPolicyBackend(dir string, gate *androidvpn.InboundPolicy) *localapi.ManagedBackend {
+	if _, err := ms.ReadAndroidApp(dir); runtime.GOARCH != "arm64" || errors.Is(err, ms.ErrUnsupportedProfile) {
+		return nil
+	}
+	return &localapi.ManagedBackend{Scope: api.DevicePolicyScope_DEVICE_POLICY_SCOPE_ANDROID_WORK_PROFILE,
+		Read: func(context.Context) (*ms.Assignment, error) {
+			a, err := ms.ReadAndroidApp(dir)
+			if errors.Is(err, ms.ErrUnsupportedProfile) {
+				return nil, ms.ErrUnsupported
+			}
+			return a, err
+		}, WithSession: gate.WithSession}
+}
 
 type settingsCall struct {
 	ID     int64
@@ -21,12 +40,18 @@ type settingsCall struct {
 	Data   []byte
 }
 
-func serveSettings(ctx context.Context, c *localapi.Controller) {
+func serveSettings(ctx context.Context, c *localapi.Controller, managed bool) {
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 4096), 32<<10)
 	for scanner.Scan() {
 		var req settingsCall
 		if json.Unmarshal(scanner.Bytes(), &req) != nil || req.ID < 0 || len(req.Data) > 8192 {
+			continue
+		}
+		if req.Method == "notify" {
+			if managed {
+				_ = c.RefreshMachine(ctx)
+			}
 			continue
 		}
 		result, err := androidSettingRPC(ctx, c, req)
@@ -70,6 +95,6 @@ func androidSettingRPC(ctx context.Context, c *localapi.Controller, call setting
 		}
 		return c.ResetPreferences(ctx, &req)
 	default:
-		return nil, errors.New("unsupported setting method")
+		return nil, ms.ErrUnsupported
 	}
 }
