@@ -1,10 +1,11 @@
 package localapi
 
 import (
+	"testing"
+
 	api "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/localipc"
 	"google.golang.org/protobuf/proto"
-	"testing"
 )
 
 func TestLazyConnectionsLocalOverrideSurvivesRestartAndReset(t *testing.T) {
