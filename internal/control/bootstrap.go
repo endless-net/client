@@ -134,6 +134,21 @@ func NewBootstrap(client *http.Client, maxBytes int64, now func() time.Time) (*B
 	return &Bootstrap{client: client, maxBytes: maxBytes, now: now}, nil
 }
 
+// Connect maps a bare HTTP 500 to CodeUnknown, which is also used for some
+// client-side protocol errors. Keep the HTTP status scoped to this request.
+type bootstrapCall struct {
+	client *http.Client
+	status int
+}
+
+func (c *bootstrapCall) Do(r *http.Request) (*http.Response, error) {
+	resp, err := c.client.Do(r)
+	if resp != nil {
+		c.status = resp.StatusCode
+	}
+	return resp, err
+}
+
 func (b *Bootstrap) Fetch(ctx context.Context, origin string) (Announcement, error) {
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Host != strings.ToLower(u.Host) || u.String() != origin {
@@ -145,13 +160,17 @@ func (b *Bootstrap) Fetch(ctx context.Context, origin string) (Announcement, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	client := signingapiconnect.NewBootstrapServiceClient(b.client, origin,
+	call := &bootstrapCall{client: b.client}
+	client := signingapiconnect.NewBootstrapServiceClient(call, origin,
 		RPCDiagnostics(b.client), connect.WithReadMaxBytes(int(b.maxBytes)), connect.WithSendMaxBytes(1024))
 	response, err := client.GetBootstrap(ctx, connect.NewRequest(&signingapi.GetBootstrapRequest{}))
 	if ctx.Err() != nil {
 		return Announcement{}, ctx.Err()
 	}
 	if err != nil {
+		if call.status == http.StatusInternalServerError && (connect.CodeOf(err) == connect.CodeUnknown || connect.CodeOf(err) == connect.CodeInternal) {
+			return Announcement{}, ErrBootstrapUnavailable
+		}
 		return Announcement{}, bootstrapResponseError(err)
 	}
 	if response == nil || response.Msg == nil {

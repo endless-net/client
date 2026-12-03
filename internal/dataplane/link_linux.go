@@ -274,6 +274,9 @@ func (l *linuxLink) verify(ctx context.Context) error {
 	raw, err := exec.CommandContext(ctx, linuxIP, "-j", "-4", "route", "show", "table", "main",
 		"proto", linuxRouteProtocol).Output()
 	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		diagnostics.Report(ctx, "link.verify.route_inventory", ErrIPOwnership)
 		return ErrIPOwnership
 	}

@@ -48,7 +48,7 @@ func bootstrapStore(t *testing.T) (*state.Store, *memory) {
 func TestBootstrapRenewalDistinguishesOutageFromRejectedTrust(t *testing.T) {
 	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
 	good, root := signedFixture(t, "https://control.example", now, 1)
-	for _, mode := range []string{"transport", "503", "429", "tls", "redirect", "malformed", "401"} {
+	for _, mode := range []string{"transport", "500", "502", "503", "429", "tls", "redirect", "malformed", "401"} {
 		t.Run(mode, func(t *testing.T) {
 			store, _ := bootstrapStore(t)
 			client := &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
@@ -59,6 +59,12 @@ func TestBootstrapRenewalDistinguishesOutageFromRejectedTrust(t *testing.T) {
 					return nil, x509.HostnameError{Certificate: &x509.Certificate{DNSNames: []string{"foreign.example"}}, Host: "control.example"}
 				}
 				status, body := 200, good
+				if mode == "500" {
+					status, body = http.StatusInternalServerError, nil
+				}
+				if mode == "502" {
+					status, body = http.StatusBadGateway, nil
+				}
 				if mode == "503" {
 					status = 503
 				}
@@ -83,7 +89,7 @@ func TestBootstrapRenewalDistinguishesOutageFromRejectedTrust(t *testing.T) {
 				t.Fatal(err)
 			}
 			value, err := source.Fetch(t.Context(), "https://control.example")
-			transient := mode == "transport" || mode == "503" || mode == "429"
+			transient := mode == "transport" || mode == "500" || mode == "502" || mode == "503" || mode == "429"
 			if !errors.Is(err, ErrBootstrap) || errors.Is(err, ErrBootstrapUnavailable) != transient || value.VerifiedAt(now) {
 				t.Fatal("outage/trust boundary changed", mode, err)
 			}

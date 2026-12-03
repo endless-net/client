@@ -313,7 +313,9 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 	timed, stop := context.WithTimeoutCause(parent, duration, ErrStreamRotation)
 	defer stop()
 	ctx, abort := context.WithCancelCause(timed)
-	defer abort(nil)
+	// Native map application can outlive the reader. Preserve the reason for
+	// its exit, including a failed bootstrap lookup while reading relay access.
+	defer func() { abort(failure) }()
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

@@ -28,6 +28,7 @@ import (
 	"github.com/endless-net/client/internal/state"
 	"github.com/endless-net/client/internal/testwire"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
+	wire "github.com/endless-net/coordinator/api/publicquery/v1"
 	"github.com/endless-net/coordinator/api/publicquery/v1/publicqueryv1connect"
 	signing "github.com/endless-net/signing/api/contract"
 )
@@ -1133,8 +1134,33 @@ func TestEndpointRefreshReportsLostACKUntilExactReplaySucceeds(t *testing.T) {
 }
 
 func TestWatchAbortedResumesOnSameNativeSession(t *testing.T) {
+	testWatchRecoveryDuringRefresh(t, false)
+}
+
+func TestRelayBootstrapOutageResumesOnSameNativeSession(t *testing.T) {
+	testWatchRecoveryDuringRefresh(t, true)
+}
+
+type intermittentBootstrap struct {
+	control.Announcements
+	failNext atomic.Bool
+}
+
+func (b *intermittentBootstrap) Fetch(ctx context.Context, origin string) (control.Announcement, error) {
+	if b.failNext.Swap(false) {
+		return control.Announcement{}, control.ErrBootstrapUnavailable
+	}
+	return b.Announcements.Fetch(ctx, origin)
+}
+
+func testWatchRecoveryDuringRefresh(t *testing.T, bootstrapOutage bool) {
+	t.Helper()
 	f := newConnectionBackendFixture(t)
 	f.trailer = make(chan []byte, 1)
+	f.updates = make(chan []byte, 1)
+	bootstrap := &intermittentBootstrap{Announcements: f.factory.config.Verifier.Announcements}
+	f.factory.config.Verifier.Announcements = bootstrap
+	f.factory.config.RenewalInterval = time.Minute
 	// End the replacement stream while its first map is inside native Refresh.
 	entered := make(chan struct{})
 	release := make(chan struct{})
@@ -1169,13 +1195,24 @@ func TestWatchAbortedResumesOnSameNativeSession(t *testing.T) {
 		t.Fatal("replacement refresh not started")
 	}
 	epoch := f.native.epochs.Load()
-	f.trailer <- end
+	if bootstrapOutage {
+		update, err := testwire.Frame(&wire.WatchMapsResponse{
+			EventId: "relay:renewal", Update: &wire.WatchMapsResponse_RelayAccess{RelayAccess: &wire.DeviceRelayAccess{}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		bootstrap.failNext.Store(true)
+		f.updates <- update
+	} else {
+		f.trailer <- end
+	}
 	for f.native.epochs.Load() == epoch && ctx.Err() == nil {
 		time.Sleep(time.Millisecond)
 	}
 	close(release)
 	if f.native.epochs.Load() == epoch {
-		t.Fatal("second interruption never blocked source")
+		t.Fatal("no replacement snapshot after the interrupted refresh")
 	}
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
@@ -1187,7 +1224,7 @@ func TestWatchAbortedResumesOnSameNativeSession(t *testing.T) {
 		}
 	}
 	if f.native.offlines.Load() != 2 || f.native.starts.Load() != 1 || f.native.stops.Load() != 0 || f.native.revoked.Load() {
-		t.Fatal("map conflict did not recover on existing native session")
+		t.Fatal("interrupted map stream did not recover on existing native session")
 	}
 }
 func TestWindowsConnectionDriverAnnouncesPortChosenByOS(t *testing.T) {

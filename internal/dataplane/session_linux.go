@@ -711,8 +711,7 @@ func (s *LinuxSession) ProbePaths(ctx context.Context) (retErr error) {
 	}
 	steps.Next("verify_link")
 	if err := s.link.verify(ctx); err != nil {
-		s.lease.Revoke()
-		return err
+		return s.probeOwnershipFailure(err)
 	}
 	if s.policy.transitCount > 0 {
 		steps.Next("verify_router_forwarding")
@@ -722,7 +721,11 @@ func (s *LinuxSession) ProbePaths(ctx context.Context) (retErr error) {
 		}
 	}
 	steps.Next("verify_nft_table")
-	if handle, err := linuxNFTLookup(ctx, s.receipt); err != nil || handle == 0 {
+	handle, err := linuxNFTLookup(ctx, s.receipt)
+	if err != nil {
+		return s.probeOwnershipFailure(err)
+	}
+	if handle == 0 {
 		s.lease.Revoke()
 		return ErrPolicyOwnership
 	}
@@ -747,6 +750,15 @@ func (s *LinuxSession) ProbePaths(ctx context.Context) (retErr error) {
 	}
 	steps.Next("reconcile_resource_routes")
 	return s.reconcileResourcePaths(ctx)
+}
+
+func (s *LinuxSession) probeOwnershipFailure(err error) error {
+	// A cancelled inventory read has no ownership result. The next probe
+	// checks again under the existing lease and its original expiry.
+	if !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
+		s.lease.Revoke()
+	}
+	return err
 }
 
 func (s *LinuxSession) BoundPort() (uint16, error) {

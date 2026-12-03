@@ -729,7 +729,7 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 			// owner cancellation and source fences still apply.
 			stop := context.AfterFunc(frame.ctx, func() {
 				cause := context.Cause(frame.ctx)
-				if !errors.Is(cause, connectivity.ErrStreamRotation) && !errors.Is(cause, connectivity.ErrStreamInterrupted) {
+				if !errors.Is(cause, connectivity.ErrStreamRotation) && !errors.Is(cause, connectivity.ErrStreamInterrupted) && !transientMapError(cause) {
 					cancel()
 				}
 			})

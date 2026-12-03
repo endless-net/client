@@ -43,6 +43,15 @@ func TestLinuxSignedMapStartsAndRevokesNativeSession(t *testing.T) {
 	if local := session.ConnectionLocal(); !local.Applied || !local.SoleNodeReady || local.Address != "100.70.0.1" || !local.Permission.NewFlows {
 		t.Fatalf("unexpected Linux readiness: %#v", local)
 	}
+	expired, stop := context.WithTimeout(ctx, 0)
+	err := session.ProbePaths(expired)
+	stop()
+	if !errors.Is(err, context.DeadlineExceeded) || session.lease.Permissions().Revoked {
+		t.Fatalf("probe timeout revoked the running session: %v", err)
+	}
+	if err := session.ProbePaths(ctx); err != nil {
+		t.Fatalf("probe after timeout: %v", err)
+	}
 	for _, outage := range []time.Duration{time.Second, time.Minute} {
 		original := session.ConnectionLocal().Permission
 		if err := session.Offline(ctx); err != nil {
