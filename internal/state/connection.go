@@ -119,18 +119,49 @@ type EndpointSources struct {
 	STUN      []string `json:",omitempty"`
 }
 
+// EndpointDispatch describes the last announcement that reached the dispatch stage.
+// It is display history and provides no authority to open paths or extend a lease.
+type EndpointDispatch struct {
+	Endpoints []string
+	Sources   EndpointSources
+	At        time.Time
+	Online    bool
+}
+
 // EndpointRequest freezes the exact credential-free producer request before
 // dispatch. Sent is persisted before HTTP; a missing receipt then means an
 // unresolved outcome, not permission to silently change the same generation.
 type EndpointRequest struct {
-	Sources             EndpointSources `json:",omitzero"`
-	DispatchedAt        time.Time       `json:",omitzero"`
-	PreviousConfirmedAt time.Time       `json:",omitzero"`
-	PreviousOnlineUntil time.Time       `json:",omitzero"`
+	PreviousDispatch    *EndpointDispatch `json:",omitempty"`
+	Sources             EndpointSources   `json:",omitzero"`
+	DispatchedAt        time.Time         `json:",omitzero"`
+	PreviousConfirmedAt time.Time         `json:",omitzero"`
+	PreviousOnlineUntil time.Time         `json:",omitzero"`
 	IntentGeneration    uint64
 	Request             []byte
 	Sent                bool
 	Receipt             *coordinator.UpdateNodeEndpointResponse `json:",omitempty"`
+}
+
+func (p *EndpointRequest) LastDispatch() *EndpointDispatch {
+	if p.DispatchedAt.IsZero() && p.Receipt == nil {
+		return p.PreviousDispatch
+	}
+	request, err := coordinator.DecodeUpdateNodeEndpointRequest(p.Request, len(p.Request))
+	if err != nil {
+		return nil
+	}
+	dispatch := &EndpointDispatch{At: p.DispatchedAt, Sources: p.Sources, Online: request.Status == "online", Endpoints: []string{request.Endpoint}}
+	seen := map[string]bool{request.Endpoint: true}
+	if request.Transport != nil {
+		for _, candidate := range request.Transport.Endpoints {
+			if !seen[candidate.Endpoint] {
+				dispatch.Endpoints = append(dispatch.Endpoints, candidate.Endpoint)
+				seen[candidate.Endpoint] = true
+			}
+		}
+	}
+	return dispatch
 }
 
 func validEndpointRequest(p Profile) bool {

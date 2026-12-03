@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 
-	coordinator "github.com/endless-net/coordinator/api/enrollment"
-
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/state"
@@ -129,31 +127,19 @@ func endpointExchange(connection *state.ConnectionState) *clientv0.EndpointExcha
 			exchange.ExpiresAt = timestamppb.New(pending.PreviousOnlineUntil)
 		}
 	}
-	if pending.DispatchedAt.IsZero() && pending.Receipt == nil {
+	dispatch := pending.LastDispatch()
+	if dispatch == nil {
 		if exchange.LastConfirmedAt == nil {
 			return nil
 		}
 		return exchange
 	}
-	request, err := coordinator.DecodeUpdateNodeEndpointRequest(pending.Request, len(pending.Request))
-	if err != nil {
-		return nil
-	}
-	exchange.InterfaceEndpoints = pending.Sources.Interface
-	exchange.StunMappedEndpoints = pending.Sources.STUN
-	exchange.AnnouncedOnline = request.Status == "online"
-	exchange.Endpoints = []string{request.Endpoint}
-	seen := map[string]bool{request.Endpoint: true}
-	if request.Transport != nil {
-		for _, candidate := range request.Transport.Endpoints {
-			if !seen[candidate.Endpoint] {
-				exchange.Endpoints = append(exchange.Endpoints, candidate.Endpoint)
-				seen[candidate.Endpoint] = true
-			}
-		}
-	}
-	if !pending.DispatchedAt.IsZero() {
-		exchange.DispatchedAt = timestamppb.New(pending.DispatchedAt)
+	exchange.Endpoints = dispatch.Endpoints
+	exchange.InterfaceEndpoints = dispatch.Sources.Interface
+	exchange.StunMappedEndpoints = dispatch.Sources.STUN
+	exchange.AnnouncedOnline = dispatch.Online
+	if !dispatch.At.IsZero() {
+		exchange.DispatchedAt = timestamppb.New(dispatch.At)
 	}
 	if receipt := pending.Receipt; receipt != nil {
 		exchange.Acknowledged = true

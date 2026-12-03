@@ -50,6 +50,7 @@ func PrepareEndpoint(ctx context.Context, store *state.Store, profileID string, 
 		}
 		nextRequest := &state.EndpointRequest{IntentGeneration: generation, Request: raw, Sources: sources}
 		if previous := p.Connection.EndpointRequest; previous != nil && previous.IntentGeneration == generation {
+			nextRequest.PreviousDispatch = previous.LastDispatch()
 			nextRequest.PreviousConfirmedAt = previous.PreviousConfirmedAt
 			if previous.Receipt != nil {
 				nextRequest.PreviousConfirmedAt = previous.Receipt.UpdatedAt
@@ -136,6 +137,7 @@ func SendEndpoint(ctx context.Context, writeBudget time.Duration, store *state.S
 				return state.ErrStale
 			}
 			pending.DispatchedAt = config.Now().UTC()
+			pending.PreviousDispatch = nil
 			value.Profiles[profileID] = current
 			return nil
 		})

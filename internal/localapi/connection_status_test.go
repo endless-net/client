@@ -51,6 +51,12 @@ func TestEndpointExchangeTracksDispatchAndValidatedReceipt(t *testing.T) {
 	if before.Acknowledged || !before.LastConfirmedAt.AsTime().Equal(confirmed) || !before.ExpiresAt.AsTime().Equal(previousExpiry) || len(before.Endpoints) != 0 {
 		t.Fatal(before)
 	}
+	old := "192.0.2.3:4321"
+	request.PreviousDispatch = &state.EndpointDispatch{At: confirmed, Online: true, Endpoints: []string{old}, Sources: state.EndpointSources{STUN: []string{old}}}
+	history := endpointExchange(connection)
+	if history.Acknowledged || !history.DispatchedAt.AsTime().Equal(confirmed) || !slices.Equal(history.Endpoints, []string{old}) || !slices.Equal(history.StunMappedEndpoints, []string{old}) {
+		t.Fatalf("unsent renewal replaced prior addresses: %v", history)
+	}
 	request.Sources = state.EndpointSources{Interface: []string{announcement.Endpoint}, STUN: []string{"192.0.2.2:1234"}}
 	request.DispatchedAt = confirmed.Add(time.Second)
 	pending := endpointExchange(connection)

@@ -116,6 +116,7 @@ func TestEndpointExecutorRecoversOriginalRequestAndNeverRenewsKnownACK(t *testin
 		t.Fatal("known historical ACK renewed lease or caused I/O", err)
 	}
 	request.Generation++
+	request.Endpoint = "192.0.2.2:51820"
 	if err := PrepareEndpoint(t.Context(), store, f.profile.ID, 1, request, state.EndpointSources{}); err != nil {
 		t.Fatal(err)
 	}
@@ -124,8 +125,27 @@ func TestEndpointExecutorRecoversOriginalRequestAndNeverRenewsKnownACK(t *testin
 		t.Fatal(err)
 	}
 	renewal := value.Profiles[f.profile.ID].Connection.EndpointRequest
+	last := renewal.LastDispatch()
+	if last == nil || len(last.Endpoints) != 1 || last.Endpoints[0] != ack.Endpoint || last.At.IsZero() {
+		t.Fatalf("renewal lost last dispatch: %+v", last)
+	}
 	if renewal.Receipt != nil || !renewal.PreviousOnlineUntil.Equal(ack.ExpiresAt) {
 		t.Fatal("renewal must retain the original expiry until acknowledged")
+	}
+	lostACK := transportFixture(t, f, func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("lost renewal ACK")
+	})
+	if _, err := SendEndpoint(t.Context(), time.Second, store, lostACK, f.config, f.profile.ID, 1, request.Generation); !errors.Is(err, ErrEndpointUncertain) {
+		t.Fatal(err)
+	}
+	value, err = store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	renewal = value.Profiles[f.profile.ID].Connection.EndpointRequest
+	last = renewal.LastDispatch()
+	if last == nil || len(last.Endpoints) != 1 || last.Endpoints[0] != request.Endpoint || renewal.PreviousDispatch != nil || renewal.Receipt != nil {
+		t.Fatal("new dispatch should replace the old addresses even while the receipt is missing")
 	}
 }
 
