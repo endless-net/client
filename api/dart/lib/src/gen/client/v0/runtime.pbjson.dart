@@ -312,6 +312,22 @@ final $typed_data.Uint8List transportSearchStateDescriptor = $convert.base64Deco
     'YQAxImCiJUUkFOU1BPUlRfU0VBUkNIX1NUQVRFX1VOU1VQUE9SVEVEEAQSJAogVFJBTlNQT1JU'
     'X1NFQVJDSF9TVEFURV9FWEhBVVNURUQQBQ==');
 
+@$core.Deprecated('Use directExchangeStateDescriptor instead')
+const DirectExchangeState$json = {
+  '1': 'DirectExchangeState',
+  '2': [
+    {'1': 'DIRECT_EXCHANGE_STATE_UNSPECIFIED', '2': 0},
+    {'1': 'DIRECT_EXCHANGE_STATE_AWAITING_REPLY', '2': 1},
+    {'1': 'DIRECT_EXCHANGE_STATE_CONFIRMED', '2': 2},
+  ],
+};
+
+/// Descriptor for `DirectExchangeState`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List directExchangeStateDescriptor = $convert.base64Decode(
+    'ChNEaXJlY3RFeGNoYW5nZVN0YXRlEiUKIURJUkVDVF9FWENIQU5HRV9TVEFURV9VTlNQRUNJRk'
+    'lFRBAAEigKJERJUkVDVF9FWENIQU5HRV9TVEFURV9BV0FJVElOR19SRVBMWRABEiMKH0RJUkVD'
+    'VF9FWENIQU5HRV9TVEFURV9DT05GSVJNRUQQAg==');
+
 @$core.Deprecated('Use linkStateDescriptor instead')
 const LinkState$json = {
   '1': 'LinkState',
@@ -1173,6 +1189,14 @@ const PeerTransportStatus$json = {
       '6': '.google.protobuf.Timestamp',
       '10': 'nextSearchAt'
     },
+    {
+      '1': 'direct_attempt',
+      '3': 11,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.DirectAttemptObservation',
+      '10': 'directAttempt'
+    },
   ],
 };
 
@@ -1187,7 +1211,55 @@ final $typed_data.Uint8List peerTransportStatusDescriptor = $convert.base64Decod
     'U3RhdGVSC3NlYXJjaFN0YXRlEh0KCnJlYXNvbl9rZXkYCCABKAlSCXJlYXNvbktleRI5CgpjaG'
     'Vja2VkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFIJY2hlY2tlZEF0EkAK'
     'Dm5leHRfc2VhcmNoX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFIMbmV4dF'
-    'NlYXJjaEF0');
+    'NlYXJjaEF0EkoKDmRpcmVjdF9hdHRlbXB0GAsgASgLMiMuY2xpZW50LnYwLkRpcmVjdEF0dGVt'
+    'cHRPYnNlcnZhdGlvblINZGlyZWN0QXR0ZW1wdA==');
+
+@$core.Deprecated('Use directAttemptObservationDescriptor instead')
+const DirectAttemptObservation$json = {
+  '1': 'DirectAttemptObservation',
+  '2': [
+    {'1': 'attempt_id', '3': 1, '4': 1, '5': 9, '10': 'attemptId'},
+    {
+      '1': 'expires_at',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.google.protobuf.Timestamp',
+      '10': 'expiresAt'
+    },
+    {
+      '1': 'received_probe_port',
+      '3': 3,
+      '4': 1,
+      '5': 13,
+      '10': 'receivedProbePort'
+    },
+    {
+      '1': 'confirmed_reply_port',
+      '3': 4,
+      '4': 1,
+      '5': 13,
+      '10': 'confirmedReplyPort'
+    },
+    {
+      '1': 'encrypted_exchange',
+      '3': 5,
+      '4': 1,
+      '5': 14,
+      '6': '.client.v0.DirectExchangeState',
+      '10': 'encryptedExchange'
+    },
+  ],
+};
+
+/// Descriptor for `DirectAttemptObservation`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List directAttemptObservationDescriptor = $convert.base64Decode(
+    'ChhEaXJlY3RBdHRlbXB0T2JzZXJ2YXRpb24SHQoKYXR0ZW1wdF9pZBgBIAEoCVIJYXR0ZW1wdE'
+    'lkEjkKCmV4cGlyZXNfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wUglleHBp'
+    'cmVzQXQSLgoTcmVjZWl2ZWRfcHJvYmVfcG9ydBgDIAEoDVIRcmVjZWl2ZWRQcm9iZVBvcnQSMA'
+    'oUY29uZmlybWVkX3JlcGx5X3BvcnQYBCABKA1SEmNvbmZpcm1lZFJlcGx5UG9ydBJNChJlbmNy'
+    'eXB0ZWRfZXhjaGFuZ2UYBSABKA4yHi5jbGllbnQudjAuRGlyZWN0RXhjaGFuZ2VTdGF0ZVIRZW'
+    '5jcnlwdGVkRXhjaGFuZ2U=');
 
 @$core.Deprecated('Use agentStatusDescriptor instead')
 const AgentStatus$json = {

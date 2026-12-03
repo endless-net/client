@@ -515,6 +515,31 @@ class TransportSearchState extends $pb.ProtobufEnum {
   const TransportSearchState._(super.value, super.name);
 }
 
+class DirectExchangeState extends $pb.ProtobufEnum {
+  static const DirectExchangeState DIRECT_EXCHANGE_STATE_UNSPECIFIED =
+      DirectExchangeState._(
+          0, _omitEnumNames ? '' : 'DIRECT_EXCHANGE_STATE_UNSPECIFIED');
+  static const DirectExchangeState DIRECT_EXCHANGE_STATE_AWAITING_REPLY =
+      DirectExchangeState._(
+          1, _omitEnumNames ? '' : 'DIRECT_EXCHANGE_STATE_AWAITING_REPLY');
+  static const DirectExchangeState DIRECT_EXCHANGE_STATE_CONFIRMED =
+      DirectExchangeState._(
+          2, _omitEnumNames ? '' : 'DIRECT_EXCHANGE_STATE_CONFIRMED');
+
+  static const $core.List<DirectExchangeState> values = <DirectExchangeState>[
+    DIRECT_EXCHANGE_STATE_UNSPECIFIED,
+    DIRECT_EXCHANGE_STATE_AWAITING_REPLY,
+    DIRECT_EXCHANGE_STATE_CONFIRMED,
+  ];
+
+  static final $core.List<DirectExchangeState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static DirectExchangeState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const DirectExchangeState._(super.value, super.name);
+}
+
 class LinkState extends $pb.ProtobufEnum {
   static const LinkState LINK_STATE_UNSPECIFIED =
       LinkState._(0, _omitEnumNames ? '' : 'LINK_STATE_UNSPECIFIED');

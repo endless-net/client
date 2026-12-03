@@ -2009,6 +2009,7 @@ class PeerTransportStatus extends $pb.GeneratedMessage {
     $core.String? reasonKey,
     $0.Timestamp? checkedAt,
     $0.Timestamp? nextSearchAt,
+    DirectAttemptObservation? directAttempt,
   }) {
     final result = create();
     if (peerId != null) result.peerId = peerId;
@@ -2023,6 +2024,7 @@ class PeerTransportStatus extends $pb.GeneratedMessage {
     if (reasonKey != null) result.reasonKey = reasonKey;
     if (checkedAt != null) result.checkedAt = checkedAt;
     if (nextSearchAt != null) result.nextSearchAt = nextSearchAt;
+    if (directAttempt != null) result.directAttempt = directAttempt;
     return result;
   }
 
@@ -2055,6 +2057,8 @@ class PeerTransportStatus extends $pb.GeneratedMessage {
         subBuilder: $0.Timestamp.create)
     ..aOM<$0.Timestamp>(10, _omitFieldNames ? '' : 'nextSearchAt',
         subBuilder: $0.Timestamp.create)
+    ..aOM<DirectAttemptObservation>(11, _omitFieldNames ? '' : 'directAttempt',
+        subBuilder: DirectAttemptObservation.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2170,6 +2174,132 @@ class PeerTransportStatus extends $pb.GeneratedMessage {
   void clearNextSearchAt() => $_clearField(10);
   @$pb.TagNumber(10)
   $0.Timestamp ensureNextSearchAt() => $_ensure(9);
+
+  /// Current attempt only. Absence means there are no current observations.
+  @$pb.TagNumber(11)
+  DirectAttemptObservation get directAttempt => $_getN(10);
+  @$pb.TagNumber(11)
+  set directAttempt(DirectAttemptObservation value) => $_setField(11, value);
+  @$pb.TagNumber(11)
+  $core.bool hasDirectAttempt() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearDirectAttempt() => $_clearField(11);
+  @$pb.TagNumber(11)
+  DirectAttemptObservation ensureDirectAttempt() => $_ensure(10);
+}
+
+/// Each field is independent evidence scoped to one peer, candidate and trial.
+/// Only selected_path identifies the route currently carrying application traffic.
+class DirectAttemptObservation extends $pb.GeneratedMessage {
+  factory DirectAttemptObservation({
+    $core.String? attemptId,
+    $0.Timestamp? expiresAt,
+    $core.int? receivedProbePort,
+    $core.int? confirmedReplyPort,
+    DirectExchangeState? encryptedExchange,
+  }) {
+    final result = create();
+    if (attemptId != null) result.attemptId = attemptId;
+    if (expiresAt != null) result.expiresAt = expiresAt;
+    if (receivedProbePort != null) result.receivedProbePort = receivedProbePort;
+    if (confirmedReplyPort != null)
+      result.confirmedReplyPort = confirmedReplyPort;
+    if (encryptedExchange != null) result.encryptedExchange = encryptedExchange;
+    return result;
+  }
+
+  DirectAttemptObservation._();
+
+  factory DirectAttemptObservation.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory DirectAttemptObservation.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DirectAttemptObservation',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'attemptId')
+    ..aOM<$0.Timestamp>(2, _omitFieldNames ? '' : 'expiresAt',
+        subBuilder: $0.Timestamp.create)
+    ..aI(3, _omitFieldNames ? '' : 'receivedProbePort',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(4, _omitFieldNames ? '' : 'confirmedReplyPort',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aE<DirectExchangeState>(5, _omitFieldNames ? '' : 'encryptedExchange',
+        enumValues: DirectExchangeState.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DirectAttemptObservation clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DirectAttemptObservation copyWith(
+          void Function(DirectAttemptObservation) updates) =>
+      super.copyWith((message) => updates(message as DirectAttemptObservation))
+          as DirectAttemptObservation;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static DirectAttemptObservation create() => DirectAttemptObservation._();
+  @$core.override
+  DirectAttemptObservation createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static DirectAttemptObservation getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DirectAttemptObservation>(create);
+  static DirectAttemptObservation? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get attemptId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set attemptId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAttemptId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAttemptId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $0.Timestamp get expiresAt => $_getN(1);
+  @$pb.TagNumber(2)
+  set expiresAt($0.Timestamp value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasExpiresAt() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearExpiresAt() => $_clearField(2);
+  @$pb.TagNumber(2)
+  $0.Timestamp ensureExpiresAt() => $_ensure(1);
+
+  /// UDP source of an authenticated incoming Binding request, zero if unobserved.
+  @$pb.TagNumber(3)
+  $core.int get receivedProbePort => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set receivedProbePort($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasReceivedProbePort() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearReceivedProbePort() => $_clearField(3);
+
+  /// Source of a matched reply to our return-path transaction, zero if unobserved.
+  @$pb.TagNumber(4)
+  $core.int get confirmedReplyPort => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set confirmedReplyPort($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasConfirmedReplyPort() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearConfirmedReplyPort() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  DirectExchangeState get encryptedExchange => $_getN(4);
+  @$pb.TagNumber(5)
+  set encryptedExchange(DirectExchangeState value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasEncryptedExchange() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearEncryptedExchange() => $_clearField(5);
 }
 
 class AgentStatus extends $pb.GeneratedMessage {

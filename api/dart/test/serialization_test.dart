@@ -4,6 +4,26 @@ import 'package:protobuf/protobuf.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test(
+    'peer Direct evidence round trips independently of the selected path',
+    () {
+      final peer = PeerTransportStatus(
+        peerId: 'peer',
+        selectedPath: PathKind.PATH_KIND_RELAY,
+        directAttempt: DirectAttemptObservation(
+          attemptId: 'trial',
+          receivedProbePort: 64012,
+          confirmedReplyPort: 64012,
+          encryptedExchange:
+              DirectExchangeState.DIRECT_EXCHANGE_STATE_AWAITING_REPLY,
+        ),
+      );
+      final copy = PeerTransportStatus.fromBuffer(peer.writeToBuffer());
+      expect(copy, peer);
+      expect(PeerTransportStatus().hasDirectAttempt(), isFalse);
+    },
+  );
+
   test('SSH and RDP retain the exact target and separate login from stop', () {
     for (final protocol in [
       RemoteAccessProtocol.REMOTE_ACCESS_PROTOCOL_SSH,

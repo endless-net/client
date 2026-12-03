@@ -875,6 +875,55 @@ func (TransportSearchState) EnumDescriptor() ([]byte, []int) {
 	return file_client_v0_runtime_proto_rawDescGZIP(), []int{13}
 }
 
+type DirectExchangeState int32
+
+const (
+	DirectExchangeState_DIRECT_EXCHANGE_STATE_UNSPECIFIED    DirectExchangeState = 0
+	DirectExchangeState_DIRECT_EXCHANGE_STATE_AWAITING_REPLY DirectExchangeState = 1
+	DirectExchangeState_DIRECT_EXCHANGE_STATE_CONFIRMED      DirectExchangeState = 2
+)
+
+// Enum value maps for DirectExchangeState.
+var (
+	DirectExchangeState_name = map[int32]string{
+		0: "DIRECT_EXCHANGE_STATE_UNSPECIFIED",
+		1: "DIRECT_EXCHANGE_STATE_AWAITING_REPLY",
+		2: "DIRECT_EXCHANGE_STATE_CONFIRMED",
+	}
+	DirectExchangeState_value = map[string]int32{
+		"DIRECT_EXCHANGE_STATE_UNSPECIFIED":    0,
+		"DIRECT_EXCHANGE_STATE_AWAITING_REPLY": 1,
+		"DIRECT_EXCHANGE_STATE_CONFIRMED":      2,
+	}
+)
+
+func (x DirectExchangeState) Enum() *DirectExchangeState {
+	p := new(DirectExchangeState)
+	*p = x
+	return p
+}
+
+func (x DirectExchangeState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DirectExchangeState) Descriptor() protoreflect.EnumDescriptor {
+	return file_client_v0_runtime_proto_enumTypes[14].Descriptor()
+}
+
+func (DirectExchangeState) Type() protoreflect.EnumType {
+	return &file_client_v0_runtime_proto_enumTypes[14]
+}
+
+func (x DirectExchangeState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DirectExchangeState.Descriptor instead.
+func (DirectExchangeState) EnumDescriptor() ([]byte, []int) {
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{14}
+}
+
 type LinkState int32
 
 const (
@@ -917,11 +966,11 @@ func (x LinkState) String() string {
 }
 
 func (LinkState) Descriptor() protoreflect.EnumDescriptor {
-	return file_client_v0_runtime_proto_enumTypes[14].Descriptor()
+	return file_client_v0_runtime_proto_enumTypes[15].Descriptor()
 }
 
 func (LinkState) Type() protoreflect.EnumType {
-	return &file_client_v0_runtime_proto_enumTypes[14]
+	return &file_client_v0_runtime_proto_enumTypes[15]
 }
 
 func (x LinkState) Number() protoreflect.EnumNumber {
@@ -930,7 +979,7 @@ func (x LinkState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LinkState.Descriptor instead.
 func (LinkState) EnumDescriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{14}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{15}
 }
 
 type DnsApplyState int32
@@ -972,11 +1021,11 @@ func (x DnsApplyState) String() string {
 }
 
 func (DnsApplyState) Descriptor() protoreflect.EnumDescriptor {
-	return file_client_v0_runtime_proto_enumTypes[15].Descriptor()
+	return file_client_v0_runtime_proto_enumTypes[16].Descriptor()
 }
 
 func (DnsApplyState) Type() protoreflect.EnumType {
-	return &file_client_v0_runtime_proto_enumTypes[15]
+	return &file_client_v0_runtime_proto_enumTypes[16]
 }
 
 func (x DnsApplyState) Number() protoreflect.EnumNumber {
@@ -985,7 +1034,7 @@ func (x DnsApplyState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DnsApplyState.Descriptor instead.
 func (DnsApplyState) EnumDescriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{15}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{16}
 }
 
 type DnsApplyFailure int32
@@ -1027,11 +1076,11 @@ func (x DnsApplyFailure) String() string {
 }
 
 func (DnsApplyFailure) Descriptor() protoreflect.EnumDescriptor {
-	return file_client_v0_runtime_proto_enumTypes[16].Descriptor()
+	return file_client_v0_runtime_proto_enumTypes[17].Descriptor()
 }
 
 func (DnsApplyFailure) Type() protoreflect.EnumType {
-	return &file_client_v0_runtime_proto_enumTypes[16]
+	return &file_client_v0_runtime_proto_enumTypes[17]
 }
 
 func (x DnsApplyFailure) Number() protoreflect.EnumNumber {
@@ -1040,7 +1089,7 @@ func (x DnsApplyFailure) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DnsApplyFailure.Descriptor instead.
 func (DnsApplyFailure) EnumDescriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{16}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{17}
 }
 
 type EnrollmentBrowserAction struct {
@@ -2431,9 +2480,11 @@ type PeerTransportStatus struct {
 	TransportProfileRevision uint64                 `protobuf:"varint,6,opt,name=transport_profile_revision,json=transportProfileRevision,proto3" json:"transport_profile_revision,omitempty"`
 	SearchState              TransportSearchState   `protobuf:"varint,7,opt,name=search_state,json=searchState,proto3,enum=client.v0.TransportSearchState" json:"search_state,omitempty"`
 	// Finite Client-owned reason key, never an upstream/raw error string.
-	ReasonKey     string                 `protobuf:"bytes,8,opt,name=reason_key,json=reasonKey,proto3" json:"reason_key,omitempty"`
-	CheckedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`
-	NextSearchAt  *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=next_search_at,json=nextSearchAt,proto3" json:"next_search_at,omitempty"`
+	ReasonKey    string                 `protobuf:"bytes,8,opt,name=reason_key,json=reasonKey,proto3" json:"reason_key,omitempty"`
+	CheckedAt    *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`
+	NextSearchAt *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=next_search_at,json=nextSearchAt,proto3" json:"next_search_at,omitempty"`
+	// Current attempt only. Absence means there are no current observations.
+	DirectAttempt *DirectAttemptObservation `protobuf:"bytes,11,opt,name=direct_attempt,json=directAttempt,proto3" json:"direct_attempt,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2538,6 +2589,93 @@ func (x *PeerTransportStatus) GetNextSearchAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *PeerTransportStatus) GetDirectAttempt() *DirectAttemptObservation {
+	if x != nil {
+		return x.DirectAttempt
+	}
+	return nil
+}
+
+// Each field is independent evidence scoped to one peer, candidate and trial.
+// Only selected_path identifies the route currently carrying application traffic.
+type DirectAttemptObservation struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	AttemptId string                 `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// UDP source of an authenticated incoming Binding request, zero if unobserved.
+	ReceivedProbePort uint32 `protobuf:"varint,3,opt,name=received_probe_port,json=receivedProbePort,proto3" json:"received_probe_port,omitempty"`
+	// Source of a matched reply to our return-path transaction, zero if unobserved.
+	ConfirmedReplyPort uint32              `protobuf:"varint,4,opt,name=confirmed_reply_port,json=confirmedReplyPort,proto3" json:"confirmed_reply_port,omitempty"`
+	EncryptedExchange  DirectExchangeState `protobuf:"varint,5,opt,name=encrypted_exchange,json=encryptedExchange,proto3,enum=client.v0.DirectExchangeState" json:"encrypted_exchange,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *DirectAttemptObservation) Reset() {
+	*x = DirectAttemptObservation{}
+	mi := &file_client_v0_runtime_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DirectAttemptObservation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DirectAttemptObservation) ProtoMessage() {}
+
+func (x *DirectAttemptObservation) ProtoReflect() protoreflect.Message {
+	mi := &file_client_v0_runtime_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DirectAttemptObservation.ProtoReflect.Descriptor instead.
+func (*DirectAttemptObservation) Descriptor() ([]byte, []int) {
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *DirectAttemptObservation) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *DirectAttemptObservation) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *DirectAttemptObservation) GetReceivedProbePort() uint32 {
+	if x != nil {
+		return x.ReceivedProbePort
+	}
+	return 0
+}
+
+func (x *DirectAttemptObservation) GetConfirmedReplyPort() uint32 {
+	if x != nil {
+		return x.ConfirmedReplyPort
+	}
+	return 0
+}
+
+func (x *DirectAttemptObservation) GetEncryptedExchange() DirectExchangeState {
+	if x != nil {
+		return x.EncryptedExchange
+	}
+	return DirectExchangeState_DIRECT_EXCHANGE_STATE_UNSPECIFIED
+}
+
 type AgentStatus struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	SnapshotState     AgentSnapshotState     `protobuf:"varint,1,opt,name=snapshot_state,json=snapshotState,proto3,enum=client.v0.AgentSnapshotState" json:"snapshot_state,omitempty"`
@@ -2562,7 +2700,7 @@ type AgentStatus struct {
 
 func (x *AgentStatus) Reset() {
 	*x = AgentStatus{}
-	mi := &file_client_v0_runtime_proto_msgTypes[16]
+	mi := &file_client_v0_runtime_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2574,7 +2712,7 @@ func (x *AgentStatus) String() string {
 func (*AgentStatus) ProtoMessage() {}
 
 func (x *AgentStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[16]
+	mi := &file_client_v0_runtime_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2587,7 +2725,7 @@ func (x *AgentStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentStatus.ProtoReflect.Descriptor instead.
 func (*AgentStatus) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{16}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *AgentStatus) GetSnapshotState() AgentSnapshotState {
@@ -2715,7 +2853,7 @@ type ControlProbe struct {
 
 func (x *ControlProbe) Reset() {
 	*x = ControlProbe{}
-	mi := &file_client_v0_runtime_proto_msgTypes[17]
+	mi := &file_client_v0_runtime_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2727,7 +2865,7 @@ func (x *ControlProbe) String() string {
 func (*ControlProbe) ProtoMessage() {}
 
 func (x *ControlProbe) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[17]
+	mi := &file_client_v0_runtime_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2740,7 +2878,7 @@ func (x *ControlProbe) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlProbe.ProtoReflect.Descriptor instead.
 func (*ControlProbe) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{17}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ControlProbe) GetOk() bool {
@@ -2817,7 +2955,7 @@ type Status struct {
 
 func (x *Status) Reset() {
 	*x = Status{}
-	mi := &file_client_v0_runtime_proto_msgTypes[18]
+	mi := &file_client_v0_runtime_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2829,7 +2967,7 @@ func (x *Status) String() string {
 func (*Status) ProtoMessage() {}
 
 func (x *Status) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[18]
+	mi := &file_client_v0_runtime_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2842,7 +2980,7 @@ func (x *Status) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Status.ProtoReflect.Descriptor instead.
 func (*Status) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{18}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *Status) GetMetadata() *SnapshotMetadata {
@@ -3062,7 +3200,7 @@ type LinkObservation struct {
 
 func (x *LinkObservation) Reset() {
 	*x = LinkObservation{}
-	mi := &file_client_v0_runtime_proto_msgTypes[19]
+	mi := &file_client_v0_runtime_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3074,7 +3212,7 @@ func (x *LinkObservation) String() string {
 func (*LinkObservation) ProtoMessage() {}
 
 func (x *LinkObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[19]
+	mi := &file_client_v0_runtime_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3087,7 +3225,7 @@ func (x *LinkObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkObservation.ProtoReflect.Descriptor instead.
 func (*LinkObservation) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{19}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *LinkObservation) GetState() LinkState {
@@ -3130,7 +3268,7 @@ type EndpointExchange struct {
 
 func (x *EndpointExchange) Reset() {
 	*x = EndpointExchange{}
-	mi := &file_client_v0_runtime_proto_msgTypes[20]
+	mi := &file_client_v0_runtime_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3142,7 +3280,7 @@ func (x *EndpointExchange) String() string {
 func (*EndpointExchange) ProtoMessage() {}
 
 func (x *EndpointExchange) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[20]
+	mi := &file_client_v0_runtime_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3155,7 +3293,7 @@ func (x *EndpointExchange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndpointExchange.ProtoReflect.Descriptor instead.
 func (*EndpointExchange) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{20}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *EndpointExchange) GetEndpoints() []string {
@@ -3225,7 +3363,7 @@ type WindowsUpdatePolicy struct {
 
 func (x *WindowsUpdatePolicy) Reset() {
 	*x = WindowsUpdatePolicy{}
-	mi := &file_client_v0_runtime_proto_msgTypes[21]
+	mi := &file_client_v0_runtime_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3237,7 +3375,7 @@ func (x *WindowsUpdatePolicy) String() string {
 func (*WindowsUpdatePolicy) ProtoMessage() {}
 
 func (x *WindowsUpdatePolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[21]
+	mi := &file_client_v0_runtime_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3250,7 +3388,7 @@ func (x *WindowsUpdatePolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WindowsUpdatePolicy.ProtoReflect.Descriptor instead.
 func (*WindowsUpdatePolicy) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{21}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *WindowsUpdatePolicy) GetSourceRevision() uint64 {
@@ -3283,7 +3421,7 @@ type TunnelPeer struct {
 
 func (x *TunnelPeer) Reset() {
 	*x = TunnelPeer{}
-	mi := &file_client_v0_runtime_proto_msgTypes[22]
+	mi := &file_client_v0_runtime_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3295,7 +3433,7 @@ func (x *TunnelPeer) String() string {
 func (*TunnelPeer) ProtoMessage() {}
 
 func (x *TunnelPeer) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[22]
+	mi := &file_client_v0_runtime_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3308,7 +3446,7 @@ func (x *TunnelPeer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TunnelPeer.ProtoReflect.Descriptor instead.
 func (*TunnelPeer) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{22}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *TunnelPeer) GetPeerId() string {
@@ -3381,7 +3519,7 @@ type TunnelInspection struct {
 
 func (x *TunnelInspection) Reset() {
 	*x = TunnelInspection{}
-	mi := &file_client_v0_runtime_proto_msgTypes[23]
+	mi := &file_client_v0_runtime_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3393,7 +3531,7 @@ func (x *TunnelInspection) String() string {
 func (*TunnelInspection) ProtoMessage() {}
 
 func (x *TunnelInspection) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[23]
+	mi := &file_client_v0_runtime_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3406,7 +3544,7 @@ func (x *TunnelInspection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TunnelInspection.ProtoReflect.Descriptor instead.
 func (*TunnelInspection) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{23}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *TunnelInspection) GetOk() bool {
@@ -3466,7 +3604,7 @@ type Interface struct {
 
 func (x *Interface) Reset() {
 	*x = Interface{}
-	mi := &file_client_v0_runtime_proto_msgTypes[24]
+	mi := &file_client_v0_runtime_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3478,7 +3616,7 @@ func (x *Interface) String() string {
 func (*Interface) ProtoMessage() {}
 
 func (x *Interface) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[24]
+	mi := &file_client_v0_runtime_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3491,7 +3629,7 @@ func (x *Interface) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Interface.ProtoReflect.Descriptor instead.
 func (*Interface) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{24}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *Interface) GetName() string {
@@ -3556,7 +3694,7 @@ type RouteInspection struct {
 
 func (x *RouteInspection) Reset() {
 	*x = RouteInspection{}
-	mi := &file_client_v0_runtime_proto_msgTypes[25]
+	mi := &file_client_v0_runtime_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3568,7 +3706,7 @@ func (x *RouteInspection) String() string {
 func (*RouteInspection) ProtoMessage() {}
 
 func (x *RouteInspection) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[25]
+	mi := &file_client_v0_runtime_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3581,7 +3719,7 @@ func (x *RouteInspection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteInspection.ProtoReflect.Descriptor instead.
 func (*RouteInspection) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{25}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *RouteInspection) GetTarget() string {
@@ -3631,7 +3769,7 @@ type RouteConflict struct {
 
 func (x *RouteConflict) Reset() {
 	*x = RouteConflict{}
-	mi := &file_client_v0_runtime_proto_msgTypes[26]
+	mi := &file_client_v0_runtime_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3643,7 +3781,7 @@ func (x *RouteConflict) String() string {
 func (*RouteConflict) ProtoMessage() {}
 
 func (x *RouteConflict) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[26]
+	mi := &file_client_v0_runtime_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3656,7 +3794,7 @@ func (x *RouteConflict) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteConflict.ProtoReflect.Descriptor instead.
 func (*RouteConflict) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{26}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *RouteConflict) GetOverlayCidr() string {
@@ -3700,7 +3838,7 @@ type DnsRecord struct {
 
 func (x *DnsRecord) Reset() {
 	*x = DnsRecord{}
-	mi := &file_client_v0_runtime_proto_msgTypes[27]
+	mi := &file_client_v0_runtime_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3712,7 +3850,7 @@ func (x *DnsRecord) String() string {
 func (*DnsRecord) ProtoMessage() {}
 
 func (x *DnsRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[27]
+	mi := &file_client_v0_runtime_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3725,7 +3863,7 @@ func (x *DnsRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DnsRecord.ProtoReflect.Descriptor instead.
 func (*DnsRecord) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{27}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *DnsRecord) GetNodeId() string {
@@ -3783,7 +3921,7 @@ type DnsApplication struct {
 
 func (x *DnsApplication) Reset() {
 	*x = DnsApplication{}
-	mi := &file_client_v0_runtime_proto_msgTypes[28]
+	mi := &file_client_v0_runtime_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3795,7 +3933,7 @@ func (x *DnsApplication) String() string {
 func (*DnsApplication) ProtoMessage() {}
 
 func (x *DnsApplication) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[28]
+	mi := &file_client_v0_runtime_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3808,7 +3946,7 @@ func (x *DnsApplication) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DnsApplication.ProtoReflect.Descriptor instead.
 func (*DnsApplication) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{28}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *DnsApplication) GetAccountId() string {
@@ -3874,7 +4012,7 @@ type DnsDiagnostics struct {
 
 func (x *DnsDiagnostics) Reset() {
 	*x = DnsDiagnostics{}
-	mi := &file_client_v0_runtime_proto_msgTypes[29]
+	mi := &file_client_v0_runtime_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3886,7 +4024,7 @@ func (x *DnsDiagnostics) String() string {
 func (*DnsDiagnostics) ProtoMessage() {}
 
 func (x *DnsDiagnostics) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[29]
+	mi := &file_client_v0_runtime_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3899,7 +4037,7 @@ func (x *DnsDiagnostics) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DnsDiagnostics.ProtoReflect.Descriptor instead.
 func (*DnsDiagnostics) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{29}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *DnsDiagnostics) GetSearchDomain() string {
@@ -3948,7 +4086,7 @@ type LogEntry struct {
 
 func (x *LogEntry) Reset() {
 	*x = LogEntry{}
-	mi := &file_client_v0_runtime_proto_msgTypes[30]
+	mi := &file_client_v0_runtime_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3960,7 +4098,7 @@ func (x *LogEntry) String() string {
 func (*LogEntry) ProtoMessage() {}
 
 func (x *LogEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[30]
+	mi := &file_client_v0_runtime_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3973,7 +4111,7 @@ func (x *LogEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogEntry.ProtoReflect.Descriptor instead.
 func (*LogEntry) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{30}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *LogEntry) GetTimestamp() *timestamppb.Timestamp {
@@ -4014,7 +4152,7 @@ type Diagnostics struct {
 
 func (x *Diagnostics) Reset() {
 	*x = Diagnostics{}
-	mi := &file_client_v0_runtime_proto_msgTypes[31]
+	mi := &file_client_v0_runtime_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4026,7 +4164,7 @@ func (x *Diagnostics) String() string {
 func (*Diagnostics) ProtoMessage() {}
 
 func (x *Diagnostics) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_runtime_proto_msgTypes[31]
+	mi := &file_client_v0_runtime_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4039,7 +4177,7 @@ func (x *Diagnostics) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Diagnostics.ProtoReflect.Descriptor instead.
 func (*Diagnostics) Descriptor() ([]byte, []int) {
-	return file_client_v0_runtime_proto_rawDescGZIP(), []int{31}
+	return file_client_v0_runtime_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *Diagnostics) GetMetadata() *SnapshotMetadata {
@@ -4307,7 +4445,7 @@ const file_client_v0_runtime_proto_rawDesc = "" +
 	"\x11selected_endpoint\x18\x06 \x01(\tR\x10selectedEndpoint\x12H\n" +
 	"\x12last_transition_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x10lastTransitionAt\x120\n" +
 	"\x14selection_reason_key\x18\b \x01(\tR\x12selectionReasonKey\x12<\n" +
-	"\ttransport\x18\t \x01(\v2\x1e.client.v0.PeerTransportStatusR\ttransport\"\xfb\x03\n" +
+	"\ttransport\x18\t \x01(\v2\x1e.client.v0.PeerTransportStatusR\ttransport\"\xc7\x04\n" +
 	"\x13PeerTransportStatus\x12\x17\n" +
 	"\apeer_id\x18\x01 \x01(\tR\x06peerId\x128\n" +
 	"\rselected_path\x18\x02 \x01(\x0e2\x13.client.v0.PathKindR\fselectedPath\x12\x16\n" +
@@ -4321,7 +4459,16 @@ const file_client_v0_runtime_proto_rawDesc = "" +
 	"\n" +
 	"checked_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\x12@\n" +
 	"\x0enext_search_at\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\fnextSearchAt\"\xc3\x05\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\fnextSearchAt\x12J\n" +
+	"\x0edirect_attempt\x18\v \x01(\v2#.client.v0.DirectAttemptObservationR\rdirectAttempt\"\xa5\x02\n" +
+	"\x18DirectAttemptObservation\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x129\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12.\n" +
+	"\x13received_probe_port\x18\x03 \x01(\rR\x11receivedProbePort\x120\n" +
+	"\x14confirmed_reply_port\x18\x04 \x01(\rR\x12confirmedReplyPort\x12M\n" +
+	"\x12encrypted_exchange\x18\x05 \x01(\x0e2\x1e.client.v0.DirectExchangeStateR\x11encryptedExchange\"\xc3\x05\n" +
 	"\vAgentStatus\x12D\n" +
 	"\x0esnapshot_state\x18\x01 \x01(\x0e2\x1d.client.v0.AgentSnapshotStateR\rsnapshotState\x12!\n" +
 	"\fmap_revision\x18\x02 \x01(\x04R\vmapRevision\x12.\n" +
@@ -4601,7 +4748,11 @@ const file_client_v0_runtime_proto_rawDesc = "" +
 	" TRANSPORT_SEARCH_STATE_SEARCHING\x10\x02\x12\"\n" +
 	"\x1eTRANSPORT_SEARCH_STATE_BACKOFF\x10\x03\x12&\n" +
 	"\"TRANSPORT_SEARCH_STATE_UNSUPPORTED\x10\x04\x12$\n" +
-	" TRANSPORT_SEARCH_STATE_EXHAUSTED\x10\x05*\xaf\x01\n" +
+	" TRANSPORT_SEARCH_STATE_EXHAUSTED\x10\x05*\x8b\x01\n" +
+	"\x13DirectExchangeState\x12%\n" +
+	"!DIRECT_EXCHANGE_STATE_UNSPECIFIED\x10\x00\x12(\n" +
+	"$DIRECT_EXCHANGE_STATE_AWAITING_REPLY\x10\x01\x12#\n" +
+	"\x1fDIRECT_EXCHANGE_STATE_CONFIRMED\x10\x02*\xaf\x01\n" +
 	"\tLinkState\x12\x1a\n" +
 	"\x16LINK_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17LINK_STATE_DISCONNECTED\x10\x01\x12\x19\n" +
@@ -4634,8 +4785,8 @@ func file_client_v0_runtime_proto_rawDescGZIP() []byte {
 	return file_client_v0_runtime_proto_rawDescData
 }
 
-var file_client_v0_runtime_proto_enumTypes = make([]protoimpl.EnumInfo, 17)
-var file_client_v0_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_client_v0_runtime_proto_enumTypes = make([]protoimpl.EnumInfo, 18)
+var file_client_v0_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_client_v0_runtime_proto_goTypes = []any{
 	(ServiceState)(0),                 // 0: client.v0.ServiceState
 	(ControlState)(0),                 // 1: client.v0.ControlState
@@ -4651,152 +4802,157 @@ var file_client_v0_runtime_proto_goTypes = []any{
 	(ConnectionPhase)(0),              // 11: client.v0.ConnectionPhase
 	(SessionLoginPhase)(0),            // 12: client.v0.SessionLoginPhase
 	(TransportSearchState)(0),         // 13: client.v0.TransportSearchState
-	(LinkState)(0),                    // 14: client.v0.LinkState
-	(DnsApplyState)(0),                // 15: client.v0.DnsApplyState
-	(DnsApplyFailure)(0),              // 16: client.v0.DnsApplyFailure
-	(*EnrollmentBrowserAction)(nil),   // 17: client.v0.EnrollmentBrowserAction
-	(*EnrollmentTarget)(nil),          // 18: client.v0.EnrollmentTarget
-	(*EnrollmentAttempt)(nil),         // 19: client.v0.EnrollmentAttempt
-	(*ConnectionIntent)(nil),          // 20: client.v0.ConnectionIntent
-	(*StoredStatePresence)(nil),       // 21: client.v0.StoredStatePresence
-	(*Network)(nil),                   // 22: client.v0.Network
-	(*Profile)(nil),                   // 23: client.v0.Profile
-	(*Session)(nil),                   // 24: client.v0.Session
-	(*SessionLoginBrowserAction)(nil), // 25: client.v0.SessionLoginBrowserAction
-	(*SessionLoginAttempt)(nil),       // 26: client.v0.SessionLoginAttempt
-	(*Recovery)(nil),                  // 27: client.v0.Recovery
-	(*ServerIdentity)(nil),            // 28: client.v0.ServerIdentity
-	(*Endpoint)(nil),                  // 29: client.v0.Endpoint
-	(*PathCandidate)(nil),             // 30: client.v0.PathCandidate
-	(*Peer)(nil),                      // 31: client.v0.Peer
-	(*PeerTransportStatus)(nil),       // 32: client.v0.PeerTransportStatus
-	(*AgentStatus)(nil),               // 33: client.v0.AgentStatus
-	(*ControlProbe)(nil),              // 34: client.v0.ControlProbe
-	(*Status)(nil),                    // 35: client.v0.Status
-	(*LinkObservation)(nil),           // 36: client.v0.LinkObservation
-	(*EndpointExchange)(nil),          // 37: client.v0.EndpointExchange
-	(*WindowsUpdatePolicy)(nil),       // 38: client.v0.WindowsUpdatePolicy
-	(*TunnelPeer)(nil),                // 39: client.v0.TunnelPeer
-	(*TunnelInspection)(nil),          // 40: client.v0.TunnelInspection
-	(*Interface)(nil),                 // 41: client.v0.Interface
-	(*RouteInspection)(nil),           // 42: client.v0.RouteInspection
-	(*RouteConflict)(nil),             // 43: client.v0.RouteConflict
-	(*DnsRecord)(nil),                 // 44: client.v0.DnsRecord
-	(*DnsApplication)(nil),            // 45: client.v0.DnsApplication
-	(*DnsDiagnostics)(nil),            // 46: client.v0.DnsDiagnostics
-	(*LogEntry)(nil),                  // 47: client.v0.LogEntry
-	(*Diagnostics)(nil),               // 48: client.v0.Diagnostics
-	(*timestamppb.Timestamp)(nil),     // 49: google.protobuf.Timestamp
-	(*Restriction)(nil),               // 50: client.v0.Restriction
-	(*SnapshotMetadata)(nil),          // 51: client.v0.SnapshotMetadata
-	(*Failure)(nil),                   // 52: client.v0.Failure
-	(*durationpb.Duration)(nil),       // 53: google.protobuf.Duration
-	(*BuildIdentity)(nil),             // 54: client.v0.BuildIdentity
+	(DirectExchangeState)(0),          // 14: client.v0.DirectExchangeState
+	(LinkState)(0),                    // 15: client.v0.LinkState
+	(DnsApplyState)(0),                // 16: client.v0.DnsApplyState
+	(DnsApplyFailure)(0),              // 17: client.v0.DnsApplyFailure
+	(*EnrollmentBrowserAction)(nil),   // 18: client.v0.EnrollmentBrowserAction
+	(*EnrollmentTarget)(nil),          // 19: client.v0.EnrollmentTarget
+	(*EnrollmentAttempt)(nil),         // 20: client.v0.EnrollmentAttempt
+	(*ConnectionIntent)(nil),          // 21: client.v0.ConnectionIntent
+	(*StoredStatePresence)(nil),       // 22: client.v0.StoredStatePresence
+	(*Network)(nil),                   // 23: client.v0.Network
+	(*Profile)(nil),                   // 24: client.v0.Profile
+	(*Session)(nil),                   // 25: client.v0.Session
+	(*SessionLoginBrowserAction)(nil), // 26: client.v0.SessionLoginBrowserAction
+	(*SessionLoginAttempt)(nil),       // 27: client.v0.SessionLoginAttempt
+	(*Recovery)(nil),                  // 28: client.v0.Recovery
+	(*ServerIdentity)(nil),            // 29: client.v0.ServerIdentity
+	(*Endpoint)(nil),                  // 30: client.v0.Endpoint
+	(*PathCandidate)(nil),             // 31: client.v0.PathCandidate
+	(*Peer)(nil),                      // 32: client.v0.Peer
+	(*PeerTransportStatus)(nil),       // 33: client.v0.PeerTransportStatus
+	(*DirectAttemptObservation)(nil),  // 34: client.v0.DirectAttemptObservation
+	(*AgentStatus)(nil),               // 35: client.v0.AgentStatus
+	(*ControlProbe)(nil),              // 36: client.v0.ControlProbe
+	(*Status)(nil),                    // 37: client.v0.Status
+	(*LinkObservation)(nil),           // 38: client.v0.LinkObservation
+	(*EndpointExchange)(nil),          // 39: client.v0.EndpointExchange
+	(*WindowsUpdatePolicy)(nil),       // 40: client.v0.WindowsUpdatePolicy
+	(*TunnelPeer)(nil),                // 41: client.v0.TunnelPeer
+	(*TunnelInspection)(nil),          // 42: client.v0.TunnelInspection
+	(*Interface)(nil),                 // 43: client.v0.Interface
+	(*RouteInspection)(nil),           // 44: client.v0.RouteInspection
+	(*RouteConflict)(nil),             // 45: client.v0.RouteConflict
+	(*DnsRecord)(nil),                 // 46: client.v0.DnsRecord
+	(*DnsApplication)(nil),            // 47: client.v0.DnsApplication
+	(*DnsDiagnostics)(nil),            // 48: client.v0.DnsDiagnostics
+	(*LogEntry)(nil),                  // 49: client.v0.LogEntry
+	(*Diagnostics)(nil),               // 50: client.v0.Diagnostics
+	(*timestamppb.Timestamp)(nil),     // 51: google.protobuf.Timestamp
+	(*Restriction)(nil),               // 52: client.v0.Restriction
+	(*SnapshotMetadata)(nil),          // 53: client.v0.SnapshotMetadata
+	(*Failure)(nil),                   // 54: client.v0.Failure
+	(*durationpb.Duration)(nil),       // 55: google.protobuf.Duration
+	(*BuildIdentity)(nil),             // 56: client.v0.BuildIdentity
 }
 var file_client_v0_runtime_proto_depIdxs = []int32{
-	49, // 0: client.v0.EnrollmentBrowserAction.expires_at:type_name -> google.protobuf.Timestamp
-	50, // 1: client.v0.EnrollmentTarget.restriction:type_name -> client.v0.Restriction
-	9,  // 2: client.v0.EnrollmentAttempt.phase:type_name -> client.v0.EnrollmentPhase
-	10, // 3: client.v0.EnrollmentAttempt.certainty:type_name -> client.v0.EnrollmentCertainty
-	51, // 4: client.v0.EnrollmentAttempt.metadata:type_name -> client.v0.SnapshotMetadata
-	49, // 5: client.v0.EnrollmentAttempt.created_at:type_name -> google.protobuf.Timestamp
-	49, // 6: client.v0.EnrollmentAttempt.deadline:type_name -> google.protobuf.Timestamp
-	17, // 7: client.v0.EnrollmentAttempt.browser_action:type_name -> client.v0.EnrollmentBrowserAction
-	50, // 8: client.v0.EnrollmentAttempt.restriction:type_name -> client.v0.Restriction
-	49, // 9: client.v0.EnrollmentAttempt.login_expires_at:type_name -> google.protobuf.Timestamp
-	49, // 10: client.v0.EnrollmentAttempt.approval_expires_at:type_name -> google.protobuf.Timestamp
-	49, // 11: client.v0.EnrollmentAttempt.recovery_deadline:type_name -> google.protobuf.Timestamp
-	7,  // 12: client.v0.EnrollmentAttempt.mode:type_name -> client.v0.EnrollmentMode
-	2,  // 13: client.v0.ConnectionIntent.desired_state:type_name -> client.v0.DesiredState
-	49, // 14: client.v0.ConnectionIntent.updated_at:type_name -> google.protobuf.Timestamp
-	50, // 15: client.v0.Network.selection:type_name -> client.v0.Restriction
-	8,  // 16: client.v0.Profile.state:type_name -> client.v0.ProfileState
-	50, // 17: client.v0.Profile.selection:type_name -> client.v0.Restriction
-	6,  // 18: client.v0.Session.state:type_name -> client.v0.SessionState
-	49, // 19: client.v0.Session.expires_at:type_name -> google.protobuf.Timestamp
-	49, // 20: client.v0.Session.warning_at:type_name -> google.protobuf.Timestamp
-	50, // 21: client.v0.Session.renewal:type_name -> client.v0.Restriction
-	49, // 22: client.v0.SessionLoginBrowserAction.expires_at:type_name -> google.protobuf.Timestamp
-	12, // 23: client.v0.SessionLoginAttempt.phase:type_name -> client.v0.SessionLoginPhase
-	51, // 24: client.v0.SessionLoginAttempt.metadata:type_name -> client.v0.SnapshotMetadata
-	49, // 25: client.v0.SessionLoginAttempt.created_at:type_name -> google.protobuf.Timestamp
-	49, // 26: client.v0.SessionLoginAttempt.deadline:type_name -> google.protobuf.Timestamp
-	25, // 27: client.v0.SessionLoginAttempt.browser_action:type_name -> client.v0.SessionLoginBrowserAction
-	50, // 28: client.v0.SessionLoginAttempt.restriction:type_name -> client.v0.Restriction
-	24, // 29: client.v0.SessionLoginAttempt.session:type_name -> client.v0.Session
-	0,  // 30: client.v0.Recovery.state:type_name -> client.v0.ServiceState
-	52, // 31: client.v0.Recovery.failure:type_name -> client.v0.Failure
-	4,  // 32: client.v0.PathCandidate.kind:type_name -> client.v0.PathKind
-	5,  // 33: client.v0.PathCandidate.health:type_name -> client.v0.PathHealth
-	53, // 34: client.v0.PathCandidate.rtt:type_name -> google.protobuf.Duration
-	49, // 35: client.v0.PathCandidate.checked_at:type_name -> google.protobuf.Timestamp
-	49, // 36: client.v0.PathCandidate.last_reachable_at:type_name -> google.protobuf.Timestamp
-	30, // 37: client.v0.Peer.candidates:type_name -> client.v0.PathCandidate
-	4,  // 38: client.v0.Peer.selected_path:type_name -> client.v0.PathKind
-	49, // 39: client.v0.Peer.last_transition_at:type_name -> google.protobuf.Timestamp
-	32, // 40: client.v0.Peer.transport:type_name -> client.v0.PeerTransportStatus
-	4,  // 41: client.v0.PeerTransportStatus.selected_path:type_name -> client.v0.PathKind
-	13, // 42: client.v0.PeerTransportStatus.search_state:type_name -> client.v0.TransportSearchState
-	49, // 43: client.v0.PeerTransportStatus.checked_at:type_name -> google.protobuf.Timestamp
-	49, // 44: client.v0.PeerTransportStatus.next_search_at:type_name -> google.protobuf.Timestamp
-	3,  // 45: client.v0.AgentStatus.snapshot_state:type_name -> client.v0.AgentSnapshotState
-	49, // 46: client.v0.AgentStatus.generated_at:type_name -> google.protobuf.Timestamp
-	29, // 47: client.v0.AgentStatus.selected_relay:type_name -> client.v0.Endpoint
-	52, // 48: client.v0.AgentStatus.last_failure:type_name -> client.v0.Failure
-	52, // 49: client.v0.ControlProbe.failure:type_name -> client.v0.Failure
-	34, // 50: client.v0.ControlProbe.attempts:type_name -> client.v0.ControlProbe
-	51, // 51: client.v0.Status.metadata:type_name -> client.v0.SnapshotMetadata
-	0,  // 52: client.v0.Status.service_state:type_name -> client.v0.ServiceState
-	1,  // 53: client.v0.Status.control_state:type_name -> client.v0.ControlState
-	20, // 54: client.v0.Status.intent:type_name -> client.v0.ConnectionIntent
-	22, // 55: client.v0.Status.network:type_name -> client.v0.Network
-	21, // 56: client.v0.Status.stored_state:type_name -> client.v0.StoredStatePresence
-	27, // 57: client.v0.Status.recovery:type_name -> client.v0.Recovery
-	24, // 58: client.v0.Status.session:type_name -> client.v0.Session
-	33, // 59: client.v0.Status.agent:type_name -> client.v0.AgentStatus
-	34, // 60: client.v0.Status.control:type_name -> client.v0.ControlProbe
-	29, // 61: client.v0.Status.stun_endpoints:type_name -> client.v0.Endpoint
-	29, // 62: client.v0.Status.relay_endpoints:type_name -> client.v0.Endpoint
-	52, // 63: client.v0.Status.failures:type_name -> client.v0.Failure
-	11, // 64: client.v0.Status.connection_phase:type_name -> client.v0.ConnectionPhase
-	32, // 65: client.v0.Status.peer_transports:type_name -> client.v0.PeerTransportStatus
-	38, // 66: client.v0.Status.windows_update_policy:type_name -> client.v0.WindowsUpdatePolicy
-	37, // 67: client.v0.Status.endpoint_exchange:type_name -> client.v0.EndpointExchange
-	36, // 68: client.v0.Status.api_link:type_name -> client.v0.LinkObservation
-	36, // 69: client.v0.Status.relay_link:type_name -> client.v0.LinkObservation
-	14, // 70: client.v0.LinkObservation.state:type_name -> client.v0.LinkState
-	49, // 71: client.v0.LinkObservation.last_confirmed_at:type_name -> google.protobuf.Timestamp
-	49, // 72: client.v0.EndpointExchange.dispatched_at:type_name -> google.protobuf.Timestamp
-	49, // 73: client.v0.EndpointExchange.last_confirmed_at:type_name -> google.protobuf.Timestamp
-	49, // 74: client.v0.EndpointExchange.expires_at:type_name -> google.protobuf.Timestamp
-	49, // 75: client.v0.TunnelPeer.latest_handshake:type_name -> google.protobuf.Timestamp
-	53, // 76: client.v0.TunnelPeer.persistent_keepalive:type_name -> google.protobuf.Duration
-	39, // 77: client.v0.TunnelInspection.peers:type_name -> client.v0.TunnelPeer
-	52, // 78: client.v0.TunnelInspection.failure:type_name -> client.v0.Failure
-	52, // 79: client.v0.Interface.failure:type_name -> client.v0.Failure
-	52, // 80: client.v0.RouteInspection.failure:type_name -> client.v0.Failure
-	15, // 81: client.v0.DnsApplication.state:type_name -> client.v0.DnsApplyState
-	16, // 82: client.v0.DnsApplication.failure:type_name -> client.v0.DnsApplyFailure
-	53, // 83: client.v0.DnsDiagnostics.ttl:type_name -> google.protobuf.Duration
-	44, // 84: client.v0.DnsDiagnostics.records:type_name -> client.v0.DnsRecord
-	45, // 85: client.v0.DnsDiagnostics.application:type_name -> client.v0.DnsApplication
-	49, // 86: client.v0.LogEntry.timestamp:type_name -> google.protobuf.Timestamp
-	51, // 87: client.v0.Diagnostics.metadata:type_name -> client.v0.SnapshotMetadata
-	54, // 88: client.v0.Diagnostics.client:type_name -> client.v0.BuildIdentity
-	35, // 89: client.v0.Diagnostics.status:type_name -> client.v0.Status
-	40, // 90: client.v0.Diagnostics.tunnel:type_name -> client.v0.TunnelInspection
-	41, // 91: client.v0.Diagnostics.interfaces:type_name -> client.v0.Interface
-	42, // 92: client.v0.Diagnostics.routes:type_name -> client.v0.RouteInspection
-	43, // 93: client.v0.Diagnostics.route_conflicts:type_name -> client.v0.RouteConflict
-	46, // 94: client.v0.Diagnostics.dns:type_name -> client.v0.DnsDiagnostics
-	47, // 95: client.v0.Diagnostics.recent_logs:type_name -> client.v0.LogEntry
-	52, // 96: client.v0.Diagnostics.failures:type_name -> client.v0.Failure
-	31, // 97: client.v0.Diagnostics.peers:type_name -> client.v0.Peer
-	98, // [98:98] is the sub-list for method output_type
-	98, // [98:98] is the sub-list for method input_type
-	98, // [98:98] is the sub-list for extension type_name
-	98, // [98:98] is the sub-list for extension extendee
-	0,  // [0:98] is the sub-list for field type_name
+	51,  // 0: client.v0.EnrollmentBrowserAction.expires_at:type_name -> google.protobuf.Timestamp
+	52,  // 1: client.v0.EnrollmentTarget.restriction:type_name -> client.v0.Restriction
+	9,   // 2: client.v0.EnrollmentAttempt.phase:type_name -> client.v0.EnrollmentPhase
+	10,  // 3: client.v0.EnrollmentAttempt.certainty:type_name -> client.v0.EnrollmentCertainty
+	53,  // 4: client.v0.EnrollmentAttempt.metadata:type_name -> client.v0.SnapshotMetadata
+	51,  // 5: client.v0.EnrollmentAttempt.created_at:type_name -> google.protobuf.Timestamp
+	51,  // 6: client.v0.EnrollmentAttempt.deadline:type_name -> google.protobuf.Timestamp
+	18,  // 7: client.v0.EnrollmentAttempt.browser_action:type_name -> client.v0.EnrollmentBrowserAction
+	52,  // 8: client.v0.EnrollmentAttempt.restriction:type_name -> client.v0.Restriction
+	51,  // 9: client.v0.EnrollmentAttempt.login_expires_at:type_name -> google.protobuf.Timestamp
+	51,  // 10: client.v0.EnrollmentAttempt.approval_expires_at:type_name -> google.protobuf.Timestamp
+	51,  // 11: client.v0.EnrollmentAttempt.recovery_deadline:type_name -> google.protobuf.Timestamp
+	7,   // 12: client.v0.EnrollmentAttempt.mode:type_name -> client.v0.EnrollmentMode
+	2,   // 13: client.v0.ConnectionIntent.desired_state:type_name -> client.v0.DesiredState
+	51,  // 14: client.v0.ConnectionIntent.updated_at:type_name -> google.protobuf.Timestamp
+	52,  // 15: client.v0.Network.selection:type_name -> client.v0.Restriction
+	8,   // 16: client.v0.Profile.state:type_name -> client.v0.ProfileState
+	52,  // 17: client.v0.Profile.selection:type_name -> client.v0.Restriction
+	6,   // 18: client.v0.Session.state:type_name -> client.v0.SessionState
+	51,  // 19: client.v0.Session.expires_at:type_name -> google.protobuf.Timestamp
+	51,  // 20: client.v0.Session.warning_at:type_name -> google.protobuf.Timestamp
+	52,  // 21: client.v0.Session.renewal:type_name -> client.v0.Restriction
+	51,  // 22: client.v0.SessionLoginBrowserAction.expires_at:type_name -> google.protobuf.Timestamp
+	12,  // 23: client.v0.SessionLoginAttempt.phase:type_name -> client.v0.SessionLoginPhase
+	53,  // 24: client.v0.SessionLoginAttempt.metadata:type_name -> client.v0.SnapshotMetadata
+	51,  // 25: client.v0.SessionLoginAttempt.created_at:type_name -> google.protobuf.Timestamp
+	51,  // 26: client.v0.SessionLoginAttempt.deadline:type_name -> google.protobuf.Timestamp
+	26,  // 27: client.v0.SessionLoginAttempt.browser_action:type_name -> client.v0.SessionLoginBrowserAction
+	52,  // 28: client.v0.SessionLoginAttempt.restriction:type_name -> client.v0.Restriction
+	25,  // 29: client.v0.SessionLoginAttempt.session:type_name -> client.v0.Session
+	0,   // 30: client.v0.Recovery.state:type_name -> client.v0.ServiceState
+	54,  // 31: client.v0.Recovery.failure:type_name -> client.v0.Failure
+	4,   // 32: client.v0.PathCandidate.kind:type_name -> client.v0.PathKind
+	5,   // 33: client.v0.PathCandidate.health:type_name -> client.v0.PathHealth
+	55,  // 34: client.v0.PathCandidate.rtt:type_name -> google.protobuf.Duration
+	51,  // 35: client.v0.PathCandidate.checked_at:type_name -> google.protobuf.Timestamp
+	51,  // 36: client.v0.PathCandidate.last_reachable_at:type_name -> google.protobuf.Timestamp
+	31,  // 37: client.v0.Peer.candidates:type_name -> client.v0.PathCandidate
+	4,   // 38: client.v0.Peer.selected_path:type_name -> client.v0.PathKind
+	51,  // 39: client.v0.Peer.last_transition_at:type_name -> google.protobuf.Timestamp
+	33,  // 40: client.v0.Peer.transport:type_name -> client.v0.PeerTransportStatus
+	4,   // 41: client.v0.PeerTransportStatus.selected_path:type_name -> client.v0.PathKind
+	13,  // 42: client.v0.PeerTransportStatus.search_state:type_name -> client.v0.TransportSearchState
+	51,  // 43: client.v0.PeerTransportStatus.checked_at:type_name -> google.protobuf.Timestamp
+	51,  // 44: client.v0.PeerTransportStatus.next_search_at:type_name -> google.protobuf.Timestamp
+	34,  // 45: client.v0.PeerTransportStatus.direct_attempt:type_name -> client.v0.DirectAttemptObservation
+	51,  // 46: client.v0.DirectAttemptObservation.expires_at:type_name -> google.protobuf.Timestamp
+	14,  // 47: client.v0.DirectAttemptObservation.encrypted_exchange:type_name -> client.v0.DirectExchangeState
+	3,   // 48: client.v0.AgentStatus.snapshot_state:type_name -> client.v0.AgentSnapshotState
+	51,  // 49: client.v0.AgentStatus.generated_at:type_name -> google.protobuf.Timestamp
+	30,  // 50: client.v0.AgentStatus.selected_relay:type_name -> client.v0.Endpoint
+	54,  // 51: client.v0.AgentStatus.last_failure:type_name -> client.v0.Failure
+	54,  // 52: client.v0.ControlProbe.failure:type_name -> client.v0.Failure
+	36,  // 53: client.v0.ControlProbe.attempts:type_name -> client.v0.ControlProbe
+	53,  // 54: client.v0.Status.metadata:type_name -> client.v0.SnapshotMetadata
+	0,   // 55: client.v0.Status.service_state:type_name -> client.v0.ServiceState
+	1,   // 56: client.v0.Status.control_state:type_name -> client.v0.ControlState
+	21,  // 57: client.v0.Status.intent:type_name -> client.v0.ConnectionIntent
+	23,  // 58: client.v0.Status.network:type_name -> client.v0.Network
+	22,  // 59: client.v0.Status.stored_state:type_name -> client.v0.StoredStatePresence
+	28,  // 60: client.v0.Status.recovery:type_name -> client.v0.Recovery
+	25,  // 61: client.v0.Status.session:type_name -> client.v0.Session
+	35,  // 62: client.v0.Status.agent:type_name -> client.v0.AgentStatus
+	36,  // 63: client.v0.Status.control:type_name -> client.v0.ControlProbe
+	30,  // 64: client.v0.Status.stun_endpoints:type_name -> client.v0.Endpoint
+	30,  // 65: client.v0.Status.relay_endpoints:type_name -> client.v0.Endpoint
+	54,  // 66: client.v0.Status.failures:type_name -> client.v0.Failure
+	11,  // 67: client.v0.Status.connection_phase:type_name -> client.v0.ConnectionPhase
+	33,  // 68: client.v0.Status.peer_transports:type_name -> client.v0.PeerTransportStatus
+	40,  // 69: client.v0.Status.windows_update_policy:type_name -> client.v0.WindowsUpdatePolicy
+	39,  // 70: client.v0.Status.endpoint_exchange:type_name -> client.v0.EndpointExchange
+	38,  // 71: client.v0.Status.api_link:type_name -> client.v0.LinkObservation
+	38,  // 72: client.v0.Status.relay_link:type_name -> client.v0.LinkObservation
+	15,  // 73: client.v0.LinkObservation.state:type_name -> client.v0.LinkState
+	51,  // 74: client.v0.LinkObservation.last_confirmed_at:type_name -> google.protobuf.Timestamp
+	51,  // 75: client.v0.EndpointExchange.dispatched_at:type_name -> google.protobuf.Timestamp
+	51,  // 76: client.v0.EndpointExchange.last_confirmed_at:type_name -> google.protobuf.Timestamp
+	51,  // 77: client.v0.EndpointExchange.expires_at:type_name -> google.protobuf.Timestamp
+	51,  // 78: client.v0.TunnelPeer.latest_handshake:type_name -> google.protobuf.Timestamp
+	55,  // 79: client.v0.TunnelPeer.persistent_keepalive:type_name -> google.protobuf.Duration
+	41,  // 80: client.v0.TunnelInspection.peers:type_name -> client.v0.TunnelPeer
+	54,  // 81: client.v0.TunnelInspection.failure:type_name -> client.v0.Failure
+	54,  // 82: client.v0.Interface.failure:type_name -> client.v0.Failure
+	54,  // 83: client.v0.RouteInspection.failure:type_name -> client.v0.Failure
+	16,  // 84: client.v0.DnsApplication.state:type_name -> client.v0.DnsApplyState
+	17,  // 85: client.v0.DnsApplication.failure:type_name -> client.v0.DnsApplyFailure
+	55,  // 86: client.v0.DnsDiagnostics.ttl:type_name -> google.protobuf.Duration
+	46,  // 87: client.v0.DnsDiagnostics.records:type_name -> client.v0.DnsRecord
+	47,  // 88: client.v0.DnsDiagnostics.application:type_name -> client.v0.DnsApplication
+	51,  // 89: client.v0.LogEntry.timestamp:type_name -> google.protobuf.Timestamp
+	53,  // 90: client.v0.Diagnostics.metadata:type_name -> client.v0.SnapshotMetadata
+	56,  // 91: client.v0.Diagnostics.client:type_name -> client.v0.BuildIdentity
+	37,  // 92: client.v0.Diagnostics.status:type_name -> client.v0.Status
+	42,  // 93: client.v0.Diagnostics.tunnel:type_name -> client.v0.TunnelInspection
+	43,  // 94: client.v0.Diagnostics.interfaces:type_name -> client.v0.Interface
+	44,  // 95: client.v0.Diagnostics.routes:type_name -> client.v0.RouteInspection
+	45,  // 96: client.v0.Diagnostics.route_conflicts:type_name -> client.v0.RouteConflict
+	48,  // 97: client.v0.Diagnostics.dns:type_name -> client.v0.DnsDiagnostics
+	49,  // 98: client.v0.Diagnostics.recent_logs:type_name -> client.v0.LogEntry
+	54,  // 99: client.v0.Diagnostics.failures:type_name -> client.v0.Failure
+	32,  // 100: client.v0.Diagnostics.peers:type_name -> client.v0.Peer
+	101, // [101:101] is the sub-list for method output_type
+	101, // [101:101] is the sub-list for method input_type
+	101, // [101:101] is the sub-list for extension type_name
+	101, // [101:101] is the sub-list for extension extendee
+	0,   // [0:101] is the sub-list for field type_name
 }
 
 func init() { file_client_v0_runtime_proto_init() }
@@ -4806,14 +4962,14 @@ func file_client_v0_runtime_proto_init() {
 	}
 	file_client_v0_common_proto_init()
 	file_client_v0_runtime_proto_msgTypes[2].OneofWrappers = []any{}
-	file_client_v0_runtime_proto_msgTypes[28].OneofWrappers = []any{}
+	file_client_v0_runtime_proto_msgTypes[29].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_client_v0_runtime_proto_rawDesc), len(file_client_v0_runtime_proto_rawDesc)),
-			NumEnums:      17,
-			NumMessages:   32,
+			NumEnums:      18,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

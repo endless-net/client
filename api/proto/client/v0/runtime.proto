@@ -336,6 +336,26 @@ message PeerTransportStatus {
   string reason_key = 8;
   google.protobuf.Timestamp checked_at = 9;
   google.protobuf.Timestamp next_search_at = 10;
+  // Current attempt only. Absence means there are no current observations.
+  DirectAttemptObservation direct_attempt = 11;
+}
+
+// Each field is independent evidence scoped to one peer, candidate and trial.
+// Only selected_path identifies the route currently carrying application traffic.
+message DirectAttemptObservation {
+  string attempt_id = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  // UDP source of an authenticated incoming Binding request, zero if unobserved.
+  uint32 received_probe_port = 3;
+  // Source of a matched reply to our return-path transaction, zero if unobserved.
+  uint32 confirmed_reply_port = 4;
+  DirectExchangeState encrypted_exchange = 5;
+}
+
+enum DirectExchangeState {
+  DIRECT_EXCHANGE_STATE_UNSPECIFIED = 0;
+  DIRECT_EXCHANGE_STATE_AWAITING_REPLY = 1;
+  DIRECT_EXCHANGE_STATE_CONFIRMED = 2;
 }
 
 message AgentStatus {
