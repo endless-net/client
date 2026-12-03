@@ -67,6 +67,7 @@ const PreferenceKey$json = {
     {'1': 'PREFERENCE_KEY_USER_LOGOFF', '2': 6},
     {'1': 'PREFERENCE_KEY_SUSPEND', '2': 7},
     {'1': 'PREFERENCE_KEY_RESUME', '2': 8},
+    {'1': 'PREFERENCE_KEY_LAZY_CONNECTIONS', '2': 9},
   ],
 };
 
@@ -77,7 +78,7 @@ final $typed_data.Uint8List preferenceKeyDescriptor = $convert.base64Decode(
     'AhIgChxQUkVGRVJFTkNFX0tFWV9BQ0NFUFRfUk9VVEVTEAMSIAocUFJFRkVSRU5DRV9LRVlfUl'
     'VOVElNRV9TVEFSVBAEEhoKFlBSRUZFUkVOQ0VfS0VZX1VJX1FVSVQQBRIeChpQUkVGRVJFTkNF'
     'X0tFWV9VU0VSX0xPR09GRhAGEhoKFlBSRUZFUkVOQ0VfS0VZX1NVU1BFTkQQBxIZChVQUkVGRV'
-    'JFTkNFX0tFWV9SRVNVTUUQCA==');
+    'JFTkNFX0tFWV9SRVNVTUUQCBIjCh9QUkVGRVJFTkNFX0tFWV9MQVpZX0NPTk5FQ1RJT05TEAk=');
 
 @$core.Deprecated('Use devicePolicyScopeDescriptor instead')
 const DevicePolicyScope$json = {
@@ -498,6 +499,14 @@ const Preferences$json = {
       '6': '.client.v0.RuntimeLifecycle',
       '10': 'lifecycle'
     },
+    {
+      '1': 'lazy_connections',
+      '3': 7,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.BooleanSetting',
+      '10': 'lazyConnections'
+    },
   ],
 };
 
@@ -509,7 +518,8 @@ final $typed_data.Uint8List preferencesDescriptor = $convert.base64Decode(
     'gKCmFjY2VwdF9kbnMYBCABKAsyGS5jbGllbnQudjAuQm9vbGVhblNldHRpbmdSCWFjY2VwdERu'
     'cxI+Cg1hY2NlcHRfcm91dGVzGAUgASgLMhkuY2xpZW50LnYwLkJvb2xlYW5TZXR0aW5nUgxhY2'
     'NlcHRSb3V0ZXMSOQoJbGlmZWN5Y2xlGAYgASgLMhsuY2xpZW50LnYwLlJ1bnRpbWVMaWZlY3lj'
-    'bGVSCWxpZmVjeWNsZQ==');
+    'bGVSCWxpZmVjeWNsZRJEChBsYXp5X2Nvbm5lY3Rpb25zGAcgASgLMhkuY2xpZW50LnYwLkJvb2'
+    'xlYW5TZXR0aW5nUg9sYXp5Q29ubmVjdGlvbnM=');
 
 @$core.Deprecated('Use preferencesPatchDescriptor instead')
 const PreferencesPatch$json = {
@@ -592,6 +602,15 @@ const PreferencesPatch$json = {
       '10': 'resume',
       '17': true
     },
+    {
+      '1': 'lazy_connections',
+      '3': 9,
+      '4': 1,
+      '5': 8,
+      '9': 8,
+      '10': 'lazyConnections',
+      '17': true
+    },
   ],
   '8': [
     {'1': '_allow_inbound'},
@@ -602,6 +621,7 @@ const PreferencesPatch$json = {
     {'1': '_user_logoff'},
     {'1': '_suspend'},
     {'1': '_resume'},
+    {'1': '_lazy_connections'},
   ],
 };
 
@@ -615,9 +635,10 @@ final $typed_data.Uint8List preferencesPatchDescriptor = $convert.base64Decode(
     'JfbG9nb2ZmGAYgASgOMhwuY2xpZW50LnYwLkxpZmVjeWNsZUJlaGF2aW9ySAVSCnVzZXJMb2dv'
     'ZmaIAQESOwoHc3VzcGVuZBgHIAEoDjIcLmNsaWVudC52MC5MaWZlY3ljbGVCZWhhdmlvckgGUg'
     'dzdXNwZW5kiAEBEjkKBnJlc3VtZRgIIAEoDjIcLmNsaWVudC52MC5MaWZlY3ljbGVCZWhhdmlv'
-    'ckgHUgZyZXN1bWWIAQFCEAoOX2FsbG93X2luYm91bmRCDQoLX2FjY2VwdF9kbnNCEAoOX2FjY2'
-    'VwdF9yb3V0ZXNCEAoOX3J1bnRpbWVfc3RhcnRCCgoIX3VpX3F1aXRCDgoMX3VzZXJfbG9nb2Zm'
-    'QgoKCF9zdXNwZW5kQgkKB19yZXN1bWU=');
+    'ckgHUgZyZXN1bWWIAQESLgoQbGF6eV9jb25uZWN0aW9ucxgJIAEoCEgIUg9sYXp5Q29ubmVjdG'
+    'lvbnOIAQFCEAoOX2FsbG93X2luYm91bmRCDQoLX2FjY2VwdF9kbnNCEAoOX2FjY2VwdF9yb3V0'
+    'ZXNCEAoOX3J1bnRpbWVfc3RhcnRCCgoIX3VpX3F1aXRCDgoMX3VzZXJfbG9nb2ZmQgoKCF9zdX'
+    'NwZW5kQgkKB19yZXN1bWVCEwoRX2xhenlfY29ubmVjdGlvbnM=');
 
 @$core.Deprecated('Use managedSettingDescriptor instead')
 const ManagedSetting$json = {

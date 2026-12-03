@@ -62,6 +62,8 @@ message Preferences {
   BooleanSetting accept_dns = 4;
   BooleanSetting accept_routes = 5;
   RuntimeLifecycle lifecycle = 6;
+  // A local scheduling preference for this profile on this installation.
+  BooleanSetting lazy_connections = 7;
 }
 
 // Presence means "set user preference", omission means "leave unchanged".
@@ -75,6 +77,8 @@ message PreferencesPatch {
   optional LifecycleBehavior user_logoff = 6;
   optional LifecycleBehavior suspend = 7;
   optional LifecycleBehavior resume = 8;
+  // Reset restores the signed Account setting, or true when it is absent.
+  optional bool lazy_connections = 9;
 }
 
 enum PreferenceKey {
@@ -87,6 +91,7 @@ enum PreferenceKey {
   PREFERENCE_KEY_USER_LOGOFF = 6;
   PREFERENCE_KEY_SUSPEND = 7;
   PREFERENCE_KEY_RESUME = 8;
+  PREFERENCE_KEY_LAZY_CONNECTIONS = 9;
 }
 
 message ManagedSetting {

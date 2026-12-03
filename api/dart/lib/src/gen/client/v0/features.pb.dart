@@ -418,6 +418,7 @@ class Preferences extends $pb.GeneratedMessage {
     BooleanSetting? acceptDns,
     BooleanSetting? acceptRoutes,
     RuntimeLifecycle? lifecycle,
+    BooleanSetting? lazyConnections,
   }) {
     final result = create();
     if (metadata != null) result.metadata = metadata;
@@ -426,6 +427,7 @@ class Preferences extends $pb.GeneratedMessage {
     if (acceptDns != null) result.acceptDns = acceptDns;
     if (acceptRoutes != null) result.acceptRoutes = acceptRoutes;
     if (lifecycle != null) result.lifecycle = lifecycle;
+    if (lazyConnections != null) result.lazyConnections = lazyConnections;
     return result;
   }
 
@@ -453,6 +455,8 @@ class Preferences extends $pb.GeneratedMessage {
         subBuilder: BooleanSetting.create)
     ..aOM<RuntimeLifecycle>(6, _omitFieldNames ? '' : 'lifecycle',
         subBuilder: RuntimeLifecycle.create)
+    ..aOM<BooleanSetting>(7, _omitFieldNames ? '' : 'lazyConnections',
+        subBuilder: BooleanSetting.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -538,6 +542,18 @@ class Preferences extends $pb.GeneratedMessage {
   void clearLifecycle() => $_clearField(6);
   @$pb.TagNumber(6)
   RuntimeLifecycle ensureLifecycle() => $_ensure(5);
+
+  /// A local scheduling preference for this profile on this installation.
+  @$pb.TagNumber(7)
+  BooleanSetting get lazyConnections => $_getN(6);
+  @$pb.TagNumber(7)
+  set lazyConnections(BooleanSetting value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasLazyConnections() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearLazyConnections() => $_clearField(7);
+  @$pb.TagNumber(7)
+  BooleanSetting ensureLazyConnections() => $_ensure(6);
 }
 
 /// Presence means "set user preference", omission means "leave unchanged".
@@ -552,6 +568,7 @@ class PreferencesPatch extends $pb.GeneratedMessage {
     LifecycleBehavior? userLogoff,
     LifecycleBehavior? suspend,
     LifecycleBehavior? resume,
+    $core.bool? lazyConnections,
   }) {
     final result = create();
     if (allowInbound != null) result.allowInbound = allowInbound;
@@ -562,6 +579,7 @@ class PreferencesPatch extends $pb.GeneratedMessage {
     if (userLogoff != null) result.userLogoff = userLogoff;
     if (suspend != null) result.suspend = suspend;
     if (resume != null) result.resume = resume;
+    if (lazyConnections != null) result.lazyConnections = lazyConnections;
     return result;
   }
 
@@ -591,6 +609,7 @@ class PreferencesPatch extends $pb.GeneratedMessage {
         enumValues: LifecycleBehavior.values)
     ..aE<LifecycleBehavior>(8, _omitFieldNames ? '' : 'resume',
         enumValues: LifecycleBehavior.values)
+    ..aOB(9, _omitFieldNames ? '' : 'lazyConnections')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -683,6 +702,16 @@ class PreferencesPatch extends $pb.GeneratedMessage {
   $core.bool hasResume() => $_has(7);
   @$pb.TagNumber(8)
   void clearResume() => $_clearField(8);
+
+  /// Reset restores the signed Account setting, or true when it is absent.
+  @$pb.TagNumber(9)
+  $core.bool get lazyConnections => $_getBF(8);
+  @$pb.TagNumber(9)
+  set lazyConnections($core.bool value) => $_setBool(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasLazyConnections() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearLazyConnections() => $_clearField(9);
 }
 
 enum ManagedSetting_EffectiveValue { booleanValue, lifecycleValue, notSet }

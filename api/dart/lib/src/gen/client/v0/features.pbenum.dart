@@ -97,6 +97,8 @@ class PreferenceKey extends $pb.ProtobufEnum {
       PreferenceKey._(7, _omitEnumNames ? '' : 'PREFERENCE_KEY_SUSPEND');
   static const PreferenceKey PREFERENCE_KEY_RESUME =
       PreferenceKey._(8, _omitEnumNames ? '' : 'PREFERENCE_KEY_RESUME');
+  static const PreferenceKey PREFERENCE_KEY_LAZY_CONNECTIONS = PreferenceKey._(
+      9, _omitEnumNames ? '' : 'PREFERENCE_KEY_LAZY_CONNECTIONS');
 
   static const $core.List<PreferenceKey> values = <PreferenceKey>[
     PREFERENCE_KEY_UNSPECIFIED,
@@ -108,10 +110,11 @@ class PreferenceKey extends $pb.ProtobufEnum {
     PREFERENCE_KEY_USER_LOGOFF,
     PREFERENCE_KEY_SUSPEND,
     PREFERENCE_KEY_RESUME,
+    PREFERENCE_KEY_LAZY_CONNECTIONS,
   ];
 
   static final $core.List<PreferenceKey?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 8);
+      $pb.ProtobufEnum.$_initByValueList(values, 9);
   static PreferenceKey? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

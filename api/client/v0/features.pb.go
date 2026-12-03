@@ -141,15 +141,16 @@ func (LifecycleBehavior) EnumDescriptor() ([]byte, []int) {
 type PreferenceKey int32
 
 const (
-	PreferenceKey_PREFERENCE_KEY_UNSPECIFIED   PreferenceKey = 0
-	PreferenceKey_PREFERENCE_KEY_ALLOW_INBOUND PreferenceKey = 1
-	PreferenceKey_PREFERENCE_KEY_ACCEPT_DNS    PreferenceKey = 2
-	PreferenceKey_PREFERENCE_KEY_ACCEPT_ROUTES PreferenceKey = 3
-	PreferenceKey_PREFERENCE_KEY_RUNTIME_START PreferenceKey = 4
-	PreferenceKey_PREFERENCE_KEY_UI_QUIT       PreferenceKey = 5
-	PreferenceKey_PREFERENCE_KEY_USER_LOGOFF   PreferenceKey = 6
-	PreferenceKey_PREFERENCE_KEY_SUSPEND       PreferenceKey = 7
-	PreferenceKey_PREFERENCE_KEY_RESUME        PreferenceKey = 8
+	PreferenceKey_PREFERENCE_KEY_UNSPECIFIED      PreferenceKey = 0
+	PreferenceKey_PREFERENCE_KEY_ALLOW_INBOUND    PreferenceKey = 1
+	PreferenceKey_PREFERENCE_KEY_ACCEPT_DNS       PreferenceKey = 2
+	PreferenceKey_PREFERENCE_KEY_ACCEPT_ROUTES    PreferenceKey = 3
+	PreferenceKey_PREFERENCE_KEY_RUNTIME_START    PreferenceKey = 4
+	PreferenceKey_PREFERENCE_KEY_UI_QUIT          PreferenceKey = 5
+	PreferenceKey_PREFERENCE_KEY_USER_LOGOFF      PreferenceKey = 6
+	PreferenceKey_PREFERENCE_KEY_SUSPEND          PreferenceKey = 7
+	PreferenceKey_PREFERENCE_KEY_RESUME           PreferenceKey = 8
+	PreferenceKey_PREFERENCE_KEY_LAZY_CONNECTIONS PreferenceKey = 9
 )
 
 // Enum value maps for PreferenceKey.
@@ -164,17 +165,19 @@ var (
 		6: "PREFERENCE_KEY_USER_LOGOFF",
 		7: "PREFERENCE_KEY_SUSPEND",
 		8: "PREFERENCE_KEY_RESUME",
+		9: "PREFERENCE_KEY_LAZY_CONNECTIONS",
 	}
 	PreferenceKey_value = map[string]int32{
-		"PREFERENCE_KEY_UNSPECIFIED":   0,
-		"PREFERENCE_KEY_ALLOW_INBOUND": 1,
-		"PREFERENCE_KEY_ACCEPT_DNS":    2,
-		"PREFERENCE_KEY_ACCEPT_ROUTES": 3,
-		"PREFERENCE_KEY_RUNTIME_START": 4,
-		"PREFERENCE_KEY_UI_QUIT":       5,
-		"PREFERENCE_KEY_USER_LOGOFF":   6,
-		"PREFERENCE_KEY_SUSPEND":       7,
-		"PREFERENCE_KEY_RESUME":        8,
+		"PREFERENCE_KEY_UNSPECIFIED":      0,
+		"PREFERENCE_KEY_ALLOW_INBOUND":    1,
+		"PREFERENCE_KEY_ACCEPT_DNS":       2,
+		"PREFERENCE_KEY_ACCEPT_ROUTES":    3,
+		"PREFERENCE_KEY_RUNTIME_START":    4,
+		"PREFERENCE_KEY_UI_QUIT":          5,
+		"PREFERENCE_KEY_USER_LOGOFF":      6,
+		"PREFERENCE_KEY_SUSPEND":          7,
+		"PREFERENCE_KEY_RESUME":           8,
+		"PREFERENCE_KEY_LAZY_CONNECTIONS": 9,
 	}
 )
 
@@ -1075,12 +1078,14 @@ type Preferences struct {
 	Metadata  *SnapshotMetadata      `protobuf:"bytes,1,opt,name=metadata,proto3" json:"metadata,omitempty"`
 	ProfileId string                 `protobuf:"bytes,2,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"`
 	// This switch may only restrict traffic already permitted by backend policy.
-	AllowInbound  *BooleanSetting   `protobuf:"bytes,3,opt,name=allow_inbound,json=allowInbound,proto3" json:"allow_inbound,omitempty"`
-	AcceptDns     *BooleanSetting   `protobuf:"bytes,4,opt,name=accept_dns,json=acceptDns,proto3" json:"accept_dns,omitempty"`
-	AcceptRoutes  *BooleanSetting   `protobuf:"bytes,5,opt,name=accept_routes,json=acceptRoutes,proto3" json:"accept_routes,omitempty"`
-	Lifecycle     *RuntimeLifecycle `protobuf:"bytes,6,opt,name=lifecycle,proto3" json:"lifecycle,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	AllowInbound *BooleanSetting   `protobuf:"bytes,3,opt,name=allow_inbound,json=allowInbound,proto3" json:"allow_inbound,omitempty"`
+	AcceptDns    *BooleanSetting   `protobuf:"bytes,4,opt,name=accept_dns,json=acceptDns,proto3" json:"accept_dns,omitempty"`
+	AcceptRoutes *BooleanSetting   `protobuf:"bytes,5,opt,name=accept_routes,json=acceptRoutes,proto3" json:"accept_routes,omitempty"`
+	Lifecycle    *RuntimeLifecycle `protobuf:"bytes,6,opt,name=lifecycle,proto3" json:"lifecycle,omitempty"`
+	// A local scheduling preference for this profile on this installation.
+	LazyConnections *BooleanSetting `protobuf:"bytes,7,opt,name=lazy_connections,json=lazyConnections,proto3" json:"lazy_connections,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Preferences) Reset() {
@@ -1155,20 +1160,29 @@ func (x *Preferences) GetLifecycle() *RuntimeLifecycle {
 	return nil
 }
 
+func (x *Preferences) GetLazyConnections() *BooleanSetting {
+	if x != nil {
+		return x.LazyConnections
+	}
+	return nil
+}
+
 // Presence means "set user preference", omission means "leave unchanged".
 // ResetPreferences removes user overrides instead of setting false/default.
 type PreferencesPatch struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AllowInbound  *bool                  `protobuf:"varint,1,opt,name=allow_inbound,json=allowInbound,proto3,oneof" json:"allow_inbound,omitempty"`
-	AcceptDns     *bool                  `protobuf:"varint,2,opt,name=accept_dns,json=acceptDns,proto3,oneof" json:"accept_dns,omitempty"`
-	AcceptRoutes  *bool                  `protobuf:"varint,3,opt,name=accept_routes,json=acceptRoutes,proto3,oneof" json:"accept_routes,omitempty"`
-	RuntimeStart  *LifecycleBehavior     `protobuf:"varint,4,opt,name=runtime_start,json=runtimeStart,proto3,enum=client.v0.LifecycleBehavior,oneof" json:"runtime_start,omitempty"`
-	UiQuit        *LifecycleBehavior     `protobuf:"varint,5,opt,name=ui_quit,json=uiQuit,proto3,enum=client.v0.LifecycleBehavior,oneof" json:"ui_quit,omitempty"`
-	UserLogoff    *LifecycleBehavior     `protobuf:"varint,6,opt,name=user_logoff,json=userLogoff,proto3,enum=client.v0.LifecycleBehavior,oneof" json:"user_logoff,omitempty"`
-	Suspend       *LifecycleBehavior     `protobuf:"varint,7,opt,name=suspend,proto3,enum=client.v0.LifecycleBehavior,oneof" json:"suspend,omitempty"`
-	Resume        *LifecycleBehavior     `protobuf:"varint,8,opt,name=resume,proto3,enum=client.v0.LifecycleBehavior,oneof" json:"resume,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	AllowInbound *bool                  `protobuf:"varint,1,opt,name=allow_inbound,json=allowInbound,proto3,oneof" json:"allow_inbound,omitempty"`
+	AcceptDns    *bool                  `protobuf:"varint,2,opt,name=accept_dns,json=acceptDns,proto3,oneof" json:"accept_dns,omitempty"`
+	AcceptRoutes *bool                  `protobuf:"varint,3,opt,name=accept_routes,json=acceptRoutes,proto3,oneof" json:"accept_routes,omitempty"`
+	RuntimeStart *LifecycleBehavior     `protobuf:"varint,4,opt,name=runtime_start,json=runtimeStart,proto3,enum=client.v0.LifecycleBehavior,oneof" json:"runtime_start,omitempty"`
+	UiQuit       *LifecycleBehavior     `protobuf:"varint,5,opt,name=ui_quit,json=uiQuit,proto3,enum=client.v0.LifecycleBehavior,oneof" json:"ui_quit,omitempty"`
+	UserLogoff   *LifecycleBehavior     `protobuf:"varint,6,opt,name=user_logoff,json=userLogoff,proto3,enum=client.v0.LifecycleBehavior,oneof" json:"user_logoff,omitempty"`
+	Suspend      *LifecycleBehavior     `protobuf:"varint,7,opt,name=suspend,proto3,enum=client.v0.LifecycleBehavior,oneof" json:"suspend,omitempty"`
+	Resume       *LifecycleBehavior     `protobuf:"varint,8,opt,name=resume,proto3,enum=client.v0.LifecycleBehavior,oneof" json:"resume,omitempty"`
+	// Reset restores the signed Account setting, or true when it is absent.
+	LazyConnections *bool `protobuf:"varint,9,opt,name=lazy_connections,json=lazyConnections,proto3,oneof" json:"lazy_connections,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *PreferencesPatch) Reset() {
@@ -1255,6 +1269,13 @@ func (x *PreferencesPatch) GetResume() LifecycleBehavior {
 		return *x.Resume
 	}
 	return LifecycleBehavior_LIFECYCLE_BEHAVIOR_UNSPECIFIED
+}
+
+func (x *PreferencesPatch) GetLazyConnections() bool {
+	if x != nil && x.LazyConnections != nil {
+		return *x.LazyConnections
+	}
+	return false
 }
 
 type ManagedSetting struct {
@@ -2683,7 +2704,7 @@ const file_client_v0_features_proto_rawDesc = "" +
 	"\vuser_logoff\x18\x03 \x01(\v2\x1b.client.v0.LifecycleSettingR\n" +
 	"userLogoff\x125\n" +
 	"\asuspend\x18\x04 \x01(\v2\x1b.client.v0.LifecycleSettingR\asuspend\x123\n" +
-	"\x06resume\x18\x05 \x01(\v2\x1b.client.v0.LifecycleSettingR\x06resume\"\xda\x02\n" +
+	"\x06resume\x18\x05 \x01(\v2\x1b.client.v0.LifecycleSettingR\x06resume\"\xa0\x03\n" +
 	"\vPreferences\x127\n" +
 	"\bmetadata\x18\x01 \x01(\v2\x1b.client.v0.SnapshotMetadataR\bmetadata\x12\x1d\n" +
 	"\n" +
@@ -2692,7 +2713,8 @@ const file_client_v0_features_proto_rawDesc = "" +
 	"\n" +
 	"accept_dns\x18\x04 \x01(\v2\x19.client.v0.BooleanSettingR\tacceptDns\x12>\n" +
 	"\raccept_routes\x18\x05 \x01(\v2\x19.client.v0.BooleanSettingR\facceptRoutes\x129\n" +
-	"\tlifecycle\x18\x06 \x01(\v2\x1b.client.v0.RuntimeLifecycleR\tlifecycle\"\xc2\x04\n" +
+	"\tlifecycle\x18\x06 \x01(\v2\x1b.client.v0.RuntimeLifecycleR\tlifecycle\x12D\n" +
+	"\x10lazy_connections\x18\a \x01(\v2\x19.client.v0.BooleanSettingR\x0flazyConnections\"\x87\x05\n" +
 	"\x10PreferencesPatch\x12(\n" +
 	"\rallow_inbound\x18\x01 \x01(\bH\x00R\fallowInbound\x88\x01\x01\x12\"\n" +
 	"\n" +
@@ -2703,7 +2725,8 @@ const file_client_v0_features_proto_rawDesc = "" +
 	"\vuser_logoff\x18\x06 \x01(\x0e2\x1c.client.v0.LifecycleBehaviorH\x05R\n" +
 	"userLogoff\x88\x01\x01\x12;\n" +
 	"\asuspend\x18\a \x01(\x0e2\x1c.client.v0.LifecycleBehaviorH\x06R\asuspend\x88\x01\x01\x129\n" +
-	"\x06resume\x18\b \x01(\x0e2\x1c.client.v0.LifecycleBehaviorH\aR\x06resume\x88\x01\x01B\x10\n" +
+	"\x06resume\x18\b \x01(\x0e2\x1c.client.v0.LifecycleBehaviorH\aR\x06resume\x88\x01\x01\x12.\n" +
+	"\x10lazy_connections\x18\t \x01(\bH\bR\x0flazyConnections\x88\x01\x01B\x10\n" +
 	"\x0e_allow_inboundB\r\n" +
 	"\v_accept_dnsB\x10\n" +
 	"\x0e_accept_routesB\x10\n" +
@@ -2713,7 +2736,8 @@ const file_client_v0_features_proto_rawDesc = "" +
 	"\f_user_logoffB\n" +
 	"\n" +
 	"\b_suspendB\t\n" +
-	"\a_resume\"\xe6\x03\n" +
+	"\a_resumeB\x13\n" +
+	"\x11_lazy_connections\"\xe6\x03\n" +
 	"\x0eManagedSetting\x12*\n" +
 	"\x03key\x18\x01 \x01(\x0e2\x18.client.v0.PreferenceKeyR\x03key\x123\n" +
 	"\acontrol\x18\x02 \x01(\v2\x19.client.v0.SettingControlR\acontrol\x12%\n" +
@@ -2868,7 +2892,7 @@ const file_client_v0_features_proto_rawDesc = "" +
 	"\x1eLIFECYCLE_BEHAVIOR_KEEP_INTENT\x10\x01\x12\x1e\n" +
 	"\x1aLIFECYCLE_BEHAVIOR_CONNECT\x10\x02\x12!\n" +
 	"\x1dLIFECYCLE_BEHAVIOR_DISCONNECT\x10\x03\x12'\n" +
-	"#LIFECYCLE_BEHAVIOR_PLATFORM_MANAGED\x10\x04*\xa7\x02\n" +
+	"#LIFECYCLE_BEHAVIOR_PLATFORM_MANAGED\x10\x04*\xcc\x02\n" +
 	"\rPreferenceKey\x12\x1e\n" +
 	"\x1aPREFERENCE_KEY_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cPREFERENCE_KEY_ALLOW_INBOUND\x10\x01\x12\x1d\n" +
@@ -2878,7 +2902,8 @@ const file_client_v0_features_proto_rawDesc = "" +
 	"\x16PREFERENCE_KEY_UI_QUIT\x10\x05\x12\x1e\n" +
 	"\x1aPREFERENCE_KEY_USER_LOGOFF\x10\x06\x12\x1a\n" +
 	"\x16PREFERENCE_KEY_SUSPEND\x10\a\x12\x19\n" +
-	"\x15PREFERENCE_KEY_RESUME\x10\b*\x8f\x01\n" +
+	"\x15PREFERENCE_KEY_RESUME\x10\b\x12#\n" +
+	"\x1fPREFERENCE_KEY_LAZY_CONNECTIONS\x10\t*\x8f\x01\n" +
 	"\x11DevicePolicyScope\x12#\n" +
 	"\x1fDEVICE_POLICY_SCOPE_UNSPECIFIED\x10\x00\x12'\n" +
 	"#DEVICE_POLICY_SCOPE_WINDOWS_MACHINE\x10\x01\x12,\n" +
@@ -3016,62 +3041,63 @@ var file_client_v0_features_proto_depIdxs = []int32{
 	15, // 14: client.v0.Preferences.accept_dns:type_name -> client.v0.BooleanSetting
 	15, // 15: client.v0.Preferences.accept_routes:type_name -> client.v0.BooleanSetting
 	17, // 16: client.v0.Preferences.lifecycle:type_name -> client.v0.RuntimeLifecycle
-	1,  // 17: client.v0.PreferencesPatch.runtime_start:type_name -> client.v0.LifecycleBehavior
-	1,  // 18: client.v0.PreferencesPatch.ui_quit:type_name -> client.v0.LifecycleBehavior
-	1,  // 19: client.v0.PreferencesPatch.user_logoff:type_name -> client.v0.LifecycleBehavior
-	1,  // 20: client.v0.PreferencesPatch.suspend:type_name -> client.v0.LifecycleBehavior
-	1,  // 21: client.v0.PreferencesPatch.resume:type_name -> client.v0.LifecycleBehavior
-	2,  // 22: client.v0.ManagedSetting.key:type_name -> client.v0.PreferenceKey
-	14, // 23: client.v0.ManagedSetting.control:type_name -> client.v0.SettingControl
-	1,  // 24: client.v0.ManagedSetting.lifecycle_value:type_name -> client.v0.LifecycleBehavior
-	3,  // 25: client.v0.DevicePolicyObservation.scope:type_name -> client.v0.DevicePolicyScope
-	4,  // 26: client.v0.DevicePolicyObservation.state:type_name -> client.v0.DevicePolicyState
-	21, // 27: client.v0.DevicePolicyObservation.observed:type_name -> client.v0.DevicePolicyRef
-	21, // 28: client.v0.DevicePolicyObservation.last_applied:type_name -> client.v0.DevicePolicyRef
-	37, // 29: client.v0.DevicePolicyObservation.observed_at:type_name -> google.protobuf.Timestamp
-	37, // 30: client.v0.DevicePolicyObservation.last_applied_at:type_name -> google.protobuf.Timestamp
-	35, // 31: client.v0.ExitNode.selection:type_name -> client.v0.Restriction
-	5,  // 32: client.v0.ExitNode.allowed_lan_access:type_name -> client.v0.LanAccess
-	6,  // 33: client.v0.ExitNode.allowed_family_modes:type_name -> client.v0.ExitFamilyMode
-	7,  // 34: client.v0.ExitFamilyStatus.apply_state:type_name -> client.v0.ApplyState
-	38, // 35: client.v0.ExitFamilyStatus.failure:type_name -> client.v0.Failure
-	36, // 36: client.v0.ExitNodeStatus.metadata:type_name -> client.v0.SnapshotMetadata
-	5,  // 37: client.v0.ExitNodeStatus.requested_lan_access:type_name -> client.v0.LanAccess
-	5,  // 38: client.v0.ExitNodeStatus.effective_lan_access:type_name -> client.v0.LanAccess
-	7,  // 39: client.v0.ExitNodeStatus.apply_state:type_name -> client.v0.ApplyState
-	14, // 40: client.v0.ExitNodeStatus.control:type_name -> client.v0.SettingControl
-	38, // 41: client.v0.ExitNodeStatus.failure:type_name -> client.v0.Failure
-	6,  // 42: client.v0.ExitNodeStatus.requested_family_mode:type_name -> client.v0.ExitFamilyMode
-	24, // 43: client.v0.ExitNodeStatus.ipv4:type_name -> client.v0.ExitFamilyStatus
-	24, // 44: client.v0.ExitNodeStatus.ipv6:type_name -> client.v0.ExitFamilyStatus
-	8,  // 45: client.v0.Resource.kind:type_name -> client.v0.ResourceKind
-	35, // 46: client.v0.Resource.availability:type_name -> client.v0.Restriction
-	15, // 47: client.v0.Resource.enabled:type_name -> client.v0.BooleanSetting
-	26, // 48: client.v0.Resource.host:type_name -> client.v0.HostTarget
-	27, // 49: client.v0.Resource.subnet:type_name -> client.v0.SubnetTarget
-	28, // 50: client.v0.Resource.service:type_name -> client.v0.ServiceTarget
-	29, // 51: client.v0.Resource.application:type_name -> client.v0.ApplicationTarget
-	11, // 52: client.v0.Compatibility.state:type_name -> client.v0.CompatibilityState
-	37, // 53: client.v0.VerifiedUpdate.verified_at:type_name -> google.protobuf.Timestamp
-	37, // 54: client.v0.VerifiedUpdate.expires_at:type_name -> google.protobuf.Timestamp
-	39, // 55: client.v0.VerifiedUpdate.runtime:type_name -> client.v0.BuildIdentity
-	31, // 56: client.v0.VerifiedUpdate.compatibility:type_name -> client.v0.Compatibility
-	9,  // 57: client.v0.VerifiedUpdate.classification:type_name -> client.v0.UpdateClassification
-	10, // 58: client.v0.VerifiedUpdate.channel:type_name -> client.v0.DistributionChannel
-	37, // 59: client.v0.VerifiedUpdate.mandatory_after:type_name -> google.protobuf.Timestamp
-	36, // 60: client.v0.UpdateInfo.metadata:type_name -> client.v0.SnapshotMetadata
-	39, // 61: client.v0.UpdateInfo.installed_runtime:type_name -> client.v0.BuildIdentity
-	39, // 62: client.v0.UpdateInfo.reported_ui:type_name -> client.v0.BuildIdentity
-	31, // 63: client.v0.UpdateInfo.installed_pair:type_name -> client.v0.Compatibility
-	12, // 64: client.v0.UpdateInfo.state:type_name -> client.v0.UpdateState
-	32, // 65: client.v0.UpdateInfo.available:type_name -> client.v0.VerifiedUpdate
-	35, // 66: client.v0.UpdateInfo.discovery:type_name -> client.v0.Restriction
-	39, // 67: client.v0.SupportInfo.runtime:type_name -> client.v0.BuildIdentity
-	68, // [68:68] is the sub-list for method output_type
-	68, // [68:68] is the sub-list for method input_type
-	68, // [68:68] is the sub-list for extension type_name
-	68, // [68:68] is the sub-list for extension extendee
-	0,  // [0:68] is the sub-list for field type_name
+	15, // 17: client.v0.Preferences.lazy_connections:type_name -> client.v0.BooleanSetting
+	1,  // 18: client.v0.PreferencesPatch.runtime_start:type_name -> client.v0.LifecycleBehavior
+	1,  // 19: client.v0.PreferencesPatch.ui_quit:type_name -> client.v0.LifecycleBehavior
+	1,  // 20: client.v0.PreferencesPatch.user_logoff:type_name -> client.v0.LifecycleBehavior
+	1,  // 21: client.v0.PreferencesPatch.suspend:type_name -> client.v0.LifecycleBehavior
+	1,  // 22: client.v0.PreferencesPatch.resume:type_name -> client.v0.LifecycleBehavior
+	2,  // 23: client.v0.ManagedSetting.key:type_name -> client.v0.PreferenceKey
+	14, // 24: client.v0.ManagedSetting.control:type_name -> client.v0.SettingControl
+	1,  // 25: client.v0.ManagedSetting.lifecycle_value:type_name -> client.v0.LifecycleBehavior
+	3,  // 26: client.v0.DevicePolicyObservation.scope:type_name -> client.v0.DevicePolicyScope
+	4,  // 27: client.v0.DevicePolicyObservation.state:type_name -> client.v0.DevicePolicyState
+	21, // 28: client.v0.DevicePolicyObservation.observed:type_name -> client.v0.DevicePolicyRef
+	21, // 29: client.v0.DevicePolicyObservation.last_applied:type_name -> client.v0.DevicePolicyRef
+	37, // 30: client.v0.DevicePolicyObservation.observed_at:type_name -> google.protobuf.Timestamp
+	37, // 31: client.v0.DevicePolicyObservation.last_applied_at:type_name -> google.protobuf.Timestamp
+	35, // 32: client.v0.ExitNode.selection:type_name -> client.v0.Restriction
+	5,  // 33: client.v0.ExitNode.allowed_lan_access:type_name -> client.v0.LanAccess
+	6,  // 34: client.v0.ExitNode.allowed_family_modes:type_name -> client.v0.ExitFamilyMode
+	7,  // 35: client.v0.ExitFamilyStatus.apply_state:type_name -> client.v0.ApplyState
+	38, // 36: client.v0.ExitFamilyStatus.failure:type_name -> client.v0.Failure
+	36, // 37: client.v0.ExitNodeStatus.metadata:type_name -> client.v0.SnapshotMetadata
+	5,  // 38: client.v0.ExitNodeStatus.requested_lan_access:type_name -> client.v0.LanAccess
+	5,  // 39: client.v0.ExitNodeStatus.effective_lan_access:type_name -> client.v0.LanAccess
+	7,  // 40: client.v0.ExitNodeStatus.apply_state:type_name -> client.v0.ApplyState
+	14, // 41: client.v0.ExitNodeStatus.control:type_name -> client.v0.SettingControl
+	38, // 42: client.v0.ExitNodeStatus.failure:type_name -> client.v0.Failure
+	6,  // 43: client.v0.ExitNodeStatus.requested_family_mode:type_name -> client.v0.ExitFamilyMode
+	24, // 44: client.v0.ExitNodeStatus.ipv4:type_name -> client.v0.ExitFamilyStatus
+	24, // 45: client.v0.ExitNodeStatus.ipv6:type_name -> client.v0.ExitFamilyStatus
+	8,  // 46: client.v0.Resource.kind:type_name -> client.v0.ResourceKind
+	35, // 47: client.v0.Resource.availability:type_name -> client.v0.Restriction
+	15, // 48: client.v0.Resource.enabled:type_name -> client.v0.BooleanSetting
+	26, // 49: client.v0.Resource.host:type_name -> client.v0.HostTarget
+	27, // 50: client.v0.Resource.subnet:type_name -> client.v0.SubnetTarget
+	28, // 51: client.v0.Resource.service:type_name -> client.v0.ServiceTarget
+	29, // 52: client.v0.Resource.application:type_name -> client.v0.ApplicationTarget
+	11, // 53: client.v0.Compatibility.state:type_name -> client.v0.CompatibilityState
+	37, // 54: client.v0.VerifiedUpdate.verified_at:type_name -> google.protobuf.Timestamp
+	37, // 55: client.v0.VerifiedUpdate.expires_at:type_name -> google.protobuf.Timestamp
+	39, // 56: client.v0.VerifiedUpdate.runtime:type_name -> client.v0.BuildIdentity
+	31, // 57: client.v0.VerifiedUpdate.compatibility:type_name -> client.v0.Compatibility
+	9,  // 58: client.v0.VerifiedUpdate.classification:type_name -> client.v0.UpdateClassification
+	10, // 59: client.v0.VerifiedUpdate.channel:type_name -> client.v0.DistributionChannel
+	37, // 60: client.v0.VerifiedUpdate.mandatory_after:type_name -> google.protobuf.Timestamp
+	36, // 61: client.v0.UpdateInfo.metadata:type_name -> client.v0.SnapshotMetadata
+	39, // 62: client.v0.UpdateInfo.installed_runtime:type_name -> client.v0.BuildIdentity
+	39, // 63: client.v0.UpdateInfo.reported_ui:type_name -> client.v0.BuildIdentity
+	31, // 64: client.v0.UpdateInfo.installed_pair:type_name -> client.v0.Compatibility
+	12, // 65: client.v0.UpdateInfo.state:type_name -> client.v0.UpdateState
+	32, // 66: client.v0.UpdateInfo.available:type_name -> client.v0.VerifiedUpdate
+	35, // 67: client.v0.UpdateInfo.discovery:type_name -> client.v0.Restriction
+	39, // 68: client.v0.SupportInfo.runtime:type_name -> client.v0.BuildIdentity
+	69, // [69:69] is the sub-list for method output_type
+	69, // [69:69] is the sub-list for method input_type
+	69, // [69:69] is the sub-list for extension type_name
+	69, // [69:69] is the sub-list for extension extendee
+	0,  // [0:69] is the sub-list for field type_name
 }
 
 func init() { file_client_v0_features_proto_init() }
