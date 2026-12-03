@@ -11,6 +11,17 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+func TestObservedDirectEndpointCanDifferFromAdvertisedCandidate(t *testing.T) {
+	f := newCandidateFixture(t)
+	sample := &clientv0.PathCandidate{Kind: clientv0.PathKind_PATH_KIND_DIRECT, Endpoint: "192.0.2.1:64012"}
+	g := &transportSupervisor{lease: f.lease, statusCursor: f.verified, measuredPaths: map[string]*clientv0.PathCandidate{"peer": sample}}
+	peer := &clientv0.Peer{Id: "peer", Candidates: []*clientv0.PathCandidate{{Kind: sample.Kind, Endpoint: "192.0.2.1:51820"}}}
+	g.observePeerPaths(f.verified, []*clientv0.Peer{peer})
+	if peer.SelectedEndpoint != sample.Endpoint || len(peer.Candidates) != 1 || peer.Candidates[0].Endpoint != "192.0.2.1:51820" {
+		t.Fatal("selected endpoint must be independent of advertised candidates", peer)
+	}
+}
+
 func TestTransportObservationFencesAndDetachedPublicFields(t *testing.T) {
 	f := newCandidateFixture(t)
 	sample, _ := f.clock.Sample()

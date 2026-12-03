@@ -130,10 +130,12 @@ func (g *transportSupervisor) publishTransportStatus(now connectivity.ClockSampl
 					v.Engine, v.ProtocolVersion = profile.Engine, profile.ProtocolVersion
 					v.TransportProfileId, v.TransportProfileRevision = profile.ID, profile.Revision
 					v.ReasonKey = "client.transport.direct"
+					sample := &clientv0.PathCandidate{Kind: v.SelectedPath, Endpoint: endpoint}
 					if !p.checkedDirect.Wall.IsZero() {
 						v.CheckedAt = timestamppb.New(p.checkedDirect.Wall)
-						measured[peer.ID] = &clientv0.PathCandidate{Kind: v.SelectedPath, Rtt: durationpb.New(p.directRTT), CheckedAt: v.CheckedAt, Endpoint: endpoint}
+						sample.Rtt, sample.CheckedAt = durationpb.New(p.directRTT), v.CheckedAt
 					}
+					measured[peer.ID] = sample
 				}
 			}
 			switch {
@@ -155,6 +157,7 @@ func (g *transportSupervisor) publishTransportStatus(now connectivity.ClockSampl
 			v.Engine, v.ProtocolVersion = "wireguard", "1"
 			v.ReasonKey = "client.transport.direct"
 			v.CheckedAt = timestamppb.New(path.ConfirmedAt)
+			measured[peer.ID] = &clientv0.PathCandidate{Kind: v.SelectedPath, Endpoint: path.Endpoint, CheckedAt: v.CheckedAt}
 			if g.hints != nil && g.config.sessionUDP != nil && g.rememberedUDPPort == 0 && g.lease.Permissions().NewFlows {
 				if port, err := g.primary.BoundPort(); err == nil {
 					g.rememberDirectPort(port, path.ConfirmedAt)
@@ -262,10 +265,10 @@ func (g *transportSupervisor) observePeerPaths(value connectivity.Map, peers []*
 			peer.Candidates = append(peer.Candidates, proto.CloneOf(sample))
 			continue
 		}
+		peer.SelectedEndpoint = sample.Endpoint
 		for i, candidate := range peer.Candidates {
 			if candidate.Kind == sample.Kind && candidate.Endpoint == sample.Endpoint {
 				peer.Candidates[i] = proto.CloneOf(sample)
-				peer.SelectedEndpoint = sample.Endpoint
 				break
 			}
 		}
