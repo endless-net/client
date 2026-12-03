@@ -46,6 +46,8 @@ github.com/endless-net/client/api v0.16.0 h1:izgSS5xSr3fq6l5tqwg3Q1v6STq6SKl0mPa
 github.com/endless-net/client/api v0.16.0/go.mod h1:JDw85LolcFACnzBQPoGOYgeeDGWmb992xKeuf97qO1g=
 github.com/endless-net/client/api v0.20.0 h1:SZERvnfv3ZoLCs0xSz8YYvbj/cz2S4eg7UqO3ElNIlo=
 github.com/endless-net/client/api v0.20.0/go.mod h1:JDw85LolcFACnzBQPoGOYgeeDGWmb992xKeuf97qO1g=
+github.com/endless-net/client/api v0.21.0 h1:sshOMtc/VaYgKTC0esWIUFQsLgyQLk93E5AHM0VeVBs=
+github.com/endless-net/client/api v0.21.0/go.mod h1:JDw85LolcFACnzBQPoGOYgeeDGWmb992xKeuf97qO1g=
 github.com/endless-net/coordinator/api v0.66.0 h1:+guAZ1odi5bm99gyx9pfzUmF1j4djnO/tB8Oqqsyn7c=
 github.com/endless-net/coordinator/api v0.66.0/go.mod h1:w7Y0M/x3DIB5SlxgDjMbIpRwm+iPIf6Xn3yGHZK8y/M=
 github.com/endless-net/coordinator/api v0.67.0 h1:LxJK6PKGNLlLbXnDgBh/IsQXeDtbkrhBe+CxjADRKbE=

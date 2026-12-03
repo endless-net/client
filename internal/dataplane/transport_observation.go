@@ -1,7 +1,12 @@
 package dataplane
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"net/netip"
 	"sort"
+	"strconv"
+	"time"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
@@ -13,6 +18,81 @@ import (
 
 func pendingPeerTransport(peerID string) *clientv0.PeerTransportStatus {
 	return &clientv0.PeerTransportStatus{PeerId: peerID, SearchState: clientv0.TransportSearchState_TRANSPORT_SEARCH_STATE_IDLE, ReasonKey: "client.transport.awaiting_path"}
+}
+
+// The supervisor owns the negotiation. The UDP and cipher receivers update
+// their respective observations under the binding and challenge locks.
+func (p *pathChallenge) observation(peerID string) *clientv0.DirectAttemptObservation {
+	if p == nil || p.assignment.peer.ID != peerID {
+		return nil
+	}
+	endpoint, err := netip.ParseAddrPort(p.assignment.peerEndpoint)
+	if err != nil {
+		return nil
+	}
+	b := p.channel.bind
+	_, deadline, err := b.admit(p.attempt, endpoint)
+	if err != nil {
+		return nil
+	}
+	result := &clientv0.DirectAttemptObservation{
+		AttemptId: p.attempt.cycle.id + "/" + strconv.Itoa(p.attempt.sequence),
+		ExpiresAt: timestamppb.New(deadline),
+	}
+	b.mu.Lock()
+	if b.probe != p.attempt || !p.assignment.sameProbe(b.assignment) {
+		b.mu.Unlock()
+		return nil
+	}
+	if check := b.reflexive.check; check != nil && check.attempt == p.attempt {
+		result.ReceivedProbePort = uint32(check.receivedFrom.Port())
+		result.ConfirmedReplyPort = uint32(check.confirmedFrom.Port())
+	}
+	b.mu.Unlock()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case p.evidence != nil:
+		result.EncryptedExchange = clientv0.DirectExchangeState_DIRECT_EXCHANGE_STATE_CONFIRMED
+	case p.sent || p.waitForPeer:
+		result.EncryptedExchange = clientv0.DirectExchangeState_DIRECT_EXCHANGE_STATE_AWAITING_REPLY
+	}
+	return result
+}
+
+func (s *directSearch) observation(peerID string, now time.Time) *clientv0.DirectAttemptObservation {
+	var trial *clientv0.DirectAttemptObservation
+	if n := s.negotiation; n != nil {
+		trial = n.probe.observation(peerID)
+		if trial.GetReceivedProbePort() != 0 || trial.GetConfirmedReplyPort() != 0 || trial.GetEncryptedExchange() == clientv0.DirectExchangeState_DIRECT_EXCHANGE_STATE_CONFIRMED {
+			return trial
+		}
+	}
+	// A concurrent sweep has its own transactions. Return one coherent
+	// observation, never combine a sweep port with a different trial's echo.
+	for _, sweep := range s.sweeps {
+		sweep.mu.Lock()
+		pair, port, request := sweep.observedPair, sweep.observedPort, sweep.observedRequest
+		sweep.mu.Unlock()
+		if port == 0 || sweep.a.peer.ID != peerID || !sweep.active() {
+			continue
+		}
+		remaining, err := sweep.attempt.timer.Remaining()
+		if err != nil {
+			continue
+		}
+		round := sha256.Sum256(sweep.seed[:])
+		view := &clientv0.DirectAttemptObservation{
+			AttemptId:          "sweep/" + hex.EncodeToString(round[:16]) + "/" + strconv.FormatUint(uint64(pair), 10),
+			ExpiresAt:          timestamppb.New(minTime(now.Add(remaining), sweep.a.plan.ExpiresAt)),
+			ConfirmedReplyPort: uint32(port),
+		}
+		if request {
+			view.ReceivedProbePort = uint32(port)
+		}
+		return view
+	}
+	return trial
 }
 
 // publishTransportStatus runs on the actor. Readers receive detached public
@@ -59,6 +139,7 @@ func (g *transportSupervisor) publishTransportStatus(now connectivity.ClockSampl
 			switch {
 			case p.search != nil && !p.search.finished:
 				v.SearchState = clientv0.TransportSearchState_TRANSPORT_SEARCH_STATE_SEARCHING
+				v.DirectAttempt = p.search.observation(peer.ID, now.Wall)
 			case p.retryBlocked:
 				v.SearchState = clientv0.TransportSearchState_TRANSPORT_SEARCH_STATE_EXHAUSTED
 				v.ReasonKey = "client.transport.clock_unsafe"
@@ -81,6 +162,7 @@ func (g *transportSupervisor) publishTransportStatus(now connectivity.ClockSampl
 			}
 		}
 		if peer.Transport == nil || len(peer.Transport.Profiles) == 0 {
+			v.DirectAttempt = nil
 			v.SearchState = clientv0.TransportSearchState_TRANSPORT_SEARCH_STATE_EXHAUSTED
 			v.ReasonKey = "client.transport.no_profiles"
 			v.NextSearchAt = nil
@@ -158,7 +240,11 @@ func (g *transportSupervisor) observePeerPaths(value connectivity.Map, peers []*
 	result := make([]*clientv0.PeerTransportStatus, len(g.status))
 	for i, v := range g.status {
 		result[i] = proto.Clone(v).(*clientv0.PeerTransportStatus)
+		if !g.lease.Permissions().NewFlows || !g.lease.MatchesMap(g.statusCursor) {
+			result[i].DirectAttempt = nil
+		}
 		if !g.lease.Permissions().ExistingFlows || !g.lease.AllowsPeerPath(g.statusCursor, v.PeerId) {
+			result[i].DirectAttempt = nil
 			result[i].SelectedPath = clientv0.PathKind_PATH_KIND_UNSPECIFIED
 			result[i].Engine, result[i].ProtocolVersion, result[i].TransportProfileId = "", "", ""
 			result[i].TransportProfileRevision = 0

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/pion/stun/v3"
 	"github.com/tailscale/wireguard-go/conn"
 )
@@ -167,6 +168,14 @@ func TestPairSweepChangedPortToIndividualBinding(t *testing.T) {
 		t.Fatal("unexpected reply to unauthorized source")
 	}
 	deliver(good, observed, local.Addr())
+	search := &directSearch{sweeps: []*pairSweep{r}}
+	sample, err := f.clock.Sample()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if search.observation(a.peer.ID, sample.Wall) != nil {
+		t.Fatal("an incoming sweep request alone cannot identify its round")
+	}
 	if writes != 2 || dest != observed || sent.Type != stun.BindingRequest || len(r.ready) != 0 {
 		t.Fatal("missing return-path challenge")
 	}
@@ -189,6 +198,10 @@ func TestPairSweepChangedPortToIndividualBinding(t *testing.T) {
 	if len(r.ready) != 1 || socket.observedSweepPort(a) != observed {
 		t.Fatal("missing verified nomination")
 	}
+	view := search.observation(a.peer.ID, sample.Wall)
+	if view.GetReceivedProbePort() != 64012 || view.GetConfirmedReplyPort() != 64012 || view.GetEncryptedExchange() != 0 || search.observation("foreign", sample.Wall) != nil {
+		t.Fatalf("unexpected sweep observation: %v", view)
+	}
 	other := a
 	other.plan.LocalIntentGeneration++
 	if socket.observedSweepPort(other).IsValid() {
@@ -209,11 +222,24 @@ func TestPairSweepChangedPortToIndividualBinding(t *testing.T) {
 	if dest != observed || sent.Type != stun.BindingRequest || b.reflexive.wire.IsValid() {
 		t.Fatal("individual check did not challenge the hint")
 	}
+	search.negotiation = &candidateNegotiation{probe: &pathChallenge{
+		channel: &assignedCipher{bind: b}, assignment: a, attempt: attempt, waitForPeer: true,
+	}}
+	if simultaneous := search.observation(a.peer.ID, sample.Wall); simultaneous.GetAttemptId() != view.AttemptId || simultaneous.GetEncryptedExchange() != 0 {
+		t.Fatal("sweep inherited the individual trial's pending cipher check", simultaneous)
+	}
 	deliver(reply(sent.TransactionID, "candidate/r", key), observed, local.Addr())
+	individual := search.observation(a.peer.ID, sample.Wall)
+	if individual.GetAttemptId() == view.AttemptId || individual.GetConfirmedReplyPort() != 64012 || individual.GetReceivedProbePort() != 0 || individual.GetEncryptedExchange() != clientv0.DirectExchangeState_DIRECT_EXCHANGE_STATE_AWAITING_REPLY {
+		t.Fatal("individual trial inherited a request received by the sweep", individual)
+	}
 	if b.reflexive.wire != observed || b.receiveConfirmed || b.transmitConfirmed {
 		t.Fatal("individual return-path proof bypassed negotiation or was lost")
 	}
 	parent.cancel()
+	if search.observation(a.peer.ID, sample.Wall) != nil {
+		t.Fatal("canceled round retained its observation")
+	}
 	if socket.observedSweepPort(a).IsValid() {
 		t.Fatal("expired sweep still provides hint")
 	}

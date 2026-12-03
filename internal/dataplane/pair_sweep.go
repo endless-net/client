@@ -37,6 +37,9 @@ type pairSweep struct {
 	ready                 []uint32
 	seen                  map[uint32]bool
 	ports                 map[uint32]sweepPort
+	observedPair          uint32
+	observedPort          uint16
+	observedRequest       bool
 }
 
 func (s *directSearch) stopSweeps() {
@@ -322,6 +325,12 @@ func (r *pairSweep) receive(msg *stun.Message, from netip.AddrPort, dst netip.Ad
 		}
 		r.mu.Lock()
 		fresh := !r.seen[ordinal] && len(r.seen) < maxProbeEntries
+		// A sweep username spans rounds. Only a response to this round's
+		// transaction binds observations to it. A changed-port challenge was
+		// issued in response to a request from that exact tuple.
+		if r.observedPort == 0 || changedPort && !r.observedRequest {
+			r.observedPair, r.observedPort, r.observedRequest = ordinal, from.Port(), changedPort
+		}
 		if fresh {
 			r.seen[ordinal] = true
 			r.ready = append(r.ready, ordinal)

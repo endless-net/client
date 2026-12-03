@@ -25,6 +25,10 @@ type peerBinding struct {
 	pending       netip.AddrPort
 	tx            [stun.TransactionIDSize]byte
 	replies       int
+	// Observation only, scoped to this Binding exchange. Retries replace the
+	// outstanding ordinary request without changing the route-selection checks.
+	sentTo, receivedFrom, confirmedFrom netip.AddrPort
+	sentTx                              [stun.TransactionIDSize]byte
 }
 
 func (b *candidateBind) startPeerBinding(p *probeAttempt, candidate string, nonce []byte, initiator bool) error {
@@ -83,6 +87,7 @@ func (c *sessionChannel) sendBindingRequest(check *peerBinding) error {
 		}
 		dest, tx = observed, check.tx
 	}
+	check.sentTo, check.sentTx = dest, tx
 	b.mu.Unlock()
 	if err != nil {
 		return ErrNoAuthority
@@ -162,6 +167,13 @@ func (c *sessionChannel) handleBinding(msg *stun.Message, from netip.AddrPort, d
 		return true
 	}
 	if msg.Type == stun.BindingSuccess {
+		if (from == check.sentTo && msg.TransactionID == check.sentTx) ||
+			(from == check.pending && msg.TransactionID == check.tx) {
+			check.confirmedFrom = from
+			if check.receivedFrom != from {
+				check.receivedFrom = netip.AddrPort{}
+			}
+		}
 		if !b.reflexive.frozen && !b.receiveConfirmed && !b.transmitConfirmed && check.pending == from && check.tx == msg.TransactionID {
 			b.reflexive.wire = from
 			b.reflexive.frozen = true
@@ -169,6 +181,9 @@ func (c *sessionChannel) handleBinding(msg *stun.Message, from netip.AddrPort, d
 		}
 		b.mu.Unlock()
 		return true
+	}
+	if !check.confirmedFrom.IsValid() || from == check.confirmedFrom {
+		check.receivedFrom = from
 	}
 	if check.replies >= 4 {
 		b.mu.Unlock()

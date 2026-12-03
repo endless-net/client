@@ -48,7 +48,15 @@ func TestPeerBindingRequiresFreshAuthenticatedReturnPath(t *testing.T) {
 	if err := b.startPeerBinding(attempt, "candidate", secret, true); err != nil {
 		t.Fatal(err)
 	}
-	wire := netip.MustParseAddrPort("198.51.100.27:37731")
+	wire := netip.MustParseAddrPort("198.51.100.27:64012")
+	probe := &pathChallenge{channel: &assignedCipher{bind: b}, assignment: b.assignment, attempt: attempt}
+	checkPorts := func(received, confirmed uint32) {
+		t.Helper()
+		view := probe.observation("peer")
+		if view == nil || view.ReceivedProbePort != received || view.ConfirmedReplyPort != confirmed {
+			t.Fatalf("unexpected Direct observation: %v", view)
+		}
+	}
 	local := netip.MustParseAddrPort(b.assignment.localEndpoint).Addr()
 	request := func(key []byte, user string) *stun.Message {
 		return stun.MustBuild(stun.BindingRequest, stun.TransactionID, stun.NewUsername(user), stun.MessageIntegrity(key))
@@ -56,6 +64,7 @@ func TestPeerBindingRequiresFreshAuthenticatedReturnPath(t *testing.T) {
 	ch.handleBinding(request(bytes.Repeat([]byte{9}, 32), "candidate/r"), wire, local)
 	ch.handleBinding(request(secret, "candidate/i"), wire, local)
 	ch.handleBinding(request(secret, "previous/r"), wire, local)
+	checkPorts(0, 0)
 	if cycle.udp.writes != 1 || cycle.udp.source != local || cycle.udp.authenticatedReads != 0 {
 		t.Fatal("incorrect observations before authenticated reply")
 	}
@@ -63,6 +72,7 @@ func TestPeerBindingRequiresFreshAuthenticatedReturnPath(t *testing.T) {
 		t.Fatal("invalid peer check caused a response or changed the path")
 	}
 	ch.handleBinding(request(secret, "candidate/r"), wire, local)
+	checkPorts(64012, 0)
 	if cycle.udp.authenticatedReads != 1 || cycle.udp.from != wire || cycle.udp.receivedOn != local {
 		t.Fatal("authenticated binding source not recorded")
 	}
@@ -74,14 +84,19 @@ func TestPeerBindingRequiresFreshAuthenticatedReturnPath(t *testing.T) {
 	}
 	ch.handleBinding(response(stun.NewTransactionID()), wire, local)
 	ch.handleBinding(response(sent[2].TransactionID), netip.MustParseAddrPort("198.51.100.27:37732"), local)
+	checkPorts(64012, 0)
 	if b.reflexive.wire.IsValid() {
 		t.Fatal("wrong transaction or source accepted")
 	}
 	ch.handleBinding(response(sent[2].TransactionID), wire, local)
+	checkPorts(64012, 64012)
 	if b.reflexive.wire != wire || b.receiveConfirmed || b.transmitConfirmed {
 		t.Fatal("failed to isolate learned tuple from Direct qualification")
 	}
 	attempt.cancel()
+	if probe.observation("peer") != nil {
+		t.Fatal("canceled trial retained its ports")
+	}
 	count := len(sent)
 	ch.handleBinding(request(secret, "candidate/r"), wire, local)
 	if len(sent) != count {

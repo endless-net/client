@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/api/transport"
 )
 
@@ -50,6 +51,9 @@ func TestPathChallengeOwnNonceOneUseAndCurrentBinding(t *testing.T) {
 	if err := probe.Send(); err != nil {
 		t.Fatal(err)
 	}
+	if probe.observation("other") != nil || probe.observation("peer").GetEncryptedExchange() != clientv0.DirectExchangeState_DIRECT_EXCHANGE_STATE_AWAITING_REPLY {
+		t.Fatal("a pending probe must belong only to its peer")
+	}
 	for _, change := range []struct {
 		name   string
 		mutate func(*transport.Control)
@@ -82,6 +86,9 @@ func TestPathChallengeOwnNonceOneUseAndCurrentBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	first, err := probe.Evidence()
+	if probe.observation("peer").GetEncryptedExchange() != clientv0.DirectExchangeState_DIRECT_EXCHANGE_STATE_CONFIRMED {
+		t.Fatal("authenticated echo missing from attempt observation")
+	}
 	if err != nil || first.RTT != time.Millisecond {
 		t.Fatal("current own-nonce echo did not confirm", first, err)
 	}
@@ -101,6 +108,9 @@ func TestPathChallengeOwnNonceOneUseAndCurrentBinding(t *testing.T) {
 		t.Fatal("control or malformed control escaped to application")
 	}
 	f.clock.advance(3*time.Second, 3*time.Second)
+	if probe.observation("peer") != nil {
+		t.Fatal("expired trial retained a confirmed exchange")
+	}
 	if _, err := probe.Evidence(); err == nil {
 		t.Fatal("late proof remained eligible")
 	}
@@ -120,6 +130,9 @@ func TestPathChallengeDoesNotTreatPeerChallengeAsOwnProof(t *testing.T) {
 	next, err := channel.BeginProbe(probe.attempt.cycle, probe.request.CandidateID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if view := next.observation("peer"); probe.observation("peer") != nil || view.GetAttemptId() == "" || view.GetEncryptedExchange() != clientv0.DirectExchangeState_DIRECT_EXCHANGE_STATE_UNSPECIFIED {
+		t.Fatal("new trial inherited old evidence")
 	}
 	if bytes.Equal(next.request.Nonce, probe.request.Nonce) {
 		t.Fatal("own nonce reused across attempts")

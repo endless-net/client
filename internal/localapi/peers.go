@@ -103,8 +103,10 @@ func currentPeerObservation(profile state.Profile, source connectivity.Observati
 	for _, peer := range local.Peers {
 		peer = proto.Clone(peer).(*clientv0.Peer)
 		if transport := transports[peer.Id]; transport != nil {
-			peer.Transport = proto.Clone(transport).(*clientv0.PeerTransportStatus)
+			peer.Transport = publicPeerTransport(transport, true, result.GetPage().GetMetadata())
 			peer.SelectedPath = transport.GetSelectedPath()
+		} else if peer.Transport != nil {
+			peer.Transport.DirectAttempt = nil
 		}
 		result.Peers = append(result.Peers, peer)
 	}
