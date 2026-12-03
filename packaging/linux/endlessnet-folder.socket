@@ -1,0 +1,9 @@
+[Unit]
+Description=EndlessNet shared folder requests for the logged-in owner
+
+[Socket]
+ListenSequentialPacket=@endlessnet-folder-%U
+Accept=yes
+
+[Install]
+WantedBy=sockets.target

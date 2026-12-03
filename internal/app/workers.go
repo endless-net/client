@@ -30,6 +30,8 @@ type Workers struct {
 	mu                          sync.Mutex
 	ipc, enrollment, connection func(context.Context) error
 	sessionLogin                func(context.Context) error
+	fileReceipts                func(context.Context) error
+	fileTransfers               func(context.Context) error
 	shutdown                    fx.Shutdowner
 	signals                     *Signals
 	cancel                      context.CancelCauseFunc
@@ -76,15 +78,19 @@ func (w *Workers) start(ctx context.Context) error {
 	runCtx, cancel := context.WithCancelCause(performance.WithRecorder(context.Background(), w.signals))
 	w.cancel, w.done = cancel, make(chan struct{})
 	var joined sync.WaitGroup
-	loops := []struct {
+	type workerLoop struct {
 		component string
 		run       func(context.Context) error
-	}{{"ipc", w.ipc}, {"enrollment", w.enrollment}, {"connection", w.connection}}
+	}
+	loops := []workerLoop{{"ipc", w.ipc}, {"enrollment", w.enrollment}, {"connection", w.connection}}
 	if w.sessionLogin != nil {
-		loops = append(loops, struct {
-			component string
-			run       func(context.Context) error
-		}{"session_login", w.sessionLogin})
+		loops = append(loops, workerLoop{"session_login", w.sessionLogin})
+	}
+	if w.fileReceipts != nil {
+		loops = append(loops, workerLoop{"file_receipts", w.fileReceipts})
+	}
+	if w.fileTransfers != nil {
+		loops = append(loops, workerLoop{"file_transfers", w.fileTransfers})
 	}
 	joined.Add(len(loops))
 	for _, worker := range loops {

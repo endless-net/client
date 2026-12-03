@@ -243,6 +243,7 @@ func (w *ConnectionWorker) target(ctx context.Context) (*connectionTarget, error
 
 func clearConnectionStateKeys(value state.State) {
 	for _, p := range value.Profiles {
+		clear(p.FileTLSSeed)
 		clear(p.Keys.IdentityPrivate)
 		clear(p.Keys.WireGuardPrivate)
 	}

@@ -10,7 +10,9 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"sync"
 	"time"
+	"unsafe"
 
 	"github.com/Microsoft/go-winio"
 	"golang.org/x/net/http2"
@@ -122,10 +124,61 @@ func (c *pipeCredentials) ClientHandshake(ctx context.Context, _ string, conn ne
 
 type bufferedPipe struct {
 	net.Conn
-	reader *bufio.Reader
+	reader      *bufio.Reader
+	files       *fileCallerToken
+	releaseOnce sync.Once
 }
 
 func (p *bufferedPipe) Read(data []byte) (int, error) { return p.reader.Read(data) }
+
+func (p *bufferedPipe) Close() error {
+	p.releaseOnce.Do(p.files.close)
+	return p.Conn.Close()
+}
+
+type fileCallerToken struct {
+	mu    sync.RWMutex
+	token windows.Token
+	refs  int
+}
+
+func (f *fileCallerToken) close() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.refs > 0 {
+		f.refs--
+	}
+	if f.refs == 0 && f.token != 0 {
+		_ = f.token.Close()
+		f.token = 0
+	}
+}
+
+func (f *fileCallerToken) bindCommit(commit func() error) (func() error, func(), error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.token == 0 || f.refs == 0 {
+		return nil, nil, errPipe
+	}
+	f.refs++
+	return func() error { return f.selectFile(commit) }, sync.OnceFunc(f.close), nil
+}
+
+func (f *fileCallerToken) selectFile(fn func() error) error {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if f.token == 0 || windows.SetThreadToken(nil, f.token) != nil {
+		return errPipe
+	}
+	defer func() {
+		if windows.RevertToSelf() != nil {
+			os.Exit(1)
+		}
+	}()
+	return fn()
+}
 
 func (c *pipeCredentials) ServerHandshake(conn net.Conn) (net.Conn, credentials.AuthInfo, error) {
 	fd, ok := conn.(interface{ Fd() uintptr })
@@ -143,17 +196,25 @@ func (c *pipeCredentials) ServerHandshake(conn net.Conn) (net.Conn, credentials.
 	if err != nil || !bytes.Equal(preface, []byte(http2.ClientPreface)) {
 		return nil, nil, errPipe
 	}
-	principal, err := pipePrincipal(windows.Handle(fd.Fd()))
+	files := &fileCallerToken{refs: 1}
+	principal, err := pipePrincipal(windows.Handle(fd.Fd()), files)
 	if err != nil {
+		files.close()
 		return nil, nil, err
 	}
 	if err := conn.SetDeadline(time.Time{}); err != nil {
+		files.close()
 		return nil, nil, err
 	}
-	return &bufferedPipe{Conn: conn, reader: reader}, AuthInfo{CommonAuthInfo: credentials.CommonAuthInfo{SecurityLevel: credentials.PrivacyAndIntegrity}, principal: principal}, nil
+	info := AuthInfo{CommonAuthInfo: credentials.CommonAuthInfo{SecurityLevel: credentials.PrivacyAndIntegrity}, principal: principal}
+	if files.token != 0 {
+		info.selectFile = files.selectFile
+		info.bindCommit = files.bindCommit
+	}
+	return &bufferedPipe{Conn: conn, reader: reader, files: files}, info, nil
 }
 
-func pipePrincipal(handle windows.Handle) (principal Principal, err error) {
+func pipePrincipal(handle windows.Handle, files *fileCallerToken) (principal Principal, err error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	advapi := windows.NewLazySystemDLL("advapi32.dll")
@@ -193,6 +254,18 @@ func pipePrincipal(handle windows.Handle) (principal Principal, err error) {
 	admin, err := token.IsMember(adminSID)
 	if err != nil {
 		return Principal{}, errPipe
+	}
+	var level, size uint32
+	if windows.GetTokenInformation(token, windows.TokenImpersonationLevel, (*byte)(unsafe.Pointer(&level)), uint32(unsafe.Sizeof(level)), &size) != nil || size != 4 {
+		return Principal{}, errPipe
+	}
+	if level == windows.SecurityImpersonation {
+		// Retain only the effective local impersonation context. It cannot be
+		// used to launch processes. A selected destination may retain its
+		// exclusive publication operation until that transfer ends.
+		if windows.OpenThreadToken(windows.CurrentThread(), windows.TOKEN_IMPERSONATE, true, &files.token) != nil {
+			return Principal{}, errPipe
+		}
 	}
 	return Principal{SID: user.User.Sid.String(), Administrator: admin}, nil
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/enrollment"
+	"github.com/endless-net/client/internal/fileexchange"
 	"github.com/endless-net/client/internal/localipc"
 	"github.com/endless-net/client/internal/state"
 	"google.golang.org/grpc/codes"
@@ -35,6 +36,17 @@ type Runner interface {
 }
 
 type Config struct {
+	StartSharedFile                       func(context.Context, localipc.Principal, state.Profile, *clientv0.StartSharedFileOperationRequest) (*clientv0.SharedFileResult, error)
+	FileGrants                            FolderGrants
+	BrowseFolder                          func(context.Context, state.Profile, *clientv0.ListSharedFolderEntriesRequest) (*clientv0.ListSharedFolderEntriesResponse, error)
+	OpenSharedRoot                        func(context.Context, localipc.Principal, string) (*fileexchange.Directory, error)
+	RestoreSharedRoot                     func(context.Context, state.Profile, string, func() (*fileexchange.Directory, error)) error
+	PublishSharedRoot                     func(string, string, state.FolderRoot, *fileexchange.Directory)
+	FileDestination                       FileDestination
+	FileSource                            FileSource
+	FilePeerAvailable                     func(state.Profile, string) bool
+	NotifyFileSend                        func()
+	NotifyFileReceipt                     func()
 	RecentLogs                            func(before uint64, limit int) ([]RecentLog, error)
 	LogPageKey                            [32]byte
 	LogResponseBytes                      int
@@ -81,6 +93,7 @@ func validOrigin(origin string) bool {
 
 func clearProfileKeys(s state.State) {
 	for _, profile := range s.Profiles {
+		clear(profile.FileTLSSeed)
 		clear(profile.Keys.IdentityPrivate)
 		clear(profile.Keys.WireGuardPrivate)
 	}

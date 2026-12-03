@@ -3,7 +3,9 @@ set -eu
 
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload
+    deb-systemd-invoke --user daemon-reload
 fi
 if [ "$1" = purge ]; then
     deb-systemd-helper purge endlessnet-client.service
+    deb-systemd-helper --user purge endlessnet-folder.socket
 fi

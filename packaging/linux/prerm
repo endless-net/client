@@ -5,6 +5,7 @@ case "$1" in
     remove|upgrade|deconfigure)
         if [ -d /run/systemd/system ]; then
             deb-systemd-invoke stop endlessnet-client.service
+            deb-systemd-invoke --user stop endlessnet-folder.socket
         fi
         ;;
 esac

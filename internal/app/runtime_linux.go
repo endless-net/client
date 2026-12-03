@@ -18,6 +18,7 @@ import (
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/dataplane"
 	"github.com/endless-net/client/internal/diagnostics"
+	"github.com/endless-net/client/internal/fileexchange"
 	"github.com/endless-net/client/internal/localapi"
 	"github.com/endless-net/client/internal/localipc"
 	"github.com/endless-net/client/internal/publicationproxy"
@@ -231,11 +232,19 @@ func composeLinux(lc fx.Lifecycle, shutdown fx.Shutdowner, t *Telemetry, store *
 	if err != nil {
 		return err
 	}
+	fileGrants, err := control.NewFileGrants(client, bootstrap, linuxMessageBytes, time.Now)
+	if err != nil {
+		return err
+	}
+	receipts := newFileReceipts(store, fileGrants, executor.RetryInterval)
+	sources := fileexchange.NewSources(linuxMaxConnections, fileexchange.OpenLinuxSource)
+	transfers := newFileTransfers(store, fileGrants, connections, sources, fileexchange.OpenLinuxDestination, fileexchange.RecoverLinuxDestination, executor.RetryInterval, tcpConfig.MaxCalls, linuxMaxConnections, receipts.notify)
 	var pageKey [32]byte
 	if _, err := rand.Read(pageKey[:]); err != nil {
 		return err
 	}
 	service, err := localapi.New(store, enrollment, localapi.Config{
+		FileGrants: fileGrants, BrowseFolder: transfers.browseFolder, StartSharedFile: transfers.startShared, NotifyFileReceipt: receipts.notify, FileSource: sources.Bind, FileDestination: transfers.destinations.Bind, OpenSharedRoot: fileexchange.OpenLinuxSharedRoot, PublishSharedRoot: transfers.publishDirectory, RestoreSharedRoot: transfers.restoreDirectory, FilePeerAvailable: transfers.peerAvailable, NotifyFileSend: transfers.notify,
 		RecentLogs: t.RecentLogs, LogPageKey: pageKey, LogResponseBytes: linuxMessageBytes,
 		Revocations: revocations, Connections: connections, SessionLogins: sessionLogin, MaxSessionLogins: 4,
 		ConnectionClock: clock, ConnectionObservations: connections, WatchInterval: linuxPollInterval,
@@ -253,7 +262,11 @@ func composeLinux(lc fx.Lifecycle, shutdown fx.Shutdowner, t *Telemetry, store *
 	if err != nil {
 		return err
 	}
-	_, err = NewWorkers(lc, shutdown, signals, ipc.Run, enrollment.Run, connections.Run, sessionLogin.Run)
+	workers, err := NewWorkers(lc, shutdown, signals, ipc.Run, enrollment.Run, connections.Run, sessionLogin.Run)
+	if err == nil {
+		workers.fileReceipts = receipts.run
+		workers.fileTransfers = transfers.Run
+	}
 	return err
 }
 

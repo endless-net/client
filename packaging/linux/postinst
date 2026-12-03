@@ -12,7 +12,14 @@ if [ "$1" = configure ]; then
     else
         deb-systemd-helper update-state endlessnet-client.service
     fi
+    if deb-systemd-helper --user was-enabled endlessnet-folder.socket; then
+        deb-systemd-helper --user enable endlessnet-folder.socket
+    else
+        deb-systemd-helper --user update-state endlessnet-folder.socket
+    fi
     if [ -d /run/systemd/system ]; then
+        deb-systemd-invoke --user daemon-reload
+        deb-systemd-invoke --user start endlessnet-folder.socket
         deb-systemd-invoke start endlessnet-client.service
     fi
     helper=/usr/local/bin/endlessnet

@@ -24,6 +24,8 @@ install -m 0755 "$source_dir/client" "$root/usr/libexec/endlessnet-client/client
 install -m 0755 "$source_dir/endlessnet" "$root/usr/bin/endlessnet"
 install -m 0755 "$source_dir/packaging/check-updates" "$root/usr/libexec/endlessnet-client/check-updates"
 install -m 0644 "$source_dir/packaging/endlessnet-client.service" "$root/usr/lib/systemd/system/endlessnet-client.service"
+install -d -m 0755 "$root/usr/lib/systemd/user"
+install -m 0644 "$source_dir/packaging/endlessnet-folder.socket" "$source_dir/packaging/endlessnet-folder@.service" "$root/usr/lib/systemd/user/"
 install -m 0644 "$source_dir/crypto-sources.json" "$source_dir"/licenses/* "$root/usr/share/doc/endlessnet-client"
 for script in preinst postinst prerm postrm; do
     install -m 0755 "$source_dir/packaging/$script" "$root/DEBIAN/$script"
@@ -33,7 +35,7 @@ Package: endlessnet-client
 Version: ${tag#v}
 Architecture: amd64
 Maintainer: EndlessNet <support@endlessnet.ru>
-Depends: systemd, init-system-helpers, iproute2, nftables, ca-certificates
+Depends: systemd, libpam-systemd, init-system-helpers, iproute2, nftables, ca-certificates
 Provides: endlessnet-client-linux-runtime
 Section: net
 Priority: optional

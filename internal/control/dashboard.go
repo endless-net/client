@@ -42,28 +42,32 @@ func NewDashboard(client *http.Client, announcements Announcements, config Targe
 }
 
 func (d *Dashboard) call(parent context.Context, profile state.Profile, run func(context.Context, string) error) error {
+	return withNativeSession(parent, profile, d.announcements, d.config.Now, run)
+}
+
+func withNativeSession(parent context.Context, profile state.Profile, announcements Announcements, now func() time.Time, run func(context.Context, string) error) error {
 	session, err := profile.CurrentSession()
 	if err != nil {
 		return err
 	}
-	remaining := session.ExpiresAt.Sub(d.config.Now())
+	remaining := session.ExpiresAt.Sub(now())
 	if remaining <= 0 || session.Access == "" || session.SessionID == "" || session.UserID == "" {
 		return ErrSessionDenied
 	}
 	ctx, cancel := context.WithTimeout(parent, min(30*time.Second, remaining))
 	defer cancel()
-	announcement, err := d.announcements.Fetch(ctx, profile.ControlOrigin)
+	announcement, err := announcements.Fetch(ctx, profile.ControlOrigin)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if err != nil || !announcement.MatchesProfile(profile, d.config.Now()) {
+	if err != nil || !announcement.MatchesProfile(profile, now()) {
 		return ErrBootstrap
 	}
 	err = run(ctx, session.Access)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if !d.config.Now().Before(session.ExpiresAt) {
+	if !now().Before(session.ExpiresAt) {
 		return ErrSessionDenied
 	}
 	return err

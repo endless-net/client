@@ -334,13 +334,13 @@ func (r runner) buildEntries(ctx context.Context, a artifact, sha, version strin
 			return nil, err
 		}
 		entries = append(entries, archiveEntry{name: "endlessnet", content: data, mode: 0o755})
-		for _, name := range []string{"endlessnet-client.service", "preinst", "postinst", "prerm", "postrm", "build-deb.sh"} {
+		for _, name := range []string{"endlessnet-client.service", "endlessnet-folder.socket", "endlessnet-folder@.service", "preinst", "postinst", "prerm", "postrm", "build-deb.sh"} {
 			source, err := os.ReadFile(filepath.Join(r.root, "packaging/linux", name))
 			if err != nil {
 				return nil, err
 			}
 			mode := fs.FileMode(0o755)
-			if name == "endlessnet-client.service" {
+			if strings.HasSuffix(name, ".service") || strings.HasSuffix(name, ".socket") {
 				mode = 0o644
 			}
 			entries = append(entries, archiveEntry{name: "packaging/" + name, content: source, mode: mode})

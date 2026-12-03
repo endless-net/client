@@ -95,6 +95,13 @@ func (p Profile) DeniedJoinReceipt() DeniedJoin {
 }
 
 type Profile struct {
+	FolderMutations                map[string]FolderMutation    `json:",omitempty"`
+	SharedFiles                    map[string]SharedFileCommand `json:",omitempty"`
+	IncomingFiles                  map[string]FileReceipt       `json:",omitempty"`
+	OutgoingFiles                  map[string]FileSend          `json:",omitempty"`
+	SharedRoots                    map[string]FolderRoot        `json:",omitempty"`
+	FolderCommands                 map[string]FolderCommand     `json:",omitempty"`
+	FileTLSSeed                    []byte                       `json:",omitempty"`
 	ID, DisplayName, ControlOrigin string
 	Keys                           Keys
 	Attempt                        *enrollment.Attempt
@@ -173,6 +180,9 @@ func (s State) Validate(installation string) error {
 		return ErrCorrupt
 	}
 	for id, p := range s.Profiles {
+		if !validFileReceipts(p) || !validFileSends(p) || !validFolderRoots(p) || !validSharedFiles(p) || !validFolderMutations(p) || (len(p.FileTLSSeed) != 0 && len(p.FileTLSSeed) != 32) {
+			return ErrCorrupt
+		}
 		if !p.LastDirectUDPBind.valid(p, s.HintObservedAt) {
 			return ErrCorrupt
 		}
@@ -461,6 +471,9 @@ func (s *Store) update(ctx context.Context, expected *uint64, change func(*State
 				return ErrCorrupt
 			}
 			if revocationsUpdate(p, next) != nil {
+				return ErrCorrupt
+			}
+			if !validFileUpdate(p, next) || !validSendUpdate(p, next) || !validRootUpdate(p, next) || !validSharedFileUpdate(p, next) || !validFolderMutationUpdate(p, next) || len(p.FileTLSSeed) != 0 && !bytes.Equal(p.FileTLSSeed, next.FileTLSSeed) {
 				return ErrCorrupt
 			}
 			if defaultTargetUpdate(p, next) != nil {

@@ -14,6 +14,7 @@ import (
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
+	"github.com/endless-net/client/internal/fileexchange"
 	"github.com/endless-net/client/internal/localapi"
 	"github.com/endless-net/client/internal/localipc"
 	"github.com/endless-net/client/internal/windowsservice"
@@ -139,7 +140,14 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 			if err != nil {
 				return err
 			}
-			r.controller, err = localapi.New(r.state.Store(), worker, localapi.Config{RecentLogs: t.RecentLogs, LogPageKey: pageKey, LogResponseBytes: c.MaxMessageBytes, Revocations: revocations, Connections: r.connection, SessionLogins: sessionLogin, MaxSessionLogins: c.MaxPending, ConnectionClock: clock, ConnectionObservations: r.connection, SubscribeConnection: r.connection.SubscribeConnection, WatchInterval: c.PollInterval, Targets: targets, Dashboard: dashboard, TargetPageKey: pageKey, Announcements: bootstrap, RuntimeID: instance, DefaultControlOrigin: c.ControlOrigin, DefaultProfileDisplayName: c.ProfileDisplayName, ContractDigest: digest, Build: build, MaxRegistrationBytes: c.MaxRequestBytes, MaxDisplayNameBytes: c.MaxDisplayNameBytes, MaxHostnameBytes: c.MaxHostnameBytes, Now: time.Now})
+			fileGrants, err := control.NewFileGrants(r.http, bootstrap, min(c.MaxRequestBytes, c.MaxResponseBytes), time.Now)
+			if err != nil {
+				return err
+			}
+			receipts := newFileReceipts(r.state.Store(), fileGrants, c.RetryInterval)
+			sources := fileexchange.NewSources(c.MaxPending, fileexchange.OpenWindowsSource)
+			transfers := newFileTransfers(r.state.Store(), fileGrants, r.connection, sources, fileexchange.OpenWindowsDestination, fileexchange.RecoverWindowsDestination, c.RetryInterval, c.MaxQueryCalls, c.MaxPending, receipts.notify)
+			r.controller, err = localapi.New(r.state.Store(), worker, localapi.Config{FileGrants: fileGrants, BrowseFolder: transfers.browseFolder, StartSharedFile: transfers.startShared, NotifyFileReceipt: receipts.notify, FileSource: sources.Bind, FileDestination: transfers.destinations.Bind, OpenSharedRoot: fileexchange.OpenWindowsSharedRoot, PublishSharedRoot: transfers.publishDirectory, RestoreSharedRoot: transfers.restoreDirectory, FilePeerAvailable: transfers.peerAvailable, NotifyFileSend: transfers.notify, RecentLogs: t.RecentLogs, LogPageKey: pageKey, LogResponseBytes: c.MaxMessageBytes, Revocations: revocations, Connections: r.connection, SessionLogins: sessionLogin, MaxSessionLogins: c.MaxPending, ConnectionClock: clock, ConnectionObservations: r.connection, SubscribeConnection: r.connection.SubscribeConnection, WatchInterval: c.PollInterval, Targets: targets, Dashboard: dashboard, TargetPageKey: pageKey, Announcements: bootstrap, RuntimeID: instance, DefaultControlOrigin: c.ControlOrigin, DefaultProfileDisplayName: c.ProfileDisplayName, ContractDigest: digest, Build: build, MaxRegistrationBytes: c.MaxRequestBytes, MaxDisplayNameBytes: c.MaxDisplayNameBytes, MaxHostnameBytes: c.MaxHostnameBytes, Now: time.Now})
 			if err != nil {
 				return err
 			}
@@ -150,6 +158,10 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 			r.workers, err = NewWorkers(lc, shutdown, t.Signals(), r.ipc.Run, worker.Run, func(ctx context.Context) error {
 				return r.connection.RunWindows(ctx, c.MaxInventoryRows, c.MaxInterfaces)
 			}, sessionLogin.Run)
+			if err == nil {
+				r.workers.fileReceipts = receipts.run
+				r.workers.fileTransfers = transfers.Run
+			}
 			if err == nil && c.RuntimeInstanceFile != "" {
 				lc.Append(t.Signals().hook("ipc", func(ctx context.Context) error {
 					return publishRuntimeInstance(ctx, c.RuntimeInstanceFile, instance, c.StateLockRetry)

@@ -28,6 +28,8 @@ type LinuxSocketConfig struct {
 	InstanceID       string
 	ContractDigest   [32]byte
 	HandshakeTimeout time.Duration
+	// Client-only, already opened by the user before the CLI's IPC elevation.
+	Source *os.File
 }
 
 func (c LinuxSocketConfig) valid() bool {
@@ -126,7 +128,7 @@ func NewLinuxServer(config LinuxSocketConfig, owner OwnerReader, implementation 
 		maxMessageBytes <= 0 || maxConcurrent == 0 || observation.Unary == nil || observation.Stream == nil {
 		return nil, errLinuxSocket
 	}
-	server := grpc.NewServer(grpc.Creds(linuxCredentials{}),
+	server := grpc.NewServer(grpc.Creds(linuxCredentials{timeout: config.HandshakeTimeout}),
 		grpc.ChainUnaryInterceptor(observation.Unary, Unary(owner)),
 		grpc.ChainStreamInterceptor(observation.Stream, Stream(owner)),
 		grpc.ConnectionTimeout(config.HandshakeTimeout), grpc.MaxConcurrentStreams(maxConcurrent),
@@ -140,7 +142,7 @@ func ConnectLinux(ctx context.Context, config LinuxSocketConfig) (*grpc.ClientCo
 		return nil, errLinuxSocket
 	}
 	var dialer net.Dialer
-	conn, err := grpc.NewClient("passthrough:///endlessnet-local", grpc.WithTransportCredentials(linuxCredentials{}),
+	conn, err := grpc.NewClient("passthrough:///endlessnet-local", grpc.WithTransportCredentials(linuxCredentials{source: config.Source}),
 		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
 			return dialer.DialContext(ctx, "unix", linuxSocketPath(config.Directory))
 		}))
@@ -159,7 +161,10 @@ func ConnectLinux(ctx context.Context, config LinuxSocketConfig) (*grpc.ClientCo
 	return conn, nil
 }
 
-type linuxCredentials struct{}
+type linuxCredentials struct {
+	timeout time.Duration
+	source  *os.File
+}
 
 func (linuxCredentials) Info() credentials.ProtocolInfo {
 	return credentials.ProtocolInfo{SecurityProtocol: linuxIPCProtocol}
@@ -169,15 +174,42 @@ func (c linuxCredentials) Clone() credentials.TransportCredentials { return c }
 
 func (linuxCredentials) OverrideServerName(string) error { return errLinuxSocket }
 
-func (linuxCredentials) ClientHandshake(ctx context.Context, _ string, conn net.Conn) (net.Conn, credentials.AuthInfo, error) {
+func (l linuxCredentials) ClientHandshake(ctx context.Context, _ string, conn net.Conn) (net.Conn, credentials.AuthInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	return linuxPeer(conn)
+	verified, info, err := linuxPeer(conn)
+	if err != nil || l.source == nil {
+		return verified, info, err
+	}
+	socket, ok := verified.(*net.UnixConn)
+	if !ok {
+		return nil, nil, errLinuxSocket
+	}
+	return &sourceWriteConn{UnixConn: socket, source: l.source}, info, nil
 }
 
-func (linuxCredentials) ServerHandshake(conn net.Conn) (net.Conn, credentials.AuthInfo, error) {
-	return linuxPeer(conn)
+func (l linuxCredentials) ServerHandshake(conn net.Conn) (net.Conn, credentials.AuthInfo, error) {
+	verified, auth, err := linuxPeer(conn)
+	if err != nil {
+		return nil, nil, err
+	}
+	if l.timeout <= 0 || verified.SetReadDeadline(time.Now().Add(l.timeout)) != nil {
+		return nil, nil, errLinuxSocket
+	}
+	c, err := receiveSelection(verified)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = c.SetReadDeadline(time.Time{}); err != nil {
+		_ = c.Close()
+		return nil, nil, err
+	}
+	info := auth.(AuthInfo)
+	if c.selected != nil {
+		info.selectedSource = c.copyFile
+	}
+	return c, info, nil
 }
 
 func linuxPeer(conn net.Conn) (net.Conn, credentials.AuthInfo, error) {

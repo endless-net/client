@@ -114,6 +114,17 @@ func (b *WindowsBackend) Close() error { return errors.Join(b.directory.Close(),
 // can have Administrators as its default owner; inherited SYSTEM-only access
 // alone therefore does not establish the required state-file ownership.
 func (b *WindowsBackend) createPrivate(name string) (*os.File, error) {
+	return b.createPrivateFile(name, 0, 0)
+}
+
+func (b *WindowsBackend) newFileStage() (*os.File, error) {
+	if err := b.check(b.directory, true); err != nil {
+		return nil, ErrCorrupt
+	}
+	return b.createPrivateFile("file-stage-"+rand.Text(), windows.DELETE, windows.FILE_DELETE_ON_CLOSE)
+}
+
+func (b *WindowsBackend) createPrivateFile(name string, extraAccess, extraOptions uint32) (*os.File, error) {
 	if name == "." || name == ".." || filepath.Base(name) != name || !filepath.IsLocal(name) || filepath.VolumeName(name) != "" {
 		return nil, ErrCorrupt
 	}
@@ -136,10 +147,10 @@ func (b *WindowsBackend) createPrivate(name string) (*os.File, error) {
 	oa.Length = uint32(unsafe.Sizeof(oa))
 	var handle windows.Handle
 	var status windows.IO_STATUS_BLOCK
-	err = windows.NtCreateFile(&handle, windows.FILE_GENERIC_READ|windows.FILE_GENERIC_WRITE|windows.SYNCHRONIZE,
+	err = windows.NtCreateFile(&handle, windows.FILE_GENERIC_READ|windows.FILE_GENERIC_WRITE|windows.SYNCHRONIZE|extraAccess,
 		&oa, &status, nil, windows.FILE_ATTRIBUTE_NORMAL,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, windows.FILE_CREATE,
-		windows.FILE_NON_DIRECTORY_FILE|windows.FILE_SYNCHRONOUS_IO_NONALERT|windows.FILE_OPEN_REPARSE_POINT, 0, 0)
+		windows.FILE_NON_DIRECTORY_FILE|windows.FILE_SYNCHRONOUS_IO_NONALERT|windows.FILE_OPEN_REPARSE_POINT|extraOptions, 0, 0)
 	runtime.KeepAlive(sd)
 	runtime.KeepAlive(objectName)
 	runtime.KeepAlive(b.directory)

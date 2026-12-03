@@ -15,7 +15,7 @@ import (
 )
 
 // The CI runner checks the contract digest against the published SDK pin.
-const contractSHA256 = "060ca2f68a97da0b370fc9c69b277a880bedd740f6cc322a9b6b237f1224d9db"
+const contractSHA256 = "4e7e1d0230c67c77b5010b7a6082547a226df2d413708fea7f8f345b38a4c353"
 
 func main() {
 	if err := run(); err != nil {
@@ -34,10 +34,18 @@ func run() error {
 	}
 	if len(os.Args) == 2 && (os.Args[1] == "--help" || os.Args[1] == "help") {
 		_, err := fmt.Fprintln(os.Stdout, "endlessnet status — состояние службы и соединения\nendlessnet down — отключить туннель, сохранив регистрацию\nendlessnet up — войти в EndlessNet и подключиться\nendlessnet enroll ACCOUNT NETWORK — подать заявку на регистрацию сервера; ключ читается из файла или канала через stdin"+platformHelp)
+		if err == nil {
+			_, err = fmt.Fprintln(os.Stdout, headless.FileHelp)
+			if err == nil {
+				_, err = fmt.Fprintln(os.Stdout, headless.FolderHelp)
+			}
+		}
 		return err
 	}
 	enroll := len(os.Args) == 4 && os.Args[1] == "enroll"
-	if !enroll && (len(os.Args) != 2 || (os.Args[1] != "up" && os.Args[1] != "status" && os.Args[1] != "down")) {
+	files := len(os.Args) >= 2 && os.Args[1] == "files"
+	folders := len(os.Args) >= 2 && os.Args[1] == "folders"
+	if !files && !folders && !enroll && (len(os.Args) != 2 || (os.Args[1] != "up" && os.Args[1] != "status" && os.Args[1] != "down")) {
 		return fmt.Errorf("использование команды описано в endlessnet --help")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -60,6 +68,12 @@ func run() error {
 	}
 	defer func() { _ = channel.Close() }()
 	client := clientv0.NewClientServiceClient(channel)
+	if folders {
+		return headless.Folders(ctx, client, os.Args[2:], os.Stdout)
+	}
+	if files {
+		return headless.Files(ctx, client, os.Args[2:], os.Stdout)
+	}
 	if enroll {
 		info, err := os.Stdin.Stat()
 		if err != nil || info.Mode()&os.ModeCharDevice != 0 {

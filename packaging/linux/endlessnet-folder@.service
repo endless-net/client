@@ -1,0 +1,9 @@
+[Unit]
+Description=EndlessNet shared directory for the logged-in owner
+
+[Service]
+ExecStart=/usr/bin/endlessnet --restore-shared-directory
+StandardInput=socket
+StandardOutput=null
+NoNewPrivileges=yes
+UMask=0077
