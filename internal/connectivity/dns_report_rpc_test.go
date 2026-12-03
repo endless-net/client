@@ -1,10 +1,13 @@
 package connectivity
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/endless-net/client/internal/testwire"
@@ -12,6 +15,58 @@ import (
 	"github.com/endless-net/coordinator/api/publicquery/v1/publicqueryv1connect"
 	"google.golang.org/protobuf/proto"
 )
+
+func TestDNSReportQueueAfterPlainHTTPFailure(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusServiceUnavailable} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newMapFixture(t)
+				v, err := NewVerifier(f.profile, f.config)
+				if err != nil {
+					t.Fatal(err)
+				}
+				m := publicFilterMap()
+				s := DNSFilterSourceFromMap(m)
+				s.Account, s.Network, s.Node = v.account, v.network, v.node
+				q := NewDNSReportQueue(2, func() time.Time { return s.Issued.Add(time.Second) })
+				defer q.Close()
+				q.Application(s, nil, false, nil)
+				first := q.next()
+				calls := 0
+				tr := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
+					calls++
+					return &http.Response{Request: r, StatusCode: status, Status: http.StatusText(status),
+						Header: http.Header{"Content-Type": {"text/plain"}}, Body: io.NopCloser(strings.NewReader(http.StatusText(status)))}, nil
+				})
+				run := func() context.CancelFunc {
+					ctx, cancel := context.WithCancel(t.Context())
+					go q.Run(ctx, tr, v, time.Millisecond)
+					synctest.Wait()
+					return cancel
+				}
+				stop := run()
+				stop()
+				synctest.Wait()
+				if calls != 1 || (status == http.StatusForbidden && q.next() != nil) || (status == http.StatusServiceUnavailable && q.next() != first) {
+					t.Fatal("unexpected report disposition", calls, q.next())
+				}
+				q.Block(s, m.Network.DNSConfig.PublicFilter.Rules[0])
+				stop = run()
+				defer stop()
+				time.Sleep(dnsReportFailureInterval - time.Millisecond)
+				synctest.Wait()
+				if calls != 1 {
+					t.Fatal("restarted worker bypassed pause", calls)
+				}
+				time.Sleep(time.Millisecond)
+				synctest.Wait()
+				if calls != 2 {
+					t.Fatal("delivery did not resume", calls)
+				}
+			})
+		})
+	}
+}
 
 func TestDNSReportBindsCurrentDeviceProofToHistoricalRequestAndChecksReceipt(t *testing.T) {
 	f := newMapFixture(t)

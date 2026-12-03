@@ -208,7 +208,7 @@ func composeLinux(lc fx.Lifecycle, shutdown fx.Shutdowner, t *Telemetry, store *
 		return err
 	}
 	transport, err := connectivity.NewTransport(client, connectivity.HTTPConfig{
-		CallTimeout: linuxCallTimeout, StreamDuration: time.Minute, ReadIdleTimeout: 15 * time.Second,
+		CallTimeout: linuxCallTimeout, ReadIdleTimeout: 15 * time.Second,
 		MaxRequestBytes: linuxMessageBytes, MaxResponseBytes: linuxMessageBytes, MaxRecords: 128, MaxCalls: 2, MaxStreams: 1,
 	})
 	if err != nil {

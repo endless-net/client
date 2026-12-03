@@ -6,7 +6,9 @@ import (
 	"crypto/ed25519"
 	"crypto/tls"
 	"encoding/base64"
+	"encoding/json"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"sync"
@@ -518,4 +520,24 @@ type relayWaitingContext struct {
 func (c *relayWaitingContext) Done() <-chan struct{} {
 	c.once.Do(func() { close(c.waiting) })
 	return c.Context.Done()
+}
+
+func TestRelayCloseRecordsFirstCauseAndCredentialLifetime(t *testing.T) {
+	tr, _, _ := relayTransportFixture(t)
+	var logs bytes.Buffer
+	tr.config.logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	if err := tr.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := tr.Receive(t.Context()); err == nil {
+		t.Fatal("missing EOF")
+	}
+	tr.Close()
+	var event struct {
+		Reason    string
+		Remaining int64 `json:"credential_remaining_ms"`
+	}
+	if err := json.Unmarshal(logs.Bytes(), &event); err != nil || event.Reason != "peer_eof" || event.Remaining <= 0 {
+		t.Fatalf("close event: %s (%v)", logs.Bytes(), err)
+	}
 }

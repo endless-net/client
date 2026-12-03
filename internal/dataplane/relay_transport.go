@@ -5,8 +5,11 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
+	"log/slog"
 	"net"
 	"net/netip"
+	"os"
 	"sync"
 	"time"
 
@@ -21,6 +24,7 @@ var ErrRelay = errors.New("relay transport unavailable")
 var ErrRelayPeer = errors.New("relay peer is not currently admitted")
 
 type RelayConfig struct {
+	logger                                    *slog.Logger
 	DialTimeout, IOTimeout, HeartbeatInterval time.Duration
 	Now                                       func() time.Time
 	Roots                                     *x509.CertPool
@@ -238,7 +242,7 @@ func (t *RelayTransport) deadline(ctx context.Context) time.Time {
 func (t *RelayTransport) Open(parent context.Context) (result error) {
 	defer func() {
 		if result != nil {
-			t.Close()
+			t.closeWithReason("open_failed")
 		}
 	}()
 	t.mu.Lock()
@@ -295,22 +299,22 @@ func (t *RelayTransport) Open(parent context.Context) (result error) {
 	t.mu.Unlock()
 	exporter, err := state.ExportKeyingMaterial(relay.DeviceProofExporterLabel, nil, 32)
 	if err != nil {
-		t.Close()
+		t.closeWithReason("tls_exporter")
 		return ErrRelay
 	}
 	proof, err := t.grant.RelayProof(t.credential, t.edge.Addr, exporter, 1)
 	if err != nil {
-		t.Close()
+		t.closeWithReason("device_proof")
 		return ErrRelay
 	}
 	if err := t.write(ctx, &relay.ClientHello{Type: relay.MessageClientHello, ProtocolVersion: relay.Version, Credential: t.credential, Proof: proof, HeartbeatIntervalMS: int(t.config.HeartbeatInterval / time.Millisecond)}, true); err != nil {
-		t.Close()
+		t.closeWithReason("hello_write")
 		return err
 	}
 	message, err := t.read(ctx, true)
 	ready, ok := message.(*relay.Ready)
 	if err != nil || !ok || !ready.Ready || !t.permitted(true) {
-		t.Close()
+		t.closeWithReason("handshake_rejected")
 		return ErrRelay
 	}
 	t.mu.Lock()
@@ -396,7 +400,7 @@ func (t *RelayTransport) write(ctx context.Context, message relay.Message, newFl
 	// frame write starts, finish it under the socket deadline. Interrupting
 	// a TLS write on peer teardown would also disconnect unrelated peers.
 	if _, peerFrame := message.(*relay.ClientFrame); !peerFrame {
-		stop := context.AfterFunc(ctx, func() { t.Close() })
+		stop := context.AfterFunc(ctx, func() { t.closeWithReason("write_cancelled") })
 		defer stop()
 	}
 	// Recheck after waiting for the writer and immediately before encrypted I/O.
@@ -413,7 +417,7 @@ func (t *RelayTransport) write(ctx context.Context, message relay.Message, newFl
 	}
 	n, err := socket.Write(raw)
 	if err != nil || n != len(raw) {
-		t.Close()
+		t.closeWithReason("write_failed")
 		return ErrRelay
 	}
 	if err := ctx.Err(); err != nil {
@@ -421,7 +425,7 @@ func (t *RelayTransport) write(ctx context.Context, message relay.Message, newFl
 	}
 	if !permitted() {
 		if t.authorityGone() {
-			t.Close()
+			t.closeWithReason("authority_lost")
 		}
 		return ErrNoAuthority
 	}
@@ -448,11 +452,20 @@ func (t *RelayTransport) read(ctx context.Context, newFlow bool) (relay.Message,
 	if socket.SetReadDeadline(t.deadline(ctx)) != nil {
 		return nil, ErrRelay
 	}
-	stop := context.AfterFunc(ctx, func() { t.Close() })
+	stop := context.AfterFunc(ctx, func() { t.closeWithReason("read_cancelled") })
 	defer stop()
 	message, err := decoder.Read()
 	if err != nil || ctx.Err() != nil {
-		t.Close()
+		reason := "read_failed"
+		switch {
+		case ctx.Err() != nil:
+			reason = "read_cancelled"
+		case errors.Is(err, io.EOF):
+			reason = "peer_eof"
+		case errors.Is(err, os.ErrDeadlineExceeded):
+			reason = "read_timeout"
+		}
+		t.closeWithReason(reason)
 		return nil, ErrRelay
 	}
 	if newFlow && t.adoptHandshakeMap() != nil {
@@ -460,7 +473,7 @@ func (t *RelayTransport) read(ctx context.Context, newFlow bool) (relay.Message,
 	}
 	if !t.permitted(newFlow) {
 		if t.authorityGone() {
-			t.Close()
+			t.closeWithReason("authority_lost")
 		}
 		return nil, ErrNoAuthority
 	}
@@ -514,14 +527,14 @@ func (t *RelayTransport) Receive(ctx context.Context) (string, []byte, error) {
 			case "pair_denied", "mesh_unavailable", "peer_unavailable", "peer_fenced", "peer_queue_full":
 				continue
 			}
-			t.Close()
+			t.closeWithReason("server_error")
 			return "", nil, ErrRelay
 		case *relay.ServerFrame:
 			t.mu.Lock()
 			allowed := t.peerAllowedLocked(value.FromNodeID)
 			t.mu.Unlock()
 			if value.FromNetworkID != t.network {
-				t.Close()
+				t.closeWithReason("wrong_network")
 				return "", nil, ErrRelayPeer
 			}
 			if !allowed {
@@ -529,7 +542,7 @@ func (t *RelayTransport) Receive(ctx context.Context) (string, []byte, error) {
 			} // An in-flight frame can outlive its peer grant.
 			return value.FromNodeID, value.Payload, nil
 		default:
-			t.Close()
+			t.closeWithReason("unexpected_message")
 			return "", nil, ErrRelay
 		}
 	}
@@ -537,7 +550,7 @@ func (t *RelayTransport) Receive(ctx context.Context) (string, []byte, error) {
 
 func (t *RelayTransport) Update(m connectivity.Map) error {
 	if m.Denied() {
-		t.Close()
+		t.closeWithReason("map_denied")
 		return ErrNoAuthority
 	}
 	if t.scope == nil || !t.scope(m) {
@@ -545,7 +558,7 @@ func (t *RelayTransport) Update(m connectivity.Map) error {
 	}
 	value, err := m.Snapshot()
 	if err != nil || value.Network.ID != t.network || value.Node.ID != t.node {
-		t.Close()
+		t.closeWithReason("map_identity")
 		return ErrNoAuthority
 	}
 	found := false
@@ -555,12 +568,12 @@ func (t *RelayTransport) Update(m connectivity.Map) error {
 		}
 	}
 	if !found {
-		t.Close()
+		t.closeWithReason("relay_removed")
 		return ErrRelay
 	}
 	peers, err := permittedTransportPeers(value)
 	if err != nil {
-		t.Close()
+		t.closeWithReason("invalid_peers")
 		return err
 	}
 	t.mu.Lock()
@@ -597,16 +610,20 @@ func (t *RelayTransport) heartbeats() {
 				if errors.Is(err, ErrNoAuthority) && !t.authorityGone() {
 					continue
 				}
-				t.Close()
+				t.closeWithReason("heartbeat_failed")
 				return
 			}
 		}
 	}
 }
 
-func (t *RelayTransport) Close() {
+func (t *RelayTransport) Close() { t.closeWithReason("local_close") }
+
+func (t *RelayTransport) closeWithReason(reason string) {
 	t.once.Do(func() {
 		t.mu.Lock()
+		wasReady := t.ready
+		expiry := t.credential.ExpiresAt
 		t.closed = true
 		t.ready = false
 		socket := t.socket
@@ -615,6 +632,10 @@ func (t *RelayTransport) Close() {
 		t.cancel()
 		if socket != nil {
 			_ = socket.Close()
+		}
+		if wasReady && t.config.logger != nil {
+			t.config.logger.Info("client.transport.relay_session_closed", "relay_id", t.edge.ID, "reason", reason,
+				"credential_remaining_ms", expiry.Sub(t.config.Now()).Milliseconds())
 		}
 		close(t.done)
 	})

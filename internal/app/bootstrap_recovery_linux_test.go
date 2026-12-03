@@ -468,7 +468,7 @@ func runLinuxObserverFixture(t *testing.T, kernelFlow bool, checkFlow func(*test
 		t.Fatal(err)
 	}
 	transport, err := connectivity.NewTransport(gateway.Client(), connectivity.HTTPConfig{
-		CallTimeout: time.Second, StreamDuration: 15 * time.Second, ReadIdleTimeout: 10 * time.Second,
+		CallTimeout: time.Second, ReadIdleTimeout: 10 * time.Second,
 		MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 2, MaxStreams: 1,
 	})
 	if err != nil {

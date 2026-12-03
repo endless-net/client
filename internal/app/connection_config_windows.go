@@ -30,7 +30,6 @@ type ConnectionConfig struct {
 	MaxStreamRecords       int           `env:"MAX_STREAM_RECORDS,required"`
 	MaxCalls               int           `env:"MAX_CALLS,required"`
 	MaxStreams             int           `env:"MAX_STREAMS,required"`
-	StreamDuration         time.Duration `env:"STREAM_DURATION,required"`
 	ReadIdleTimeout        time.Duration `env:"READ_IDLE_TIMEOUT,required"`
 	EndpointTTL            time.Duration `env:"ENDPOINT_TTL,required"`
 	RenewalInterval        time.Duration `env:"RENEWAL_INTERVAL,required"`
@@ -47,7 +46,7 @@ type ConnectionConfig struct {
 
 func (c Config) connectionHTTP() connectivity.HTTPConfig {
 	d := c.ConnectionConfig
-	return connectivity.HTTPConfig{CallTimeout: c.CallTimeout, StreamDuration: d.StreamDuration, ReadIdleTimeout: d.ReadIdleTimeout, MaxRequestBytes: c.MaxRequestBytes, MaxResponseBytes: d.MaxMapBytes, MaxRecords: d.MaxStreamRecords, MaxCalls: d.MaxCalls, MaxStreams: d.MaxStreams}
+	return connectivity.HTTPConfig{CallTimeout: c.CallTimeout, ReadIdleTimeout: d.ReadIdleTimeout, MaxRequestBytes: c.MaxRequestBytes, MaxResponseBytes: d.MaxMapBytes, MaxRecords: d.MaxStreamRecords, MaxCalls: d.MaxCalls, MaxStreams: d.MaxStreams}
 }
 
 func (c Config) connectionDriver(clock connectivity.Clock, announcements control.Announcements) WindowsConnectionConfig {

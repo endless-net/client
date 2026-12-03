@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"net/netip"
 	"slices"
 	"time"
@@ -135,16 +134,11 @@ func RunAndroidVPN(ctx context.Context, store *state.Store, transport *connectiv
 		cursor = &next
 		return nil
 	}
-	for ctx.Err() == nil {
-		err := transport.StreamSnapshot(ctx, verifier, cursor, apply)
-		if ctx.Err() != nil {
-			return context.Cause(ctx)
-		}
-		if !errors.Is(err, connectivity.ErrStreamRotation) {
-			return err
-		}
+	err = transport.StreamSnapshot(ctx, verifier, cursor, apply)
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
 	}
-	return context.Cause(ctx)
+	return err
 }
 
 func announceAndroidEndpoint(ctx context.Context, store *state.Store, transport *connectivity.Transport,

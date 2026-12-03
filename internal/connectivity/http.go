@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
-	"io"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -23,12 +22,10 @@ import (
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	wire "github.com/endless-net/coordinator/api/publicquery/v1"
 	"github.com/endless-net/coordinator/api/publicquery/v1/publicqueryv1connect"
-	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 var (
 	ErrUnavailable       = errors.New("connectivity control plane unavailable")
-	ErrStreamRotation    = errors.New("scheduled map stream rotation")
 	ErrStreamInterrupted = errors.New("recoverable interruption of an open map stream")
 	ErrProtocol          = errors.New("connectivity protocol or configuration rejected")
 	ErrDenied            = errors.New("connectivity access denied")
@@ -58,7 +55,7 @@ func (e *EndpointFailure) Error() string { return e.cause.Error() }
 func (e *EndpointFailure) Unwrap() error { return e.cause }
 
 type HTTPConfig struct {
-	CallTimeout, StreamDuration, ReadIdleTimeout                        time.Duration
+	CallTimeout, ReadIdleTimeout                                        time.Duration
 	MaxRequestBytes, MaxResponseBytes, MaxRecords, MaxCalls, MaxStreams int
 }
 
@@ -84,19 +81,15 @@ func NewTransport(client *http.Client, c HTTPConfig) (*Transport, error) {
 	if err != nil {
 		return nil, ErrConfig
 	}
-	streams, err := control.RestrictedHTTPClient(calls, c.StreamDuration)
-	if err != nil {
-		return nil, ErrConfig
-	}
-	// The request context owns the stream deadline and distinguishes rotation
-	// from cancellation, credential expiry and transport failures.
+	// The subscription owns per-open and per-read timeouts.
+	streams := *calls
 	streams.Timeout = 0
-	return &Transport{deviceLogin: make(chan struct{}, 1), calls: calls, streams: streams, config: c, activeCalls: make(chan struct{}, c.MaxCalls), activeStreams: make(chan struct{}, c.MaxStreams)}, nil
+	return &Transport{deviceLogin: make(chan struct{}, 1), calls: calls, streams: &streams, config: c, activeCalls: make(chan struct{}, c.MaxCalls), activeStreams: make(chan struct{}, c.MaxStreams)}, nil
 }
 
 // Validate is pure and can reject application configuration before acquisition.
 func (c HTTPConfig) Validate() error {
-	if c.CallTimeout < time.Millisecond || c.CallTimeout > 30*time.Second || c.StreamDuration < time.Millisecond || c.StreamDuration > 5*time.Minute || c.ReadIdleTimeout < time.Millisecond || c.ReadIdleTimeout > 30*time.Second || c.ReadIdleTimeout > c.StreamDuration || c.MaxRequestBytes < 1 || c.MaxResponseBytes < 1 || c.MaxRequestBytes > 1<<20 || c.MaxResponseBytes > 1<<20 || c.MaxRecords < 1 || c.MaxCalls < 1 || c.MaxStreams < 1 {
+	if c.CallTimeout < time.Millisecond || c.CallTimeout > 30*time.Second || c.ReadIdleTimeout < time.Millisecond || c.ReadIdleTimeout > 30*time.Second || c.MaxRequestBytes < 1 || c.MaxResponseBytes < 1 || c.MaxRequestBytes > 1<<20 || c.MaxResponseBytes > 1<<20 || c.MaxRecords < 1 || c.MaxCalls < 1 || c.MaxStreams < 1 {
 		return ErrConfig
 	}
 	return nil
@@ -267,8 +260,6 @@ func copyCursor(cursor *state.MapCursor) (*state.MapCursor, error) {
 // Stream processes one record at a time without an unbounded queue or retry.
 // Receive must persist/fence the cursor before apply and respect its context.
 // A callback error closes this stream; heartbeat/replay never invoke Receive.
-// ErrStreamRotation asks the caller to start a replacement immediately, with
-// no change to the existing signed lease.
 func (t *Transport) Stream(parent context.Context, v *Verifier, previous *state.MapCursor, receive func(context.Context, Map) error) error {
 	return t.stream(parent, v, previous, receive, false)
 }
@@ -309,10 +300,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		return err
 	}
 	relayStream := session.beginRelayStream()
-	duration := t.config.StreamDuration
-	timed, stop := context.WithTimeoutCause(parent, duration, ErrStreamRotation)
-	defer stop()
-	ctx, abort := context.WithCancelCause(timed)
+	ctx, abort := context.WithCancelCause(parent)
 	// Native map application can outlive the reader. Preserve the reason for
 	// its exit, including a failed bootstrap lookup while reading relay access.
 	defer func() { abort(failure) }()
@@ -324,7 +312,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		return ErrUnavailable
 	}
 	challenge := mapTimeChallenge{nonce: base64.RawURLEncoding.EncodeToString(challengeBytes[:])}
-	message := &wire.WatchMapsRequest{NodeId: v.node, Timeout: durationpb.New(duration), Nonce: challenge.nonce}
+	message := &wire.WatchMapsRequest{NodeId: v.node, Nonce: challenge.nonce}
 	if cursor != nil && !full {
 		detail.RequestRevision = cursor.Revision.Network
 		message.Cursor = &wire.MapCursor{Revision: &wire.MapRevision{Network: cursor.Revision.Network}, MapHash: cursor.PayloadHash}
@@ -339,9 +327,8 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 	}
 	headerTimer := time.AfterFunc(t.config.CallTimeout, func() { abort(ErrUnavailable) })
 	defer headerTimer.Stop()
-	meter := &streamReadMeter{client: t.streams}
 	detail.Step = "open_rpc"
-	stream, err := t.client(meter, v.origin).WatchMaps(ctx, request)
+	stream, err := t.client(t.streams, v.origin).WatchMaps(ctx, request)
 	if err != nil {
 		if ctx.Err() != nil {
 			return streamContextError(ctx)
@@ -367,26 +354,16 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 	}()
 	receivedMap := false
 	var candidateBase Map
-	for count := 0; count < t.config.MaxRecords; count++ {
+	for first := true; ; first = false {
 		if ctx.Err() != nil {
 			return streamContextError(ctx)
 		}
-		var timer *time.Timer
-		if deadline, _ := ctx.Deadline(); t.config.ReadIdleTimeout < time.Until(deadline) {
-			timer = time.AfterFunc(t.config.ReadIdleTimeout, func() { abort(ErrUnavailable) })
-		}
+		timer := time.AfterFunc(t.config.ReadIdleTimeout, func() { abort(ErrUnavailable) })
 		detail.Step = "receive_rpc"
-		before := meter.bytes
 		hasMessage := stream.Receive()
-		if timer != nil {
-			timer.Stop()
-		}
+		timer.Stop()
 		headerTimer.Stop()
 		if ctx.Err() != nil {
-			if receivedMap && !hasMessage && meter.bytes == before && context.Cause(ctx) == ErrStreamRotation &&
-				(connect.CodeOf(stream.Err()) == connect.CodeDeadlineExceeded || connect.CodeOf(stream.Err()) == connect.CodeCanceled) {
-				return ErrStreamRotation
-			}
 			return streamContextError(ctx)
 		}
 		if !hasMessage {
@@ -453,7 +430,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		detail.Step = "verify_event"
 		detail.EventRevision = event.To.Network
 		var m Map
-		if count == 0 {
+		if first {
 			m, err = v.verifyStreamEvent(ctx, event, cursor, full, &challenge, true)
 		} else {
 			if err = t.waitSnapshotIssuedAt(ctx, v, event); err != nil {
@@ -464,7 +441,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		if ctx.Err() != nil {
 			return streamContextError(ctx)
 		}
-		if err == nil || (count == 0 && errors.Is(err, ErrReplay)) || (receivedMap && errors.Is(err, ErrNoMap) && event.Type == "heartbeat") {
+		if err == nil || (first && errors.Is(err, ErrReplay)) || (receivedMap && errors.Is(err, ErrNoMap) && event.Type == "heartbeat") {
 			now := v.config.Now()
 			if v.config.OnStreamResponse != nil {
 				v.config.OnStreamResponse(now, t.config.ReadIdleTimeout)
@@ -481,7 +458,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 				notify(ctx, v.profileID, v.generation, cursor, now.Add(t.config.ReadIdleTimeout))
 			}
 		}
-		if count == 0 && (err == nil || errors.Is(err, ErrReplay)) && !m.Denied() {
+		if first && (err == nil || errors.Is(err, ErrReplay)) && !m.Denied() {
 			signals.mu.Lock()
 			if old := signals.stream; old != nil {
 				old.cancel()
@@ -497,7 +474,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 			// A nonce-bound opening snapshot may match the durable cursor.
 			// Keep reading without granting or extending packet authority.
 			receivedMap = true
-			if count == 0 {
+			if first {
 				// Recover the authenticated base for signals without reapplying
 				// this map or moving the durable authority cursor.
 				candidateBase = m
@@ -505,7 +482,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 			continue
 		}
 		if errors.Is(err, ErrNoMap) {
-			if count == 0 {
+			if first {
 				return err
 			}
 			continue
@@ -516,7 +493,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		if ctx.Err() != nil {
 			return streamContextError(ctx)
 		}
-		if count == 0 && !m.Denied() && len(m.snapshot.Relays) > 0 {
+		if first && !m.Denied() && len(m.snapshot.Relays) > 0 {
 			if _, available := m.CurrentRelayCredential(); !available {
 				// Relay credentials are independent of Direct authority. WatchMaps can
 				// also deliver a grant later when Relay issuance is temporarily unavailable.
@@ -548,7 +525,6 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		next := m.Cursor()
 		cursor = &next
 	}
-	return ErrUnavailable
 }
 
 // A server clock can be slightly ahead without granting authority yet. Wait
@@ -583,28 +559,4 @@ func streamContextError(ctx context.Context) error {
 		return ErrUnavailable
 	}
 	return ctx.Err()
-}
-
-type streamReadMeter struct {
-	client *http.Client
-	bytes  int64
-}
-
-func (m *streamReadMeter) Do(request *http.Request) (*http.Response, error) {
-	response, err := m.client.Do(request)
-	if err == nil {
-		response.Body = &measuredStreamBody{ReadCloser: response.Body, meter: m}
-	}
-	return response, err
-}
-
-type measuredStreamBody struct {
-	io.ReadCloser
-	meter *streamReadMeter
-}
-
-func (b *measuredStreamBody) Read(p []byte) (int, error) {
-	n, err := b.ReadCloser.Read(p)
-	b.meter.bytes += int64(n)
-	return n, err
 }

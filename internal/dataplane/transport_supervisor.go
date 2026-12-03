@@ -52,8 +52,6 @@ type supervisedRelay struct {
 	resumeProfile               string
 	nextPair                    map[string]uint32
 	profileSet                  map[string]directProfileState
-	relayPreviouslyConfirmed    bool
-	relayLossObserved           uint64
 	checkedRelay, checkedDirect connectivity.ClockSample
 	relayRTT, directRTT         time.Duration
 	directHint                  *state.TransportHintKey
@@ -67,7 +65,6 @@ type supervisedRelay struct {
 type transportSupervisor struct {
 	lazy               bool
 	directCursor       string
-	lastSignalInbox    <-chan transport.Control
 	mu                 sync.Mutex
 	publicationPeers   func() map[string]string
 	ctx                context.Context
@@ -129,6 +126,7 @@ func newTransportSupervisor(parent context.Context, value connectivity.Map, leas
 	if parent == nil || parent.Err() != nil || lease == nil || clock == nil || profile == "" || generation == 0 || generation != value.IntentGeneration() || len(private) != 32 || budget == nil || packets == nil || primary == nil || !lease.MatchesMap(value) || config.relay.Validate() != nil || config.probeInterval < time.Millisecond || config.probeInterval > 30*time.Second || config.retry < time.Millisecond || config.retry > 30*time.Second || config.mtu < 576 || config.mtu > relayMTUMax || config.maxPeers != budget.maxPeers {
 		return nil, ErrConfiguration
 	}
+	config.relay.logger = budget.logger
 	ctx, cancel := context.WithCancel(parent)
 	g := &transportSupervisor{ctx: ctx, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1), desired: value, clock: clock, lease: lease, profile: profile, generation: generation, private: append([]byte(nil), private...), budget: budget, packets: packets, primary: primary, config: config, peers: make(map[string]*supervisedRelay)}
 	if open == nil {
@@ -193,7 +191,6 @@ func (g *transportSupervisor) retire(id string) {
 	}
 	if p.channel != nil {
 		p.checkedRelay = connectivity.ClockSample{}
-		p.relayLossObserved = 0
 		p.route.FailRelay(p.channel)
 		p.channel.Close()
 	}
@@ -501,11 +498,6 @@ func (g *transportSupervisor) collectHealth(now connectivity.ClockSample, legacy
 				// Only a fresh receipt updates health. Session loss and lease
 				// withdrawal still fence the previously confirmed route.
 				if evidence, err := p.route.ConfirmRelay(p.health); err == nil {
-					loss := p.health.lossGeneration
-					if p.relayPreviouslyConfirmed && (p.checkedRelay.Wall.IsZero() || loss != p.relayLossObserved) {
-						p.cooldown, p.failures = nil, 0
-					}
-					p.relayPreviouslyConfirmed, p.relayLossObserved = true, loss
 					p.checkedRelay, p.relayRTT = evidence.At, evidence.RTT
 				}
 				p.last = now
@@ -618,18 +610,24 @@ func (g *transportSupervisor) discoverSTUN() {
 	socket.discover(servers...)
 }
 
-// A verified WatchMaps stream owns a unique inbox. Remember the last live
-// inbox across offline ticks so that even a rapid replacement wakes discovery.
-func (g *transportSupervisor) observeSignalInbox(inbox <-chan transport.Control) {
-	if inbox == nil || inbox == g.lastSignalInbox {
-		return
+func (g *transportSupervisor) pendingSignals(first *transport.Control) []transport.Control {
+	var pending []transport.Control
+	if first != nil {
+		pending = append(pending, *first)
 	}
-	if g.lastSignalInbox != nil {
-		for _, p := range g.peers {
-			p.cooldown, p.failures = nil, 0
+	if path := g.signalPath(); path != nil {
+		inbox := path.Receive()
+	drainSignals:
+		for len(pending) < portQueueFrames {
+			select {
+			case c := <-inbox:
+				pending = append(pending, c)
+			default:
+				break drainSignals
+			}
 		}
 	}
-	g.lastSignalInbox = inbox
+	return pending
 }
 
 func (g *transportSupervisor) step(first *transport.Control) {
@@ -644,23 +642,7 @@ func (g *transportSupervisor) step(first *transport.Control) {
 		return
 	}
 	g.ensureMux(now)
-	var pending []transport.Control
-	if first != nil {
-		pending = append(pending, *first)
-	}
-	if path := g.signalPath(); path != nil {
-		inbox := path.Receive()
-		g.observeSignalInbox(inbox)
-	drainSignals:
-		for len(pending) < portQueueFrames {
-			select {
-			case c := <-inbox:
-				pending = append(pending, c)
-			default:
-				break drainSignals
-			}
-		}
-	}
+	pending := g.pendingSignals(first)
 	for _, c := range pending {
 		g.admitSignalDemand(c)
 	}

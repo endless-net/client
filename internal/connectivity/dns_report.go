@@ -19,6 +19,10 @@ import (
 
 const dnsReportRetention = 24 * time.Hour
 
+// Failed deliveries may leave a device challenge outstanding. Pace the whole
+// queue, including newly produced reports and workers restarted by WatchMaps.
+const dnsReportFailureInterval = 30 * time.Second
+
 type dnsReport struct {
 	source      DNSFilterSource
 	id          string
@@ -30,16 +34,17 @@ type dnsReport struct {
 // DNSReportQueue belongs to a single connection intent. Closing it releases
 // all pending names. Expiry runs even when the control stream is offline.
 type DNSReportQueue struct {
-	mu          sync.Mutex
-	now         func() time.Time
-	capacity    int
-	blocks      []*dnsReport
-	status      *dnsReport
-	lastApplied uint64
-	hadFilter   bool
-	wake        chan struct{}
-	expiry      *time.Timer
-	closed      bool
+	mu           sync.Mutex
+	now          func() time.Time
+	capacity     int
+	blocks       []*dnsReport
+	status       *dnsReport
+	lastApplied  uint64
+	hadFilter    bool
+	wake         chan struct{}
+	expiry       *time.Timer
+	closed       bool
+	nextDelivery time.Time // owned by the single delivery worker across stream rotations
 }
 
 func NewDNSReportQueue(capacity int, now func() time.Time) *DNSReportQueue {
@@ -198,11 +203,20 @@ func (q *DNSReportQueue) Run(ctx context.Context, t *Transport, v *Verifier, ret
 	if q == nil || t == nil || v == nil || retry <= 0 {
 		return
 	}
-	q.deliver(ctx, retry, func(send context.Context, r *dnsReport) error { return t.reportDNS(send, v, r) })
+	q.deliver(ctx, max(retry, dnsReportFailureInterval), func(send context.Context, r *dnsReport) error { return t.reportDNS(send, v, r) })
 }
 
 func (q *DNSReportQueue) deliver(ctx context.Context, retry time.Duration, sendReport func(context.Context, *dnsReport) error) {
 	for ctx.Err() == nil {
+		if wait := time.Until(q.nextDelivery); wait > 0 {
+			timer := time.NewTimer(wait)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
+		}
 		r := q.next()
 		if r == nil {
 			select {
@@ -220,21 +234,11 @@ func (q *DNSReportQueue) deliver(ctx context.Context, retry time.Duration, sendR
 		send, cancel := context.WithTimeout(ctx, left)
 		err := sendReport(send, r)
 		cancel()
+		if err != nil {
+			q.nextDelivery = time.Now().Add(retry)
+		}
 		if err == nil || errors.Is(err, ErrDenied) || errors.Is(err, ErrProtocol) || errors.Is(err, ErrRevoked) {
 			q.remove(r)
-			continue
-		}
-		left = r.at.Add(dnsReportRetention).Sub(q.now())
-		if left <= 0 {
-			q.remove(r)
-			continue
-		}
-		timer := time.NewTimer(min(retry, left))
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
 		}
 	}
 }
@@ -279,9 +283,14 @@ func (t *Transport) reportDNS(parent context.Context, v *Verifier, r *dnsReport)
 		}
 	}
 	if err != nil {
+		// Connect also maps a plain HTTP 403 to PermissionDenied. A denied
+		// report is terminal for this queue item regardless of response format.
+		if connect.CodeOf(err) == connect.CodePermissionDenied {
+			return ErrDenied
+		}
 		if connect.IsWireError(err) {
 			switch connect.CodeOf(err) {
-			case connect.CodePermissionDenied, connect.CodeUnauthenticated:
+			case connect.CodeUnauthenticated:
 				return ErrDenied
 			case connect.CodeInvalidArgument, connect.CodeAlreadyExists, connect.CodeFailedPrecondition:
 				return ErrProtocol

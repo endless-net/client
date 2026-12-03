@@ -462,7 +462,7 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 		fixture.mu.Unlock()
 		return testwire.StreamResponse(request, stream), nil
 	})
-	transport, err := connectivity.NewTransport(&http.Client{Transport: testwire.DeviceLoginTransport(fixture.login, trip)}, connectivity.HTTPConfig{CallTimeout: time.Second, StreamDuration: 2 * idle, ReadIdleTimeout: idle, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
+	transport, err := connectivity.NewTransport(&http.Client{Transport: testwire.DeviceLoginTransport(fixture.login, trip)}, connectivity.HTTPConfig{CallTimeout: time.Second, ReadIdleTimeout: idle, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -737,7 +737,7 @@ func TestWindowsConnectionDriverReconnectsWithFullSnapshotWithoutResettingCursor
 	}
 }
 
-func TestAdmittedRefreshSurvivesScheduledStreamRotation(t *testing.T) {
+func TestAdmittedRefreshSurvivesWatchInterruption(t *testing.T) {
 	f := newConnectionBackendFixture(t)
 	connected := make(chan struct{})
 	entered := make(chan struct{})
@@ -769,7 +769,7 @@ func TestAdmittedRefreshSurvivesScheduledStreamRotation(t *testing.T) {
 					return ctx.Err()
 				case <-connected:
 				}
-				return connectivity.ErrStreamRotation
+				return connectivity.ErrUnavailable
 			})
 		}
 		return stream(ctx, v, cursor, func(ctx context.Context, m connectivity.Map) error {
@@ -783,7 +783,7 @@ func TestAdmittedRefreshSurvivesScheduledStreamRotation(t *testing.T) {
 			case <-ctx.Done():
 				return ctx.Err()
 			}
-			cancel(connectivity.ErrStreamRotation)
+			cancel(connectivity.ErrStreamInterrupted)
 			close(rotated)
 			<-ctx.Done()
 			return ctx.Err()
@@ -802,88 +802,10 @@ func TestAdmittedRefreshSurvivesScheduledStreamRotation(t *testing.T) {
 	select {
 	case err := <-result:
 		if err != nil {
-			t.Fatal("rotation interrupted admitted refresh:", err)
+			t.Fatal("watch interruption canceled admitted refresh:", err)
 		}
 	case <-time.After(4 * time.Second):
 		t.Fatal("refresh did not run")
-	}
-}
-
-func TestWindowsConnectionDriverRotatesMapStreamWithoutEnteringOffline(t *testing.T) {
-	for _, name := range []string{"replacement-works", "replacement-unavailable"} {
-		t.Run(name, func(t *testing.T) {
-			f := newConnectionBackendFixture(t)
-			f.factory.config.RetryInterval = 30 * time.Second
-			f.factory.config.RenewalInterval = time.Minute
-			rotate := make(chan struct{})
-			replacing := make(chan struct{})
-			allowReplacement := make(chan struct{})
-			stream := f.factory.stream
-			calls := 0
-			f.factory.stream = func(ctx context.Context, v *connectivity.Verifier, cursor *state.MapCursor, receive func(context.Context, connectivity.Map) error) error {
-				calls++
-				if calls == 1 {
-					return stream(ctx, v, cursor, func(ctx context.Context, m connectivity.Map) error {
-						if err := receive(ctx, m); err != nil {
-							return err
-						}
-						select {
-						case <-rotate:
-							return connectivity.ErrStreamRotation
-						case <-ctx.Done():
-							return ctx.Err()
-						}
-					})
-				}
-				close(replacing)
-				select {
-				case <-allowReplacement:
-				case <-ctx.Done():
-					return ctx.Err()
-				}
-				if name == "replacement-unavailable" {
-					return connectivity.ErrUnavailable
-				}
-				return stream(ctx, v, cursor, receive)
-			}
-			owner, err := f.factory.newOwner(t.Context(), workerProfile, 1)
-			if err != nil {
-				t.Fatal(err)
-			}
-			d := owner.(*connectionDriver)
-			t.Cleanup(func() { _ = d.Disconnect(workerCallContext(t)) })
-			if err := d.Connect(backendOperation(t, f), false); err != nil {
-				t.Fatal(err)
-			}
-			close(rotate)
-			ctx := workerCallContext(t)
-			select {
-			case <-replacing:
-			case <-ctx.Done():
-				t.Fatal("scheduled rotation waited for the outage retry interval")
-			}
-			if f.native.epochs.Load() != 1 || f.native.offlines.Load() != 0 || f.native.revoked.Load() {
-				t.Fatal("scheduled rotation degraded the current source while opening its replacement")
-			}
-			close(allowReplacement)
-			tick := time.NewTicker(time.Millisecond)
-			defer tick.Stop()
-			for f.native.refreshes.Load() == 0 && f.native.offlines.Load() == 0 {
-				select {
-				case <-ctx.Done():
-					t.Fatal("replacement result never reached the native owner")
-				case <-tick.C:
-				}
-			}
-			wantOffline, wantRefresh := uint64(0), uint64(1)
-			if name == "replacement-unavailable" {
-				wantOffline, wantRefresh = 1, 0
-			}
-			if f.native.offlines.Load() != wantOffline || f.native.refreshes.Load() != wantRefresh ||
-				f.native.epochs.Load() != 1+wantRefresh || f.native.starts.Load() != 1 || f.native.revoked.Load() {
-				t.Fatal("replacement failed to preserve the owner or select its expected source policy")
-			}
-		})
 	}
 }
 
@@ -1031,6 +953,7 @@ func TestWindowsConnectionFactoryAllocatesNoNativeResourcesOrStateOnConstruction
 func TestWindowsConnectionCompletesStartupAfterMapIsSupersededAtACK(t *testing.T) {
 	f := newConnectionBackendFixture(t)
 	f.factory.config.RenewalInterval = time.Minute
+	f.updates = make(chan []byte, 1)
 	ackStarted := make(chan struct{})
 	ackWait := time.NewTimer(time.Second)
 	defer ackWait.Stop()
@@ -1055,7 +978,12 @@ func TestWindowsConnectionCompletesStartupAfterMapIsSupersededAtACK(t *testing.T
 			}
 			select {
 			case <-ackStarted:
-				return connectivity.ErrStreamRotation
+				update, err := f.nextMap()
+				if err != nil {
+					return err
+				}
+				f.updates <- update
+				return nil
 			case <-ctx.Done():
 				return ctx.Err()
 			}

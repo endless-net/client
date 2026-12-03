@@ -77,7 +77,7 @@ func streamCandidateChanges(t *testing.T, f *candidateFixture, changed string, r
 		}
 		return testwire.StreamResponse(req, io.NopCloser(bytes.NewReader(body))), nil
 	})}
-	tr, err := connectivity.NewTransport(client, connectivity.HTTPConfig{CallTimeout: time.Second, StreamDuration: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
+	tr, err := connectivity.NewTransport(client, connectivity.HTTPConfig{CallTimeout: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func (f *candidateFixture) openDeviceMap(t *testing.T, v *connectivity.Verifier)
 		}
 		return testwire.StreamResponse(req, io.NopCloser(bytes.NewReader(frame))), nil
 	})}
-	tr, err := connectivity.NewTransport(client, connectivity.HTTPConfig{CallTimeout: time.Second, StreamDuration: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
+	tr, err := connectivity.NewTransport(client, connectivity.HTTPConfig{CallTimeout: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
 	if err != nil {
 		return err
 	}

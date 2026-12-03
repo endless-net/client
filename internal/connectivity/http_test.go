@@ -71,7 +71,7 @@ func transportFixture(t *testing.T, f *mapFixture, roundTrip roundTripFunc) *Tra
 		t.Fatal(err)
 	}
 	login := testwire.DeviceLogin{RelayKey: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{63}, 32)), Origin: f.trust.Origin, Network: f.value.Network.ID, Node: f.value.Node.ID, WireGuard: f.value.Node.PublicKey, Identity: f.profile.Keys.IdentityPrivate[32:], RelayKeyID: trust.RelayTrustBundle.ActiveKeyID, Now: f.config.Now}
-	transport, err := NewTransport(&http.Client{Transport: testwire.DeviceLoginTransport(login, roundTrip)}, HTTPConfig{CallTimeout: time.Second, StreamDuration: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
+	transport, err := NewTransport(&http.Client{Transport: testwire.DeviceLoginTransport(login, roundTrip)}, HTTPConfig{CallTimeout: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 8, MaxCalls: 1, MaxStreams: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func watchRequest(t *testing.T, r *http.Request) *wire.WatchMapsRequest {
 	t.Helper()
 	message, err := testwire.ReadWatch(r)
 	if err != nil || r.URL.Path != publicqueryv1connect.ConnectivityServiceWatchMapsProcedure || message.NodeId != "node" ||
-		message.Timeout.CheckValid() != nil || coordinator.ValidateMapStreamNonce(message.Nonce) != nil {
+		coordinator.ValidateMapStreamNonce(message.Nonce) != nil {
 		t.Fatal("invalid generated WatchMaps request", err)
 	}
 	return message
@@ -109,7 +109,7 @@ func assertNodeRequest(t *testing.T, r *http.Request, f *mapFixture) {
 	if r.URL.Scheme != "https" || r.URL.Host != "control.example" || r.Header.Get("X-EndlessNet-Node-Credential") != "" || !testwire.HasDeviceProof(r.Header) || r.Header.Get("Cookie") != "" {
 		t.Fatal("node request changed origin/credential class")
 	}
-	if _, ok := r.Context().Deadline(); !ok {
+	if _, ok := r.Context().Deadline(); !ok && r.URL.Path != publicqueryv1connect.ConnectivityServiceWatchMapsProcedure {
 		t.Fatal("unbounded node request")
 	}
 }
@@ -246,8 +246,56 @@ func (r streamDeadlineReader) Read([]byte) (int, error) {
 	return 0, r.ctx.Err()
 }
 
-func TestStreamRotationRequiresOwnDeadlineAndVerifiedMap(t *testing.T) {
-	for _, name := range []string{"scheduled", "parent-deadline", "peer-endpoint-deadline", "early-eof", "idle", "empty-update", "partial-record"} {
+func TestWatchStaysOpenAcrossMinuteAndRecordBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newMapFixture(t)
+		snapshot := f.sign(t, nil, f.now)
+		heartbeat, err := json.Marshal(coordinator.MapStreamEvent{Type: "heartbeat", EventID: "heartbeat", From: f.value.Revision})
+		if err != nil {
+			t.Fatal(err)
+		}
+		beat := fixtureFrames(t, heartbeat)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		observed := 0
+		f.config.OnStreamResponse = func(time.Time, time.Duration) {
+			observed++
+			if observed == 132 {
+				cancel()
+			}
+		}
+		v, err := NewVerifier(f.profile, f.config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tr := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
+			req := watchRequest(t, r)
+			open := fixtureFrames(t, f.openingRecord(t, snapshot, req.Nonce))
+			reader, writer := io.Pipe()
+			go func() {
+				defer func() { _ = writer.Close() }()
+				if _, err := writer.Write(open); err != nil {
+					return
+				}
+				for i := 0; i < 131; i++ {
+					time.Sleep(500 * time.Millisecond)
+					if _, err := writer.Write(beat); err != nil {
+						return
+					}
+				}
+			}()
+			return testwire.StreamResponse(r, reader), nil
+		})
+		applied := 0
+		err = tr.Stream(ctx, v, nil, func(context.Context, Map) error { applied++; return nil })
+		if !errors.Is(err, context.Canceled) || observed != 132 || applied != 1 {
+			t.Fatalf("observed=%d applied=%d err=%v", observed, applied, err)
+		}
+	})
+}
+
+func TestWatchHonorsIdleAndParentDeadline(t *testing.T) {
+	for _, name := range []string{"parent-deadline", "peer-endpoint-deadline", "early-eof", "idle", "empty-update", "partial-record"} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f := newMapFixture(t)
@@ -284,14 +332,10 @@ func TestStreamRotationRequiresOwnDeadlineAndVerifiedMap(t *testing.T) {
 				ctx := context.Background()
 				want := ErrUnavailable
 				switch name {
-				case "scheduled", "peer-endpoint-deadline":
-					want = ErrStreamRotation
 				case "parent-deadline":
 					parent, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 					defer cancel()
 					ctx = parent
-					want = context.DeadlineExceeded
-				case "partial-record":
 					want = context.DeadlineExceeded
 				case "idle":
 					transport.config.ReadIdleTimeout = 500 * time.Millisecond
@@ -516,7 +560,7 @@ func TestEndpointTransportUsesNodeClassExactACKAndNeverRetriesUncertainMutation(
 }
 
 func TestTransportRequiresBoundedPublicHTTPPolicy(t *testing.T) {
-	c := HTTPConfig{CallTimeout: time.Second, StreamDuration: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 1024, MaxResponseBytes: 1024, MaxRecords: 2, MaxCalls: 1, MaxStreams: 1}
+	c := HTTPConfig{CallTimeout: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 1024, MaxResponseBytes: 1024, MaxRecords: 2, MaxCalls: 1, MaxStreams: 1}
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)

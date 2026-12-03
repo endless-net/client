@@ -124,7 +124,7 @@ func TestPublicTLSMapTransportReceivesBeforeEOFAndThenSignedRevoke(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	transport, err := NewTransport(server.Client(), HTTPConfig{CallTimeout: time.Second, StreamDuration: 2 * time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 4, MaxCalls: 1, MaxStreams: 1})
+	transport, err := NewTransport(server.Client(), HTTPConfig{CallTimeout: time.Second, ReadIdleTimeout: time.Second, MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 4, MaxCalls: 1, MaxStreams: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

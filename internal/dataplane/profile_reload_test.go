@@ -97,31 +97,22 @@ func TestProfileReloadResetsCooldownOnlyForChangedProfileSet(t *testing.T) {
 	}
 }
 
-func TestWatchStreamReplacementWakesWaitingPeersOnce(t *testing.T) {
+func TestWatchStreamRotationPreservesPeerCooldown(t *testing.T) {
 	delay := new(connectivity.RetryDelay)
-	waiting := &supervisedRelay{cooldown: delay, failures: 6}
-	searching := &supervisedRelay{search: &directSearch{seen: map[string]bool{"used": true}}}
-	original := searching.search
-	g := transportSupervisor{peers: map[string]*supervisedRelay{"waiting": waiting, "searching": searching}}
-	first, second := make(chan transport.Control), make(chan transport.Control)
-	for _, inbox := range []chan transport.Control{first, first, nil} {
-		g.observeSignalInbox(inbox)
-		if waiting.cooldown != delay {
-			t.Fatal("opening, polling or losing the original stream reset delay")
+	p := &supervisedRelay{cooldown: delay, failures: 3}
+	g := transportSupervisor{peers: map[string]*supervisedRelay{"peer": p}}
+	for range 6 {
+		inbox := make(chan transport.Control, 1)
+		inbox <- transport.Control{Kind: transport.Prepare}
+		g.config.signals = testSignalPath{incoming: inbox}
+		pending := g.pendingSignals(nil)
+		if len(pending) != 1 || pending[0].Kind != transport.Prepare || p.cooldown != delay || p.failures != 3 {
+			t.Fatal("rotated stream lost signal or retry state")
 		}
-	}
-	g.observeSignalInbox(second)
-	if waiting.cooldown != nil || waiting.failures != 0 || searching.search != original || !original.seen["used"] {
-		t.Fatal("stream replacement lost search state or left discovery asleep")
-	}
-	waiting.cooldown = delay
-	g.observeSignalInbox(second)
-	if waiting.cooldown != delay {
-		t.Fatal("unchanged stream reset delay twice")
 	}
 }
 
-func TestRelayRecoveryResetsOnlyAffectedPeerAfterFreshEcho(t *testing.T) {
+func TestRelayRecoveryPreservesDirectRetryAfterFreshEcho(t *testing.T) {
 	n, f := qualifiedNegotiation(t)
 	route, err := newPeerRoute(n.relay, f.clock, f.profile.ID, 1)
 	if err != nil {
@@ -156,10 +147,9 @@ func TestRelayRecoveryResetsOnlyAffectedPeerAfterFreshEcho(t *testing.T) {
 	}
 	prepare()
 	collect()
-	if p.cooldown != nil || p.failures != 0 || unrelated.cooldown != delay || route.Current() != peerRouteRelay {
-		t.Fatal("fresh relay recovery did not wake only its peer")
+	if p.cooldown != delay || p.failures != 6 || unrelated.cooldown != delay || route.Current() != peerRouteRelay {
+		t.Fatal("relay recovery changed Direct retry state or failed to restore Relay")
 	}
-	p.cooldown = delay
 	prepare()
 	collect()
 	if p.cooldown != delay {

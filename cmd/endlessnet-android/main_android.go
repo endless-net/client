@@ -226,7 +226,7 @@ func connectAndroid(ctx context.Context, store *state.Store, h *http.Client, boo
 	}
 	fmt.Println("VPN_CONNECTING")
 	tr, err := connectivity.NewTransport(h, connectivity.HTTPConfig{
-		CallTimeout: 15 * time.Second, StreamDuration: time.Minute, ReadIdleTimeout: 15 * time.Second,
+		CallTimeout: 15 * time.Second, ReadIdleTimeout: 15 * time.Second,
 		MaxRequestBytes: 65536, MaxResponseBytes: 65536, MaxRecords: 128, MaxCalls: 2, MaxStreams: 1,
 	})
 	if err != nil {
