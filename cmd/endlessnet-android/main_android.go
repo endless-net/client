@@ -45,7 +45,7 @@ func main() {
 }
 
 func run() error {
-	if len(os.Args) != 4 || (os.Args[3] != "enroll" && os.Args[3] != "connect") {
+	if len(os.Args) != 4 || (os.Args[3] != "enroll" && os.Args[3] != "connect" && os.Args[3] != "settings") {
 		return errors.New("expected state directory, installation ID and Android operation")
 	}
 	mode := os.Args[3]
@@ -123,12 +123,17 @@ func run() error {
 		return errors.New("invalid Android runtime contract identity")
 	}
 	copy(digest[:], raw)
-	if mode == "connect" {
-		return connectAndroid(ctx, store, h, boot, dir, worker, digest)
-	}
 	c, e := localapi.New(store, worker, localapi.Config{WatchInterval: 100 * time.Millisecond, Announcements: boot, RuntimeID: uuid.NewString(), DefaultControlOrigin: "https://api.endlessnet.ru", DefaultProfileDisplayName: "EndlessNet", ContractDigest: digest, Build: &v.BuildIdentity{Version: version, Commit: commit, Platform: v.Platform_PLATFORM_ANDROID, Architecture: runtime.GOARCH}, MaxRegistrationBytes: 65536, MaxDisplayNameBytes: 128, MaxHostnameBytes: 128, Now: time.Now})
 	if e != nil {
 		return e
+	}
+	if mode == "settings" {
+		serveSettings(ctx, c)
+		return nil
+	}
+	go serveSettings(ctx, c)
+	if mode == "connect" {
+		return connectAndroid(ctx, store, h, boot, dir, worker, digest)
 	}
 	go func() {
 		if err := worker.Run(ctx); err != nil {

@@ -15,7 +15,7 @@ func (s *packetSwitch) warmDNS(ctx context.Context, addresses []netip.Addr) {
 		return
 	}
 	s.mu.Lock()
-	if !s.lazy || !s.admittedLocked() || !s.lease.Permissions().NewFlows {
+	if !s.lazyEnabledLocked() || !s.admittedLocked() || !s.lease.Permissions().NewFlows {
 		s.mu.Unlock()
 		return
 	}
@@ -57,7 +57,7 @@ func (s *packetSwitch) warmDNS(ctx context.Context, addresses []netip.Addr) {
 		case <-tick.C:
 		}
 		s.mu.Lock()
-		valid := s.lazy && s.admittedLocked() && s.mapValue.Cursor() == cursor
+		valid := s.lazyEnabledLocked() && s.admittedLocked() && s.mapValue.Cursor() == cursor
 		for id, binding := range targets {
 			if valid && s.dnsPeerAllowedLocked(id) && s.pathReadyLocked(binding, s.routes[id]) {
 				ready = true

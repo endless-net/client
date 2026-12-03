@@ -117,7 +117,7 @@ func TestLazyPacketSwitchClearsTriggerOnExpiryOrRevocation(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			f := newCandidateFixture(t)
-			f.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 1, LazyConnectionsEnabled: true}
+			f.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 2, LazyConnectionsEnabled: true}
 			f.withRelay(t)
 			s, _ := switchFixture(t, f)
 			if err := s.send(switchPacket(t, s, false, 1)); err != nil {
@@ -149,7 +149,7 @@ func TestLazyPacketSwitchClearsTriggerOnExpiryOrRevocation(t *testing.T) {
 func TestLazyPacketSwitchWakesSignedResourceBeforePathSelection(t *testing.T) {
 	f := threeSearchFixtures(t, true)[0]
 	f.resourceRoutes = true
-	f.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 1, LazyConnectionsEnabled: true}
+	f.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 2, LazyConnectionsEnabled: true}
 	peer := &f.snapshot.Peers[0]
 	backup := &f.snapshot.Peers[1]
 	peer.ACLGrants = nil
@@ -1116,7 +1116,7 @@ func TestAccountClosureStopsIssuedDirectTrafficOnlyInItsAccount(t *testing.T) {
 	now := time.Now().UTC()
 	open := func(account string) (*candidateFixture, *packetSwitch, []byte) {
 		t.Helper()
-		f := candidateAccountFixture(t, transport.AmneziaWG, now, account)
+		f := candidateAccountFixture(t, transport.AmneziaWG, now, account, &coordinator.MapClientSettings{SourceRevision: 1})
 		previous := f.verified.Cursor()
 		f.clock.advance(time.Millisecond, time.Millisecond)
 		f.snapshot.Network.Revision++

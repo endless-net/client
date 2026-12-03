@@ -14,6 +14,7 @@ import (
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/managedsettings"
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 )
@@ -64,6 +65,7 @@ type supervisedRelay struct {
 // Updates coalesce without resurrecting an old lease/map. One actor owns all
 // ciphers; its public snapshot contains output choices, never credentials/keys.
 type transportSupervisor struct {
+	lazy               bool
 	directCursor       string
 	lastSignalInbox    <-chan transport.Control
 	mu                 sync.Mutex
@@ -232,15 +234,6 @@ func (g *transportSupervisor) applyDesired() {
 		return
 	}
 	previous := g.current
-	if g.applied && (g.snapshot.Network.ClientSettings == nil || !g.snapshot.Network.ClientSettings.LazyConnectionsEnabled) &&
-		snapshot.Network.ClientSettings != nil && snapshot.Network.ClientSettings.LazyConnectionsEnabled {
-		// Give existing established paths a full idle interval after opt-in.
-		for id, p := range g.peers {
-			if p.route.Current() != peerRouteNone {
-				g.packets.remoteDemand(id)
-			}
-		}
-	}
 	g.current, g.snapshot = value, snapshot
 	if value.CandidateSerial() != 0 && value.Cursor() == previous.Cursor() && g.applied {
 		for id, peer := range g.peers {
@@ -385,7 +378,16 @@ func (g *transportSupervisor) ensurePeers() {
 	if !g.lease.Permissions().NewFlows || !g.lease.MatchesMap(g.current) || g.snapshot.Node.Transport == nil || g.snapshot.Node.Transport.IntentGeneration != g.generation {
 		return
 	}
-	lazy := g.snapshot.Network.ClientSettings != nil && g.snapshot.Network.ClientSettings.LazyConnectionsEnabled
+	lazy := g.lease.LazyConnectionsEnabled(managedsettings.LazyConnectionsDefault(g.snapshot.Network.ClientSettings))
+	if lazy && !g.lazy {
+		// Either the Account or this installation can opt in while peers are active.
+		for id, p := range g.peers {
+			if p.route.Current() != peerRouteNone {
+				g.packets.remoteDemand(id)
+			}
+		}
+	}
+	g.lazy = lazy
 	now := time.Now()
 	var warm map[string]string
 	active := func(id, key string) bool { return warm[id] != "" && warm[id] == key || g.packets.peerActive(id, now) }

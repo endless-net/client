@@ -19,6 +19,7 @@ import (
 // AndroidRelayConfig connects the Android VPN descriptor to the existing Relay
 // actor. The caller must own the OS VPN and the active local connection intent.
 type AndroidRelayConfig struct {
+	Preferences   *state.Store
 	MTU           int
 	Clock         connectivity.Clock
 	Relay         RelayConfig
@@ -86,7 +87,7 @@ func OpenAndroidRelay(
 		return fail(ErrConfiguration)
 	}
 
-	session.lease, err = connectivity.NewLease(ctx, config.Clock, profile.ID, generation)
+	session.lease, err = connectivity.NewProfileLease(ctx, config.Clock, profile.ID, generation, config.Preferences)
 	if err != nil {
 		return fail(err)
 	}

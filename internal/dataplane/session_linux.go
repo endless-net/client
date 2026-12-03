@@ -89,7 +89,7 @@ func NewLinuxSession(parent context.Context, store *state.Store, ledger state.Li
 	zone := binary.BigEndian.Uint16(id[6:8]) | 0x8000
 	mark := binary.BigEndian.Uint32(id[12:16]) | 1
 	ctx, cancel := context.WithCancel(parent)
-	lease, err := connectivity.NewLease(ctx, clock, profile, generation)
+	lease, err := connectivity.NewProfileLease(ctx, clock, profile, generation, store)
 	if err != nil {
 		cancel()
 		return nil, err

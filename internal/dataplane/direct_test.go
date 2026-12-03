@@ -195,6 +195,8 @@ func directEnginePair(t *testing.T, firstBind, secondBind conn.Bind, firstEndpoi
 	firstMap.Peers[0].ID = "second"
 	firstMap.Peers[0].Endpoint = secondEndpoint
 	secondMap := coordinator.NetworkMapSnapshot{Node: coordinator.Node{ID: "second", PublicKey: firstMap.Peers[0].PublicKey, AssignedIP: "100.64.0.2"}, Peers: []coordinator.Peer{{ID: "first", PublicKey: firstMap.Node.PublicKey, Endpoint: firstEndpoint, AllowedIPs: []string{"100.64.0.1/32"}, ACLRestricted: true}}}
+	firstMap.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 1, LazyConnectionsEnabled: false}
+	secondMap.Network.ClientSettings = firstMap.Network.ClientSettings
 	makeEngine := func(bind conn.Bind, endpoint string) (*Engine, *packetPermission) {
 		port := netip.MustParseAddrPort(endpoint).Port()
 		e, err := NewEngine(newInertTUN(), bind, 4, port, engineLease(t))

@@ -136,7 +136,7 @@ func NewWindowsSession(parent context.Context, store *state.Store, clock connect
 		cancel()
 		return nil, err
 	}
-	lease, err := connectivity.NewLease(lifetime, clock, profileID, generation)
+	lease, err := connectivity.NewProfileLease(lifetime, clock, profileID, generation, store)
 	if err != nil {
 		cancel()
 		return nil, err

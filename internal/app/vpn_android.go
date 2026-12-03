@@ -38,6 +38,7 @@ func RunAndroidVPN(ctx context.Context, store *state.Store, transport *connectiv
 	if err != nil {
 		return err
 	}
+	relayConfig.Preferences = store
 	defer clearConnectionKeys(initial)
 	profile := initial.Profiles[initial.ActiveProfileID]
 	if profile.Attempt == nil || profile.Attempt.Phase != enrollment.Registered ||

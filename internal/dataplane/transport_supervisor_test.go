@@ -16,6 +16,8 @@ import (
 
 	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/managedsettings"
+	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 )
 
@@ -168,8 +170,17 @@ func TestRelayAdmissionDoesNotStarveBehindUnconfirmedPassivePeers(t *testing.T) 
 }
 
 func TestLazyPeerAdmissionUsesAuthorizedPacketsAndReleasesIdleCipher(t *testing.T) {
-	f := newCandidateFixture(t)
+	f := candidateAccountFixture(t, transport.AmneziaWG, time.Now().UTC(), "account", nil)
 	f.withRelay(t)
+	store, _ := hintStoreFixture(t, f)
+	var err error
+	f.lease, err = connectivity.NewProfileLease(t.Context(), f.clock, f.profile.ID, f.verified.IntentGeneration(), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.lease.Confirm(f.verified); err != nil {
+		t.Fatal(err)
+	}
 	connection, _, _, _ := relayPipeFixtureFor(t, f)
 	mux, err := newRelayMux(t.Context(), connection, 2)
 	if err != nil {
@@ -187,7 +198,6 @@ func TestLazyPeerAdmissionUsesAuthorizedPacketsAndReleasesIdleCipher(t *testing.
 			g.dropPeer(id)
 		}
 	})
-	g.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 1, LazyConnectionsEnabled: true}
 	g.ensurePeers()
 	if len(g.peers) != 0 {
 		t.Fatal("idle map opened relay channel")
@@ -231,6 +241,26 @@ func TestLazyPeerAdmissionUsesAuthorizedPacketsAndReleasesIdleCipher(t *testing.
 	if len(g.peers) != 0 {
 		t.Fatal("idle cipher retained")
 	}
+	setLocal := func(values managedsettings.Values) {
+		t.Helper()
+		if err := store.UpdateCurrent(t.Context(), func(saved *state.State) error {
+			profile := saved.Profiles[f.profile.ID]
+			profile.Preferences = values
+			saved.Profiles[profile.ID] = profile
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		g.ensurePeers()
+	}
+	setLocal(managedsettings.Values{managedsettings.LazyConnections: false})
+	if g.peers["peer"] == nil {
+		t.Fatal("local opt-out did not open an idle peer on the existing map")
+	}
+	setLocal(nil)
+	if g.peers["peer"] != nil {
+		t.Fatal("reset did not restore on-demand admission on the existing map")
+	}
 	packets.remoteDemand("foreign")
 	g.ensurePeers()
 	if len(g.peers) != 0 {
@@ -260,9 +290,7 @@ func testSupervisorEncryptedRelay(t *testing.T, lazy bool) {
 	plan.Availability = coordinator.TransportUnconfigured
 	plan.Profiles = []coordinator.TransportProfileOffer{}
 	plan.PeerAdvertisement.Endpoints = []coordinator.TransportEndpoint{}
-	if lazy {
-		f.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 1, LazyConnectionsEnabled: true}
-	}
+	f.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 2, LazyConnectionsEnabled: lazy}
 	f.withRelay(t)
 	connection, _, sent, inject := relayPipeFixtureFor(t, f)
 	packets, native := switchFixture(t, f)

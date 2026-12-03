@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/managedsettings"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	"github.com/tailscale/wireguard-go/tun"
 )
@@ -309,14 +310,14 @@ func recipientRulesForPaths(m coordinator.NetworkMapSnapshot, paths []connectivi
 }
 
 type packetPolicy struct {
-	lazy       bool
-	transit    routerPacketRules
-	resources  resourcePacketRules
-	wakeRoutes resourcePacketRules
-	standby    map[string][]resourceWakeGroup
-	pairs      map[string]packetBinding
-	byIP       map[netip.Addr]string
-	grants     map[string]packetGrants
+	accountLazy bool
+	transit     routerPacketRules
+	resources   resourcePacketRules
+	wakeRoutes  resourcePacketRules
+	standby     map[string][]resourceWakeGroup
+	pairs       map[string]packetBinding
+	byIP        map[netip.Addr]string
+	grants      map[string]packetGrants
 }
 
 func packetBindings(value connectivity.Map, maxPeers int) (packetPolicy, error) {
@@ -363,12 +364,16 @@ func packetBindings(value connectivity.Map, maxPeers int) (packetPolicy, error) 
 		grants[peer.ID] = windowsForPeer(peer)
 	}
 	policy := packetPolicy{transit: transit, resources: resources, pairs: pairs, byIP: byIP, grants: grants}
-	if m.Network.ClientSettings != nil && m.Network.ClientSettings.LazyConnectionsEnabled {
-		policy.lazy = true
-		policy.wakeRoutes = resources
-		policy.standby, err = resourceWakeGroups(m)
-	}
+	policy.accountLazy = managedsettings.LazyConnectionsDefault(m.Network.ClientSettings)
+	// A local opt-in can arrive between maps. Prepare wake targets from the
+	// same verified map as the packet rules, including standby connectors.
+	policy.wakeRoutes = resources
+	policy.standby, err = resourceWakeGroups(m)
 	return policy, err
+}
+
+func (s *packetSwitch) lazyEnabledLocked() bool {
+	return s.lease.LazyConnectionsEnabled(s.accountLazy)
 }
 
 // Update is called while the native source/lease pause is held. No old accepted
@@ -507,7 +512,7 @@ func (s *packetSwitch) recentDemandLocked(id string, now time.Time, interval tim
 func (s *packetSwitch) hasRecentWakeDemand(id string, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.lazy && s.admittedLocked() && s.recentDemandLocked(id, now, wakePacketLifetime)
+	return s.lazyEnabledLocked() && s.admittedLocked() && s.recentDemandLocked(id, now, wakePacketLifetime)
 }
 
 // SetRoute transfers only output choice, never resource ownership. The peer
@@ -592,7 +597,8 @@ func (s *packetSwitch) send(raw []byte) error {
 	s.mu.Lock()
 	b, exists := s.pairs[s.byIP[destination]]
 	rule := s.resources.lookup(destination)
-	waitingForResource := s.lazy && !exists && rule.peer == ""
+	lazy := s.lazyEnabledLocked()
+	waitingForResource := lazy && !exists && rule.peer == ""
 	if waitingForResource {
 		rule = s.wakeRoutes.lookup(destination)
 	}
@@ -628,7 +634,7 @@ func (s *packetSwitch) send(raw []byte) error {
 	}
 	now := time.Now()
 	s.noteActivityLocked(b.peerID, now)
-	waiting := waitingForResource || s.lazy && b.peerGeneration != 0 && !s.pathReadyLocked(b, route)
+	waiting := waitingForResource || lazy && b.peerGeneration != 0 && !s.pathReadyLocked(b, route)
 	if waiting {
 		err = s.holdWakePacketLocked(b, raw, routedDestination, resource, now, withinDeadline)
 	}

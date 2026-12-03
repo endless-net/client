@@ -170,9 +170,7 @@ func runLinuxDirectPeer(t *testing.T, role, directory string, scenario linuxNati
 		fixture.planTTL = 3 * time.Minute
 		fixture.loginRelayTTL = fixture.planTTL
 	}
-	if lazy {
-		fixture.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 1, LazyConnectionsEnabled: true}
-	}
+	fixture.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 2, LazyConnectionsEnabled: lazy}
 	if allProtocols {
 		peer := &fixture.snapshot.Peers[0]
 		for _, grant := range [][]coordinator.ACLGrant{peer.ACLGrants, peer.IngressACLGrants} {

@@ -1,0 +1,75 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+
+	api "github.com/endless-net/client/api/client/v0"
+	"github.com/endless-net/client/internal/localapi"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
+)
+
+type settingsCall struct {
+	ID     int64
+	Method string
+	Data   []byte
+}
+
+func serveSettings(ctx context.Context, c *localapi.Controller) {
+	scanner := bufio.NewScanner(os.Stdin)
+	scanner.Buffer(make([]byte, 4096), 32<<10)
+	for scanner.Scan() {
+		var req settingsCall
+		if json.Unmarshal(scanner.Bytes(), &req) != nil || req.ID < 0 || len(req.Data) > 8192 {
+			continue
+		}
+		result, err := androidSettingRPC(ctx, c, req)
+		if err != nil {
+			code := "unconfirmed"
+			for _, detail := range status.Convert(err).Details() {
+				if f, ok := detail.(*api.Failure); ok && f.Code == api.ErrorCode_ERROR_CODE_POLICY_BLOCKED {
+					code = "locked"
+				}
+			}
+			fmt.Printf("SETTINGS_ERROR %d %s\n", req.ID, code)
+			continue
+		}
+		data, err := proto.Marshal(result)
+		if err != nil {
+			fmt.Printf("SETTINGS_ERROR %d unconfirmed\n", req.ID)
+			continue
+		}
+		fmt.Printf("SETTINGS_RESULT %d %s\n", req.ID, base64.StdEncoding.EncodeToString(data))
+	}
+}
+
+func androidSettingRPC(ctx context.Context, c *localapi.Controller, call settingsCall) (proto.Message, error) {
+	switch call.Method {
+	case "list":
+		var req api.ListManagedSettingsRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.ListManagedSettings(ctx, &req)
+	case "set":
+		var req api.SetPreferencesRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.SetPreferences(ctx, &req)
+	case "reset":
+		var req api.ResetPreferencesRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.ResetPreferences(ctx, &req)
+	default:
+		return nil, errors.New("unsupported setting method")
+	}
+}

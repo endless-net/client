@@ -26,6 +26,7 @@ type Permission struct {
 // timer. Thus a scheduler delay/resume cannot let an expired flow send first.
 // Flow tracking and native deny/teardown remain separate dataplane obligations.
 type Lease struct {
+	preferences                    *state.Store
 	mu                             sync.Mutex
 	ctx                            context.Context
 	clock                          Clock
@@ -47,6 +48,23 @@ type Lease struct {
 	resourceSince                  state.MapCursor
 	resourceNetwork                string
 	resourceApplications           []coordinator.Application
+}
+
+// NewProfileLease uses the active profile's local transport preference. Peer
+// admission and packet permissions continue to use only verified authority.
+func NewProfileLease(ctx context.Context, clock Clock, profileID string, generation uint64, store *state.Store) (*Lease, error) {
+	l, err := NewLease(ctx, clock, profileID, generation)
+	if err == nil {
+		l.preferences = store
+	}
+	return l, err
+}
+
+func (l *Lease) LazyConnectionsEnabled(accountDefault bool) bool {
+	if l.preferences != nil {
+		return l.preferences.LazyConnectionsEnabled(l.profileID, accountDefault)
+	}
+	return accountDefault
 }
 
 func (*Lease) String() string   { return "[private connectivity lease]" }

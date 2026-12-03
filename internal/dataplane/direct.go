@@ -365,7 +365,7 @@ func (e *Engine) ProbeDirect(ctx context.Context) error {
 	}
 	// WireGuard itself initiates handshakes on authorized outbound data and
 	// responds to inbound handshakes without a proactive keepalive.
-	if e.lazy {
+	if e.lease.LazyConnectionsEnabled(e.accountLazy) {
 		return nil
 	}
 	d, ok := e.device.(interface {

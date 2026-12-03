@@ -14,7 +14,7 @@ import (
 
 func TestLazyDNSWarmsAuthorizedPeersAndWaitsForOne(t *testing.T) {
 	f := threeSearchFixtures(t, false)[0]
-	f.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 1, LazyConnectionsEnabled: true}
+	f.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 2, LazyConnectionsEnabled: true}
 	f.withRelay(t)
 	s, _ := switchFixture(t, f)
 	first, second := f.snapshot.Peers[0], f.snapshot.Peers[1]

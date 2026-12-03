@@ -16,9 +16,11 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/endless-net/client/internal/enrollment"
+	"github.com/endless-net/client/internal/managedsettings"
 )
 
 var (
@@ -102,6 +104,7 @@ type Profile struct {
 	SharedRoots                    map[string]FolderRoot        `json:",omitempty"`
 	FolderCommands                 map[string]FolderCommand     `json:",omitempty"`
 	FileTLSSeed                    []byte                       `json:",omitempty"`
+	Preferences                    managedsettings.Values       `json:",omitempty"`
 	ID, DisplayName, ControlOrigin string
 	Keys                           Keys
 	Attempt                        *enrollment.Attempt
@@ -181,6 +184,9 @@ func (s State) Validate(installation string) error {
 	}
 	for id, p := range s.Profiles {
 		if !validFileReceipts(p) || !validFileSends(p) || !validFolderRoots(p) || !validSharedFiles(p) || !validFolderMutations(p) || (len(p.FileTLSSeed) != 0 && len(p.FileTLSSeed) != 32) {
+			return ErrCorrupt
+		}
+		if !p.Preferences.ValidPreferences() {
 			return ErrCorrupt
 		}
 		if !p.LastDirectUDPBind.valid(p, s.HintObservedAt) {
@@ -288,10 +294,40 @@ type Backend interface {
 }
 
 type Store struct {
+	lazyOverride        atomic.Pointer[lazyConnectionOverride]
 	backend             Backend
 	protector           Protector
 	installation        string
 	maxPlain, maxCipher int64
+}
+
+type lazyConnectionOverride struct {
+	profile string
+	enabled bool
+}
+
+// Keep packet and probe decisions free of disk I/O. Both reads and commits run
+// under the backend lock, including reads by the Android VPN's intent watcher.
+func (s *Store) cachePreferences(saved State) {
+	enabled, present := saved.Profiles[saved.ActiveProfileID].Preferences[managedsettings.LazyConnections]
+	prior := s.lazyOverride.Load()
+	if !present {
+		if prior != nil {
+			s.lazyOverride.Store(nil)
+		}
+		return
+	}
+	next := lazyConnectionOverride{profile: saved.ActiveProfileID, enabled: enabled}
+	if prior == nil || *prior != next {
+		s.lazyOverride.Store(&next)
+	}
+}
+
+func (s *Store) LazyConnectionsEnabled(profile string, accountDefault bool) bool {
+	if override := s.lazyOverride.Load(); override != nil && override.profile == profile {
+		return override.enabled
+	}
+	return accountDefault
 }
 
 func New(backend Backend, protector Protector, installation string, maxPlain, maxCipher int64) (*Store, error) {
@@ -342,6 +378,7 @@ func (s *Store) read(slot Slot) (State, error) {
 	if state.Validate(s.installation) != nil {
 		return State{}, ErrCorrupt
 	}
+	s.cachePreferences(state)
 	return state, nil
 }
 
@@ -377,6 +414,7 @@ func (s *Store) save(ctx context.Context, slot Slot, state State) error {
 		}
 		return ErrUncertain
 	}
+	s.cachePreferences(state)
 	return nil
 }
 

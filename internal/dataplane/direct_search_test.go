@@ -285,7 +285,7 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 	const discoveryTTL = transportPlanTTL + time.Minute
 	for _, f := range []*candidateFixture{a, b} {
 		if lazy {
-			f.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 1, LazyConnectionsEnabled: true}
+			f.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 2, LazyConnectionsEnabled: true}
 		}
 		f.planTTL = transportPlanTTL
 		sample, _ := f.clock.Sample()

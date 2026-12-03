@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/managedsettings"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	"github.com/tailscale/wireguard-go/conn"
 	"github.com/tailscale/wireguard-go/device"
@@ -49,7 +50,7 @@ type Engine struct {
 	peers       map[string]bool
 	bindings    map[string]primaryPeerBinding
 	closed      bool
-	lazy        bool
+	accountLazy bool
 	direct      *directTracker
 	lease       *connectivity.Lease
 	reservation *engineReservation
@@ -200,7 +201,7 @@ func (e *Engine) applyPaths(ctx context.Context, snapshot coordinator.NetworkMap
 		return ErrEngine
 	}
 	e.public, e.peers, e.bindings = public, peers, nextBindings
-	e.lazy = snapshot.Network.ClientSettings != nil && snapshot.Network.ClientSettings.LazyConnectionsEnabled
+	e.accountLazy = managedsettings.LazyConnectionsDefault(snapshot.Network.ClientSettings)
 	return nil
 }
 
