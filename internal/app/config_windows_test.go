@@ -26,7 +26,7 @@ func configEnvironment() map[string]string {
 		"MAX_MESSAGE_BYTES": "65536", "MAX_CONNECTIONS": "8", "MAX_CONCURRENT_RPCS": "16",
 		"MAX_DISPLAY_NAME_BYTES": "128", "MAX_HOSTNAME_BYTES": "128", "MAX_PENDING": "4", "MAX_COMMIT_RETRIES": "3",
 		"MAX_BOOTSTRAP_BYTES": "65536", "MAX_REQUEST_BYTES": "65536", "MAX_RESPONSE_BYTES": "65536", "MAX_CREDENTIAL_BYTES": "16384",
-		"MAX_QUERY_CALLS": "16", "MAX_ACCOUNTS": "100", "MAX_TARGETS": "500", "UPSTREAM_PAGE_SIZE": "100", "LOG_LEVEL": "info", "LOG_FORMAT": "json", "LOG_QUEUE_SIZE": "16", "MAX_LOG_BYTES": "2048", "SAMPLE_RATIO": "1", "TELEMETRY_EXPORT": "disabled",
+		"MAX_QUERY_CALLS": "16", "MAX_ACCOUNTS": "100", "MAX_TARGETS": "500", "UPSTREAM_PAGE_SIZE": "100", "LOG_LEVEL": "info", "LOG_QUEUE_SIZE": "16", "MAX_LOG_BYTES": "2048", "SAMPLE_RATIO": "1", "TELEMETRY_EXPORT": "disabled",
 	}
 	result := make(map[string]string, len(values))
 	for key, value := range values {

@@ -17,12 +17,12 @@ import (
 )
 
 func telemetryConfig() TelemetryConfig {
-	return TelemetryConfig{LogLevel: "info", LogFormat: "json", LogQueueSize: 16, MaxLogBytes: 2048, SampleRatio: 1, Export: "disabled"}
+	return TelemetryConfig{LogLevel: "info", LogQueueSize: 16, MaxLogBytes: 2048, SampleRatio: 1, Export: "disabled"}
 }
 
 func TestTelemetryValidatesWithoutStartingOutput(t *testing.T) {
 	for _, mutate := range []func(*TelemetryConfig){
-		func(c *TelemetryConfig) { c.Export = "otlp" }, func(c *TelemetryConfig) { c.LogFormat = "text" }, func(c *TelemetryConfig) { c.LogLevel = "unknown" },
+		func(c *TelemetryConfig) { c.Export = "otlp" }, func(c *TelemetryConfig) { c.LogLevel = "unknown" },
 		func(c *TelemetryConfig) { c.LogQueueSize = 0 }, func(c *TelemetryConfig) { c.MaxLogBytes = 0 }, func(c *TelemetryConfig) { c.LogQueueSize = math.MaxInt },
 		func(c *TelemetryConfig) { c.SampleRatio = math.NaN() }, func(c *TelemetryConfig) { c.SampleRatio = math.Inf(1) }, func(c *TelemetryConfig) { c.SampleRatio = 1.1 },
 	} {
@@ -220,5 +220,24 @@ func TestConcurrentTelemetryStopsJoinOneCleanup(t *testing.T) {
 	case <-tel.closed:
 	default:
 		t.Fatal("stop returned before cleanup completed")
+	}
+}
+
+func TestTelemetryDefaultsAndExplicitOverrides(t *testing.T) {
+	t.Setenv("ENDLESSNET_CLIENT_LOG_LEVEL", "invalid-ambient")
+	c, err := parseTelemetryConfig(map[string]string{})
+	if err != nil || c.LogLevel != "info" || c.Export != "disabled" || c.MetricsInterval != time.Minute || c.MetricsTimeout != 5*time.Second {
+		t.Fatal(c, err)
+	}
+	values := map[string]string{"ENDLESSNET_CLIENT_TELEMETRY_EXPORT": "otlp-metrics", "ENDLESSNET_CLIENT_METRICS_ENDPOINT": "https://metrics.example/v1/metrics"}
+	if _, err := parseTelemetryConfig(values); err != nil {
+		t.Fatal("default metrics budgets rejected", err)
+	}
+	values["ENDLESSNET_CLIENT_METRICS_TIMEOUT"] = "2m"
+	if _, err := parseTelemetryConfig(values); err != ErrSignals {
+		t.Fatal("invalid override fell back to default", err)
+	}
+	if _, err := parseTelemetryConfig(nil); err != ErrSignals {
+		t.Fatal("nil snapshot used ambient environment", err)
 	}
 }

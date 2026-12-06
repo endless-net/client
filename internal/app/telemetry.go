@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/caarlos0/env/v11"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -19,16 +20,25 @@ import (
 )
 
 type TelemetryConfig struct {
-	MetricsEndpoint string        `env:"METRICS_ENDPOINT"`
-	MetricsInterval time.Duration `env:"METRICS_INTERVAL"`
-	MetricsTimeout  time.Duration `env:"METRICS_TIMEOUT"`
+	MetricsEndpoint string        `env:"METRICS_ENDPOINT" envDefault:""`
+	MetricsInterval time.Duration `env:"METRICS_INTERVAL" envDefault:"1m"`
+	MetricsTimeout  time.Duration `env:"METRICS_TIMEOUT" envDefault:"5s"`
 
-	LogLevel     string  `env:"LOG_LEVEL,required"`
-	LogFormat    string  `env:"LOG_FORMAT,required"`
-	LogQueueSize int     `env:"LOG_QUEUE_SIZE,required"`
-	MaxLogBytes  int     `env:"MAX_LOG_BYTES,required"`
-	SampleRatio  float64 `env:"SAMPLE_RATIO,required"`
-	Export       string  `env:"TELEMETRY_EXPORT,required"`
+	LogLevel     string  `env:"LOG_LEVEL" envDefault:"info"`
+	LogQueueSize int     `env:"LOG_QUEUE_SIZE" envDefault:"16"`
+	MaxLogBytes  int     `env:"MAX_LOG_BYTES" envDefault:"2048"`
+	SampleRatio  float64 `env:"SAMPLE_RATIO" envDefault:"1"`
+	Export       string  `env:"TELEMETRY_EXPORT" envDefault:"disabled"`
+}
+
+// parseTelemetryConfig shares explicit defaults across Linux and Windows profiles.
+// Invalid overrides are rejected without exposing their values.
+func parseTelemetryConfig(environment map[string]string) (TelemetryConfig, error) {
+	var c TelemetryConfig
+	if environment == nil || env.ParseWithOptions(&c, env.Options{Environment: environment, Prefix: "ENDLESSNET_CLIENT_"}) != nil || c.Validate() != nil {
+		return TelemetryConfig{}, ErrSignals
+	}
+	return c, nil
 }
 
 func (c TelemetryConfig) Validate() error {
@@ -37,7 +47,7 @@ func (c TelemetryConfig) Validate() error {
 	default:
 		return ErrSignals
 	}
-	if c.LogFormat != "json" || c.LogQueueSize <= 0 || c.MaxLogBytes <= 0 || c.LogQueueSize > math.MaxInt/c.MaxLogBytes || math.IsNaN(c.SampleRatio) || math.IsInf(c.SampleRatio, 0) || c.SampleRatio < 0 || c.SampleRatio > 1 || !c.validMetricsExport() {
+	if c.LogQueueSize <= 0 || c.MaxLogBytes <= 0 || c.LogQueueSize > math.MaxInt/c.MaxLogBytes || math.IsNaN(c.SampleRatio) || math.IsInf(c.SampleRatio, 0) || c.SampleRatio < 0 || c.SampleRatio > 1 || !c.validMetricsExport() {
 		return ErrSignals
 	}
 	return nil

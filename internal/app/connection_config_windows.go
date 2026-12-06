@@ -15,33 +15,33 @@ const windowsCleanupTimeout = 30 * time.Second
 
 // Endpoint supplies the registration address preference and UDP port. Direct\n// listeners advertise their own eligible LAN addresses separately.
 type ConnectionConfig struct {
-	Endpoint   string `env:"ENDPOINT,required"`
-	ListenPort string `env:"LISTEN_PORT"`
+	Endpoint   string `env:"ENDPOINT,required" envDefault:""`
+	ListenPort string `env:"LISTEN_PORT" envDefault:""`
 
-	MTU                    int           `env:"MTU,required"`
-	RouteMetric            uint32        `env:"ROUTE_METRIC,required"`
-	MaxPeers               int           `env:"MAX_PEERS,required"`
-	MaxRules               int           `env:"MAX_RULES,required"`
-	MaxProtected           int           `env:"MAX_PROTECTED,required"`
-	MaxInventoryRows       int           `env:"MAX_INVENTORY_ROWS,required"`
-	MaxInterfaces          int           `env:"MAX_INTERFACES,required"`
-	MaxQueuedMaps          int           `env:"MAX_QUEUED_MAPS,required"`
-	MaxMapBytes            int           `env:"MAX_MAP_BYTES,required"`
-	MaxStreamRecords       int           `env:"MAX_STREAM_RECORDS,required"`
-	MaxCalls               int           `env:"MAX_CALLS,required"`
-	MaxStreams             int           `env:"MAX_STREAMS,required"`
-	ReadIdleTimeout        time.Duration `env:"READ_IDLE_TIMEOUT,required"`
-	EndpointTTL            time.Duration `env:"ENDPOINT_TTL,required"`
-	RenewalInterval        time.Duration `env:"RENEWAL_INTERVAL,required"`
-	RetryInterval          time.Duration `env:"RETRY_INTERVAL,required"`
-	ProbeInterval          time.Duration `env:"PROBE_INTERVAL,required"`
-	PollInterval           time.Duration `env:"POLL_INTERVAL,required"`
-	DADPollInterval        time.Duration `env:"DAD_POLL_INTERVAL,required"`
-	TransactionWait        time.Duration `env:"TRANSACTION_WAIT,required"`
-	ApplyTimeout           time.Duration `env:"APPLY_TIMEOUT,required"`
-	RelayDialTimeout       time.Duration `env:"RELAY_DIAL_TIMEOUT,required"`
-	RelayIOTimeout         time.Duration `env:"RELAY_IO_TIMEOUT,required"`
-	RelayHeartbeatInterval time.Duration `env:"RELAY_HEARTBEAT_INTERVAL,required"`
+	MTU                    int           `env:"MTU" envDefault:"1420"`
+	RouteMetric            uint32        `env:"ROUTE_METRIC" envDefault:"7"`
+	MaxPeers               int           `env:"MAX_PEERS" envDefault:"16"`
+	MaxRules               int           `env:"MAX_RULES" envDefault:"32"`
+	MaxProtected           int           `env:"MAX_PROTECTED" envDefault:"32"`
+	MaxInventoryRows       int           `env:"MAX_INVENTORY_ROWS" envDefault:"1024"`
+	MaxInterfaces          int           `env:"MAX_INTERFACES" envDefault:"256"`
+	MaxQueuedMaps          int           `env:"MAX_QUEUED_MAPS" envDefault:"8"`
+	MaxMapBytes            int           `env:"MAX_MAP_BYTES" envDefault:"65536"`
+	MaxStreamRecords       int           `env:"MAX_STREAM_RECORDS" envDefault:"128"`
+	MaxCalls               int           `env:"MAX_CALLS" envDefault:"2"`
+	MaxStreams             int           `env:"MAX_STREAMS" envDefault:"1"`
+	ReadIdleTimeout        time.Duration `env:"READ_IDLE_TIMEOUT" envDefault:"15s"`
+	EndpointTTL            time.Duration `env:"ENDPOINT_TTL" envDefault:"120s"`
+	RenewalInterval        time.Duration `env:"RENEWAL_INTERVAL" envDefault:"30s"`
+	RetryInterval          time.Duration `env:"RETRY_INTERVAL" envDefault:"1s"`
+	ProbeInterval          time.Duration `env:"PROBE_INTERVAL" envDefault:"1s"`
+	PollInterval           time.Duration `env:"POLL_INTERVAL" envDefault:"100ms"`
+	DADPollInterval        time.Duration `env:"DAD_POLL_INTERVAL" envDefault:"10ms"`
+	TransactionWait        time.Duration `env:"TRANSACTION_WAIT" envDefault:"100ms"`
+	ApplyTimeout           time.Duration `env:"APPLY_TIMEOUT" envDefault:"20s"`
+	RelayDialTimeout       time.Duration `env:"RELAY_DIAL_TIMEOUT" envDefault:"3s"`
+	RelayIOTimeout         time.Duration `env:"RELAY_IO_TIMEOUT" envDefault:"5s"`
+	RelayHeartbeatInterval time.Duration `env:"RELAY_HEARTBEAT_INTERVAL" envDefault:"1s"`
 }
 
 func (c Config) connectionHTTP() connectivity.HTTPConfig {

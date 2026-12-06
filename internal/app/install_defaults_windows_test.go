@@ -2,7 +2,11 @@
 
 package app
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/caarlos0/env/v11"
+)
 
 func TestWindowsDefaultsAndPartialOverrides(t *testing.T) {
 	settings := configEnvironment()
@@ -35,4 +39,18 @@ func TestWindowsDefaultsAndPartialOverrides(t *testing.T) {
 	if _, err := ParseWindows(values); err != nil {
 		t.Fatal("installation defaults do not satisfy the producer runtime")
 	}
+}
+
+func windowsDefaults() map[string]string {
+	fields, err := env.GetFieldParamsWithOptions(&Config{}, env.Options{Prefix: "ENDLESSNET_CLIENT_"})
+	if err != nil {
+		panic(err)
+	}
+	values := map[string]string{}
+	for _, field := range fields {
+		if field.DefaultValue != "" {
+			values[field.Key] = field.DefaultValue
+		}
+	}
+	return values
 }

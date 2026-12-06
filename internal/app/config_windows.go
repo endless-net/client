@@ -4,7 +4,6 @@ package app
 
 import (
 	"errors"
-	"maps"
 	"math"
 	"net/url"
 	"path/filepath"
@@ -25,114 +24,50 @@ var ErrConfig = errors.New("invalid client configuration")
 // and the installed API descriptor digest must be provided by composition.
 type Config struct {
 	limits              stateLimits
-	ApprovalBase        string        `env:"APPROVAL_BASE,required"`
-	InstallationID      string        `env:"INSTALLATION_ID,required"`
-	StateDirectory      string        `env:"STATE_DIRECTORY,required"`
-	RuntimeInstanceFile string        `env:"RUNTIME_INSTANCE_FILE"`
-	ServiceSID          string        `env:"SERVICE_SID,required"`
-	AllowedSIDs         []string      `env:"ALLOWED_SIDS,required"`
-	ControlOrigin       string        `env:"CONTROL_ORIGIN,required"`
-	ProfileDisplayName  string        `env:"PROFILE_DISPLAY_NAME,required"`
-	StartTimeout        time.Duration `env:"START_TIMEOUT,required"`
-	StopTimeout         time.Duration `env:"STOP_TIMEOUT,required"`
-	StatusTimeout       time.Duration `env:"STATUS_TIMEOUT,required"`
-	CheckpointInterval  time.Duration `env:"CHECKPOINT_INTERVAL,required"`
-	HandshakeTimeout    time.Duration `env:"HANDSHAKE_TIMEOUT,required"`
-	DrainTimeout        time.Duration `env:"DRAIN_TIMEOUT,required"`
-	StateLockRetry      time.Duration `env:"STATE_LOCK_RETRY,required"`
-	CallTimeout         time.Duration `env:"CALL_TIMEOUT,required"`
-	RetryInterval       time.Duration `env:"RETRY_INTERVAL,required"`
-	WriteBudget         time.Duration `env:"WRITE_BUDGET,required"`
-	MaxMessageBytes     int           `env:"MAX_MESSAGE_BYTES,required"`
-	MaxConnections      int           `env:"MAX_CONNECTIONS,required"`
-	MaxConcurrentRPCs   uint32        `env:"MAX_CONCURRENT_RPCS,required"`
-	MaxDisplayNameBytes int           `env:"MAX_DISPLAY_NAME_BYTES,required"`
-	MaxHostnameBytes    int           `env:"MAX_HOSTNAME_BYTES,required"`
-	MaxPending          int           `env:"MAX_PENDING,required"`
-	MaxCommitRetries    int           `env:"MAX_COMMIT_RETRIES,required"`
-	MaxBootstrapBytes   int           `env:"MAX_BOOTSTRAP_BYTES,required"`
-	MaxRequestBytes     int           `env:"MAX_REQUEST_BYTES,required"`
-	MaxResponseBytes    int           `env:"MAX_RESPONSE_BYTES,required"`
-	MaxCredentialBytes  int           `env:"MAX_CREDENTIAL_BYTES,required"`
-	MaxQueryCalls       int           `env:"MAX_QUERY_CALLS,required"`
-	MaxAccounts         int           `env:"MAX_ACCOUNTS,required"`
-	MaxTargets          int           `env:"MAX_TARGETS,required"`
-	UpstreamPageSize    uint32        `env:"UPSTREAM_PAGE_SIZE,required"`
+	ApprovalBase        string        `env:"APPROVAL_BASE,required" envDefault:""`
+	InstallationID      string        `env:"INSTALLATION_ID,required" envDefault:""`
+	StateDirectory      string        `env:"STATE_DIRECTORY,required" envDefault:""`
+	RuntimeInstanceFile string        `env:"RUNTIME_INSTANCE_FILE" envDefault:""`
+	ServiceSID          string        `env:"SERVICE_SID,required" envDefault:""`
+	AllowedSIDs         []string      `env:"ALLOWED_SIDS,required" envDefault:""`
+	ControlOrigin       string        `env:"CONTROL_ORIGIN,required" envDefault:""`
+	ProfileDisplayName  string        `env:"PROFILE_DISPLAY_NAME" envDefault:"EndlessNet"`
+	StartTimeout        time.Duration `env:"START_TIMEOUT" envDefault:"3s"`
+	StopTimeout         time.Duration `env:"STOP_TIMEOUT" envDefault:"10s"`
+	StatusTimeout       time.Duration `env:"STATUS_TIMEOUT" envDefault:"100ms"`
+	CheckpointInterval  time.Duration `env:"CHECKPOINT_INTERVAL" envDefault:"100ms"`
+	HandshakeTimeout    time.Duration `env:"HANDSHAKE_TIMEOUT" envDefault:"1s"`
+	DrainTimeout        time.Duration `env:"DRAIN_TIMEOUT" envDefault:"1s"`
+	StateLockRetry      time.Duration `env:"STATE_LOCK_RETRY" envDefault:"10ms"`
+	CallTimeout         time.Duration `env:"CALL_TIMEOUT" envDefault:"30s"`
+	RetryInterval       time.Duration `env:"RETRY_INTERVAL" envDefault:"1s"`
+	WriteBudget         time.Duration `env:"WRITE_BUDGET" envDefault:"1s"`
+	MaxMessageBytes     int           `env:"MAX_MESSAGE_BYTES" envDefault:"65536"`
+	MaxConnections      int           `env:"MAX_CONNECTIONS" envDefault:"8"`
+	MaxConcurrentRPCs   uint32        `env:"MAX_CONCURRENT_RPCS" envDefault:"16"`
+	MaxDisplayNameBytes int           `env:"MAX_DISPLAY_NAME_BYTES" envDefault:"128"`
+	MaxHostnameBytes    int           `env:"MAX_HOSTNAME_BYTES" envDefault:"128"`
+	MaxPending          int           `env:"MAX_PENDING" envDefault:"4"`
+	MaxCommitRetries    int           `env:"MAX_COMMIT_RETRIES" envDefault:"3"`
+	MaxBootstrapBytes   int           `env:"MAX_BOOTSTRAP_BYTES" envDefault:"65536"`
+	MaxRequestBytes     int           `env:"MAX_REQUEST_BYTES" envDefault:"65536"`
+	MaxResponseBytes    int           `env:"MAX_RESPONSE_BYTES" envDefault:"65536"`
+	MaxCredentialBytes  int           `env:"MAX_CREDENTIAL_BYTES" envDefault:"16384"`
+	MaxQueryCalls       int           `env:"MAX_QUERY_CALLS" envDefault:"16"`
+	MaxAccounts         int           `env:"MAX_ACCOUNTS" envDefault:"100"`
+	MaxTargets          int           `env:"MAX_TARGETS" envDefault:"500"`
+	UpstreamPageSize    uint32        `env:"UPSTREAM_PAGE_SIZE" envDefault:"100"`
 	TelemetryConfig
 	ConnectionConfig `envPrefix:"CONNECTION_"`
-}
-
-// windowsDefaults returns a fresh map for each parse so overrides stay local.
-func windowsDefaults() map[string]string {
-	return map[string]string{
-		"ENDLESSNET_CLIENT_PROFILE_DISPLAY_NAME":                "EndlessNet",
-		"ENDLESSNET_CLIENT_CONNECTION_MTU":                      "1420",
-		"ENDLESSNET_CLIENT_CONNECTION_ROUTE_METRIC":             "7",
-		"ENDLESSNET_CLIENT_CONNECTION_MAX_PEERS":                "16",
-		"ENDLESSNET_CLIENT_CONNECTION_MAX_RULES":                "32",
-		"ENDLESSNET_CLIENT_CONNECTION_MAX_PROTECTED":            "32",
-		"ENDLESSNET_CLIENT_CONNECTION_MAX_INVENTORY_ROWS":       "1024",
-		"ENDLESSNET_CLIENT_CONNECTION_MAX_INTERFACES":           "256",
-		"ENDLESSNET_CLIENT_CONNECTION_MAX_QUEUED_MAPS":          "8",
-		"ENDLESSNET_CLIENT_CONNECTION_MAX_MAP_BYTES":            "65536",
-		"ENDLESSNET_CLIENT_CONNECTION_MAX_STREAM_RECORDS":       "128",
-		"ENDLESSNET_CLIENT_CONNECTION_MAX_CALLS":                "2",
-		"ENDLESSNET_CLIENT_CONNECTION_MAX_STREAMS":              "1",
-		"ENDLESSNET_CLIENT_CONNECTION_READ_IDLE_TIMEOUT":        "15s",
-		"ENDLESSNET_CLIENT_CONNECTION_ENDPOINT_TTL":             "120s",
-		"ENDLESSNET_CLIENT_CONNECTION_RENEWAL_INTERVAL":         "30s",
-		"ENDLESSNET_CLIENT_CONNECTION_RETRY_INTERVAL":           "1s",
-		"ENDLESSNET_CLIENT_CONNECTION_PROBE_INTERVAL":           "1s",
-		"ENDLESSNET_CLIENT_CONNECTION_POLL_INTERVAL":            "100ms",
-		"ENDLESSNET_CLIENT_CONNECTION_DAD_POLL_INTERVAL":        "10ms",
-		"ENDLESSNET_CLIENT_CONNECTION_TRANSACTION_WAIT":         "100ms",
-		"ENDLESSNET_CLIENT_CONNECTION_APPLY_TIMEOUT":            "20s",
-		"ENDLESSNET_CLIENT_CONNECTION_RELAY_DIAL_TIMEOUT":       "3s",
-		"ENDLESSNET_CLIENT_CONNECTION_RELAY_IO_TIMEOUT":         "5s",
-		"ENDLESSNET_CLIENT_CONNECTION_RELAY_HEARTBEAT_INTERVAL": "1s",
-		"ENDLESSNET_CLIENT_START_TIMEOUT":                       "3s",
-		"ENDLESSNET_CLIENT_STOP_TIMEOUT":                        "10s",
-		"ENDLESSNET_CLIENT_STATUS_TIMEOUT":                      "100ms",
-		"ENDLESSNET_CLIENT_CHECKPOINT_INTERVAL":                 "100ms",
-		"ENDLESSNET_CLIENT_HANDSHAKE_TIMEOUT":                   "1s",
-		"ENDLESSNET_CLIENT_DRAIN_TIMEOUT":                       "1s",
-		"ENDLESSNET_CLIENT_STATE_LOCK_RETRY":                    "10ms",
-		"ENDLESSNET_CLIENT_CALL_TIMEOUT":                        "30s",
-		"ENDLESSNET_CLIENT_RETRY_INTERVAL":                      "1s",
-		"ENDLESSNET_CLIENT_WRITE_BUDGET":                        "1s",
-		"ENDLESSNET_CLIENT_MAX_MESSAGE_BYTES":                   "65536",
-		"ENDLESSNET_CLIENT_MAX_CONNECTIONS":                     "8",
-		"ENDLESSNET_CLIENT_MAX_CONCURRENT_RPCS":                 "16",
-		"ENDLESSNET_CLIENT_MAX_DISPLAY_NAME_BYTES":              "128",
-		"ENDLESSNET_CLIENT_MAX_HOSTNAME_BYTES":                  "128",
-		"ENDLESSNET_CLIENT_MAX_PENDING":                         "4",
-		"ENDLESSNET_CLIENT_MAX_COMMIT_RETRIES":                  "3",
-		"ENDLESSNET_CLIENT_MAX_BOOTSTRAP_BYTES":                 "65536",
-		"ENDLESSNET_CLIENT_MAX_REQUEST_BYTES":                   "65536",
-		"ENDLESSNET_CLIENT_MAX_RESPONSE_BYTES":                  "65536",
-		"ENDLESSNET_CLIENT_MAX_CREDENTIAL_BYTES":                "16384",
-		"ENDLESSNET_CLIENT_MAX_QUERY_CALLS":                     "16",
-		"ENDLESSNET_CLIENT_MAX_ACCOUNTS":                        "100",
-		"ENDLESSNET_CLIENT_MAX_TARGETS":                         "500",
-		"ENDLESSNET_CLIENT_UPSTREAM_PAGE_SIZE":                  "100",
-		"ENDLESSNET_CLIENT_LOG_LEVEL":                           "info",
-		"ENDLESSNET_CLIENT_LOG_FORMAT":                          "json",
-		"ENDLESSNET_CLIENT_LOG_QUEUE_SIZE":                      "16",
-		"ENDLESSNET_CLIENT_MAX_LOG_BYTES":                       "2048",
-		"ENDLESSNET_CLIENT_SAMPLE_RATIO":                        "1",
-		"ENDLESSNET_CLIENT_TELEMETRY_EXPORT":                    "disabled",
-	}
 }
 
 func ParseWindows(environment map[string]string) (Config, error) {
 	if environment == nil {
 		return Config{}, ErrConfig
 	}
-	settings := windowsDefaults()
-	maps.Copy(settings, environment)
 	var c Config
 	// Never return parser diagnostics: invalid values may contain credentials.
-	if err := env.ParseWithOptions(&c, env.Options{Environment: settings, Prefix: "ENDLESSNET_CLIENT_"}); err != nil {
+	if err := env.ParseWithOptions(&c, env.Options{Environment: environment, Prefix: "ENDLESSNET_CLIENT_"}); err != nil {
 		return Config{}, ErrConfig
 	}
 	limits, err := readStateLimits(func(key string) (string, bool) {

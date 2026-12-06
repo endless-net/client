@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/caarlos0/env/v11"
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
@@ -152,14 +153,9 @@ func newLinuxApp(build *clientv0.BuildIdentity, digest [32]byte, output io.Write
 	var telemetry *Telemetry
 	app := fx.New(fx.NopLogger, fx.StartTimeout(linuxStartTimeout), fx.StopTimeout(linuxStopTimeout),
 		fx.Provide(func(lc fx.Lifecycle) (*Telemetry, error) {
-			config := TelemetryConfig{LogLevel: "info", LogFormat: "json", LogQueueSize: 16, MaxLogBytes: 2048, SampleRatio: 1, Export: "disabled"}
-			if mode := os.Getenv("ENDLESSNET_CLIENT_TELEMETRY_EXPORT"); mode != "" {
-				config.Export = mode
-			}
-			if config.Export == "otlp-metrics" {
-				config.MetricsEndpoint = os.Getenv("ENDLESSNET_CLIENT_METRICS_ENDPOINT")
-				config.MetricsInterval, _ = time.ParseDuration(os.Getenv("ENDLESSNET_CLIENT_METRICS_INTERVAL"))
-				config.MetricsTimeout, _ = time.ParseDuration(os.Getenv("ENDLESSNET_CLIENT_METRICS_TIMEOUT"))
+			config, err := parseTelemetryConfig(env.ToMap(os.Environ()))
+			if err != nil {
+				return nil, err
 			}
 			t, err := NewTelemetry(lc, config, output)
 			if err == nil {
