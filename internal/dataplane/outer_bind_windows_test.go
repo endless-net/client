@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/tailscale/wireguard-go/conn"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
 )
 
 type outerBindFixture struct {

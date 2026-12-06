@@ -10,7 +10,7 @@ import (
 
 	"github.com/endless-net/client/internal/state"
 	"github.com/endless-net/client/internal/wintundriver"
-	"github.com/tailscale/wireguard-go/tun"
+	"github.com/endless-net/tunnel-go/wireguard/tun"
 	"golang.org/x/sys/windows"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 )

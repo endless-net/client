@@ -19,17 +19,17 @@ import (
 	"testing"
 	"time"
 
-	awgconn "github.com/amnezia-vpn/amneziawg-go/v3/conn"
-	awgdevice "github.com/amnezia-vpn/amneziawg-go/v3/device"
 	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
+	awgconn "github.com/endless-net/tunnel-go/amneziawg/conn"
+	awgdevice "github.com/endless-net/tunnel-go/amneziawg/device"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
+	"github.com/endless-net/tunnel-go/wireguard/device"
+	"github.com/endless-net/tunnel-go/wireguard/tun"
 	"github.com/mdlayher/genetlink"
 	"github.com/mdlayher/netlink"
-	"github.com/tailscale/wireguard-go/conn"
-	"github.com/tailscale/wireguard-go/device"
-	"github.com/tailscale/wireguard-go/tun"
 	"golang.org/x/sys/unix"
 )
 

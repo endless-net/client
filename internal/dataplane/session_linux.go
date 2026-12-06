@@ -23,8 +23,8 @@ import (
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
 	"github.com/google/uuid"
-	"github.com/tailscale/wireguard-go/conn"
 )
 
 type LinuxSessionConfig struct {

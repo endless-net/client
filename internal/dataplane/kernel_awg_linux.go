@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 
-	awgdevice "github.com/amnezia-vpn/amneziawg-go/v3/device"
+	awgdevice "github.com/endless-net/tunnel-go/amneziawg/device"
 	"golang.org/x/crypto/chacha20"
 
 	"github.com/endless-net/client/api/transport"

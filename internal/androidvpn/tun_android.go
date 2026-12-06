@@ -6,7 +6,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/tailscale/wireguard-go/tun"
+	"github.com/endless-net/tunnel-go/wireguard/tun"
 )
 
 // Tunnel adapts the already configured VpnService packet descriptor. Android

@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/endless-net/client/api/transport"
-	"github.com/tailscale/wireguard-go/conn"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
 )
 
 func TestActualSessionBindFallsBackFromBusyCachedPort(t *testing.T) {

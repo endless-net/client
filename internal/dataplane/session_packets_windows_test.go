@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/state"
-	"github.com/tailscale/wireguard-go/tun"
+	"github.com/endless-net/tunnel-go/wireguard/tun"
 )
 
 type observedNativeReader struct {

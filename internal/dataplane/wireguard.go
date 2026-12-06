@@ -22,9 +22,9 @@ import (
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/managedsettings"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
-	"github.com/tailscale/wireguard-go/conn"
-	"github.com/tailscale/wireguard-go/device"
-	"github.com/tailscale/wireguard-go/tun"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
+	"github.com/endless-net/tunnel-go/wireguard/device"
+	"github.com/endless-net/tunnel-go/wireguard/tun"
 )
 
 var ErrConfiguration = errors.New("invalid WireGuard configuration")

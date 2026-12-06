@@ -7,8 +7,8 @@ import (
 	"time"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
 	"github.com/pion/stun/v3"
-	"github.com/tailscale/wireguard-go/conn"
 )
 
 // Withhold every response until the entire Cartesian product has been sent.

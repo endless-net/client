@@ -168,7 +168,7 @@ func (r runner) build(ctx context.Context, p profile, output, tag string) error 
 			if err != nil {
 				return err
 			}
-			if _, err := r.verifyCrypto(ctx, r.root, metadata, false); err != nil {
+			if _, err := r.tunnelSource(ctx, metadata); err != nil {
 				return err
 			}
 			break
@@ -319,7 +319,7 @@ func (r runner) buildEntries(ctx context.Context, a artifact, sha, version strin
 		return nil, err
 	}
 	entries := []archiveEntry{{name: name, content: content, mode: 0o755}}
-	notices, err := cryptoNotices(r.root)
+	notices, err := r.cryptoNotices(ctx)
 	if err != nil {
 		return nil, err
 	}

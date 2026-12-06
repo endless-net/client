@@ -19,8 +19,8 @@ import (
 
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/state"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
 	"github.com/google/uuid"
-	"github.com/tailscale/wireguard-go/conn"
 	"golang.org/x/sys/windows"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 	"google.golang.org/protobuf/proto"

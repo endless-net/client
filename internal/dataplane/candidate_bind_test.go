@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	awgconn "github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
+	awgconn "github.com/endless-net/tunnel-go/amneziawg/conn"
 )
 
 type candidateDatagram struct {

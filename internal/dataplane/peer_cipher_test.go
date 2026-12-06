@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	awgconn "github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
-	wgconn "github.com/tailscale/wireguard-go/conn"
+	awgconn "github.com/endless-net/tunnel-go/amneziawg/conn"
+	wgconn "github.com/endless-net/tunnel-go/wireguard/conn"
 )
 
 type cipherFixtureBind struct {

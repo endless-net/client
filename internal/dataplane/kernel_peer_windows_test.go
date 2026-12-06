@@ -20,6 +20,16 @@ import (
 	"golang.zx2c4.com/wireguard/windows/driver"
 )
 
+func TestWindowsTransportDoesNotAllocateCandidateAdapters(t *testing.T) {
+	resources, err := NewTransportResources(2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resources.budget.kernel != nil {
+		t.Fatal("Windows Direct candidates must use the existing session TUN")
+	}
+}
+
 func TestWindowsProbeRoutesPreserveConnectedRelay(t *testing.T) {
 	mux, f, _, _ := relayMuxFixture(t)
 	bind, err := mux.newBind(t.Context(), f.verified, f.lease, "peer")

@@ -12,7 +12,7 @@ import (
 
 	"github.com/endless-net/client/internal/connectivity"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
-	"github.com/tailscale/wireguard-go/device"
+	"github.com/endless-net/tunnel-go/wireguard/device"
 )
 
 func TestRecipientExitKeyAndIndependentSubnet(t *testing.T) {

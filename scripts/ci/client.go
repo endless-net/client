@@ -5,23 +5,15 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"io"
-	"io/fs"
 	"maps"
 	"net/http"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
-	"strings"
 	"time"
 )
 
@@ -125,22 +117,6 @@ func (r runner) verifyClientContract(ctx context.Context) error {
 	return nil
 }
 
-var cryptoPaths = map[string]string{
-	"github.com/amnezia-vpn/amneziawg-go/v3": "third_party/vendor/amneziawg",
-	"github.com/tailscale/wireguard-go":      "third_party/vendor/wireguard",
-}
-
-type cryptoPin struct {
-	Path      string            `json:"path"`
-	Version   string            `json:"version"`
-	Directory string            `json:"directory"`
-	Sum       string            `json:"sum"`
-	GoModSum  string            `json:"go_mod_sum"`
-	Origin    map[string]string `json:"origin"`
-	Upstream  map[string]string `json:"upstream_files"`
-	Patched   map[string]string `json:"patched_files"`
-}
-
 type downloadInfo struct {
 	Path, Version, Dir, Info, Zip, Sum, GoModSum string
 	Origin                                       json.RawMessage
@@ -171,145 +147,64 @@ func (d downloadInfo) verifiedOrigin() (map[string]string, error) {
 	return info.Origin, nil
 }
 
-func cryptoManifest(root string) ([]cryptoPin, error) {
-	var manifest struct {
-		Schema  int
-		Modules []cryptoPin
+const tunnelModule = "github.com/endless-net/tunnel-go"
+
+var tunnelVersion = regexp.MustCompile(`^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+
+func (r runner) tunnelSource(ctx context.Context, metadata moduleMetadata) (downloadInfo, error) {
+	var source downloadInfo
+	for _, required := range metadata.Require {
+		if required.Path != tunnelModule {
+			continue
+		}
+		if !tunnelVersion.MatchString(required.Version) {
+			return source, errors.New("tunnel-go requires a released v0 version")
+		}
+		if err := r.goJSON(ctx, r.root, &source, "mod", "download", "-json", tunnelModule+"@"+required.Version); err != nil {
+			return source, err
+		}
+		origin, err := source.verifiedOrigin()
+		if err != nil || source.Path != tunnelModule || source.Version != required.Version || source.Dir == "" || source.Sum == "" || source.GoModSum == "" ||
+			origin["VCS"] != "git" || origin["URL"] != "https://github.com/endless-net/tunnel-go" || !commitSHA.MatchString(origin["Hash"]) || origin["Ref"] != "refs/tags/"+required.Version {
+			return source, errors.New("tunnel-go module provenance differs from the release pin")
+		}
+		return source, nil
 	}
-	data, err := os.ReadFile(filepath.Join(root, "third_party/sources.json"))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if err := decodeJSON(data, &manifest); err != nil {
-		return nil, err
-	}
-	if manifest.Schema != 1 || len(manifest.Modules) != len(cryptoPaths) {
-		return nil, errors.New("invalid crypto source manifest")
-	}
-	return manifest.Modules, nil
+	return source, errors.New("tunnel-go module pin is missing")
 }
 
-func (r runner) verifyCrypto(ctx context.Context, where string, metadata moduleMetadata, fetch bool) ([]cryptoPin, error) {
-	pins, err := cryptoManifest(where)
+func (r runner) cryptoNotices(ctx context.Context) ([]archiveEntry, error) {
+	metadata, err := r.metadata(ctx, r.root)
 	if err != nil {
 		return nil, err
 	}
-	requires := make(map[string]string)
-	replacements := make(map[string]modulePin)
-	for _, require := range metadata.Require {
-		requires[require.Path] = require.Version
+	source, err := r.tunnelSource(ctx, metadata)
+	if err != nil {
+		return nil, err
 	}
-	for _, replace := range metadata.Replace {
-		if _, ok := cryptoPaths[replace.Old.Path]; ok {
-			if replace.Old.Version != "" {
-				return nil, errors.New("version-specific crypto replacement")
-			}
-			replacements[replace.Old.Path] = replace.New
-		}
+	licenses := []struct{ file, archive string }{
+		{"LICENSE", "tunnel-go-LICENSE.txt"},
+		{"wireguard/LICENSE", "wireguard-LICENSE.txt"},
+		{"amneziawg/LICENSE", "amneziawg-LICENSE.txt"},
 	}
-	if len(pins) != len(replacements) {
-		return nil, errors.New("crypto source and replacement inventories differ")
-	}
-	seen := make(map[string]bool)
-	for _, pin := range pins {
-		directory, known := cryptoPaths[pin.Path]
-		if !known || seen[pin.Path] || directory != pin.Directory || requires[pin.Path] != pin.Version ||
-			replacements[pin.Path] != (modulePin{Path: "./" + directory}) ||
-			pin.Origin["VCS"] != "git" || !commitSHA.MatchString(pin.Origin["Hash"]) || pin.Upstream["LICENSE"] == "" {
-			return nil, fmt.Errorf("crypto pin or provenance differs: %s", pin.Path)
-		}
-		seen[pin.Path] = true
-		for file := range pin.Patched {
-			switch file {
-			case "device/device.go", "device/peer.go", "device/send.go", "device/receive.go", "device/packet_hooks.go":
-			default:
-				return nil, fmt.Errorf("patch outside packet metadata paths: %s", file)
-			}
-		}
-		vendor, err := localPath(where, directory)
+	entries := make([]archiveEntry, 0, len(licenses)+1)
+	for _, license := range licenses {
+		file, err := os.ReadFile(filepath.Join(source.Dir, license.file))
 		if err != nil {
 			return nil, err
 		}
-		expected := maps.Clone(pin.Upstream)
-		maps.Copy(expected, pin.Patched)
-		if err := verifyCryptoFiles(vendor, expected); err != nil {
-			return nil, err
-		}
-		if fetch {
-			if err := r.verifyUpstream(ctx, where, vendor, pin); err != nil {
-				return nil, err
-			}
-		}
+		entries = append(entries, archiveEntry{name: "licenses/" + license.archive, content: file, mode: 0o644})
 	}
-	return pins, nil
-}
-
-func verifyCryptoFiles(root string, expected map[string]string) error {
-	count := 0
-	err := filepath.WalkDir(root, func(file string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		relative, err := filepath.Rel(root, file)
-		if err != nil {
-			return err
-		}
-		want := expected[filepath.ToSlash(relative)]
-		got, err := fileDigest(file)
-		if err != nil {
-			return err
-		}
-		if fmt.Sprintf("%x", got) != want {
-			return fmt.Errorf("crypto source checksum differs: %s", relative)
-		}
-		count++
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	if count != len(expected) {
-		return errors.New("third-party source inventory differs")
-	}
-	return nil
-}
-
-func upstreamZIP(data []byte, pin cryptoPin) (map[string][]byte, error) {
-	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	origin, err := source.verifiedOrigin()
 	if err != nil {
 		return nil, err
 	}
-	files := slices.Clone(archive.File)
-	slices.SortFunc(files, func(a, b *zip.File) int { return strings.Compare(a.Name, b.Name) })
-	hash := sha256.New()
-	contents := make(map[string][]byte)
-	last := ""
-	prefix := pin.Path + "@" + pin.Version + "/"
-	for _, file := range files {
-		relative, ok := strings.CutPrefix(file.Name, prefix)
-		if !ok || file.Name == last || strings.ContainsAny(relative, "\\\n") || !fs.ValidPath(strings.TrimSuffix(relative, "/")) {
-			return nil, errors.New("invalid or duplicate upstream module path")
-		}
-		last = file.Name
-		content, err := zipContents(file)
-		if err != nil {
-			return nil, err
-		}
-		_, _ = fmt.Fprintf(hash, "%x  %s\n", sha256.Sum256(content), file.Name)
-		if !file.FileInfo().IsDir() && !slices.Contains(strings.Split(relative, "/"), ".github") && !strings.EqualFold(path.Ext(relative), ".md") {
-			contents[relative] = content
-		}
+	provenance := []map[string]any{{"path": source.Path, "version": source.Version, "sum": source.Sum, "origin": origin}}
+	data, err := json.Marshal(provenance)
+	if err != nil {
+		return nil, err
 	}
-	if "h1:"+base64.StdEncoding.EncodeToString(hash.Sum(nil)) != pin.Sum {
-		return nil, errors.New("upstream module h1 mismatch")
-	}
-	return contents, nil
+	return append(entries, archiveEntry{name: "crypto-sources.json", content: append(data, '\n'), mode: 0o644}), nil
 }
 
 func zipContents(file *zip.File) ([]byte, error) {
@@ -319,142 +214,6 @@ func zipContents(file *zip.File) ([]byte, error) {
 	}
 	data, err := io.ReadAll(reader)
 	return data, errors.Join(err, reader.Close())
-}
-
-func (r runner) verifyUpstream(ctx context.Context, where, vendor string, pin cryptoPin) error {
-	var download downloadInfo
-	if err := r.goJSON(ctx, where, &download, "mod", "download", "-json", pin.Path+"@"+pin.Version); err != nil {
-		return err
-	}
-	if download.Path != pin.Path || download.Version != pin.Version || download.Sum != pin.Sum || download.GoModSum != pin.GoModSum {
-		return errors.New("published crypto checksum differs")
-	}
-	origin, err := download.verifiedOrigin()
-	if err != nil {
-		return err
-	}
-	if !maps.Equal(origin, pin.Origin) {
-		return errors.New("published crypto origin differs")
-	}
-	data, err := os.ReadFile(download.Zip)
-	if err != nil {
-		return err
-	}
-	upstream, err := upstreamZIP(data, pin)
-	if err != nil {
-		return err
-	}
-	inventory := make(map[string]string)
-	for name, data := range upstream {
-		inventory[name] = fmt.Sprintf("%x", sha256.Sum256(data))
-	}
-	if !maps.Equal(inventory, pin.Upstream) {
-		return errors.New("upstream file inventory differs from pinned ZIP")
-	}
-	for filename, method := range map[string]string{"device/send.go": "RoutineEncryption", "device/receive.go": "RoutineDecryption"} {
-		original, ok := upstream[filename]
-		if !ok {
-			continue
-		}
-		local, err := os.ReadFile(filepath.Join(vendor, filename))
-		if err != nil {
-			return err
-		}
-		before, err := worker(original, method)
-		if err != nil {
-			return err
-		}
-		after, err := worker(local, method)
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(before, after) {
-			return fmt.Errorf("cryptographic worker changed: %s", method)
-		}
-	}
-	return nil
-}
-
-func worker(source []byte, method string) ([]byte, error) {
-	files := token.NewFileSet()
-	parsed, err := parser.ParseFile(files, "worker.go", source, 0)
-	if err != nil {
-		return nil, err
-	}
-	var found []byte
-	for _, declaration := range parsed.Decls {
-		function, ok := declaration.(*ast.FuncDecl)
-		if !ok || function.Name.Name != method {
-			continue
-		}
-		if found != nil {
-			return nil, errors.New("ambiguous crypto worker")
-		}
-		found = source[files.Position(function.Pos()).Offset:files.Position(function.End()).Offset]
-	}
-	if found == nil {
-		return nil, errors.New("missing crypto worker")
-	}
-	return found, nil
-}
-
-func (r runner) auditCrypto(ctx context.Context, root string, pins []cryptoPin) error {
-	tmp, err := os.MkdirTemp("", "endlessnet-crypto-audit-")
-	if err != nil {
-		return err
-	}
-	defer cleanup(tmp)
-	for _, name := range []string{"go.mod", "go.sum"} {
-		data, err := os.ReadFile(filepath.Join(root, name))
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(tmp, name), data, 0o644); err != nil {
-			return err
-		}
-	}
-	edit := []string{"go", "mod", "edit", "-module=endlessnet.invalid/crypto-audit"}
-	download := []string{"go", "mod", "download"}
-	imports := "package audit\nimport (\n"
-	for _, pin := range pins {
-		edit = append(edit, "-dropreplace="+pin.Path)
-		download = append(download, pin.Path)
-		imports += fmt.Sprintf("_ %q\n", pin.Path+"/device")
-	}
-	if err := os.WriteFile(filepath.Join(tmp, "audit.go"), []byte(imports+")\n"), 0o644); err != nil {
-		return err
-	}
-	for _, args := range [][]string{edit, download, {"govulncheck", "-scan=package", "./..."}} {
-		output, err := r.run(ctx, tmp, goEnvironment(), args...)
-		if err != nil {
-			return err
-		}
-		fmt.Print(string(output))
-	}
-	return nil
-}
-
-func cryptoNotices(root string) ([]archiveEntry, error) {
-	pins, err := cryptoManifest(root)
-	if err != nil || len(pins) == 0 {
-		return nil, err
-	}
-	var files []archiveEntry
-	var provenance []map[string]any
-	for _, pin := range pins {
-		file, err := localPath(root, pin.Directory+"/LICENSE")
-		if err != nil {
-			return nil, err
-		}
-		content, err := os.ReadFile(file)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, archiveEntry{name: "licenses/" + path.Base(pin.Directory) + "-LICENSE.txt", content: content, mode: 0o644})
-		provenance = append(provenance, map[string]any{"path": pin.Path, "version": pin.Version, "sum": pin.Sum, "origin": pin.Origin, "patched_files": pin.Patched})
-	}
-	data, err := json.Marshal(provenance)
-	return append(files, archiveEntry{name: "crypto-sources.json", content: append(data, '\n'), mode: 0o644}), err
 }
 
 type driverFile struct {

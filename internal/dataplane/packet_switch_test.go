@@ -15,7 +15,7 @@ import (
 	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
-	"github.com/tailscale/wireguard-go/tun"
+	"github.com/endless-net/tunnel-go/wireguard/tun"
 )
 
 // A plaintext TUN fixture only: these tests prove multiplexing/lifetime gates,

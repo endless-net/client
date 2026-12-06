@@ -15,8 +15,8 @@ import (
 
 	"github.com/endless-net/client/internal/connectivity"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
-	"github.com/tailscale/wireguard-go/conn"
-	"github.com/tailscale/wireguard-go/device"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
+	"github.com/endless-net/tunnel-go/wireguard/device"
 )
 
 func TestDirectTrackerRequiresAuthenticatedTransportAtCurrentBinding(t *testing.T) {

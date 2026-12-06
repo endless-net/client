@@ -8,7 +8,7 @@ import (
 	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
 	relay "github.com/endless-net/relay/api/wire"
-	wgdevice "github.com/tailscale/wireguard-go/device"
+	wgdevice "github.com/endless-net/tunnel-go/wireguard/device"
 )
 
 const relayMTUMax = (relay.MaxFramePayloadBytes - wgdevice.MessageTransportSize) &^ 15

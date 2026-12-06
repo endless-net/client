@@ -12,12 +12,12 @@ import (
 	"sync"
 	"sync/atomic"
 
-	awgconn "github.com/amnezia-vpn/amneziawg-go/v3/conn"
-	awgdevice "github.com/amnezia-vpn/amneziawg-go/v3/device"
 	"github.com/endless-net/client/api/transport"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
-	wgconn "github.com/tailscale/wireguard-go/conn"
-	wgdevice "github.com/tailscale/wireguard-go/device"
+	awgconn "github.com/endless-net/tunnel-go/amneziawg/conn"
+	awgdevice "github.com/endless-net/tunnel-go/amneziawg/device"
+	wgconn "github.com/endless-net/tunnel-go/wireguard/conn"
+	wgdevice "github.com/endless-net/tunnel-go/wireguard/device"
 )
 
 type cipherBind struct {

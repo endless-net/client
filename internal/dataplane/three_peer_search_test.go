@@ -16,7 +16,7 @@ import (
 	"github.com/endless-net/client/internal/connectivity"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	relaywire "github.com/endless-net/relay/api/wire"
-	"github.com/tailscale/wireguard-go/conn"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
 )
 
 func threeSearchFixtures(t *testing.T, routed bool) []*candidateFixture {

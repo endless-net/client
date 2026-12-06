@@ -5,7 +5,7 @@ import (
 	"net/netip"
 
 	"github.com/endless-net/client/api/transport"
-	wg "github.com/tailscale/wireguard-go/device"
+	wg "github.com/endless-net/tunnel-go/wireguard/device"
 )
 
 // Control uses the published strict Client DTO/codec inside authenticated IPv4

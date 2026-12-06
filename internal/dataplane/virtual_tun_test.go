@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/endless-net/client/internal/connectivity"
-	wgtun "github.com/tailscale/wireguard-go/tun"
+	wgtun "github.com/endless-net/tunnel-go/wireguard/tun"
 )
 
 func TestVirtualPortCopiesQueuesAndDropsNewControlWhileOffline(t *testing.T) {

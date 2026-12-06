@@ -83,7 +83,7 @@ baseline WireGuard канал для fallback и typed prepare/commit; его в
 неблокирующую bounded очередь supervisor. TLS Ready ещё не выбирает Relay path.
 
 `peerCipher` и виртуальные TUN adapters поддерживают существующий WireGuard и
-AmneziaWG 3.1 (`github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20260814`, MIT).
+AmneziaWG 3.1 из закреплённого `github.com/endless-net/tunnel-go` (MIT). Сборка получает приватный модуль через защищённый доступ на чтение. В Windows Direct-кандидаты используют виртуальные порты общего Wintun.
 Декларативные параметры компилируются в закрытый whitelist UAPI; crypto timers
 сохраняют upstream defaults, implicit junk отключён. Отдельный candidate bind
 исполняет bounded prelude (literal/CSPRNG), учитывает входящий/исходящий probe

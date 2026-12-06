@@ -7,7 +7,7 @@ import (
 	"net/netip"
 	"sync/atomic"
 
-	awgconn "github.com/amnezia-vpn/amneziawg-go/v3/conn"
+	awgconn "github.com/endless-net/tunnel-go/amneziawg/conn"
 )
 
 type kernelCandidateBroker struct {

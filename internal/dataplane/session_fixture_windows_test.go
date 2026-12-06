@@ -20,8 +20,8 @@ import (
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	signing "github.com/endless-net/signing/api/contract"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
 	"github.com/tailscale/wf"
-	"github.com/tailscale/wireguard-go/conn"
 )
 
 type sessionClock struct {

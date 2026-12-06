@@ -23,8 +23,8 @@ import (
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	relaywire "github.com/endless-net/relay/api/wire"
-	"github.com/tailscale/wireguard-go/conn"
-	"github.com/tailscale/wireguard-go/device"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
+	"github.com/endless-net/tunnel-go/wireguard/device"
 )
 
 func reverseSearchFixture(t *testing.T, a *candidateFixture) *candidateFixture {

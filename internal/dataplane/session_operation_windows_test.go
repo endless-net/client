@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
-	"github.com/tailscale/wireguard-go/conn"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
 )
 
 func TestWindowsSessionRejectsMissingOrRenewedOperationBeforeNativeEffects(t *testing.T) {

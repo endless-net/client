@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
-	"github.com/tailscale/wireguard-go/device"
+	"github.com/endless-net/tunnel-go/wireguard/device"
 )
 
 func TestActualPrimaryPeerResetsChangedIdentityAddressAndIntentButRetainsEndpointRefresh(t *testing.T) {

@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	awgconn "github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	relay "github.com/endless-net/relay/api/wire"
 	signing "github.com/endless-net/signing/api/contract"
+	awgconn "github.com/endless-net/tunnel-go/amneziawg/conn"
 )
 
 func (f *candidateFixture) withRelay(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	wg "github.com/tailscale/wireguard-go/device"
+	wg "github.com/endless-net/tunnel-go/wireguard/device"
 )
 
 // A private WG device has one source of nonempty IP output, its packet

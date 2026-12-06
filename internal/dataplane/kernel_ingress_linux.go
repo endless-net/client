@@ -3,7 +3,7 @@ package dataplane
 import (
 	"io"
 
-	awgconn "github.com/amnezia-vpn/amneziawg-go/v3/conn"
+	awgconn "github.com/endless-net/tunnel-go/amneziawg/conn"
 )
 
 // Forward only datagrams accepted by the candidate's bound receiver. Its

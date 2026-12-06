@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	awgconn "github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	"github.com/endless-net/client/api/transport"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
+	awgconn "github.com/endless-net/tunnel-go/amneziawg/conn"
 )
 
 type relayCryptoFixtureBind struct {

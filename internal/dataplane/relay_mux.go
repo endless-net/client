@@ -8,10 +8,10 @@ import (
 	"slices"
 	"sync"
 
-	awgconn "github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	"github.com/endless-net/client/internal/connectivity"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	relay "github.com/endless-net/relay/api/wire"
+	awgconn "github.com/endless-net/tunnel-go/amneziawg/conn"
 )
 
 // relayMux has one frame reader per TLS connection. Ciphertext is demultiplexed

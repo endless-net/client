@@ -7,8 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	awgtun "github.com/amnezia-vpn/amneziawg-go/v3/tun"
-	wgtun "github.com/tailscale/wireguard-go/tun"
+	awgtun "github.com/endless-net/tunnel-go/amneziawg/tun"
+	wgtun "github.com/endless-net/tunnel-go/wireguard/tun"
 )
 
 const (

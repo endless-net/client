@@ -22,9 +22,9 @@ import (
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
+	"github.com/endless-net/tunnel-go/wireguard/device"
 	"github.com/tailscale/wf"
-	"github.com/tailscale/wireguard-go/conn"
-	"github.com/tailscale/wireguard-go/device"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 

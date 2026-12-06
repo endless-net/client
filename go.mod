@@ -5,7 +5,6 @@ go 1.27.4
 require (
 	connectrpc.com/connect v1.19.1
 	github.com/Microsoft/go-winio v0.6.3
-	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20260814
 	github.com/caarlos0/env/v11 v11.4.1
 	github.com/cilium/ebpf v0.22.0
 	github.com/endless-net/billing/api v0.30.0
@@ -15,6 +14,7 @@ require (
 	github.com/endless-net/management/api v0.36.1
 	github.com/endless-net/relay/api v0.6.1
 	github.com/endless-net/signing/api v0.7.0
+	github.com/endless-net/tunnel-go v0.2.2
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/google/uuid v1.6.0
 	github.com/mdlayher/genetlink v1.4.0
@@ -22,7 +22,6 @@ require (
 	github.com/pion/stun/v3 v3.1.7
 	github.com/spiffe/go-spiffe/v2 v2.8.2
 	github.com/tailscale/wf v0.0.0-20240214030419-6fbb0a674ee6
-	github.com/tailscale/wireguard-go v0.0.0-20261028173945-db3888e688e9
 	go.etcd.io/bbolt v1.5.0
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.47.0
@@ -35,6 +34,7 @@ require (
 	go4.org/netipx v0.0.0-20220725152314-7e7bdc8411bf
 	golang.org/x/crypto v0.58.0
 	golang.org/x/net v0.62.0
+	golang.org/x/sync v0.24.0
 	golang.org/x/sys v0.49.0
 	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2
 	golang.zx2c4.com/wireguard/windows v1.1.1
@@ -63,14 +63,9 @@ require (
 	go.uber.org/zap v1.26.0 // indirect
 	golang.org/x/exp/typeparams v0.0.0-20260209203927-2842357ff358 // indirect
 	golang.org/x/mod v0.41.0 // indirect
-	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 	golang.org/x/tools v0.51.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
 	honnef.co/go/tools v0.7.0 // indirect
 )
-
-replace github.com/amnezia-vpn/amneziawg-go/v3 => ./third_party/vendor/amneziawg
-
-replace github.com/tailscale/wireguard-go => ./third_party/vendor/wireguard

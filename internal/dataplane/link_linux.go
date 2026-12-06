@@ -17,7 +17,7 @@ import (
 	"github.com/endless-net/client/internal/diagnostics"
 
 	"github.com/endless-net/client/api/transport"
-	"github.com/tailscale/wireguard-go/tun"
+	"github.com/endless-net/tunnel-go/wireguard/tun"
 	"golang.org/x/sys/unix"
 )
 

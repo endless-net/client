@@ -11,7 +11,7 @@ import (
 
 	"github.com/pion/stun/v3"
 
-	"github.com/tailscale/wireguard-go/conn"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
 )
 
 type peerDatagram struct {

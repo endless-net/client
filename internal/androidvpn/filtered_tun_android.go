@@ -4,7 +4,7 @@ import (
 	"sync"
 
 	"github.com/endless-net/client/internal/connectivity"
-	"github.com/tailscale/wireguard-go/tun"
+	"github.com/endless-net/tunnel-go/wireguard/tun"
 )
 
 // FilteredTunnel applies the Android userspace permissions at the OS boundary.

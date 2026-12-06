@@ -13,8 +13,8 @@ import (
 	"time"
 
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
-	"github.com/tailscale/wireguard-go/conn"
-	"github.com/tailscale/wireguard-go/device"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
+	"github.com/endless-net/tunnel-go/wireguard/device"
 )
 
 var ErrDirectPath = errors.New("direct path not confirmed")

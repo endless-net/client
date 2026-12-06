@@ -57,9 +57,9 @@ jobs:
           app-id: ${{ vars.FIRST_PARTY_API_APP_ID }}
           private-key: ${{ secrets.FIRST_PARTY_API_APP_PRIVATE_KEY }}
           owner: endless-net
-          repositories: billing,coordinator,identity,signing,client,relay,management
+          repositories: billing,coordinator,identity,signing,client,relay,management,tunnel-go
           permission-contents: read
-      - name: Fetch pinned producer APIs with protected read-only access
+      - name: Fetch pinned producer APIs and tunnel-go with protected read-only access
         if: ${{ !startsWith(github.ref, 'refs/tags/api/') }}
         env:
           ENDLESSNET_API_READ_TOKEN: ${{ steps.api-token.outputs.token }}

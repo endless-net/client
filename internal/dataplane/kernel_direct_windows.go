@@ -11,7 +11,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var platformDirectPreparer kernelPreparer = prepareWindowsDirect
+// Production candidates use software ports on the session's existing Wintun.
+// The native preparer below remains available to the isolated driver tests.
+var platformDirectPreparer kernelPreparer
 
 // The candidate owns the routed probe interface and both encrypted socket
 // directions. Installing an application route requires a separate grant.

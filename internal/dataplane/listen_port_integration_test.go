@@ -7,7 +7,7 @@ import (
 	"net"
 	"testing"
 
-	"github.com/tailscale/wireguard-go/conn"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
 )
 
 // Actual UDP bind failure with an inert TUN and no peers. It creates no native

@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/endless-net/client/internal/connectivity"
-	"github.com/tailscale/wireguard-go/conn"
-	"github.com/tailscale/wireguard-go/tun"
+	"github.com/endless-net/tunnel-go/wireguard/conn"
+	"github.com/endless-net/tunnel-go/wireguard/tun"
 )
 
 type packetPermission struct {

@@ -1,6 +1,6 @@
 package dataplane
 
-import awgconn "github.com/amnezia-vpn/amneziawg-go/v3/conn"
+import awgconn "github.com/endless-net/tunnel-go/amneziawg/conn"
 
 // candidateBind's receive callback has already checked the signed endpoint,
 // clock, permission and probe budget for each non-empty result.

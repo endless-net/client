@@ -67,13 +67,12 @@ func (r runner) checkGo(ctx context.Context, where, config string, goOnly bool) 
 		}
 	}
 	if where == r.root {
+		if _, err := r.tunnelSource(ctx, metadata); err != nil {
+			return err
+		}
 		if err := r.verifyClientContract(ctx); err != nil {
 			return err
 		}
-	}
-	pins, err := r.verifyCrypto(ctx, where, metadata, true)
-	if err != nil {
-		return err
 	}
 	if !goOnly {
 		output, err := r.run(ctx, where, env, "goimports", "-l", ".")
@@ -97,9 +96,6 @@ func (r runner) checkGo(ctx context.Context, where, config string, goOnly bool) 
 			return err
 		}
 		fmt.Print(string(output))
-	}
-	if len(pins) > 0 {
-		return r.auditCrypto(ctx, where, pins)
 	}
 	return nil
 }
