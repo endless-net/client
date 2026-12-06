@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -22,28 +24,93 @@ import (
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	wire "github.com/endless-net/coordinator/api/publicquery/v1"
 	"github.com/endless-net/coordinator/api/publicquery/v1/publicqueryv1connect"
+	"go.opentelemetry.io/otel/trace"
 )
 
 var (
 	ErrUnavailable       = errors.New("connectivity control plane unavailable")
 	ErrStreamInterrupted = errors.New("recoverable interruption of an open map stream")
+	ErrMapStreamRead     = fmt.Errorf("%w: interrupted map frame read", ErrUnavailable)
+	ErrMapFrame          = fmt.Errorf("%w: invalid map stream frame", ErrMap)
 	ErrProtocol          = errors.New("connectivity protocol or configuration rejected")
 	ErrDenied            = errors.New("connectivity access denied")
 	ErrRevoked           = errors.New("connectivity access explicitly revoked")
 	ErrEndpointUncertain = errors.New("endpoint announcement outcome uncertain")
 )
 
-// MapStreamFailure contains only locally classified diagnostics and numeric revisions.
+// MapStreamFailure carries bounded diagnostics for the failed RPC or record.
 type MapStreamFailure struct {
-	cause                          error
-	Step, RPCCode                  string
-	FullSnapshot                   bool
-	RequestRevision, EventRevision uint64
-	Records                        int
+	cause                                     error
+	Step, RPCCode, FrameKind, BodyReadOutcome string
+	FullSnapshot                              bool
+	RequestRevision, FloorRevision            uint64
+	PreviousRevision, EventRevision           uint64
+	FrameFromRevision                         *uint64
+	Records                                   int
+	ReceiveBytes                              int64
+	HTTPSpan                                  trace.SpanContext
 }
 
 func (e *MapStreamFailure) Error() string { return e.cause.Error() }
 func (e *MapStreamFailure) Unwrap() error { return e.cause }
+
+// Connect uses InvalidArgument both for incomplete frames and for malformed
+// protobuf. Preserve the underlying response read outcome without inspecting
+// error strings or changing the framing used by the generated client.
+type mapStreamHTTPClient struct {
+	connect.HTTPClient
+	body *mapStreamBody
+	span trace.SpanContext
+}
+
+func (c *mapStreamHTTPClient) Do(req *http.Request) (*http.Response, error) {
+	req = req.WithContext(control.WithHTTPSpanObserver(req.Context(), func(sc trace.SpanContext) { c.span = sc }))
+	resp, err := c.HTTPClient.Do(req)
+	if err == nil && resp.Body != nil {
+		c.body = &mapStreamBody{ReadCloser: resp.Body}
+		resp.Body = c.body
+	}
+	return resp, err
+}
+
+type mapStreamBody struct {
+	io.ReadCloser
+	pending error
+	readErr error
+	bytes   int64
+}
+
+func (b *mapStreamBody) Read(p []byte) (int, error) {
+	if b.pending != nil {
+		err := b.pending
+		b.pending = nil
+		b.readErr = err
+		return 0, err
+	}
+	n, err := b.ReadCloser.Read(p)
+	b.bytes += int64(n)
+	if n > 0 && err != nil {
+		// If the last bytes complete the frame, its decoding result must
+		// stand on its own. Hand the read error to Connect on its next read.
+		b.pending = err
+		return n, nil
+	}
+	b.readErr = err
+	return n, err
+}
+
+func (b *mapStreamBody) outcome() string {
+	switch {
+	case b.readErr == nil:
+		return ""
+	case errors.Is(b.readErr, io.ErrUnexpectedEOF):
+		return "unexpected_eof"
+	case errors.Is(b.readErr, io.EOF):
+		return "eof"
+	default:
+		return "read_error"
+	}
+}
 
 type EndpointFailure struct {
 	cause         error
@@ -284,6 +351,9 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 	if v == nil || receive == nil {
 		return ErrConfig
 	}
+	if v.floor != nil {
+		detail.FloorRevision = v.floor.Revision.Network
+	}
 	cursor, err := v.previous(previous)
 	if err != nil {
 		return err
@@ -328,7 +398,9 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 	headerTimer := time.AfterFunc(t.config.CallTimeout, func() { abort(ErrUnavailable) })
 	defer headerTimer.Stop()
 	detail.Step = "open_rpc"
-	stream, err := t.client(t.streams, v.origin).WatchMaps(ctx, request)
+	httpClient := &mapStreamHTTPClient{HTTPClient: t.streams}
+	stream, err := t.client(httpClient, v.origin).WatchMaps(ctx, request)
+	detail.HTTPSpan = httpClient.span
 	if err != nil {
 		if ctx.Err() != nil {
 			return streamContextError(ctx)
@@ -360,9 +432,22 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		}
 		timer := time.AfterFunc(t.config.ReadIdleTimeout, func() { abort(ErrUnavailable) })
 		detail.Step = "receive_rpc"
+		detail.FrameKind, detail.FrameFromRevision = "", nil
+		var before int64
+		if httpClient.body != nil {
+			httpClient.body.readErr = nil
+			before = httpClient.body.bytes
+		}
+		if cursor != nil {
+			detail.PreviousRevision = cursor.Revision.Network
+		}
 		hasMessage := stream.Receive()
 		timer.Stop()
 		headerTimer.Stop()
+		if httpClient.body != nil {
+			detail.ReceiveBytes = httpClient.body.bytes - before
+			detail.BodyReadOutcome = httpClient.body.outcome()
+		}
 		if ctx.Err() != nil {
 			return streamContextError(ctx)
 		}
@@ -372,7 +457,14 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 			} else {
 				detail.RPCCode = "eof"
 			}
-			err := connectivityCallError(stream.Err(), false)
+			rpcErr := stream.Err()
+			err := connectivityCallError(rpcErr, false)
+			if errors.Is(err, ErrMap) && connect.CodeOf(rpcErr) == connect.CodeInvalidArgument && !connect.IsWireError(rpcErr) {
+				err = ErrMapFrame
+				if detail.BodyReadOutcome != "" {
+					err = ErrMapStreamRead
+				}
+			}
 			// A transport interruption ends the reader. An authenticated map already
 			// admitted by the native applier retains its own deadline and source fence.
 			if receivedMap && (errors.Is(err, ErrControlConflict) || errors.Is(err, ErrUnavailable)) {
@@ -383,7 +475,12 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		detail.Records++
 		detail.Step = "decode_event"
 		msg := stream.Msg()
+		detail.FrameKind = mapFrameKind(msg)
+		if from := msg.GetFrom(); from != nil {
+			detail.FrameFromRevision = new(from.GetNetwork())
+		}
 		if msg.GetRelayAccess() != nil || msg.GetAccessBlocked() != nil {
+			detail.Step = "verify_relay_access"
 			if !receivedMap && msg.GetAccessBlocked() == nil {
 				return ErrProtocol
 			}
@@ -393,6 +490,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 			continue
 		}
 		if signal := msg.GetDirectSignal(); signal != nil {
+			detail.Step = "verify_direct_signal"
 			if !receivedMap || msg.TimeProof != nil || msg.From == nil || control.MapRevision(msg.From) != candidateBase.Cursor().Revision {
 				return ErrMapEvent
 			}
@@ -407,6 +505,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 			continue
 		}
 		if frame := msg.GetPairCandidates(); frame != nil {
+			detail.Step = "verify_pair_candidates"
 			if !receivedMap || msg.TimeProof != nil || msg.From == nil || !pathID(msg.EventId) || control.MapRevision(msg.From) != candidateBase.Cursor().Revision {
 				return ErrMapEvent
 			}
@@ -417,6 +516,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 			if err != nil {
 				return err
 			}
+			detail.Step = "apply_pair_candidates"
 			if err := receive(ctx, next); err != nil {
 				return err
 			}
@@ -527,12 +627,33 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 	}
 }
 
+func mapFrameKind(msg *wire.WatchMapsResponse) string {
+	switch msg.GetUpdate().(type) {
+	case *wire.WatchMapsResponse_Snapshot:
+		return "snapshot"
+	case *wire.WatchMapsResponse_Resync:
+		return "resync"
+	case *wire.WatchMapsResponse_Heartbeat:
+		return "heartbeat"
+	case *wire.WatchMapsResponse_RelayAccess:
+		return "relay_access"
+	case *wire.WatchMapsResponse_AccessBlocked:
+		return "access_blocked"
+	case *wire.WatchMapsResponse_DirectSignal:
+		return "direct_signal"
+	case *wire.WatchMapsResponse_PairCandidates:
+		return "pair_candidates"
+	default:
+		return "unknown"
+	}
+}
+
 // A server clock can be slightly ahead without granting authority yet. Wait
 // within the existing call budget, then run the unchanged verifier against the
 // actual clock. Untrusted timestamps never reach receive or extend a deadline.
 func (t *Transport) waitSnapshotIssuedAt(ctx context.Context, v *Verifier, event coordinator.MapStreamEvent) error {
 	if event.TimeProof != nil {
-		return ErrMap
+		return ErrMapTimeProof
 	}
 	if event.Type != "snapshot" && event.Type != "resync" || event.Snapshot == nil || event.Snapshot.MapSignature == nil {
 		return nil // The verifier owns malformed records and other event types.
@@ -542,7 +663,7 @@ func (t *Transport) waitSnapshotIssuedAt(ctx context.Context, v *Verifier, event
 		return nil
 	}
 	if delay > t.config.CallTimeout {
-		return ErrMap
+		return ErrMapNotYetValid
 	}
 	timer := time.NewTimer(delay)
 	defer timer.Stop()

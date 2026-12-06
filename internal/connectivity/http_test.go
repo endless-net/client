@@ -21,15 +21,18 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"testing/synctest"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/state"
 	"github.com/endless-net/client/internal/testwire"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	wire "github.com/endless-net/coordinator/api/publicquery/v1"
 	"github.com/endless-net/coordinator/api/publicquery/v1/publicqueryv1connect"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -198,6 +201,81 @@ func TestFullStreamReplayWaitsForNewMapWithoutRenewing(t *testing.T) {
 	}
 }
 
+func TestWatchReconnectAfterPartialFrame(t *testing.T) {
+	for _, cut := range []struct {
+		name string
+		size int
+	}{{"prefix", 2}, {"payload", 6}} {
+		t.Run(cut.name, func(t *testing.T) {
+			f := newMapFixture(t)
+			v, err := NewVerifier(f.profile, f.config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			initial := f.sign(t, nil, f.now)
+			sc := trace.NewSpanContext(trace.SpanContextConfig{TraceID: trace.TraceID{1}, SpanID: trace.SpanID{2}})
+			var cursor state.MapCursor
+			var firstNonce string
+			calls := 0
+			tr := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
+				calls++
+				control.ObserveHTTPSpan(trace.ContextWithSpanContext(r.Context(), sc))
+				assertNodeRequest(t, r, f)
+				req := watchRequest(t, r)
+				if req.Cursor != nil {
+					t.Fatal("full snapshot request sent a cursor")
+				}
+				if calls == 1 {
+					firstNonce = req.Nonce
+					opening := fixtureFrames(t, f.openingRecord(t, initial, req.Nonce))
+					next := fixtureFrames(t, initial)
+					return testwire.StreamResponse(r, io.NopCloser(bytes.NewReader(append(opening, next[:cut.size]...)))), nil
+				}
+				if calls != 2 || req.Nonce == firstNonce {
+					t.Fatal("recovery did not open a new stream with a fresh challenge")
+				}
+				fresh := f.sign(t, nil, f.now)
+				return testwire.StreamResponse(r, io.NopCloser(bytes.NewReader(fixtureFrames(t, f.openingRecord(t, fresh, req.Nonce))))), nil
+			})
+			err = tr.StreamSnapshot(t.Context(), v, nil, func(_ context.Context, m Map) error {
+				if cursor.Revision.Network != 0 {
+					t.Fatal("applied an incomplete frame")
+				}
+				cursor = m.Cursor()
+				return nil
+			})
+			var interrupted *MapStreamFailure
+			if !errors.Is(err, ErrUnavailable) || !errors.As(err, &interrupted) || interrupted.Records != 1 || cursor.Revision.Network == 0 {
+				t.Fatalf("partial frame after a valid map must allow recovery: %v", err)
+			}
+			if interrupted.HTTPSpan.TraceID() != sc.TraceID() || interrupted.HTTPSpan.SpanID() != sc.SpanID() ||
+				interrupted.ReceiveBytes != int64(cut.size) ||
+				interrupted.BodyReadOutcome != "eof" || interrupted.PreviousRevision != cursor.Revision.Network || interrupted.FrameKind != "" {
+				t.Fatal("missing or misleading diagnostics for interrupted receive")
+			}
+
+			// A new snapshot at the same revision must still meet the durable floor.
+			f.profile.Connection.MapCursor = &cursor
+			v, err = NewVerifier(f.profile, f.config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.now = f.now.Add(time.Second)
+			applied := errors.New("fresh map reached apply")
+			err = tr.StreamSnapshot(t.Context(), v, &cursor, func(_ context.Context, m Map) error {
+				fresh := m.Cursor()
+				if fresh.Revision != cursor.Revision || !fresh.IssuedAt.After(cursor.IssuedAt) || fresh.PayloadHash == cursor.PayloadHash {
+					t.Fatal("recovery did not verify a freshly signed map")
+				}
+				return applied
+			})
+			if !errors.Is(err, applied) || calls != 2 {
+				t.Fatalf("registered device did not recover: %v", err)
+			}
+		})
+	}
+}
+
 func TestTransportResumesExactUint64CursorAndClosesOnCancellation(t *testing.T) {
 	f := newMapFixture(t)
 	v, err := NewVerifier(f.profile, f.config)
@@ -357,7 +435,7 @@ func TestWatchHonorsIdleAndParentDeadline(t *testing.T) {
 }
 
 func TestTransportRejectsBadStreamsAndBoundsIdleRecordsAndCapacity(t *testing.T) {
-	for _, name := range []string{"media", "oversize", "truncated", "denied", "outage", "records", "capacity", "idle", "header-timeout"} {
+	for _, name := range []string{"media", "oversize", "truncated", "malformed", "wire-invalid", "denied", "outage", "records", "capacity", "idle", "header-timeout"} {
 		t.Run(name, func(t *testing.T) {
 			f := newMapFixture(t)
 			v, err := NewVerifier(f.profile, f.config)
@@ -386,6 +464,13 @@ func TestTransportRejectsBadStreamsAndBoundsIdleRecordsAndCapacity(t *testing.T)
 					response.Body = io.NopCloser(io.MultiReader(bytes.NewReader(prefix), strings.NewReader(strings.Repeat("x", 65537))))
 				case "truncated":
 					response.Body = io.NopCloser(bytes.NewReader(frame[:len(frame)-1]))
+				case "malformed":
+					// The body returned all bytes of an invalid protobuf frame.
+					// EOF delivered with the final bytes does not make it retryable.
+					response.Body = io.NopCloser(iotest.DataErrReader(bytes.NewReader([]byte{0, 0, 0, 0, 1, 0xff})))
+				case "wire-invalid":
+					end := `{"error":{"code":"invalid_argument","message":"secret-network-diagnostic"}}`
+					response.Body = io.NopCloser(io.MultiReader(bytes.NewReader([]byte{2, 0, 0, 0, byte(len(end))}), strings.NewReader(end)))
 				case "denied":
 					response.StatusCode = http.StatusForbidden
 					response.Header.Set("Content-Type", "application/json")
@@ -419,6 +504,15 @@ func TestTransportRejectsBadStreamsAndBoundsIdleRecordsAndCapacity(t *testing.T)
 			}
 			if name == "media" || name == "outage" || name == "records" || name == "capacity" || name == "idle" || name == "header-timeout" {
 				want = ErrUnavailable
+			}
+			if name == "truncated" {
+				want = ErrMapStreamRead
+			}
+			if name == "malformed" {
+				want = ErrMapFrame
+			}
+			if name == "wire-invalid" {
+				want = ErrProtocol
 			}
 			wantReceived := 0
 			if name == "records" {

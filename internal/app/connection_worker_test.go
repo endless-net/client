@@ -855,9 +855,11 @@ func TestPermanentConnectionFailuresSurviveWorkerWithoutRetry(t *testing.T) {
 func TestMapFailureDiagnosticsKeepTerminalDisposition(t *testing.T) {
 	for err, code := range map[error]string{
 		connectivity.ErrMap:            "map_rejected",
+		connectivity.ErrMapFrame:       "map_frame_invalid",
 		connectivity.ErrStale:          "map_stale",
 		connectivity.ErrMapEvent:       "map_event_invalid",
 		connectivity.ErrMapEnvelope:    "map_envelope_invalid",
+		connectivity.ErrMapTimeProof:   "map_time_proof_invalid",
 		connectivity.ErrMapNotYetValid: "map_issue_time_future",
 
 		connectivity.ErrMapRelay:   "map_relay_invalid",
@@ -869,6 +871,14 @@ func TestMapFailureDiagnosticsKeepTerminalDisposition(t *testing.T) {
 		if connectionOperationError(err) != connectivity.FailureMap || transientMapError(err) {
 			t.Errorf("map rejection lost its terminal disposition: %v", err)
 		}
+	}
+	err := connectivity.ErrMapStreamRead
+	if connectionFailureCode(err) != "map_stream_interrupted" || !transientMapError(err) {
+		t.Fatal("interrupted frame must remain a recoverable control failure")
+	}
+	err = connectivity.ErrMapSigningKey
+	if connectionFailureCode(err) != "map_signing_key_untrusted" || connectionOperationError(err) != connectivity.FailureTrust || transientMapError(err) {
+		t.Fatal("untrusted signing key must remain a terminal trust failure")
 	}
 }
 

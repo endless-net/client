@@ -11,6 +11,7 @@ import (
 
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/dataplane"
+	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/sys/windows"
 )
 
@@ -38,6 +39,34 @@ func TestNativeConnectionFailuresKeepSafeActionableCategory(t *testing.T) {
 		if got != tc.want || strings.Contains(got.Error(), "synthetic-secret") || connectionOperationError(got) != tc.want {
 			t.Fatal("classification or sanitization lost through worker", got)
 		}
+	}
+}
+
+func TestWindowsMapFailureLogsSafeCorrelation(t *testing.T) {
+	signals, _, logs, _ := requestSignals(t)
+	sc := trace.NewSpanContext(trace.SpanContextConfig{TraceID: trace.TraceID{1}, SpanID: trace.SpanID{2}})
+	detail := &connectivity.MapStreamFailure{
+		Step: "verify_event", FullSnapshot: true, FloorRevision: 40, PreviousRevision: 42, EventRevision: 41,
+		FrameKind: "resync", FrameFromRevision: new(uint64(42)), ReceiveBytes: 120, HTTPSpan: sc,
+	}
+	signals.windowsNetworkFailure(141, "map_stream_ended", errors.Join(detail, connectivity.ErrMapEnvelope, errors.New("synthetic-secret")))
+	var record map[string]any
+	if err := json.Unmarshal(logs.Bytes(), &record); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]any{
+		"trace_id": sc.TraceID().String(), "span_id": sc.SpanID().String(),
+		"error_code": "map_envelope_invalid",
+		"map_step":   "verify_event", "map_frame_kind": "resync", "map_frame_from_revision": float64(42),
+		"map_floor_revision": float64(40), "map_previous_revision": float64(42),
+		"last_event_revision": float64(41), "map_receive_bytes": float64(120),
+	} {
+		if got := record[key]; got != want {
+			t.Errorf("%s = %v, want %v", key, got, want)
+		}
+	}
+	if strings.Contains(logs.String(), "synthetic-secret") {
+		t.Fatal("logged raw error")
 	}
 }
 

@@ -91,12 +91,20 @@ func connectionFailureCode(err error) string {
 		return "map_content_conflict"
 	case errors.Is(err, connectivity.ErrControlConflict):
 		return "control_conflict"
+	case errors.Is(err, connectivity.ErrMapStreamRead):
+		return "map_stream_interrupted"
+	case errors.Is(err, connectivity.ErrMapFrame):
+		return "map_frame_invalid"
 	case errors.Is(err, connectivity.ErrStale):
 		return "map_stale"
 	case errors.Is(err, connectivity.ErrMapEvent):
 		return "map_event_invalid"
 	case errors.Is(err, connectivity.ErrMapNotYetValid):
 		return "map_issue_time_future"
+	case errors.Is(err, connectivity.ErrMapTimeProof):
+		return "map_time_proof_invalid"
+	case errors.Is(err, connectivity.ErrMapSigningKey):
+		return "map_signing_key_untrusted"
 	case errors.Is(err, connectivity.ErrMapEnvelope):
 		return "map_envelope_invalid"
 	case errors.Is(err, connectivity.ErrMapRelay):
@@ -161,6 +169,27 @@ func mapFailureFields(fields []any, err error) []any {
 		return fields
 	}
 	fields = append(fields, "rpc", "WatchMaps", "map_step", d.Step, "full_snapshot", d.FullSnapshot, "requested_revision", d.RequestRevision, "received_records", d.Records, "last_event_revision", d.EventRevision)
+	if d.HTTPSpan.IsValid() {
+		fields = append(fields, "trace_id", d.HTTPSpan.TraceID().String(), "span_id", d.HTTPSpan.SpanID().String())
+	}
+	if d.FloorRevision != 0 {
+		fields = append(fields, "map_floor_revision", d.FloorRevision)
+	}
+	if d.PreviousRevision != 0 {
+		fields = append(fields, "map_previous_revision", d.PreviousRevision)
+	}
+	if d.FrameKind != "" {
+		fields = append(fields, "map_frame_kind", d.FrameKind)
+	}
+	if d.FrameFromRevision != nil {
+		fields = append(fields, "map_frame_from_revision", *d.FrameFromRevision)
+	}
+	if d.BodyReadOutcome != "" {
+		fields = append(fields, "map_body_end", d.BodyReadOutcome)
+	}
+	if d.ReceiveBytes != 0 {
+		fields = append(fields, "map_receive_bytes", d.ReceiveBytes)
+	}
 	if d.RPCCode != "" {
 		fields = append(fields, "rpc_code", d.RPCCode)
 	}

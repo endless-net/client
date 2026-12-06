@@ -66,11 +66,16 @@ func requestSignals(t *testing.T) (*Signals, *tracetest.SpanRecorder, *bytes.Buf
 func TestHTTPPropagationWaitsForBodyAndPreservesOriginalRequest(t *testing.T) {
 	s, recorder, logs, reader := requestSignals(t)
 	ctx, parent := s.tracer.Start(context.Background(), "parent")
+	var observed trace.SpanContext
+	ctx = control.WithHTTPSpanObserver(ctx, func(sc trace.SpanContext) { observed = sc })
 	transport, err := s.HTTPTransport(roundTrip(func(r *http.Request) (*http.Response, error) {
 		remote := (propagation.TraceContext{}).Extract(context.Background(), propagation.HeaderCarrier(r.Header))
 		sc := trace.SpanContextFromContext(remote)
 		if !sc.IsRemote() || sc.TraceID() != parent.SpanContext().TraceID() {
 			t.Fatal("HTTP trace not propagated")
+		}
+		if observed.TraceID() != sc.TraceID() || observed.SpanID() != sc.SpanID() {
+			t.Fatal("diagnostic IDs do not match traceparent on the wire")
 		}
 		if r.Header.Get("Authorization") != "Bearer synthetic-secret" || r.Header.Get("Baggage") != "" {
 			t.Fatal("credential altered or baggage propagated")

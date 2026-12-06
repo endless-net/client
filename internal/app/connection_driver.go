@@ -684,6 +684,7 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 				if started {
 					err := native.Refresh(frame.ctx, frame.value)
 					if err != nil {
+						d.reportNativeFailure("apply_pair_candidates", err)
 						return err
 					}
 				}
@@ -765,6 +766,7 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 					replaceNative()
 					continue
 				}
+				d.reportNativeFailure("apply_map", err)
 				return nativeConnectionFailure(err, connectivity.FailureApply)
 			}
 			if !started {
@@ -783,6 +785,7 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 				}
 				if err != nil {
 					d.observeDNS(native, frame.value, err)
+					d.reportNativeFailure("check_map_ready", err)
 					return nativeConnectionFailure(err, connectivity.FailureApply)
 				}
 				waitingForReady = nil

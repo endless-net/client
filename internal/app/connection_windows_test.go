@@ -309,7 +309,6 @@ type connectionBackendFixture struct {
 	loseSecond   bool
 	lost         bool
 	patches      chan uint64
-	streamBody   *connectionStreamBody
 	afterACK     func(coordinator.UpdateNodeEndpointResponse)
 }
 
@@ -457,7 +456,6 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 		}
 		stream := &connectionStreamBody{updates: fixture.updates, trailer: fixture.trailer, data: bytes.NewReader(body), closed: make(chan struct{}), ctx: request.Context()}
 		fixture.mu.Lock()
-		fixture.streamBody = stream
 		fixture.nextMap = func() ([]byte, error) { return signedFrame(false) }
 		fixture.mu.Unlock()
 		return testwire.StreamResponse(request, stream), nil
@@ -692,8 +690,9 @@ func TestWindowsConnectionDriverRenewalReplaysLostACKWithoutNewGeneration(t *tes
 	}
 }
 
-func TestWindowsConnectionDriverReconnectsWithFullSnapshotWithoutResettingCursor(t *testing.T) {
+func TestWindowsConnectionDriverReconnectsAfterPartialFrameWithoutResettingCursor(t *testing.T) {
 	f := newConnectionBackendFixture(t)
+	f.trailer = make(chan []byte, 1)
 	owner, err := f.factory.newOwner(context.Background(), workerProfile, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -707,12 +706,8 @@ func TestWindowsConnectionDriverReconnectsWithFullSnapshotWithoutResettingCursor
 	if err := d.Connect(backendOperation(t, f), false); err != nil {
 		t.Fatal(err)
 	}
-	f.mu.Lock()
-	body := f.streamBody
-	f.mu.Unlock()
-	if err := body.Close(); err != nil {
-		t.Fatal(err)
-	}
+	// The stream ends after the prefix and just one byte of the next frame.
+	f.trailer <- []byte{0, 0, 0, 0, 8, 0}
 	ctx := workerCallContext(t)
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()

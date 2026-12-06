@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/endless-net/billing/api/public/v1/billingpublicapiconnect"
+	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/coordinator/api/public/v1/publicv1connect"
 	"github.com/endless-net/coordinator/api/publicquery/v1/publicqueryv1connect"
 	"github.com/endless-net/identity/api/session/v1/sessionv1connect"
@@ -216,6 +217,7 @@ func (t *observedHTTP) RoundTrip(request *http.Request) (*http.Response, error) 
 	}
 	if !t.metricsExport {
 		(propagation.TraceContext{}).Inject(ctx, propagation.HeaderCarrier(outgoing.Header))
+		control.ObserveHTTPSpan(ctx)
 	}
 	started := time.Now()
 	response, err := t.base.RoundTrip(outgoing)

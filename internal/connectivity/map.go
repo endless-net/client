@@ -31,10 +31,12 @@ var (
 	ErrMap                 = errors.New("invalid current network map")
 	ErrMapEvent            = fmt.Errorf("%w: stream event", ErrMap)
 	ErrMapEnvelope         = fmt.Errorf("%w: signed envelope", ErrMap)
+	ErrMapTimeProof        = fmt.Errorf("%w: map time proof", ErrMapEnvelope)
 	ErrMapNotYetValid      = fmt.Errorf("%w: future issue time", ErrMapEnvelope)
 	ErrMapRelay            = fmt.Errorf("%w: relay configuration", ErrMap)
 	ErrMapProfile          = fmt.Errorf("%w: network or peer configuration", ErrMap)
 	ErrTrust               = errors.New("current connectivity trust unavailable")
+	ErrMapSigningKey       = fmt.Errorf("%w: current map signing key", ErrTrust)
 	ErrMapRevisionRollback = fmt.Errorf("%w: map_revision_rollback", ErrStale)
 	ErrMapIssueRollback    = fmt.Errorf("%w: map_issue_time_rollback", ErrStale)
 	ErrMapContentConflict  = fmt.Errorf("%w: map_content_conflict", ErrStale)
@@ -298,7 +300,7 @@ func (v *Verifier) verify(parent context.Context, raw []byte, previous *state.Ma
 	}
 	event, err := coordinator.DecodeMapStreamEvent(raw, v.config.MaxBytes)
 	if err != nil {
-		return empty, ErrMap
+		return empty, ErrMapEvent
 	}
 	return v.verifyEvent(parent, event, previous, full, challenge)
 }
@@ -318,11 +320,11 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 		return empty, err
 	}
 	if (challenge == nil) != (event.TimeProof == nil) {
-		return empty, ErrMap
+		return empty, ErrMapTimeProof
 	}
 	if event.Type == "heartbeat" || event.Type == "checkpoint" {
 		if previous == nil || event.From != previous.Revision || event.To != previous.Revision {
-			return empty, ErrMap
+			return empty, ErrMapEvent
 		}
 		return empty, ErrNoMap
 	}
@@ -331,7 +333,7 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 	}
 	value := event.Snapshot
 	if value == nil || value.MapSignature == nil || event.ResultSignature == nil || !sameSignature(value.MapSignature, event.ResultSignature) || event.To != value.Revision || value.Revision.Network == 0 || value.Revision.Global != 0 || value.Network.Revision != value.Revision.Network || value.RegistrationBinding != "" {
-		return empty, ErrMap
+		return empty, ErrMapEnvelope
 	}
 	trust, err := v.currentTrust(parent)
 	if err != nil {
@@ -348,17 +350,17 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 	sig := value.MapSignature
 	key, err := signing.ResolveBootstrapKey(trust.TrustBundle, sig.KeyID, now)
 	if err != nil || key.NotBefore != nil && sig.IssuedAt.Before(*key.NotBefore) || key.NotAfter != nil && !sig.IssuedAt.Before(*key.NotAfter) {
-		return empty, ErrTrust
+		return empty, ErrMapSigningKey
 	}
 	public, err := base64.RawURLEncoding.Strict().DecodeString(key.PublicKey)
 	if err != nil {
-		return empty, ErrMap
+		return empty, ErrMapSigningKey
 	}
 	start, end := now, now
 	var timeProof mapTimeAuthority
 	if challenge != nil {
 		if coordinator.VerifyMapTimeProof(*event.TimeProof, *sig, challenge.nonce, ed25519.PublicKey(public)) != nil {
-			return empty, ErrMap
+			return empty, ErrMapTimeProof
 		}
 		timeProof = mapTimeAuthority{serverTime: event.TimeProof.ServerTime, sent: challenge.sent}
 		start = timeProof.serverTime
@@ -419,9 +421,11 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 		if err != nil {
 			return empty, err
 		}
-		if trust.rootVerified && !trust.announcement.VerifiedAt(end) ||
-			!keyCurrentAt(key, end) {
+		if trust.rootVerified && !trust.announcement.VerifiedAt(end) {
 			return empty, ErrTrust
+		}
+		if !keyCurrentAt(key, end) {
+			return empty, ErrMapSigningKey
 		}
 	}
 	if parent.Err() != nil {
