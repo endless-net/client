@@ -299,6 +299,20 @@ message PathCandidate {
   uint32 consecutive_failures = 10;
   string reason_key = 11;
   string tier = 12;
+  // Completed authenticated health checks of the currently selected path.
+  // Absence means no checks have completed in this path-selection window.
+  PathProbeStatistics probe_statistics = 13;
+}
+
+// Round-trip check outcomes, not loss counters for all application datagrams.
+// One unpredictable challenge nonce is one check; retransmissions of that nonce
+// are not extra checks. Local suppression, cancellation and send failures are
+// excluded. Changing the selected path, endpoint or cipher starts a new window.
+message PathProbeStatistics {
+  uint64 completed = 1;
+  uint64 timed_out = 2;
+  google.protobuf.Timestamp started_at = 3;
+  google.protobuf.Timestamp measured_at = 4;
 }
 
 message Peer {

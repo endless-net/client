@@ -1047,6 +1047,14 @@ const PathCandidate$json = {
     },
     {'1': 'reason_key', '3': 11, '4': 1, '5': 9, '10': 'reasonKey'},
     {'1': 'tier', '3': 12, '4': 1, '5': 9, '10': 'tier'},
+    {
+      '1': 'probe_statistics',
+      '3': 13,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.PathProbeStatistics',
+      '10': 'probeStatistics'
+    },
   ],
 };
 
@@ -1060,7 +1068,41 @@ final $typed_data.Uint8List pathCandidateDescriptor = $convert.base64Decode(
     'gLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFIJY2hlY2tlZEF0EkYKEWxhc3RfcmVhY2hh'
     'YmxlX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFIPbGFzdFJlYWNoYWJsZU'
     'F0EjEKFGNvbnNlY3V0aXZlX2ZhaWx1cmVzGAogASgNUhNjb25zZWN1dGl2ZUZhaWx1cmVzEh0K'
-    'CnJlYXNvbl9rZXkYCyABKAlSCXJlYXNvbktleRISCgR0aWVyGAwgASgJUgR0aWVy');
+    'CnJlYXNvbl9rZXkYCyABKAlSCXJlYXNvbktleRISCgR0aWVyGAwgASgJUgR0aWVyEkkKEHByb2'
+    'JlX3N0YXRpc3RpY3MYDSABKAsyHi5jbGllbnQudjAuUGF0aFByb2JlU3RhdGlzdGljc1IPcHJv'
+    'YmVTdGF0aXN0aWNz');
+
+@$core.Deprecated('Use pathProbeStatisticsDescriptor instead')
+const PathProbeStatistics$json = {
+  '1': 'PathProbeStatistics',
+  '2': [
+    {'1': 'completed', '3': 1, '4': 1, '5': 4, '10': 'completed'},
+    {'1': 'timed_out', '3': 2, '4': 1, '5': 4, '10': 'timedOut'},
+    {
+      '1': 'started_at',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.google.protobuf.Timestamp',
+      '10': 'startedAt'
+    },
+    {
+      '1': 'measured_at',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.google.protobuf.Timestamp',
+      '10': 'measuredAt'
+    },
+  ],
+};
+
+/// Descriptor for `PathProbeStatistics`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List pathProbeStatisticsDescriptor = $convert.base64Decode(
+    'ChNQYXRoUHJvYmVTdGF0aXN0aWNzEhwKCWNvbXBsZXRlZBgBIAEoBFIJY29tcGxldGVkEhsKCX'
+    'RpbWVkX291dBgCIAEoBFIIdGltZWRPdXQSOQoKc3RhcnRlZF9hdBgDIAEoCzIaLmdvb2dsZS5w'
+    'cm90b2J1Zi5UaW1lc3RhbXBSCXN0YXJ0ZWRBdBI7CgttZWFzdXJlZF9hdBgEIAEoCzIaLmdvb2'
+    'dsZS5wcm90b2J1Zi5UaW1lc3RhbXBSCm1lYXN1cmVkQXQ=');
 
 @$core.Deprecated('Use peerDescriptor instead')
 const Peer$json = {

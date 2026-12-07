@@ -204,5 +204,13 @@
     "generated_files": 46,
     "generated_manifest_sha256": "c751f2e23c0e99db9494227824eeab61004b165e79438e0eddc8879ed3a60c16",
     "descriptor_sha256": "27e4a7c692f5cd981592f6856318eef463c264f03e38db552edffc7a2bedd2a1"
+  },
+  "system_007_path_probes": {
+    "scope": "completed authenticated checks and timeouts of the current selected Direct/Relay path; separate from application datagrams and UI ICMP",
+    "target_api_tag": "api/v0.22.0",
+    "runtime_adopted": false,
+    "generated_files": 46,
+    "generated_manifest_sha256": "7962e7f64c23bafb3d9978b57b767a5e8a6c5e4a69814510c3fa1da6caf5c669",
+    "descriptor_sha256": "64ed7b4107cae7341173af3766ef55b3e0ca084378bd6c690861b2c6341ec0c1"
   }
 }

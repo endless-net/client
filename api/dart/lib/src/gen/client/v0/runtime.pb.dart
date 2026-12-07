@@ -1665,6 +1665,7 @@ class PathCandidate extends $pb.GeneratedMessage {
     $core.int? consecutiveFailures,
     $core.String? reasonKey,
     $core.String? tier,
+    PathProbeStatistics? probeStatistics,
   }) {
     final result = create();
     if (kind != null) result.kind = kind;
@@ -1680,6 +1681,7 @@ class PathCandidate extends $pb.GeneratedMessage {
       result.consecutiveFailures = consecutiveFailures;
     if (reasonKey != null) result.reasonKey = reasonKey;
     if (tier != null) result.tier = tier;
+    if (probeStatistics != null) result.probeStatistics = probeStatistics;
     return result;
   }
 
@@ -1714,6 +1716,8 @@ class PathCandidate extends $pb.GeneratedMessage {
         fieldType: $pb.PbFieldType.OU3)
     ..aOS(11, _omitFieldNames ? '' : 'reasonKey')
     ..aOS(12, _omitFieldNames ? '' : 'tier')
+    ..aOM<PathProbeStatistics>(13, _omitFieldNames ? '' : 'probeStatistics',
+        subBuilder: PathProbeStatistics.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1848,6 +1852,123 @@ class PathCandidate extends $pb.GeneratedMessage {
   $core.bool hasTier() => $_has(11);
   @$pb.TagNumber(12)
   void clearTier() => $_clearField(12);
+
+  /// Completed authenticated health checks of the currently selected path.
+  /// Absence means no checks have completed in this path-selection window.
+  @$pb.TagNumber(13)
+  PathProbeStatistics get probeStatistics => $_getN(12);
+  @$pb.TagNumber(13)
+  set probeStatistics(PathProbeStatistics value) => $_setField(13, value);
+  @$pb.TagNumber(13)
+  $core.bool hasProbeStatistics() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearProbeStatistics() => $_clearField(13);
+  @$pb.TagNumber(13)
+  PathProbeStatistics ensureProbeStatistics() => $_ensure(12);
+}
+
+/// Round-trip check outcomes, not loss counters for all application datagrams.
+/// One unpredictable challenge nonce is one check; retransmissions of that nonce
+/// are not extra checks. Local suppression, cancellation and send failures are
+/// excluded. Changing the selected path, endpoint or cipher starts a new window.
+class PathProbeStatistics extends $pb.GeneratedMessage {
+  factory PathProbeStatistics({
+    $fixnum.Int64? completed,
+    $fixnum.Int64? timedOut,
+    $0.Timestamp? startedAt,
+    $0.Timestamp? measuredAt,
+  }) {
+    final result = create();
+    if (completed != null) result.completed = completed;
+    if (timedOut != null) result.timedOut = timedOut;
+    if (startedAt != null) result.startedAt = startedAt;
+    if (measuredAt != null) result.measuredAt = measuredAt;
+    return result;
+  }
+
+  PathProbeStatistics._();
+
+  factory PathProbeStatistics.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory PathProbeStatistics.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PathProbeStatistics',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
+      createEmptyInstance: create)
+    ..a<$fixnum.Int64>(
+        1, _omitFieldNames ? '' : 'completed', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..a<$fixnum.Int64>(
+        2, _omitFieldNames ? '' : 'timedOut', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aOM<$0.Timestamp>(3, _omitFieldNames ? '' : 'startedAt',
+        subBuilder: $0.Timestamp.create)
+    ..aOM<$0.Timestamp>(4, _omitFieldNames ? '' : 'measuredAt',
+        subBuilder: $0.Timestamp.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PathProbeStatistics clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PathProbeStatistics copyWith(void Function(PathProbeStatistics) updates) =>
+      super.copyWith((message) => updates(message as PathProbeStatistics))
+          as PathProbeStatistics;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static PathProbeStatistics create() => PathProbeStatistics._();
+  @$core.override
+  PathProbeStatistics createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static PathProbeStatistics getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PathProbeStatistics>(create);
+  static PathProbeStatistics? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get completed => $_getI64(0);
+  @$pb.TagNumber(1)
+  set completed($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCompleted() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCompleted() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get timedOut => $_getI64(1);
+  @$pb.TagNumber(2)
+  set timedOut($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTimedOut() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTimedOut() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $0.Timestamp get startedAt => $_getN(2);
+  @$pb.TagNumber(3)
+  set startedAt($0.Timestamp value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasStartedAt() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearStartedAt() => $_clearField(3);
+  @$pb.TagNumber(3)
+  $0.Timestamp ensureStartedAt() => $_ensure(2);
+
+  @$pb.TagNumber(4)
+  $0.Timestamp get measuredAt => $_getN(3);
+  @$pb.TagNumber(4)
+  set measuredAt($0.Timestamp value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasMeasuredAt() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearMeasuredAt() => $_clearField(4);
+  @$pb.TagNumber(4)
+  $0.Timestamp ensureMeasuredAt() => $_ensure(3);
 }
 
 class Peer extends $pb.GeneratedMessage {
