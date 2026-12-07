@@ -1239,6 +1239,14 @@ const PeerTransportStatus$json = {
       '6': '.client.v0.DirectAttemptObservation',
       '10': 'directAttempt'
     },
+    {
+      '1': 'selected_candidate',
+      '3': 12,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.PathCandidate',
+      '10': 'selectedCandidate'
+    },
   ],
 };
 
@@ -1254,7 +1262,8 @@ final $typed_data.Uint8List peerTransportStatusDescriptor = $convert.base64Decod
     'Vja2VkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFIJY2hlY2tlZEF0EkAK'
     'Dm5leHRfc2VhcmNoX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFIMbmV4dF'
     'NlYXJjaEF0EkoKDmRpcmVjdF9hdHRlbXB0GAsgASgLMiMuY2xpZW50LnYwLkRpcmVjdEF0dGVt'
-    'cHRPYnNlcnZhdGlvblINZGlyZWN0QXR0ZW1wdA==');
+    'cHRPYnNlcnZhdGlvblINZGlyZWN0QXR0ZW1wdBJHChJzZWxlY3RlZF9jYW5kaWRhdGUYDCABKA'
+    'syGC5jbGllbnQudjAuUGF0aENhbmRpZGF0ZVIRc2VsZWN0ZWRDYW5kaWRhdGU=');
 
 @$core.Deprecated('Use directAttemptObservationDescriptor instead')
 const DirectAttemptObservation$json = {

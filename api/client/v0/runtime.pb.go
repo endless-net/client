@@ -2567,8 +2567,11 @@ type PeerTransportStatus struct {
 	NextSearchAt *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=next_search_at,json=nextSearchAt,proto3" json:"next_search_at,omitempty"`
 	// Current attempt only. Absence means there are no current observations.
 	DirectAttempt *DirectAttemptObservation `protobuf:"bytes,11,opt,name=direct_attempt,json=directAttempt,proto3" json:"direct_attempt,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Atomic RTT and probe outcomes for selected_path. Absent without a selected
+	// path. Does not expose unselected candidate health checks.
+	SelectedCandidate *PathCandidate `protobuf:"bytes,12,opt,name=selected_candidate,json=selectedCandidate,proto3" json:"selected_candidate,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *PeerTransportStatus) Reset() {
@@ -2674,6 +2677,13 @@ func (x *PeerTransportStatus) GetNextSearchAt() *timestamppb.Timestamp {
 func (x *PeerTransportStatus) GetDirectAttempt() *DirectAttemptObservation {
 	if x != nil {
 		return x.DirectAttempt
+	}
+	return nil
+}
+
+func (x *PeerTransportStatus) GetSelectedCandidate() *PathCandidate {
+	if x != nil {
+		return x.SelectedCandidate
 	}
 	return nil
 }
@@ -4535,7 +4545,7 @@ const file_client_v0_runtime_proto_rawDesc = "" +
 	"\x11selected_endpoint\x18\x06 \x01(\tR\x10selectedEndpoint\x12H\n" +
 	"\x12last_transition_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x10lastTransitionAt\x120\n" +
 	"\x14selection_reason_key\x18\b \x01(\tR\x12selectionReasonKey\x12<\n" +
-	"\ttransport\x18\t \x01(\v2\x1e.client.v0.PeerTransportStatusR\ttransport\"\xc7\x04\n" +
+	"\ttransport\x18\t \x01(\v2\x1e.client.v0.PeerTransportStatusR\ttransport\"\x90\x05\n" +
 	"\x13PeerTransportStatus\x12\x17\n" +
 	"\apeer_id\x18\x01 \x01(\tR\x06peerId\x128\n" +
 	"\rselected_path\x18\x02 \x01(\x0e2\x13.client.v0.PathKindR\fselectedPath\x12\x16\n" +
@@ -4550,7 +4560,8 @@ const file_client_v0_runtime_proto_rawDesc = "" +
 	"checked_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\x12@\n" +
 	"\x0enext_search_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\fnextSearchAt\x12J\n" +
-	"\x0edirect_attempt\x18\v \x01(\v2#.client.v0.DirectAttemptObservationR\rdirectAttempt\"\xa5\x02\n" +
+	"\x0edirect_attempt\x18\v \x01(\v2#.client.v0.DirectAttemptObservationR\rdirectAttempt\x12G\n" +
+	"\x12selected_candidate\x18\f \x01(\v2\x18.client.v0.PathCandidateR\x11selectedCandidate\"\xa5\x02\n" +
 	"\x18DirectAttemptObservation\x12\x1d\n" +
 	"\n" +
 	"attempt_id\x18\x01 \x01(\tR\tattemptId\x129\n" +
@@ -4987,66 +4998,67 @@ var file_client_v0_runtime_proto_depIdxs = []int32{
 	52,  // 46: client.v0.PeerTransportStatus.checked_at:type_name -> google.protobuf.Timestamp
 	52,  // 47: client.v0.PeerTransportStatus.next_search_at:type_name -> google.protobuf.Timestamp
 	35,  // 48: client.v0.PeerTransportStatus.direct_attempt:type_name -> client.v0.DirectAttemptObservation
-	52,  // 49: client.v0.DirectAttemptObservation.expires_at:type_name -> google.protobuf.Timestamp
-	14,  // 50: client.v0.DirectAttemptObservation.encrypted_exchange:type_name -> client.v0.DirectExchangeState
-	3,   // 51: client.v0.AgentStatus.snapshot_state:type_name -> client.v0.AgentSnapshotState
-	52,  // 52: client.v0.AgentStatus.generated_at:type_name -> google.protobuf.Timestamp
-	30,  // 53: client.v0.AgentStatus.selected_relay:type_name -> client.v0.Endpoint
-	55,  // 54: client.v0.AgentStatus.last_failure:type_name -> client.v0.Failure
-	55,  // 55: client.v0.ControlProbe.failure:type_name -> client.v0.Failure
-	37,  // 56: client.v0.ControlProbe.attempts:type_name -> client.v0.ControlProbe
-	54,  // 57: client.v0.Status.metadata:type_name -> client.v0.SnapshotMetadata
-	0,   // 58: client.v0.Status.service_state:type_name -> client.v0.ServiceState
-	1,   // 59: client.v0.Status.control_state:type_name -> client.v0.ControlState
-	21,  // 60: client.v0.Status.intent:type_name -> client.v0.ConnectionIntent
-	23,  // 61: client.v0.Status.network:type_name -> client.v0.Network
-	22,  // 62: client.v0.Status.stored_state:type_name -> client.v0.StoredStatePresence
-	28,  // 63: client.v0.Status.recovery:type_name -> client.v0.Recovery
-	25,  // 64: client.v0.Status.session:type_name -> client.v0.Session
-	36,  // 65: client.v0.Status.agent:type_name -> client.v0.AgentStatus
-	37,  // 66: client.v0.Status.control:type_name -> client.v0.ControlProbe
-	30,  // 67: client.v0.Status.stun_endpoints:type_name -> client.v0.Endpoint
-	30,  // 68: client.v0.Status.relay_endpoints:type_name -> client.v0.Endpoint
-	55,  // 69: client.v0.Status.failures:type_name -> client.v0.Failure
-	11,  // 70: client.v0.Status.connection_phase:type_name -> client.v0.ConnectionPhase
-	34,  // 71: client.v0.Status.peer_transports:type_name -> client.v0.PeerTransportStatus
-	41,  // 72: client.v0.Status.windows_update_policy:type_name -> client.v0.WindowsUpdatePolicy
-	40,  // 73: client.v0.Status.endpoint_exchange:type_name -> client.v0.EndpointExchange
-	39,  // 74: client.v0.Status.api_link:type_name -> client.v0.LinkObservation
-	39,  // 75: client.v0.Status.relay_link:type_name -> client.v0.LinkObservation
-	15,  // 76: client.v0.LinkObservation.state:type_name -> client.v0.LinkState
-	52,  // 77: client.v0.LinkObservation.last_confirmed_at:type_name -> google.protobuf.Timestamp
-	52,  // 78: client.v0.EndpointExchange.dispatched_at:type_name -> google.protobuf.Timestamp
-	52,  // 79: client.v0.EndpointExchange.last_confirmed_at:type_name -> google.protobuf.Timestamp
-	52,  // 80: client.v0.EndpointExchange.expires_at:type_name -> google.protobuf.Timestamp
-	52,  // 81: client.v0.TunnelPeer.latest_handshake:type_name -> google.protobuf.Timestamp
-	56,  // 82: client.v0.TunnelPeer.persistent_keepalive:type_name -> google.protobuf.Duration
-	42,  // 83: client.v0.TunnelInspection.peers:type_name -> client.v0.TunnelPeer
-	55,  // 84: client.v0.TunnelInspection.failure:type_name -> client.v0.Failure
-	55,  // 85: client.v0.Interface.failure:type_name -> client.v0.Failure
-	55,  // 86: client.v0.RouteInspection.failure:type_name -> client.v0.Failure
-	16,  // 87: client.v0.DnsApplication.state:type_name -> client.v0.DnsApplyState
-	17,  // 88: client.v0.DnsApplication.failure:type_name -> client.v0.DnsApplyFailure
-	56,  // 89: client.v0.DnsDiagnostics.ttl:type_name -> google.protobuf.Duration
-	47,  // 90: client.v0.DnsDiagnostics.records:type_name -> client.v0.DnsRecord
-	48,  // 91: client.v0.DnsDiagnostics.application:type_name -> client.v0.DnsApplication
-	52,  // 92: client.v0.LogEntry.timestamp:type_name -> google.protobuf.Timestamp
-	54,  // 93: client.v0.Diagnostics.metadata:type_name -> client.v0.SnapshotMetadata
-	57,  // 94: client.v0.Diagnostics.client:type_name -> client.v0.BuildIdentity
-	38,  // 95: client.v0.Diagnostics.status:type_name -> client.v0.Status
-	43,  // 96: client.v0.Diagnostics.tunnel:type_name -> client.v0.TunnelInspection
-	44,  // 97: client.v0.Diagnostics.interfaces:type_name -> client.v0.Interface
-	45,  // 98: client.v0.Diagnostics.routes:type_name -> client.v0.RouteInspection
-	46,  // 99: client.v0.Diagnostics.route_conflicts:type_name -> client.v0.RouteConflict
-	49,  // 100: client.v0.Diagnostics.dns:type_name -> client.v0.DnsDiagnostics
-	50,  // 101: client.v0.Diagnostics.recent_logs:type_name -> client.v0.LogEntry
-	55,  // 102: client.v0.Diagnostics.failures:type_name -> client.v0.Failure
-	33,  // 103: client.v0.Diagnostics.peers:type_name -> client.v0.Peer
-	104, // [104:104] is the sub-list for method output_type
-	104, // [104:104] is the sub-list for method input_type
-	104, // [104:104] is the sub-list for extension type_name
-	104, // [104:104] is the sub-list for extension extendee
-	0,   // [0:104] is the sub-list for field type_name
+	31,  // 49: client.v0.PeerTransportStatus.selected_candidate:type_name -> client.v0.PathCandidate
+	52,  // 50: client.v0.DirectAttemptObservation.expires_at:type_name -> google.protobuf.Timestamp
+	14,  // 51: client.v0.DirectAttemptObservation.encrypted_exchange:type_name -> client.v0.DirectExchangeState
+	3,   // 52: client.v0.AgentStatus.snapshot_state:type_name -> client.v0.AgentSnapshotState
+	52,  // 53: client.v0.AgentStatus.generated_at:type_name -> google.protobuf.Timestamp
+	30,  // 54: client.v0.AgentStatus.selected_relay:type_name -> client.v0.Endpoint
+	55,  // 55: client.v0.AgentStatus.last_failure:type_name -> client.v0.Failure
+	55,  // 56: client.v0.ControlProbe.failure:type_name -> client.v0.Failure
+	37,  // 57: client.v0.ControlProbe.attempts:type_name -> client.v0.ControlProbe
+	54,  // 58: client.v0.Status.metadata:type_name -> client.v0.SnapshotMetadata
+	0,   // 59: client.v0.Status.service_state:type_name -> client.v0.ServiceState
+	1,   // 60: client.v0.Status.control_state:type_name -> client.v0.ControlState
+	21,  // 61: client.v0.Status.intent:type_name -> client.v0.ConnectionIntent
+	23,  // 62: client.v0.Status.network:type_name -> client.v0.Network
+	22,  // 63: client.v0.Status.stored_state:type_name -> client.v0.StoredStatePresence
+	28,  // 64: client.v0.Status.recovery:type_name -> client.v0.Recovery
+	25,  // 65: client.v0.Status.session:type_name -> client.v0.Session
+	36,  // 66: client.v0.Status.agent:type_name -> client.v0.AgentStatus
+	37,  // 67: client.v0.Status.control:type_name -> client.v0.ControlProbe
+	30,  // 68: client.v0.Status.stun_endpoints:type_name -> client.v0.Endpoint
+	30,  // 69: client.v0.Status.relay_endpoints:type_name -> client.v0.Endpoint
+	55,  // 70: client.v0.Status.failures:type_name -> client.v0.Failure
+	11,  // 71: client.v0.Status.connection_phase:type_name -> client.v0.ConnectionPhase
+	34,  // 72: client.v0.Status.peer_transports:type_name -> client.v0.PeerTransportStatus
+	41,  // 73: client.v0.Status.windows_update_policy:type_name -> client.v0.WindowsUpdatePolicy
+	40,  // 74: client.v0.Status.endpoint_exchange:type_name -> client.v0.EndpointExchange
+	39,  // 75: client.v0.Status.api_link:type_name -> client.v0.LinkObservation
+	39,  // 76: client.v0.Status.relay_link:type_name -> client.v0.LinkObservation
+	15,  // 77: client.v0.LinkObservation.state:type_name -> client.v0.LinkState
+	52,  // 78: client.v0.LinkObservation.last_confirmed_at:type_name -> google.protobuf.Timestamp
+	52,  // 79: client.v0.EndpointExchange.dispatched_at:type_name -> google.protobuf.Timestamp
+	52,  // 80: client.v0.EndpointExchange.last_confirmed_at:type_name -> google.protobuf.Timestamp
+	52,  // 81: client.v0.EndpointExchange.expires_at:type_name -> google.protobuf.Timestamp
+	52,  // 82: client.v0.TunnelPeer.latest_handshake:type_name -> google.protobuf.Timestamp
+	56,  // 83: client.v0.TunnelPeer.persistent_keepalive:type_name -> google.protobuf.Duration
+	42,  // 84: client.v0.TunnelInspection.peers:type_name -> client.v0.TunnelPeer
+	55,  // 85: client.v0.TunnelInspection.failure:type_name -> client.v0.Failure
+	55,  // 86: client.v0.Interface.failure:type_name -> client.v0.Failure
+	55,  // 87: client.v0.RouteInspection.failure:type_name -> client.v0.Failure
+	16,  // 88: client.v0.DnsApplication.state:type_name -> client.v0.DnsApplyState
+	17,  // 89: client.v0.DnsApplication.failure:type_name -> client.v0.DnsApplyFailure
+	56,  // 90: client.v0.DnsDiagnostics.ttl:type_name -> google.protobuf.Duration
+	47,  // 91: client.v0.DnsDiagnostics.records:type_name -> client.v0.DnsRecord
+	48,  // 92: client.v0.DnsDiagnostics.application:type_name -> client.v0.DnsApplication
+	52,  // 93: client.v0.LogEntry.timestamp:type_name -> google.protobuf.Timestamp
+	54,  // 94: client.v0.Diagnostics.metadata:type_name -> client.v0.SnapshotMetadata
+	57,  // 95: client.v0.Diagnostics.client:type_name -> client.v0.BuildIdentity
+	38,  // 96: client.v0.Diagnostics.status:type_name -> client.v0.Status
+	43,  // 97: client.v0.Diagnostics.tunnel:type_name -> client.v0.TunnelInspection
+	44,  // 98: client.v0.Diagnostics.interfaces:type_name -> client.v0.Interface
+	45,  // 99: client.v0.Diagnostics.routes:type_name -> client.v0.RouteInspection
+	46,  // 100: client.v0.Diagnostics.route_conflicts:type_name -> client.v0.RouteConflict
+	49,  // 101: client.v0.Diagnostics.dns:type_name -> client.v0.DnsDiagnostics
+	50,  // 102: client.v0.Diagnostics.recent_logs:type_name -> client.v0.LogEntry
+	55,  // 103: client.v0.Diagnostics.failures:type_name -> client.v0.Failure
+	33,  // 104: client.v0.Diagnostics.peers:type_name -> client.v0.Peer
+	105, // [105:105] is the sub-list for method output_type
+	105, // [105:105] is the sub-list for method input_type
+	105, // [105:105] is the sub-list for extension type_name
+	105, // [105:105] is the sub-list for extension extendee
+	0,   // [0:105] is the sub-list for field type_name
 }
 
 func init() { file_client_v0_runtime_proto_init() }

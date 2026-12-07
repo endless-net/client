@@ -2131,6 +2131,7 @@ class PeerTransportStatus extends $pb.GeneratedMessage {
     $0.Timestamp? checkedAt,
     $0.Timestamp? nextSearchAt,
     DirectAttemptObservation? directAttempt,
+    PathCandidate? selectedCandidate,
   }) {
     final result = create();
     if (peerId != null) result.peerId = peerId;
@@ -2146,6 +2147,7 @@ class PeerTransportStatus extends $pb.GeneratedMessage {
     if (checkedAt != null) result.checkedAt = checkedAt;
     if (nextSearchAt != null) result.nextSearchAt = nextSearchAt;
     if (directAttempt != null) result.directAttempt = directAttempt;
+    if (selectedCandidate != null) result.selectedCandidate = selectedCandidate;
     return result;
   }
 
@@ -2180,6 +2182,8 @@ class PeerTransportStatus extends $pb.GeneratedMessage {
         subBuilder: $0.Timestamp.create)
     ..aOM<DirectAttemptObservation>(11, _omitFieldNames ? '' : 'directAttempt',
         subBuilder: DirectAttemptObservation.create)
+    ..aOM<PathCandidate>(12, _omitFieldNames ? '' : 'selectedCandidate',
+        subBuilder: PathCandidate.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2307,6 +2311,19 @@ class PeerTransportStatus extends $pb.GeneratedMessage {
   void clearDirectAttempt() => $_clearField(11);
   @$pb.TagNumber(11)
   DirectAttemptObservation ensureDirectAttempt() => $_ensure(10);
+
+  /// Atomic RTT and probe outcomes for selected_path. Absent without a selected
+  /// path. Does not expose unselected candidate health checks.
+  @$pb.TagNumber(12)
+  PathCandidate get selectedCandidate => $_getN(11);
+  @$pb.TagNumber(12)
+  set selectedCandidate(PathCandidate value) => $_setField(12, value);
+  @$pb.TagNumber(12)
+  $core.bool hasSelectedCandidate() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearSelectedCandidate() => $_clearField(12);
+  @$pb.TagNumber(12)
+  PathCandidate ensureSelectedCandidate() => $_ensure(11);
 }
 
 /// Each field is independent evidence scoped to one peer, candidate and trial.

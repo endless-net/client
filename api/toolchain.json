@@ -210,7 +210,7 @@
     "target_api_tag": "api/v0.22.0",
     "runtime_adopted": false,
     "generated_files": 46,
-    "generated_manifest_sha256": "7962e7f64c23bafb3d9978b57b767a5e8a6c5e4a69814510c3fa1da6caf5c669",
-    "descriptor_sha256": "64ed7b4107cae7341173af3766ef55b3e0ca084378bd6c690861b2c6341ec0c1"
+    "generated_manifest_sha256": "cbb7b26357ea96fddaa78f76370444c230cdcaaa5a728acb1e510271917654d8",
+    "descriptor_sha256": "a4436fa601c2409bf80505dae6503d4c43d45259ed430eb4b4f77ba9d4134fe5"
   }
 }

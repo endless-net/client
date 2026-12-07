@@ -352,6 +352,9 @@ message PeerTransportStatus {
   google.protobuf.Timestamp next_search_at = 10;
   // Current attempt only. Absence means there are no current observations.
   DirectAttemptObservation direct_attempt = 11;
+  // Atomic RTT and probe outcomes for selected_path. Absent without a selected
+  // path. Does not expose unselected candidate health checks.
+  PathCandidate selected_candidate = 12;
 }
 
 // Each field is independent evidence scoped to one peer, candidate and trial.
