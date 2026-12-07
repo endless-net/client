@@ -125,8 +125,11 @@ func (c *Credentials) ensureSession(ctx context.Context, id string, generation u
 	if current.ExpiresAt.After(c.config.Now()) && !pending && !renew {
 		return nil
 	}
-	if !pending {
-		now := c.config.Now().UTC()
+	now := c.config.Now().UTC()
+	previous := p.SessionRefresh
+	// An expired request can be replaced only if the durable send marker was never recorded.
+	expiredUnsent := pending && previous.SentAt.IsZero() && !now.Before(previous.Deadline)
+	if !pending || expiredUnsent {
 		if !validProof(current.Renewal) || current.SessionID == "" || current.UserID == "" || !current.RenewalExpiresAt.After(now) {
 			return ErrCredentialsLogin
 		}
@@ -138,6 +141,9 @@ func (c *Credentials) ensureSession(ctx context.Context, id string, generation u
 		if err = c.save(ctx, id, generation, func(p *state.Profile) error {
 			latest, err := p.CurrentSession()
 			if err != nil || latest != current {
+				return state.ErrStale
+			}
+			if expiredUnsent && (p.SessionRefresh == nil || p.SessionRefresh.RequestID != previous.RequestID || !p.SessionRefresh.SentAt.IsZero()) {
 				return state.ErrStale
 			}
 			p.SessionRefresh = &proposed
@@ -152,6 +158,9 @@ func (c *Credentials) ensureSession(ctx context.Context, id string, generation u
 	}
 	r := *p.SessionRefresh
 	if !c.config.Now().Before(r.Deadline) || !r.ReplayUntil.IsZero() && !c.config.Now().Before(r.ReplayUntil) {
+		if r.SentAt.IsZero() {
+			return context.DeadlineExceeded
+		}
 		return ErrCredentialsLogin
 	}
 	call, stop := context.WithTimeout(ctx, min(r.Deadline.Sub(c.config.Now()), 30*time.Second))
@@ -161,6 +170,9 @@ func (c *Credentials) ensureSession(ctx context.Context, id string, generation u
 	}
 	if r.SentAt.IsZero() {
 		sent := c.config.Now()
+		if !sent.Before(r.Deadline) {
+			return context.DeadlineExceeded
+		}
 		if err = c.save(ctx, id, generation, func(p *state.Profile) error {
 			if p.SessionRefresh == nil || p.SessionRefresh.RequestID != r.RequestID {
 				return state.ErrStale
@@ -197,7 +209,7 @@ func (c *Credentials) ensureSession(ctx context.Context, id string, generation u
 		}
 		operation = response.Msg.Operation
 	}
-	now := c.config.Now()
+	now = c.config.Now()
 	if sessionv1.ValidateSessionRenewal(operation, request, []string{enrollment.NativeConsentOrigin(p.ControlOrigin)}) != nil || len(operation.ProtoReflect().GetUnknown()) != 0 || !validProof(poll) || !now.Before(operation.ReplayExpiresAt.AsTime()) || r.OperationID != "" && operation.OperationId != r.OperationID || !r.ReplayUntil.IsZero() && !r.ReplayUntil.Equal(operation.ReplayExpiresAt.AsTime()) {
 		return ErrCredentialsProtocol
 	}

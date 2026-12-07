@@ -262,6 +262,52 @@ func TestConnectedIntentRenewsSessionDuringAndAfterUnconfirmedCleanup(t *testing
 	}
 }
 
+func TestConnectedWorkerRecoversExpiredUnsentSessionRefresh(t *testing.T) {
+	f := newOnlineRenewalBackend(t, "valid")
+	f.offset.Store(int64(time.Since(f.base)))
+	f.f.factory.config.PrepareCredentials = nil // Device-key connection, as in the installed service.
+	w, err := NewConnectionWorker(f.f.store, f.f.factory.newOwner, ConnectionWorkerConfig{
+		Clock: f.f.factory.config.Verifier.Clock, RuntimeID: workerRuntime,
+		ReadTimeout: time.Second, PollInterval: 5 * time.Millisecond, CleanupTimeout: 2 * time.Second,
+		RefreshSession: f.credentials.RefreshSession, SessionRetryInterval: 5 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	startConnectionWorker(t, w)
+	awaitWorkerView(t, w, func(v ConnectionObservation) bool { return v.Phase == ConnectionConnected })
+	request := uuid.NewString()
+	if err := f.f.store.UpdateCurrent(t.Context(), func(s *state.State) error {
+		p := s.Profiles[workerProfile]
+		current, err := p.CurrentSession()
+		if err != nil {
+			return err
+		}
+		p.SessionRefresh = &state.SessionRefresh{
+			RequestID: request, ExpectedSessionID: current.SessionID, UserID: current.UserID,
+			Renewal: current.Renewal, CreatedAt: f.base.Add(-11 * time.Minute), Deadline: f.base.Add(-time.Minute),
+		}
+		s.Profiles[workerProfile] = p
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	awaitCredentialCondition(t, func() bool {
+		value, err := f.f.store.Load(t.Context())
+		if err != nil {
+			return false
+		}
+		defer clearConnectionKeys(value)
+		p := value.Profiles[workerProfile]
+		return p.ActiveSession != nil && p.ActiveSession.RequestID != request && p.Connection.Generation == 1
+	})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.sessionCalls != 1 || f.f.native.starts.Load() != 1 || w.Observe().Phase != ConnectionConnected {
+		t.Fatal("renewal did not preserve the connected device")
+	}
+}
+
 func TestDeniedUserRefreshDoesNotFenceDeviceReconnect(t *testing.T) {
 	f := newOnlineRenewalBackend(t, "valid")
 	// Exercise the same device-key driver wiring used by the installed client.

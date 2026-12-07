@@ -58,7 +58,9 @@ func credentialProgressUpdate(before, after Profile) error {
 			}
 		} else {
 			if next.RequestID != old.RequestID {
-				if before.ActiveSession == nil || before.ActiveSession.RequestID != old.RequestID {
+				completed := before.ActiveSession != nil && before.ActiveSession.RequestID == old.RequestID
+				expiredUnsent := old.SentAt.IsZero() && !next.CreatedAt.Before(old.Deadline)
+				if !completed && !expiredUnsent {
 					return ErrCorrupt
 				}
 			} else {

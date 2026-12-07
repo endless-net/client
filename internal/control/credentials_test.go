@@ -79,7 +79,7 @@ func (s *sessionRotationFixture) RenewSession(ctx context.Context, r *connect.Re
 }
 
 func TestSessionRefreshPreservesRegistrationAndReplaysLostResponse(t *testing.T) {
-	for _, mode := range []string{"valid", "lost-session", "foreign-session", "lost-session-save"} {
+	for _, mode := range []string{"valid", "lost-session", "foreign-session", "lost-session-save", "expired-unsent", "expired-session-renewal"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newRegistrationFixture(t)
 			f.p.Attempt.Phase = enrollment.Registered
@@ -122,7 +122,39 @@ func TestSessionRefreshPreservesRegistrationAndReplaysLostResponse(t *testing.T)
 			if err != nil {
 				t.Fatal(err)
 			}
+			if mode == "expired-unsent" {
+				executor.remote.announcements = failedEnrollmentAnnouncement{ErrBootstrapUnavailable}
+			}
 			err = executor.Ensure(t.Context(), loginProfile, 1)
+			if mode == "expired-unsent" || mode == "expired-session-renewal" {
+				if !errors.Is(err, ErrCredentialsUnavailable) {
+					t.Fatal("expected temporary failure", err)
+				}
+				value, loadErr := f.store.Load(t.Context())
+				if loadErr != nil {
+					t.Fatal(loadErr)
+				}
+				old := value.Profiles[loginProfile].SessionRefresh
+				if old == nil || old.SentAt.IsZero() != (mode == "expired-unsent") {
+					t.Fatal("unexpected persisted send marker")
+				}
+				f.now = old.Deadline
+				executor.remote.announcements = staticAnnouncement{f.announcement}
+				err = executor.Ensure(t.Context(), loginProfile, 1)
+				if mode == "expired-session-renewal" {
+					if !errors.Is(err, ErrCredentialsLogin) || actor.calls != 1 {
+						t.Fatal("expired request with unknown outcome was retried", err)
+					}
+					after, loadErr := f.store.Load(t.Context())
+					if loadErr != nil || !reflect.DeepEqual(old, after.Profiles[loginProfile].SessionRefresh) {
+						t.Fatal("expired request with unknown outcome was changed", loadErr)
+					}
+					return
+				}
+				if err != nil || actor.calls != 1 || actor.request.RequestId == old.RequestID {
+					t.Fatal("expired unsent request did not recover with a new request", err)
+				}
+			}
 			if strings.HasPrefix(mode, "lost-") {
 				if err == nil {
 					t.Fatal("lost response reported success")
