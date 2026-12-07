@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/binary"
 
 	"encoding/json"
 	"errors"
@@ -198,6 +199,43 @@ func TestFullStreamReplayWaitsForNewMapWithoutRenewing(t *testing.T) {
 	})
 	if !errors.Is(err, stop) {
 		t.Fatal(err)
+	}
+}
+
+func TestWatchRotationRequiresVerifiedMapAndSuccessfulEnd(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		mapFirst    bool
+		trailer     string
+		wantRotated bool
+	}{
+		{"rotation", true, `{"metadata":{"Endlessnet-Watch-End":["connection_rotation"]}}`, true},
+		{"ordinary-end", true, `{}`, false},
+		{"unconfirmed-map", false, `{"metadata":{"Endlessnet-Watch-End":["connection_rotation"]}}`, false},
+		{"stream-error", true, `{"metadata":{"Endlessnet-Watch-End":["connection_rotation"]},"error":{"code":"internal"}}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newMapFixture(t)
+			v, err := NewVerifier(f.profile, f.config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tr := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
+				req := watchRequest(t, r)
+				var body []byte
+				if tc.mapFirst {
+					body = fixtureFrames(t, f.openingRecord(t, f.sign(t, nil, f.now), req.Nonce))
+				}
+				body = append(body, 2) // Connect end-stream envelope.
+				body = binary.BigEndian.AppendUint32(body, uint32(len(tc.trailer)))
+				body = append(body, tc.trailer...)
+				return testwire.StreamResponse(r, io.NopCloser(bytes.NewReader(body))), nil
+			})
+			err = tr.Stream(t.Context(), v, nil, func(context.Context, Map) error { return nil })
+			if errors.Is(err, ErrMapStreamRotation) != tc.wantRotated || err == nil {
+				t.Fatalf("unexpected end of WatchMaps: %v", err)
+			}
+		})
 	}
 }
 

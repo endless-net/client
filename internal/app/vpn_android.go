@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"slices"
 	"time"
@@ -135,6 +136,9 @@ func RunAndroidVPN(ctx context.Context, store *state.Store, transport *connectiv
 		return nil
 	}
 	err = transport.StreamSnapshot(ctx, verifier, cursor, apply)
+	for errors.Is(err, connectivity.ErrMapStreamRotation) {
+		err = transport.Stream(ctx, verifier, cursor, apply)
+	}
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}

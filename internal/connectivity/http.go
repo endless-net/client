@@ -30,6 +30,7 @@ import (
 var (
 	ErrUnavailable       = errors.New("connectivity control plane unavailable")
 	ErrStreamInterrupted = errors.New("recoverable interruption of an open map stream")
+	ErrMapStreamRotation = errors.New("planned map stream connection rotation")
 	ErrMapStreamRead     = fmt.Errorf("%w: interrupted map frame read", ErrUnavailable)
 	ErrMapFrame          = fmt.Errorf("%w: invalid map stream frame", ErrMap)
 	ErrProtocol          = errors.New("connectivity protocol or configuration rejected")
@@ -452,12 +453,16 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 			return streamContextError(ctx)
 		}
 		if !hasMessage {
-			if stream.Err() != nil {
-				detail.RPCCode = connect.CodeOf(stream.Err()).String()
+			rpcErr := stream.Err()
+			if rpcErr == nil && receivedMap && stream.ResponseTrailer().Get("Endlessnet-Watch-End") == "connection_rotation" {
+				abort(ErrStreamInterrupted)
+				return ErrMapStreamRotation
+			}
+			if rpcErr != nil {
+				detail.RPCCode = connect.CodeOf(rpcErr).String()
 			} else {
 				detail.RPCCode = "eof"
 			}
-			rpcErr := stream.Err()
 			err := connectivityCallError(rpcErr, false)
 			if errors.Is(err, ErrMap) && connect.CodeOf(rpcErr) == connect.CodeInvalidArgument && !connect.IsWireError(rpcErr) {
 				err = ErrMapFrame

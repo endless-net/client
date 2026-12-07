@@ -391,6 +391,7 @@ func (d *connectionDriver) enqueue(native nativeConnectionSession, frame connect
 func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 	var retryBase time.Duration
 	var flows *connectivity.FlowMonitor
+	var resumeCursor bool
 	defer d.dnsReports.Close()
 	defer func() {
 		if flows != nil {
@@ -431,7 +432,11 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 					d.dnsReports.Run(streamContext, d.factory.transport, verifier, d.factory.config.RetryInterval)
 				}()
 			}
-			err = d.factory.stream(streamContext, verifier, cursor, func(ctx context.Context, m connectivity.Map) error {
+			stream := d.factory.stream
+			if resumeCursor && cursor != nil && d.factory.transport != nil {
+				stream = d.factory.transport.Stream
+			}
+			err = stream(streamContext, verifier, cursor, func(ctx context.Context, m connectivity.Map) error {
 				if m.CandidateSerial() != 0 {
 					select {
 					case d.frames <- connectionFrame{ctx: ctx, value: m}:
@@ -501,9 +506,12 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 			d.failSource(native, connectivity.ErrRevoked)
 		}
 
-		d.mu.Lock()
-		d.apiStreamConfirmed = false
-		d.mu.Unlock()
+		rotating := errors.Is(err, connectivity.ErrMapStreamRotation)
+		if !rotating {
+			d.mu.Lock()
+			d.apiStreamConfirmed = false
+			d.mu.Unlock()
+		}
 		streamCancel(nil)
 		if dnsDone != nil {
 			<-dnsDone
@@ -515,6 +523,11 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 			cancelFlows()
 			<-flowDone
 		}
+		if rotating {
+			resumeCursor = true
+			continue
+		}
+		resumeCursor = false
 		retryStream := transientMapError(err) || d.recovering.Load() && errors.Is(err, connectivity.ErrExpired)
 		if flows != nil && !retryStream {
 			flows.Reset()

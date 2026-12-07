@@ -293,6 +293,7 @@ type connectionBackendFixture struct {
 	nextMap      func() ([]byte, error)
 	bound        func() bool
 	trailer      chan []byte
+	resumed      chan struct{}
 	dnsConfig    *coordinator.DNSConfig
 	backend      *workerMemory
 	now          func() time.Time
@@ -412,8 +413,8 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 			return testwire.UnaryResponse(request, testwire.EndpointReceipt(ack))
 		}
 		watch, err := testwire.ReadWatch(request)
-		if err != nil || request.URL.Path != publicqueryv1connect.ConnectivityServiceWatchMapsProcedure || watch.NodeId != "node" || watch.Cursor != nil {
-			return nil, errors.New("not an explicit full snapshot request")
+		if err != nil || request.URL.Path != publicqueryv1connect.ConnectivityServiceWatchMapsProcedure || watch.NodeId != "node" {
+			return nil, errors.New("invalid WatchMaps request")
 		}
 		value, err := fixture.store.Load(request.Context())
 		if err != nil {
@@ -421,6 +422,16 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 		}
 		defer clearConnectionKeys(value)
 		p := value.Profiles[workerProfile]
+		if watch.Cursor != nil {
+			saved := p.Connection.MapCursor
+			if fixture.resumed == nil || saved == nil || watch.Cursor.GetRevision().GetNetwork() != saved.Revision.Network || watch.Cursor.GetMapHash() != saved.PayloadHash {
+				return nil, errors.New("rotation did not request the persisted map cursor")
+			}
+			select {
+			case fixture.resumed <- struct{}{}:
+			default:
+			}
+		}
 		private, err := ecdh.X25519().NewPrivateKey(p.Keys.WireGuardPrivate)
 		if err != nil {
 			return nil, err
@@ -440,6 +451,10 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 			m.MapSignature = &coordinator.MapSignature{Version: 10, Algorithm: "ed25519-network-map-v10", KeyID: mapBundle.ActiveKeyID, IssuedAt: issued, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, payload))}
 			event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + m.MapSignature.PayloadHash, To: m.Revision, Snapshot: &m, ResultSignature: m.MapSignature}
 			if opening {
+				if watch.Cursor != nil {
+					event.Type = "resync"
+					event.From = coordinator.MapRevision{Network: watch.Cursor.GetRevision().GetNetwork()}
+				}
 				proof := coordinator.MapTimeProof{Nonce: watch.Nonce, MapHash: m.MapSignature.PayloadHash, ServerTime: issued}
 				message, err := coordinator.MapTimeProofSigningPayload(proof, *m.MapSignature)
 				if err != nil {
@@ -729,6 +744,40 @@ func TestWindowsConnectionDriverReconnectsAfterPartialFrameWithoutResettingCurso
 	p := value.Profiles[workerProfile]
 	if p.Connection.MapCursor == nil || p.Connection.MapCursor.Revision.Network < 2 || p.Connection.Generation != 1 || p.Attempt.NodeID != "node" || f.native.starts.Load() != 1 || f.native.offlines.Load() != 1 || f.native.revoked.Load() {
 		t.Fatal("reconnect reset identity/cursor or retried native creation")
+	}
+}
+
+func TestWindowsWatchRotationKeepsNativeSessionAndResumesCursor(t *testing.T) {
+	f := newConnectionBackendFixture(t)
+	f.trailer = make(chan []byte, 1)
+	f.resumed = make(chan struct{}, 1)
+	owner, err := f.factory.newOwner(t.Context(), workerProfile, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := owner.(*connectionDriver)
+	t.Cleanup(func() { _ = d.Disconnect(workerCallContext(t)) })
+	if err := d.Connect(backendOperation(t, f), false); err != nil {
+		t.Fatal(err)
+	}
+	end := []byte(`{"metadata":{"Endlessnet-Watch-End":["connection_rotation"]}}`)
+	ctx := workerCallContext(t)
+	for expected := uint64(1); expected <= 2; expected++ {
+		f.trailer <- append([]byte{2, 0, 0, 0, byte(len(end))}, end...)
+		select {
+		case <-f.resumed:
+		case <-ctx.Done():
+			t.Fatal("replacement stream did not request the persisted cursor")
+		}
+		for f.native.refreshes.Load() < expected && ctx.Err() == nil {
+			time.Sleep(time.Millisecond)
+		}
+		if ctx.Err() != nil {
+			t.Fatal("replacement map was not applied")
+		}
+	}
+	if f.native.offlines.Load() != 0 || f.native.starts.Load() != 1 || f.native.stops.Load() != 0 || f.native.revoked.Load() {
+		t.Fatal("planned rotation did not retain the active native session")
 	}
 }
 
