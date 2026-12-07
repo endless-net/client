@@ -30,6 +30,11 @@ func TestSupervisorLateHealthCollectionPreservesConfirmedRelay(t *testing.T) {
 	packets, _ := switchFixture(t, f)
 	p := &supervisedRelay{channel: channel, route: route}
 	g := &transportSupervisor{current: f.verified, lease: f.lease, packets: packets, peers: map[string]*supervisedRelay{"peer": p}}
+	g.snapshot, err = f.verified.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.primary = &Engine{direct: newDirectTracker()}
 	for i := 0; i < 2; i++ {
 		if i == 1 {
 			cycle, err := newProbeCycle(t.Context(), f.clock, f.profile.ID, 1, "112233445566778899aabbccddeeff01")
@@ -54,6 +59,13 @@ func TestSupervisorLateHealthCollectionPreservesConfirmedRelay(t *testing.T) {
 		}
 		now, _ := f.clock.Sample()
 		g.collectHealth(now, nil)
+		if view := p.probeWindow.snapshot(); view == nil || view.Completed != 1 || view.TimedOut != 0 {
+			t.Fatal("Relay proof counted incorrectly or late collection changed counters", view)
+		}
+		g.publishTransportStatus(now)
+		if selected := g.status[0].SelectedCandidate; selected == nil || selected.ProbeStatistics == nil || selected.ProbeStatistics.Completed != 1 || selected.Rtt.AsDuration() != p.relayRTT {
+			t.Fatal("Relay RTT and counters not published atomically", selected)
+		}
 		if packets.outputChoices()["peer"] != peerRouteRelay || p.checkedRelay.Wall.IsZero() || (i == 1 && p.checkedRelay == now) {
 			t.Fatal("late collection cleared the route or renewed its proof")
 		}

@@ -26,7 +26,12 @@ func TestTransportObservationFencesAndDetachedPublicFields(t *testing.T) {
 	f := newCandidateFixture(t)
 	sample, _ := f.clock.Sample()
 	g := &transportSupervisor{lease: f.lease, statusCursor: f.verified, status: []*clientv0.PeerTransportStatus{{PeerId: "peer", SelectedPath: clientv0.PathKind_PATH_KIND_DIRECT, Engine: "amneziawg", ProtocolVersion: "3.1", TransportProfileId: "fixture-profile", TransportProfileRevision: 1, CheckedAt: timestamppb.New(sample.Wall), SearchState: clientv0.TransportSearchState_TRANSPORT_SEARCH_STATE_IDLE}}}
+	g.status[0].SelectedCandidate = &clientv0.PathCandidate{Kind: clientv0.PathKind_PATH_KIND_DIRECT, ProbeStatistics: &clientv0.PathProbeStatistics{Completed: 2, TimedOut: 1}}
 	value := g.transportStatuses(f.verified)
+	value[0].SelectedCandidate.ProbeStatistics.Completed = 999
+	if g.transportStatuses(f.verified)[0].SelectedCandidate.ProbeStatistics.Completed != 2 {
+		t.Fatal("reader changed published probe counters")
+	}
 	value[0].CheckedAt.Seconds++
 	if g.transportStatuses(f.verified)[0].CheckedAt.Seconds == value[0].CheckedAt.Seconds {
 		t.Fatal("reader changed published timestamp")
@@ -36,6 +41,9 @@ func TestTransportObservationFencesAndDetachedPublicFields(t *testing.T) {
 	}
 	f.lease.PausePackets(true)
 	value = g.transportStatuses(f.verified)
+	if value[0].SelectedCandidate != nil {
+		t.Fatal("paused path retained RTT or counters")
+	}
 	if len(value) != 1 || value[0].SelectedPath != clientv0.PathKind_PATH_KIND_UNSPECIFIED || value[0].Engine != "" || value[0].TransportProfileId != "" || value[0].TransportProfileRevision != 0 || value[0].CheckedAt != nil || value[0].ReasonKey != "client.transport.paused" {
 		t.Fatal("paused path still claimed selection", value)
 	}

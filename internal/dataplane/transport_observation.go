@@ -174,6 +174,19 @@ func (g *transportSupervisor) publishTransportStatus(now connectivity.ClockSampl
 				v.ReasonKey = "client.transport.capabilities_incompatible"
 			}
 		}
+		if p != nil {
+			kind := peerRouteNone
+			switch v.SelectedPath {
+			case clientv0.PathKind_PATH_KIND_DIRECT:
+				kind = peerRouteDirect
+			case clientv0.PathKind_PATH_KIND_RELAY:
+				kind = peerRouteRelay
+			}
+			if p.selectProbeWindow(kind, now) && measured[peer.ID] != nil {
+				measured[peer.ID].ProbeStatistics = p.probeWindow.snapshot()
+			}
+		}
+		v.SelectedCandidate = measured[peer.ID]
 		result = append(result, v)
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].PeerId < result[j].PeerId })
@@ -249,6 +262,7 @@ func (g *transportSupervisor) observePeerPaths(value connectivity.Map, peers []*
 		if !g.lease.Permissions().ExistingFlows || !g.lease.AllowsPeerPath(g.statusCursor, v.PeerId) {
 			result[i].DirectAttempt = nil
 			result[i].SelectedPath = clientv0.PathKind_PATH_KIND_UNSPECIFIED
+			result[i].SelectedCandidate = nil
 			result[i].Engine, result[i].ProtocolVersion, result[i].TransportProfileId = "", "", ""
 			result[i].TransportProfileRevision = 0
 			result[i].CheckedAt, result[i].NextSearchAt = nil, nil

@@ -22,6 +22,7 @@ type relayHealthProbe struct {
 	attempt        *probeAttempt
 	request        transport.Control
 	sent           bool
+	queued         bool
 	sentAt         connectivity.ClockSample
 	lastSent       connectivity.ClockSample
 	scopeEpoch     uint64
@@ -145,8 +146,13 @@ func (p *relayHealthProbe) Send() error {
 	if err := p.channel.QueueControl(p.request); err != nil {
 		return err
 	}
+	p.mu.Lock()
+	p.queued = true
+	p.mu.Unlock()
 	return p.admit()
 }
+
+func (p *relayHealthProbe) wasQueued() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.queued }
 
 func (p *relayHealthProbe) resendDue(now connectivity.ClockSample) bool {
 	p.mu.Lock()

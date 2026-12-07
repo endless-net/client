@@ -34,6 +34,7 @@ type supervisorConfig struct {
 }
 
 type supervisedRelay struct {
+	probeWindow                 pathProbeWindow
 	channel                     *relayCipher
 	route                       *peerRoute
 	fallback                    bool
@@ -499,11 +500,13 @@ func (g *transportSupervisor) collectHealth(now connectivity.ClockSample, legacy
 				// withdrawal still fence the previously confirmed route.
 				if evidence, err := p.route.ConfirmRelay(p.health); err == nil {
 					p.checkedRelay, p.relayRTT = evidence.At, evidence.RTT
+					p.recordProbe(peerRouteRelay, evidence.At, nil, true)
 				}
 				p.last = now
 				p.cycle.cancel()
 				p.health, p.cycle = nil, nil
-			} else if p.health.attempt.check() != nil {
+			} else if attemptErr := p.health.attempt.check(); attemptErr != nil {
+				p.recordProbe(peerRouteRelay, now, attemptErr, p.health.wasQueued())
 				p.route.mu.Lock()
 				known := p.route.relayConfirmed
 				p.route.mu.Unlock()

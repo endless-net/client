@@ -152,6 +152,9 @@ func endpointExchange(connection *state.ConnectionState) *clientv0.EndpointExcha
 // A cached dataplane sample can outlive a trial between two local API reads.
 func publicPeerTransport(v *clientv0.PeerTransportStatus, current bool, metadata *clientv0.SnapshotMetadata) *clientv0.PeerTransportStatus {
 	out := proto.CloneOf(v)
+	if !current {
+		out.SelectedCandidate = nil
+	}
 	if attempt := out.DirectAttempt; attempt != nil {
 		now := metadata.GetGeneratedAt()
 		if !current || !now.IsValid() || !attempt.ExpiresAt.IsValid() || !now.AsTime().Before(attempt.ExpiresAt.AsTime()) {

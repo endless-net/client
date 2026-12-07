@@ -773,6 +773,7 @@ func (g *transportSupervisor) collectNegotiation(p *supervisedRelay) {
 	}
 	p.direct, p.spare, p.fallback = c, nil, true
 	p.checkedDirect, p.directRTT = activation.qualified.stability.last, activation.qualified.stability.lastRTT
+	p.recordProbe(peerRouteDirect, p.checkedDirect, nil, true)
 	p.lastDirect = p.checkedDirect
 	p.directHint = g.recordCandidateHint(s, c)
 	p.failures, p.cooldown = 0, nil
@@ -964,6 +965,7 @@ func (g *transportSupervisor) healthDirect(p *supervisedRelay, now connectivity.
 		if evidence, err := p.directHealth.Evidence(); err == nil {
 			g.logDirectProbe(p.directHealth, "confirmed", nil, evidence.RTT)
 			p.checkedDirect, p.directRTT = evidence.At, evidence.RTT
+			p.recordProbe(peerRouteDirect, evidence.At, nil, true)
 			p.directCycle.cancel()
 			p.directHealth, p.directCycle = nil, nil
 			p.lastDirect = now
@@ -975,6 +977,7 @@ func (g *transportSupervisor) healthDirect(p *supervisedRelay, now connectivity.
 			p.directHealth, p.directCycle = nil, nil
 			p.lastDirect = now
 		} else if attemptErr != nil {
+			p.recordProbe(peerRouteDirect, now, attemptErr, p.directHealth.wasQueued())
 			g.logDirectProbe(p.directHealth, "failed", attemptErr, 0)
 			// A single lost exchange can coincide with a map handoff at either
 			// peer. Recheck the selected channel once under the original cycle

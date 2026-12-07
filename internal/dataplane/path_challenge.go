@@ -26,6 +26,7 @@ type pathChallenge struct {
 	assignment  candidateAssignment
 	request     transport.Control
 	sent        bool
+	queued      bool
 	waitForPeer bool
 	sentAt      connectivity.ClockSample
 	evidence    *pathEvidence
@@ -188,8 +189,13 @@ func (p *pathChallenge) Send() error {
 	if err := p.channel.cipher.Queue(raw, true); err != nil {
 		return err
 	}
+	p.mu.Lock()
+	p.queued = true
+	p.mu.Unlock()
 	return p.admit()
 }
+
+func (p *pathChallenge) wasQueued() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.queued }
 
 func (p *pathChallenge) hasSent() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.sent }
 
