@@ -35,6 +35,7 @@ type peerRoute struct {
 	relayConfirmed  bool
 	kind            peerRouteKind
 	epoch           uint64
+	selectionEpoch  uint64 // Telemetry window: ignores replacement of an unselected spare.
 	hold            *connectivity.OperationBudget
 	clock           connectivity.Clock
 	profile         string
@@ -213,6 +214,9 @@ func (r *peerRoute) selectDirect(token *directActivation, enable func() error) (
 // Caller holds r.mu. Epoch also advances when a channel is replaced in place.
 func (r *peerRoute) advanceLocked(next peerRouteKind, reason string) {
 	previous := r.kind
+	if previous != next || reason == "direct_confirmed" {
+		r.selectionEpoch++
+	}
 	r.kind = next
 	r.epoch++
 	if r.logger != nil {

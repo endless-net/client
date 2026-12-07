@@ -9,7 +9,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Actor-owned, constant-space window. Route epoch also fences a switch away
+// Actor-owned, constant-space window. Selection epoch also fences a switch away
 // and back between two publications; cipher/endpoint changes fence in-place
 // replacements. No candidate identity or private material leaves this window.
 type probeWindowKey struct {
@@ -65,7 +65,7 @@ func (p *supervisedRelay) selectProbeWindow(kind peerRouteKind, at connectivity.
 		return false
 	}
 	p.route.mu.Lock()
-	key := probeWindowKey{kind: p.route.kind, epoch: p.route.epoch, direct: p.route.direct, relay: p.route.relay}
+	key := probeWindowKey{kind: p.route.kind, epoch: p.route.selectionEpoch, direct: p.route.direct, relay: p.route.relay}
 	p.route.mu.Unlock()
 	if key.kind != kind {
 		return false

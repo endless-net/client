@@ -151,3 +151,17 @@ func TestSelectedRelayHealthCountsSentTimeoutWithoutChangingTheLastRTT(t *testin
 		t.Fatal("Relay timeout counters and successful RTT were mixed", view)
 	}
 }
+
+func TestReplacingSpareRelayDoesNotResetSelectedDirectCounters(t *testing.T) {
+	route, n, f, _ := routedDirectFixture(t)
+	p := &supervisedRelay{route: route, direct: n.direct, channel: n.relay}
+	now, _ := f.clock.Sample()
+	p.recordProbe(peerRouteDirect, now, nil, true)
+	if err := route.ReplaceRelay(n.relay); err != nil {
+		t.Fatal(err)
+	}
+	p.recordProbe(peerRouteDirect, now, nil, true)
+	if view := p.probeWindow.snapshot(); view == nil || view.Completed != 2 {
+		t.Fatal("spare Relay replacement reset the active Direct window", view)
+	}
+}
