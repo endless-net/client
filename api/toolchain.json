@@ -226,10 +226,12 @@
     "dart_generation": "3.13.5",
     "runtime_adopted": false,
     "generated_files": 46,
-    "generated_manifest_sha256": "c40ac87b4613dc4d03d6163553baa4c87884c990de8e205c35362ac69e11a800",
-    "descriptor_sha256": "5b34d2430a79574dbec9df6d183865c61a4bbbdd59d99987725fb57c5890bc6e",
+    "generated_manifest_sha256": "1fccdc3fea7d6896533351c3fcd59ff10d3fa1778e2d2bb7faa4d4da235fe80a",
+    "descriptor_sha256": "ec6aa95e091080ee44979c9cbb5401e85a23a91bfa63834838983262d84c5a7c",
     "go_checks": "unit/lint/vet pass; govulncheck 0 called vulnerabilities, 2 module-only findings",
     "dart_checks": "locked setup/analyze/serialization18 pass; format normalized one mixed-line-ending export",
-    "repeat": "byte-identical"
+    "repeat": "byte-identical",
+    "descriptor_command": "buf build --as-file-descriptor-set -o client.binpb",
+    "ci_correction": "Initial API CI rejected default Buf image format for client.binpb; rebuilt as the exact file-descriptor-set required by scripts/check-api-build.sh."
   }
 }

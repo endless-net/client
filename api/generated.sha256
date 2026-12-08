@@ -1,4 +1,4 @@
-5b34d2430a79574dbec9df6d183865c61a4bbbdd59d99987725fb57c5890bc6e  client.binpb
+ec6aa95e091080ee44979c9cbb5401e85a23a91bfa63834838983262d84c5a7c  client.binpb
 9766d378eb61518fcf4dc7508b1dad0057d3865e1195f8d3140da74d9039fd30  client/files/v1/exchange_grpc.pb.go
 05bc0c76225577022f3894aa0d6fe2ec713ce518040e45617d6a163a9522c184  client/files/v1/exchange.pb.go
 e68cdf36a6a9dd61a7bc0186cfdb4c15732f5449b109ffca35d6a1575993f21a  client/files/v1/filesv1connect/exchange.connect.go

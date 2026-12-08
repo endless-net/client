@@ -8,7 +8,7 @@
 
 `PeerTransportStatus.requested_crypto_suite` показывает назначенную suite; `established_crypto_suite` — только фактически подтверждённую suite действующей peer session. До подтверждения либо после утраты сессии второе поле пусто. Наблюдение связано с теми же peer/path/channel generation; конфигурация сама по себе не подтверждает handshake. Эти поля не заявляют постквантовую аутентификацию классической X25519 части WG/AWG.
 
-Кандидат подготовлен в отдельном checkout от remote main `ca9d445974f9c214a0e1175ce3e38405e494d0fd`; исходный published API `api/v0.22.0`, commit `4314a1a5d2b9d4dde1e25a23b38e2c153d0abd8e`. Runtime и локальные пользовательские правки другого checkout не переключены. API ещё не опубликован.
+Кандидат подготовлен в отдельном checkout от remote main `ca9d445974f9c214a0e1175ce3e38405e494d0fd`; исходный published API `api/v0.22.0`, commit `4314a1a5d2b9d4dde1e25a23b38e2c153d0abd8e`. Runtime и локальные пользовательские правки другого checkout не переключены. API ещё не опубликован. Descriptor собирается точной CI-командой `buf build --as-file-descriptor-set -o client.binpb`; стандартный Buf image не является этим артефактом.
 
 ## Статистика проверок выбранного пути
 
