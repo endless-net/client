@@ -355,6 +355,13 @@ message PeerTransportStatus {
   // Atomic RTT and probe outcomes for selected_path. Absent without a selected
   // path. Does not expose unselected candidate health checks.
   PathCandidate selected_candidate = 12;
+  // Requested suite from the verified pair assignment. Configuration alone
+  // does not prove that a handshake has completed.
+  string requested_crypto_suite = 13;
+  // Suite of the current successfully established encrypted peer session.
+  // Empty before confirmation or after that session loses validity. Evidence
+  // is bound to the same peer/path/channel generation as this snapshot.
+  string established_crypto_suite = 14;
 }
 
 // Each field is independent evidence scoped to one peer, candidate and trial.

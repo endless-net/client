@@ -19,7 +19,7 @@ func (closedLoader) Load(uri string) (any, error) {
 
 func TestTransportSchema(t *testing.T) {
 	const schemaPath = "schemas/transport.schema.json"
-	const schemaID = "urn:endlessnet:client:transport:v1"
+	const schemaID = "urn:endlessnet:client:transport:v2"
 	file, err := os.Open(schemaPath)
 	if err != nil {
 		t.Fatal(err)

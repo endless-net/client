@@ -212,5 +212,24 @@
     "generated_files": 46,
     "generated_manifest_sha256": "cbb7b26357ea96fddaa78f76370444c230cdcaaa5a728acb1e510271917654d8",
     "descriptor_sha256": "a4436fa601c2409bf80505dae6503d4c43d45259ed430eb4b4f77ba9d4134fe5"
+  },
+  "pqc_transport": {
+    "status": "unreleased-candidate",
+    "profile_version": 2,
+    "capabilities_version": 2,
+    "control_version": 1,
+    "crypto_suite": "noise-ikhfs-psk2-x25519-mlkem768-chachapoly-blake2s",
+    "baseline_tag": "api/v0.22.0",
+    "baseline_revision": "4314a1a5d2b9d4dde1e25a23b38e2c153d0abd8e",
+    "source_main": "ca9d445974f9c214a0e1175ce3e38405e494d0fd",
+    "go_generation": "1.27.4",
+    "dart_generation": "3.13.5",
+    "runtime_adopted": false,
+    "generated_files": 46,
+    "generated_manifest_sha256": "c40ac87b4613dc4d03d6163553baa4c87884c990de8e205c35362ac69e11a800",
+    "descriptor_sha256": "5b34d2430a79574dbec9df6d183865c61a4bbbdd59d99987725fb57c5890bc6e",
+    "go_checks": "unit/lint/vet pass; govulncheck 0 called vulnerabilities, 2 module-only findings",
+    "dart_checks": "locked setup/analyze/serialization18 pass; format normalized one mixed-line-ending export",
+    "repeat": "byte-identical"
   }
 }

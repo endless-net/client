@@ -1247,6 +1247,20 @@ const PeerTransportStatus$json = {
       '6': '.client.v0.PathCandidate',
       '10': 'selectedCandidate'
     },
+    {
+      '1': 'requested_crypto_suite',
+      '3': 13,
+      '4': 1,
+      '5': 9,
+      '10': 'requestedCryptoSuite'
+    },
+    {
+      '1': 'established_crypto_suite',
+      '3': 14,
+      '4': 1,
+      '5': 9,
+      '10': 'establishedCryptoSuite'
+    },
   ],
 };
 
@@ -1263,7 +1277,9 @@ final $typed_data.Uint8List peerTransportStatusDescriptor = $convert.base64Decod
     'Dm5leHRfc2VhcmNoX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFIMbmV4dF'
     'NlYXJjaEF0EkoKDmRpcmVjdF9hdHRlbXB0GAsgASgLMiMuY2xpZW50LnYwLkRpcmVjdEF0dGVt'
     'cHRPYnNlcnZhdGlvblINZGlyZWN0QXR0ZW1wdBJHChJzZWxlY3RlZF9jYW5kaWRhdGUYDCABKA'
-    'syGC5jbGllbnQudjAuUGF0aENhbmRpZGF0ZVIRc2VsZWN0ZWRDYW5kaWRhdGU=');
+    'syGC5jbGllbnQudjAuUGF0aENhbmRpZGF0ZVIRc2VsZWN0ZWRDYW5kaWRhdGUSNAoWcmVxdWVz'
+    'dGVkX2NyeXB0b19zdWl0ZRgNIAEoCVIUcmVxdWVzdGVkQ3J5cHRvU3VpdGUSOAoYZXN0YWJsaX'
+    'NoZWRfY3J5cHRvX3N1aXRlGA4gASgJUhZlc3RhYmxpc2hlZENyeXB0b1N1aXRl');
 
 @$core.Deprecated('Use directAttemptObservationDescriptor instead')
 const DirectAttemptObservation$json = {

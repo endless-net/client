@@ -2132,6 +2132,8 @@ class PeerTransportStatus extends $pb.GeneratedMessage {
     $0.Timestamp? nextSearchAt,
     DirectAttemptObservation? directAttempt,
     PathCandidate? selectedCandidate,
+    $core.String? requestedCryptoSuite,
+    $core.String? establishedCryptoSuite,
   }) {
     final result = create();
     if (peerId != null) result.peerId = peerId;
@@ -2148,6 +2150,10 @@ class PeerTransportStatus extends $pb.GeneratedMessage {
     if (nextSearchAt != null) result.nextSearchAt = nextSearchAt;
     if (directAttempt != null) result.directAttempt = directAttempt;
     if (selectedCandidate != null) result.selectedCandidate = selectedCandidate;
+    if (requestedCryptoSuite != null)
+      result.requestedCryptoSuite = requestedCryptoSuite;
+    if (establishedCryptoSuite != null)
+      result.establishedCryptoSuite = establishedCryptoSuite;
     return result;
   }
 
@@ -2184,6 +2190,8 @@ class PeerTransportStatus extends $pb.GeneratedMessage {
         subBuilder: DirectAttemptObservation.create)
     ..aOM<PathCandidate>(12, _omitFieldNames ? '' : 'selectedCandidate',
         subBuilder: PathCandidate.create)
+    ..aOS(13, _omitFieldNames ? '' : 'requestedCryptoSuite')
+    ..aOS(14, _omitFieldNames ? '' : 'establishedCryptoSuite')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2324,6 +2332,29 @@ class PeerTransportStatus extends $pb.GeneratedMessage {
   void clearSelectedCandidate() => $_clearField(12);
   @$pb.TagNumber(12)
   PathCandidate ensureSelectedCandidate() => $_ensure(11);
+
+  /// Requested suite from the verified pair assignment. Configuration alone
+  /// does not prove that a handshake has completed.
+  @$pb.TagNumber(13)
+  $core.String get requestedCryptoSuite => $_getSZ(12);
+  @$pb.TagNumber(13)
+  set requestedCryptoSuite($core.String value) => $_setString(12, value);
+  @$pb.TagNumber(13)
+  $core.bool hasRequestedCryptoSuite() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearRequestedCryptoSuite() => $_clearField(13);
+
+  /// Suite of the current successfully established encrypted peer session.
+  /// Empty before confirmation or after that session loses validity. Evidence
+  /// is bound to the same peer/path/channel generation as this snapshot.
+  @$pb.TagNumber(14)
+  $core.String get establishedCryptoSuite => $_getSZ(13);
+  @$pb.TagNumber(14)
+  set establishedCryptoSuite($core.String value) => $_setString(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasEstablishedCryptoSuite() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearEstablishedCryptoSuite() => $_clearField(14);
 }
 
 /// Each field is independent evidence scoped to one peer, candidate and trial.

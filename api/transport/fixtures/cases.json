@@ -172,5 +172,41 @@
     "schema": "schemas/transport.schema.json#/$defs/Control",
     "instance": "fixtures/control-null.invalid.json",
     "valid": false
+  },
+  {
+    "name": "missing-crypto-suite.invalid",
+    "schema": "schemas/transport.schema.json#/$defs/Profile",
+    "instance": "fixtures/missing-crypto-suite.invalid.json",
+    "valid": false
+  },
+  {
+    "name": "classical-crypto-suite.invalid",
+    "schema": "schemas/transport.schema.json#/$defs/Profile",
+    "instance": "fixtures/classical-crypto-suite.invalid.json",
+    "valid": false
+  },
+  {
+    "name": "unknown-crypto-suite.invalid",
+    "schema": "schemas/transport.schema.json#/$defs/Profile",
+    "instance": "fixtures/unknown-crypto-suite.invalid.json",
+    "valid": false
+  },
+  {
+    "name": "capability-missing-crypto-suite.invalid",
+    "schema": "schemas/transport.schema.json#/$defs/Capabilities",
+    "instance": "fixtures/capability-missing-crypto-suite.invalid.json",
+    "valid": false
+  },
+  {
+    "name": "capability-classical-crypto-suite.invalid",
+    "schema": "schemas/transport.schema.json#/$defs/Capabilities",
+    "instance": "fixtures/capability-classical-crypto-suite.invalid.json",
+    "valid": false
+  },
+  {
+    "name": "capability-unknown-crypto-suite.invalid",
+    "schema": "schemas/transport.schema.json#/$defs/Capabilities",
+    "instance": "fixtures/capability-unknown-crypto-suite.invalid.json",
+    "valid": false
   }
 ]

@@ -14,7 +14,7 @@ import (
 )
 
 func wg() transport.Profile {
-	return transport.Profile{Version: 1, ID: "wg", Revision: 9007199254740993, Engine: transport.WireGuard, ProtocolVersion: "1", Prelude: []transport.Datagram{}}
+	return transport.Profile{Version: transport.Version, ID: "wg", Revision: 9007199254740993, Engine: transport.WireGuard, ProtocolVersion: "1", CryptoSuite: transport.HybridSuite, Prelude: []transport.Datagram{}}
 }
 
 func awg() transport.Profile {
@@ -31,11 +31,11 @@ func TestCanonicalProfileDigestAndPrecision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const expected = `{"version":1,"id":"wg","revision":9007199254740993,"engine":"wireguard","protocol_version":"1","prelude":[]}`
+	const expected = `{"version":2,"id":"wg","revision":9007199254740993,"engine":"wireguard","protocol_version":"1","crypto_suite":"noise-ikhfs-psk2-x25519-mlkem768-chachapoly-blake2s","prelude":[]}`
 	if string(raw) != expected {
 		t.Fatal("canonical profile bytes changed")
 	}
-	reordered := []byte(` {"prelude":[],"protocol_version":"1","engine":"wireguard","revision":9007199254740993,"id":"w\u0067","version":1} `)
+	reordered := []byte(` {"prelude":[],"crypto_suite":"noise-ikhfs-psk2-x25519-mlkem768-chachapoly-blake2s","protocol_version":"1","engine":"wireguard","revision":9007199254740993,"id":"w\u0067","version":2} `)
 	decoded, err := transport.DecodeProfile(reordered)
 	if err != nil || decoded.Revision != p.Revision {
 		t.Fatal("strict uint64 precision lost", err)
@@ -115,13 +115,13 @@ func TestProfileStrictDecoder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, mutate := range map[string]func(string) string{
-		"duplicate":            func(s string) string { return strings.Replace(s, `"version":1`, `"version":1,"version":1`, 1) },
-		"escaped duplicate":    func(s string) string { return strings.Replace(s, `"version":1`, `"version":1,"\u0076ersion":1`, 1) },
-		"case alias":           func(s string) string { return strings.Replace(s, `"version":1`, `"version":1,"VERSION":1`, 1) },
+		"duplicate":            func(s string) string { return strings.Replace(s, `"version":2`, `"version":2,"version":2`, 1) },
+		"escaped duplicate":    func(s string) string { return strings.Replace(s, `"version":2`, `"version":2,"\u0076ersion":1`, 1) },
+		"case alias":           func(s string) string { return strings.Replace(s, `"version":2`, `"version":2,"VERSION":1`, 1) },
 		"missing zero boolean": func(s string) string { return strings.Replace(s, `,"disable_cookies":true`, ``, 1) },
 		"nested case alias":    func(s string) string { return strings.Replace(s, `"min":100`, `"min":100,"MIN":100`, 1) },
 		"unknown raw CPS": func(s string) string {
-			return strings.Replace(s, `"version":1`, `"version":1,"i1":"<r 1000000000>"`, 1)
+			return strings.Replace(s, `"version":2`, `"version":2,"i1":"<r 1000000000>"`, 1)
 		},
 		"null profile":            func(string) string { return `null` },
 		"null optional":           func(s string) string { return strings.Replace(s, `"bytes":"AQID"`, `"bytes":null`, 1) },
@@ -129,7 +129,7 @@ func TestProfileStrictDecoder(t *testing.T) {
 		"noncanonical base64":     func(s string) string { return strings.Replace(s, `"bytes":"AQID"`, `"bytes":"AR=="`, 1) },
 		"null array":              func(s string) string { return strings.Replace(s, `"padding":[12,16,20,24]`, `"padding":null`, 1) },
 		"missing key":             func(s string) string { return strings.Replace(s, `"revision":9007199254740993,`, ``, 1) },
-		"decimal integer":         func(s string) string { return strings.Replace(s, `"version":1`, `"version":1.0`, 1) },
+		"decimal integer":         func(s string) string { return strings.Replace(s, `"version":2`, `"version":2.0`, 1) },
 		"negative unsigned":       func(s string) string { return strings.Replace(s, `"delay_ms":10`, `"delay_ms":-1`, 1) },
 		"uint64 overflow":         func(s string) string { return strings.Replace(s, `9007199254740993`, `18446744073709551616`, 1) },
 		"trailing value":          func(s string) string { return s + `{}` },
@@ -153,9 +153,9 @@ func TestProfileStrictDecoder(t *testing.T) {
 }
 
 func TestCapabilitiesIntersectionAndCanonicalOrder(t *testing.T) {
-	w, a := transport.Capability{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: 1}, transport.Capability{Engine: transport.AmneziaWG, ProtocolVersion: "3.1", ProfileVersion: 1}
-	left := transport.Capabilities{Version: 1, Engines: []transport.Capability{w, a}}
-	right := transport.Capabilities{Version: 1, Engines: []transport.Capability{w}}
+	w, a := transport.Capability{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: transport.Version, CryptoSuite: transport.HybridSuite}, transport.Capability{Engine: transport.AmneziaWG, ProtocolVersion: "3.1", ProfileVersion: transport.Version, CryptoSuite: transport.HybridSuite}
+	left := transport.Capabilities{Version: transport.Version, Engines: []transport.Capability{w, a}}
+	right := transport.Capabilities{Version: transport.Version, Engines: []transport.Capability{w}}
 	if !transport.CommonProfile(wg(), left, right) || transport.CommonProfile(awg(), left, right) {
 		t.Fatal("one-sided capability treated as mutual")
 	}
@@ -168,7 +168,7 @@ func TestCapabilitiesIntersectionAndCanonicalOrder(t *testing.T) {
 	if err != nil || !bytes.Equal(x, y) {
 		t.Fatal("canonical capabilities depend on order", err)
 	}
-	for _, raw := range [][]byte{[]byte(`{"version":1,"engines":[]}`), []byte(`{"version":1,"engines":[{"engine":"wireguard","protocol_version":"1","profile_version":1},{"engine":"wireguard","protocol_version":"1","profile_version":1}]}`), []byte(`{"version":1,"engines":[{"engine":"amneziawg","protocol_version":"3.1","profile_version":2}]}`)} {
+	for _, raw := range [][]byte{[]byte(`{"version":2,"engines":[]}`), []byte(`{"version":2,"engines":[{"engine":"wireguard","protocol_version":"1","profile_version":2},{"engine":"wireguard","protocol_version":"1","profile_version":2}]}`), []byte(`{"version":2,"engines":[{"engine":"amneziawg","protocol_version":"3.1","profile_version":3}]}`)} {
 		if _, err := transport.DecodeCapabilities(raw); err == nil {
 			t.Fatal("invalid/unsupported capability accepted")
 		}

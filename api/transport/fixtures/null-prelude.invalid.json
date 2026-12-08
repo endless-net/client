@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "awg",
   "revision": 9007199254740993,
   "engine": "amneziawg",
@@ -37,5 +37,6 @@
     },
     "random_trailers": true,
     "disable_cookies": true
-  }
+  },
+  "crypto_suite": "noise-ikhfs-psk2-x25519-mlkem768-chachapoly-blake2s"
 }

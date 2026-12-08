@@ -9,6 +9,7 @@ type Capability struct {
 	Engine          string `json:"engine"`
 	ProtocolVersion string `json:"protocol_version"`
 	ProfileVersion  uint32 `json:"profile_version"`
+	CryptoSuite     string `json:"crypto_suite"`
 }
 
 type Capabilities struct {
@@ -25,7 +26,7 @@ func ValidateCapabilities(c Capabilities) error {
 	}
 	seen := make(map[Capability]bool, len(c.Engines))
 	for _, engine := range c.Engines {
-		if !supported(engine.Engine, engine.ProtocolVersion) || engine.ProfileVersion != Version {
+		if !supported(engine.Engine, engine.ProtocolVersion) || engine.ProfileVersion != Version || engine.CryptoSuite != HybridSuite {
 			return ErrUnsupported
 		}
 		if seen[engine] {
@@ -62,7 +63,7 @@ func CommonProfile(p Profile, left, right Capabilities) bool {
 	if ValidateProfile(p) != nil || ValidateCapabilities(left) != nil || ValidateCapabilities(right) != nil {
 		return false
 	}
-	wanted := Capability{p.Engine, p.ProtocolVersion, p.Version}
+	wanted := Capability{Engine: p.Engine, ProtocolVersion: p.ProtocolVersion, ProfileVersion: p.Version, CryptoSuite: p.CryptoSuite}
 	found := func(c Capabilities) bool {
 		for _, engine := range c.Engines {
 			if engine == wanted {

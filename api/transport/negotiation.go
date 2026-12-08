@@ -8,12 +8,14 @@ import (
 )
 
 const (
-	Challenge = "challenge"
-	Echo      = "echo"
-	Prepare   = "prepare"
-	Prepared  = "prepared"
-	Commit    = "commit"
-	Committed = "committed"
+	// ControlVersion is independent of the profile/capability format version.
+	ControlVersion = 1
+	Challenge      = "challenge"
+	Echo           = "echo"
+	Prepare        = "prepare"
+	Prepared       = "prepared"
+	Commit         = "commit"
+	Committed      = "committed"
 	// Wake is a signaling request from the responder to the initiator.
 	// It is not a candidate message or path confirmation.
 	Wake = "wake"
@@ -45,7 +47,7 @@ func (Control) String() string   { return "[peer transport control]" }
 func (Control) GoString() string { return "[peer transport control]" }
 
 func ValidateControl(c Control) error {
-	if c.Version != Version {
+	if c.Version != ControlVersion {
 		return ErrUnsupported
 	}
 	switch c.Kind {

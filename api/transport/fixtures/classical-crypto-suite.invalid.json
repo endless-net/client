@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "id": "wg",
+  "revision": 9007199254740993,
+  "engine": "wireguard",
+  "protocol_version": "1",
+  "prelude": [],
+  "crypto_suite": "noise-ik-25519-chachapoly-blake2s"
+}

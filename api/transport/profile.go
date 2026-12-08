@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	Version          = 1
+	Version          = 2
 	MaxProfiles      = 8
 	MaxProfileBytes  = 64 * 1024
 	MaxPrelude       = 16
@@ -23,6 +23,8 @@ const (
 	MaxProbeMillis   = 3000
 	WireGuard        = "wireguard"
 	AmneziaWG        = "amneziawg"
+	// HybridSuite is mandatory for profile v2. Backend availability is separate.
+	HybridSuite = "noise-ikhfs-psk2-x25519-mlkem768-chachapoly-blake2s"
 )
 
 var (
@@ -39,6 +41,7 @@ type Profile struct {
 	Revision        uint64     `json:"revision"`
 	Engine          string     `json:"engine"`
 	ProtocolVersion string     `json:"protocol_version"`
+	CryptoSuite     string     `json:"crypto_suite"`
 	Prelude         []Datagram `json:"prelude"`
 	AWG             *AWG       `json:"awg,omitempty"`
 }
@@ -97,7 +100,7 @@ func supported(engine, protocol string) bool {
 }
 
 func validateProfile(p Profile) error {
-	if p.Version != Version || !supported(p.Engine, p.ProtocolVersion) {
+	if p.Version != Version || !supported(p.Engine, p.ProtocolVersion) || p.CryptoSuite != HybridSuite {
 		return ErrUnsupported
 	}
 	if !identifier(p.ID) || p.Revision == 0 || p.Prelude == nil || len(p.Prelude) > MaxPrelude {

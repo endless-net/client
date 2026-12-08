@@ -55,6 +55,7 @@ message StartFileTransferRequest {
 message StartFileTransferResponse {
   FileDelivery transfer = 1;
 }
+
 // Only the receiving profile's OS owner can accept an offered operation.
 // Bind the destination before returning ACCEPTED. Never overwrite an existing
 // file. Retrying the same command and destination must preserve the decision.

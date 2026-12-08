@@ -2570,8 +2570,15 @@ type PeerTransportStatus struct {
 	// Atomic RTT and probe outcomes for selected_path. Absent without a selected
 	// path. Does not expose unselected candidate health checks.
 	SelectedCandidate *PathCandidate `protobuf:"bytes,12,opt,name=selected_candidate,json=selectedCandidate,proto3" json:"selected_candidate,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Requested suite from the verified pair assignment. Configuration alone
+	// does not prove that a handshake has completed.
+	RequestedCryptoSuite string `protobuf:"bytes,13,opt,name=requested_crypto_suite,json=requestedCryptoSuite,proto3" json:"requested_crypto_suite,omitempty"`
+	// Suite of the current successfully established encrypted peer session.
+	// Empty before confirmation or after that session loses validity. Evidence
+	// is bound to the same peer/path/channel generation as this snapshot.
+	EstablishedCryptoSuite string `protobuf:"bytes,14,opt,name=established_crypto_suite,json=establishedCryptoSuite,proto3" json:"established_crypto_suite,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *PeerTransportStatus) Reset() {
@@ -2686,6 +2693,20 @@ func (x *PeerTransportStatus) GetSelectedCandidate() *PathCandidate {
 		return x.SelectedCandidate
 	}
 	return nil
+}
+
+func (x *PeerTransportStatus) GetRequestedCryptoSuite() string {
+	if x != nil {
+		return x.RequestedCryptoSuite
+	}
+	return ""
+}
+
+func (x *PeerTransportStatus) GetEstablishedCryptoSuite() string {
+	if x != nil {
+		return x.EstablishedCryptoSuite
+	}
+	return ""
 }
 
 // Each field is independent evidence scoped to one peer, candidate and trial.
@@ -4545,7 +4566,7 @@ const file_client_v0_runtime_proto_rawDesc = "" +
 	"\x11selected_endpoint\x18\x06 \x01(\tR\x10selectedEndpoint\x12H\n" +
 	"\x12last_transition_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x10lastTransitionAt\x120\n" +
 	"\x14selection_reason_key\x18\b \x01(\tR\x12selectionReasonKey\x12<\n" +
-	"\ttransport\x18\t \x01(\v2\x1e.client.v0.PeerTransportStatusR\ttransport\"\x90\x05\n" +
+	"\ttransport\x18\t \x01(\v2\x1e.client.v0.PeerTransportStatusR\ttransport\"\x80\x06\n" +
 	"\x13PeerTransportStatus\x12\x17\n" +
 	"\apeer_id\x18\x01 \x01(\tR\x06peerId\x128\n" +
 	"\rselected_path\x18\x02 \x01(\x0e2\x13.client.v0.PathKindR\fselectedPath\x12\x16\n" +
@@ -4561,7 +4582,9 @@ const file_client_v0_runtime_proto_rawDesc = "" +
 	"\x0enext_search_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\fnextSearchAt\x12J\n" +
 	"\x0edirect_attempt\x18\v \x01(\v2#.client.v0.DirectAttemptObservationR\rdirectAttempt\x12G\n" +
-	"\x12selected_candidate\x18\f \x01(\v2\x18.client.v0.PathCandidateR\x11selectedCandidate\"\xa5\x02\n" +
+	"\x12selected_candidate\x18\f \x01(\v2\x18.client.v0.PathCandidateR\x11selectedCandidate\x124\n" +
+	"\x16requested_crypto_suite\x18\r \x01(\tR\x14requestedCryptoSuite\x128\n" +
+	"\x18established_crypto_suite\x18\x0e \x01(\tR\x16establishedCryptoSuite\"\xa5\x02\n" +
 	"\x18DirectAttemptObservation\x12\x1d\n" +
 	"\n" +
 	"attempt_id\x18\x01 \x01(\tR\tattemptId\x129\n" +

@@ -1,5 +1,15 @@
 # Client API: контрактный candidate
 
+## Кандидат: обязательная hybrid suite
+
+Для 026/FR-019–023 профиль транспорта и capabilities переходят на version2. Обязательное поле `crypto_suite` имеет единственное допустимое значение `noise-ikhfs-psk2-x25519-mlkem768-chachapoly-blake2s` (`transport.HybridSuite`); оно независимо от `engine`, `protocol_version` и AWG masking parameters. Отсутствующий, неизвестный или классический набор отклоняется без default/fallback. Выбор требует совпадения полного Profile/Capability у обоих устройств и подписанного назначения Coordinator. Поддержка формата SDK не является объявлением готового криптодвижка.
+
+`transport.Version=2` относится к profile/capabilities. Служебные peer-control сообщения сохраняют самостоятельный `transport.ControlVersion=1`; runtime не подставляет туда версию profile. ProfileDigest включает suite через канонические bytes. Контрактные векторы проверяют оба движка и отсутствие downgrade. Лимит1200 байт относится к prelude, не ко всем WireGuard handshake packets.
+
+`PeerTransportStatus.requested_crypto_suite` показывает назначенную suite; `established_crypto_suite` — только фактически подтверждённую suite действующей peer session. До подтверждения либо после утраты сессии второе поле пусто. Наблюдение связано с теми же peer/path/channel generation; конфигурация сама по себе не подтверждает handshake. Эти поля не заявляют постквантовую аутентификацию классической X25519 части WG/AWG.
+
+Кандидат подготовлен в отдельном checkout от remote main `ca9d445974f9c214a0e1175ce3e38405e494d0fd`; исходный published API `api/v0.22.0`, commit `4314a1a5d2b9d4dde1e25a23b38e2c153d0abd8e`. Runtime и локальные пользовательские правки другого checkout не переключены. API ещё не опубликован.
+
 ## Статистика проверок выбранного пути
 
 `PathCandidate.probe_statistics` передаёт результаты служебных шифрованных
@@ -281,8 +291,8 @@ consumer закрепляет точную опубликованную верс
 Короткий CI включает unit/static checks, без integration/E2E и Buf breaking.
 Исторические сравнения ниже — provenance, а не обязательство совместимости.
 
-Producer — Client, RB-client. Требования и весь проект описаны в
-[единой спецификации workspace](../../../specs/001-endlessnet-project/spec.md).
+Producer — Client, RB-client. Этот README и исходные схемы описывают контракт
+самостоятельного API; соседний checkout workspace не требуется.
 Это самостоятельный `github.com/endless-net/client/api` Go-модуль и
 producer-owned Dart-пакет [dart/](dart/). Бизнес handlers, OS adapter и runtime
 в модуль не включены. Тестовые handlers существуют только в `_test.go`.

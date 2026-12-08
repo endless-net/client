@@ -40,6 +40,7 @@ message OfferedFile {
   // A single untrusted base name used only as a display suggestion.
   string display_name = 1;
 }
+
 // Metadata only, on the same authenticated overlay channel as WriteFile.
 // Repeat the same immutable offer to read the recipient's durable decision.
 message OfferFileRequest {
