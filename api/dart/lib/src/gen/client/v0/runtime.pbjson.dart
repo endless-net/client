@@ -273,15 +273,18 @@ const SessionLoginPurpose$json = {
   '2': [
     {'1': 'SESSION_LOGIN_PURPOSE_UNSPECIFIED', '2': 0},
     {'1': 'SESSION_LOGIN_PURPOSE_USER_SESSION', '2': 1},
-    {'1': 'SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY', '2': 2},
   ],
+  '4': [
+    {'1': 2, '2': 2},
+  ],
+  '5': ['SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY'],
 };
 
 /// Descriptor for `SessionLoginPurpose`. Decode as a `google.protobuf.EnumDescriptorProto`.
 final $typed_data.Uint8List sessionLoginPurposeDescriptor = $convert.base64Decode(
     'ChNTZXNzaW9uTG9naW5QdXJwb3NlEiUKIVNFU1NJT05fTE9HSU5fUFVSUE9TRV9VTlNQRUNJRk'
-    'lFRBAAEiYKIlNFU1NJT05fTE9HSU5fUFVSUE9TRV9VU0VSX1NFU1NJT04QARIrCidTRVNTSU9O'
-    'X0xPR0lOX1BVUlBPU0VfSURFTlRJVFlfUkVDT1ZFUlkQAg==');
+    'lFRBAAEiYKIlNFU1NJT05fTE9HSU5fUFVSUE9TRV9VU0VSX1NFU1NJT04QASIECAIQAionU0VT'
+    'U0lPTl9MT0dJTl9QVVJQT1NFX0lERU5USVRZX1JFQ09WRVJZ');
 
 @$core.Deprecated('Use sessionLoginPhaseDescriptor instead')
 const SessionLoginPhase$json = {

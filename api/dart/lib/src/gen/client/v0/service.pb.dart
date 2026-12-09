@@ -3927,9 +3927,7 @@ class StartSessionLoginRequest extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   void clearRequestId() => $_clearField(3);
 
-  /// Required. USER_SESSION needs the original registered user. IDENTITY_RECOVERY
-  /// needs an existing protected migration and may lack a confirmed Node; native
-  /// consent alone grants no Node rights and cannot silently replace that user.
+  /// USER_SESSION requires the original registered user; no migration purpose.
   @$pb.TagNumber(4)
   $5.SessionLoginPurpose get purpose => $_getN(3);
   @$pb.TagNumber(4)

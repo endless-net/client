@@ -173,8 +173,8 @@ type ClientServiceClient interface {
 	RemoveProfile(ctx context.Context, in *RemoveProfileRequest, opts ...grpc.CallOption) (*RemoveProfileResponse, error)
 	// UF-17: expiry, warning deadline and renewal availability.
 	GetSession(ctx context.Context, in *GetSessionRequest, opts ...grpc.CallOption) (*GetSessionResponse, error)
-	// Explicit native login for user-session reauthentication or recovery of an
-	// existing protected identity migration, including an unresolved enrollment.
+	// Explicit native reauthentication of the original registered user.
+	// Identity migration and recovery of a former registration are not supported.
 	// Never Enroll/Connect. Persist UUID and purpose before dispatch; an exact
 	// retry keeps one attempt, while a changed purpose conflicts.
 	StartSessionLogin(ctx context.Context, in *StartSessionLoginRequest, opts ...grpc.CallOption) (*StartSessionLoginResponse, error)
@@ -976,8 +976,8 @@ type ClientServiceServer interface {
 	RemoveProfile(context.Context, *RemoveProfileRequest) (*RemoveProfileResponse, error)
 	// UF-17: expiry, warning deadline and renewal availability.
 	GetSession(context.Context, *GetSessionRequest) (*GetSessionResponse, error)
-	// Explicit native login for user-session reauthentication or recovery of an
-	// existing protected identity migration, including an unresolved enrollment.
+	// Explicit native reauthentication of the original registered user.
+	// Identity migration and recovery of a former registration are not supported.
 	// Never Enroll/Connect. Persist UUID and purpose before dispatch; an exact
 	// retry keeps one attempt, while a changed purpose conflicts.
 	StartSessionLogin(context.Context, *StartSessionLoginRequest) (*StartSessionLoginResponse, error)

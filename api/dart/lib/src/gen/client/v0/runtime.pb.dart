@@ -1358,8 +1358,8 @@ class SessionLoginAttempt extends $pb.GeneratedMessage {
   @$pb.TagNumber(9)
   $1.Restriction ensureRestriction() => $_ensure(8);
 
-  /// Only SUCCEEDED, after durable adoption for the declared purpose. Recovery
-  /// exposes no actor ID or bearer and is not the original user's session grant.
+  /// Only SUCCEEDED, after durable adoption for the original registered user.
+  /// No actor ID or bearer is exposed.
   @$pb.TagNumber(10)
   Session get session => $_getN(9);
   @$pb.TagNumber(10)

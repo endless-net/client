@@ -749,15 +749,12 @@ func (ConnectionPhase) EnumDescriptor() ([]byte, []int) {
 	return file_client_v0_runtime_proto_rawDescGZIP(), []int{11}
 }
 
-// The purpose is immutable for a persisted login request. Recovery consent is
-// temporary authority for an existing protected identity-migration capsule; it
-// neither registers a Node nor makes its actor the profile's original user.
+// Immutable ordinary-user reauthentication purpose. No identity migration.
 type SessionLoginPurpose int32
 
 const (
-	SessionLoginPurpose_SESSION_LOGIN_PURPOSE_UNSPECIFIED       SessionLoginPurpose = 0
-	SessionLoginPurpose_SESSION_LOGIN_PURPOSE_USER_SESSION      SessionLoginPurpose = 1
-	SessionLoginPurpose_SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY SessionLoginPurpose = 2
+	SessionLoginPurpose_SESSION_LOGIN_PURPOSE_UNSPECIFIED  SessionLoginPurpose = 0
+	SessionLoginPurpose_SESSION_LOGIN_PURPOSE_USER_SESSION SessionLoginPurpose = 1
 )
 
 // Enum value maps for SessionLoginPurpose.
@@ -765,12 +762,10 @@ var (
 	SessionLoginPurpose_name = map[int32]string{
 		0: "SESSION_LOGIN_PURPOSE_UNSPECIFIED",
 		1: "SESSION_LOGIN_PURPOSE_USER_SESSION",
-		2: "SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY",
 	}
 	SessionLoginPurpose_value = map[string]int32{
-		"SESSION_LOGIN_PURPOSE_UNSPECIFIED":       0,
-		"SESSION_LOGIN_PURPOSE_USER_SESSION":      1,
-		"SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY": 2,
+		"SESSION_LOGIN_PURPOSE_UNSPECIFIED":  0,
+		"SESSION_LOGIN_PURPOSE_USER_SESSION": 1,
 	}
 )
 
@@ -801,8 +796,8 @@ func (SessionLoginPurpose) EnumDescriptor() ([]byte, []int) {
 	return file_client_v0_runtime_proto_rawDescGZIP(), []int{12}
 }
 
-// Explicit native login. Neither purpose creates a Node, replaces enrollment
-// identity, applies a map or implies successful Node credential renewal.
+// Explicit native login does not create a Node, replace enrollment identity,
+// apply a map or imply successful Node credential renewal.
 type SessionLoginPhase int32
 
 const (
@@ -1961,8 +1956,8 @@ type SessionLoginAttempt struct {
 	// Present only while awaiting current browser confirmation.
 	BrowserAction *SessionLoginBrowserAction `protobuf:"bytes,8,opt,name=browser_action,json=browserAction,proto3" json:"browser_action,omitempty"`
 	Restriction   *Restriction               `protobuf:"bytes,9,opt,name=restriction,proto3" json:"restriction,omitempty"`
-	// Only SUCCEEDED, after durable adoption for the declared purpose. Recovery
-	// exposes no actor ID or bearer and is not the original user's session grant.
+	// Only SUCCEEDED, after durable adoption for the original registered user.
+	// No actor ID or bearer is exposed.
 	Session *Session `protobuf:"bytes,10,opt,name=session,proto3" json:"session,omitempty"`
 	// 1..30 while further polling is possible; 0 terminal/no further polling.
 	// UNCERTAIN may remain after deadline with 0; never infer remote failure.
@@ -4919,11 +4914,10 @@ const file_client_v0_runtime_proto_rawDesc = "" +
 	"\x1bCONNECTION_PHASE_CONNECTING\x10\x02\x12\x1e\n" +
 	"\x1aCONNECTION_PHASE_CONNECTED\x10\x03\x12\"\n" +
 	"\x1eCONNECTION_PHASE_DISCONNECTING\x10\x04\x12 \n" +
-	"\x1cCONNECTION_PHASE_LOCAL_READY\x10\x05*\x91\x01\n" +
+	"\x1cCONNECTION_PHASE_LOCAL_READY\x10\x05*\x93\x01\n" +
 	"\x13SessionLoginPurpose\x12%\n" +
 	"!SESSION_LOGIN_PURPOSE_UNSPECIFIED\x10\x00\x12&\n" +
-	"\"SESSION_LOGIN_PURPOSE_USER_SESSION\x10\x01\x12+\n" +
-	"'SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY\x10\x02*\xb1\x02\n" +
+	"\"SESSION_LOGIN_PURPOSE_USER_SESSION\x10\x01\"\x04\b\x02\x10\x02*'SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY*\xb1\x02\n" +
 	"\x11SessionLoginPhase\x12#\n" +
 	"\x1fSESSION_LOGIN_PHASE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dSESSION_LOGIN_PHASE_PREPARING\x10\x01\x12-\n" +

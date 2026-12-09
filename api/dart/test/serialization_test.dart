@@ -182,31 +182,6 @@ void main() {
     );
     expect(Capability.CAPABILITY_SESSION_LOGIN.value, 18);
   });
-  test('identity recovery purpose survives request and public result wire', () {
-    final start = StartSessionLoginRequest(
-      mutation: MutationContext(
-        expectedInstanceId: 'instance-fixture',
-        expectedRevision: Int64(7),
-      ),
-      requestId: '611fb038-329c-4de5-872a-89bcab17287a',
-      purpose: SessionLoginPurpose.SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY,
-    );
-    expect(
-      start
-          .writeToBuffer()
-          .map((v) => v.toRadixString(16).padLeft(2, '0'))
-          .join(),
-      '0a140a10696e7374616e63652d6669787475726510071a2436313166623033382d333239632d346465352d383732612d3839626361623137323837612002',
-    );
-    final attempt = SessionLoginAttempt(
-      purpose: SessionLoginPurpose.SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY,
-    );
-    expect(attempt.writeToBuffer(), [0x60, 2]);
-    expect(
-      SessionLoginAttempt.fromBuffer(attempt.writeToBuffer()).purpose,
-      SessionLoginPurpose.SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY,
-    );
-  });
   test('session login lookup retains selector presence and last wins', () {
     for (final value in [true, false]) {
       final lookup = GetSessionLoginRequest(current: value);

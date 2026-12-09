@@ -191,8 +191,8 @@ service ClientService {
   rpc GetSession(GetSessionRequest) returns (GetSessionResponse) {
     option (access) = ACCESS_OWNER;
   }
-  // Explicit native login for user-session reauthentication or recovery of an
-  // existing protected identity migration, including an unresolved enrollment.
+  // Explicit native reauthentication of the original registered user.
+  // Identity migration and recovery of a former registration are not supported.
   // Never Enroll/Connect. Persist UUID and purpose before dispatch; an exact
   // retry keeps one attempt, while a changed purpose conflicts.
   rpc StartSessionLogin(StartSessionLoginRequest) returns (StartSessionLoginResponse) {
@@ -564,9 +564,7 @@ message StartSessionLoginRequest {
   // Matching retry returns the original attempt before stale CAS rejection;
   // changed binding conflicts. A new request must satisfy current CAS.
   string request_id = 3;
-  // Required. USER_SESSION needs the original registered user. IDENTITY_RECOVERY
-  // needs an existing protected migration and may lack a confirmed Node; native
-  // consent alone grants no Node rights and cannot silently replace that user.
+  // USER_SESSION requires the original registered user; no migration purpose.
   SessionLoginPurpose purpose = 4;
 }
 

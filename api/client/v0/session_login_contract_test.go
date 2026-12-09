@@ -81,9 +81,9 @@ func TestSessionLoginStartInputValidation(t *testing.T) {
 		}
 	}
 	request := validSessionLoginStart()
-	request.Purpose = clientv0.SessionLoginPurpose_SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY
-	if err := clientv0.ValidateStartSessionLoginRequest(request); err != nil {
-		t.Fatal(err)
+	request.Purpose = clientv0.SessionLoginPurpose(2)
+	if err := clientv0.ValidateStartSessionLoginRequest(request); err == nil {
+		t.Fatal("removed purpose accepted")
 	}
 }
 
@@ -143,21 +143,6 @@ func TestSessionLoginLookupValidationAndSharedWire(t *testing.T) {
 	const wantStart = "0a140a10696e7374616e63652d6669787475726510071a2436313166623033382d333239632d346465352d383732612d3839626361623137323837612001"
 	if err != nil || hex.EncodeToString(start) != wantStart {
 		t.Fatalf("shared Go/Dart Start vector changed: %x %v", start, err)
-	}
-}
-
-func TestSessionLoginRecoveryPurposeHasDistinctSharedWire(t *testing.T) {
-	request := validSessionLoginStart()
-	request.Purpose = clientv0.SessionLoginPurpose_SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY
-	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(request)
-	const want = "0a140a10696e7374616e63652d6669787475726510071a2436313166623033382d333239632d346465352d383732612d3839626361623137323837612002"
-	if err != nil || hex.EncodeToString(raw) != want {
-		t.Fatal("recovery purpose lost in request wire", err)
-	}
-	result := &clientv0.SessionLoginAttempt{Purpose: clientv0.SessionLoginPurpose_SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY}
-	raw, err = proto.Marshal(result)
-	if err != nil || !bytes.Equal(raw, []byte{0x60, 2}) {
-		t.Fatal("recovery purpose lost in public result", err)
 	}
 }
 

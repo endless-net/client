@@ -2988,9 +2988,7 @@ type StartSessionLoginRequest struct {
 	// Matching retry returns the original attempt before stale CAS rejection;
 	// changed binding conflicts. A new request must satisfy current CAS.
 	RequestId string `protobuf:"bytes,3,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	// Required. USER_SESSION needs the original registered user. IDENTITY_RECOVERY
-	// needs an existing protected migration and may lack a confirmed Node; native
-	// consent alone grants no Node rights and cannot silently replace that user.
+	// USER_SESSION requires the original registered user; no migration purpose.
 	Purpose       SessionLoginPurpose `protobuf:"varint,4,opt,name=purpose,proto3,enum=client.v0.SessionLoginPurpose" json:"purpose,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

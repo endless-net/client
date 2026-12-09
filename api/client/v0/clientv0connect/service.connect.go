@@ -312,8 +312,8 @@ type ClientServiceClient interface {
 	RemoveProfile(context.Context, *connect.Request[v0.RemoveProfileRequest]) (*connect.Response[v0.RemoveProfileResponse], error)
 	// UF-17: expiry, warning deadline and renewal availability.
 	GetSession(context.Context, *connect.Request[v0.GetSessionRequest]) (*connect.Response[v0.GetSessionResponse], error)
-	// Explicit native login for user-session reauthentication or recovery of an
-	// existing protected identity migration, including an unresolved enrollment.
+	// Explicit native reauthentication of the original registered user.
+	// Identity migration and recovery of a former registration are not supported.
 	// Never Enroll/Connect. Persist UUID and purpose before dispatch; an exact
 	// retry keeps one attempt, while a changed purpose conflicts.
 	StartSessionLogin(context.Context, *connect.Request[v0.StartSessionLoginRequest]) (*connect.Response[v0.StartSessionLoginResponse], error)
@@ -1243,8 +1243,8 @@ type ClientServiceHandler interface {
 	RemoveProfile(context.Context, *connect.Request[v0.RemoveProfileRequest]) (*connect.Response[v0.RemoveProfileResponse], error)
 	// UF-17: expiry, warning deadline and renewal availability.
 	GetSession(context.Context, *connect.Request[v0.GetSessionRequest]) (*connect.Response[v0.GetSessionResponse], error)
-	// Explicit native login for user-session reauthentication or recovery of an
-	// existing protected identity migration, including an unresolved enrollment.
+	// Explicit native reauthentication of the original registered user.
+	// Identity migration and recovery of a former registration are not supported.
 	// Never Enroll/Connect. Persist UUID and purpose before dispatch; an exact
 	// retry keeps one attempt, while a changed purpose conflicts.
 	StartSessionLogin(context.Context, *connect.Request[v0.StartSessionLoginRequest]) (*connect.Response[v0.StartSessionLoginResponse], error)

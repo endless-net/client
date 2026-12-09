@@ -1,5 +1,11 @@
 # Client API: контрактный candidate
 
+Текущий candidate `api/v0.25.0` основан на published `api/v0.24.0`,
+commit `1bfacd8be4dae3ba2262bd0d18fd54550b785e2a`. По указанию пользователя
+identity migration/recovery исключены; разрешён только обычный USER_SESSION.
+Предыдущие разделы о hybrid/API0.23 ниже описывают уже опубликованную основу.
+Новый candidate ещё не опубликован и не переключает runtime.
+
 ## Кандидат: обязательная hybrid suite
 
 Для 026/FR-019–023 профиль транспорта и capabilities переходят на version2. Обязательное поле `crypto_suite` имеет единственное допустимое значение `noise-ikhfs-psk2-x25519-mlkem768-chachapoly-blake2s` (`transport.HybridSuite`); оно независимо от `engine`, `protocol_version` и AWG masking parameters. Отсутствующий, неизвестный или классический набор отклоняется без default/fallback. Выбор требует совпадения полного Profile/Capability у обоих устройств и подписанного назначения Coordinator. Поддержка формата SDK не является объявлением готового криптодвижка.
@@ -443,39 +449,16 @@ Up может успешно завершить локальную подгот�
 adoption/installed acceptance выполняются после producer publication и exact pins.
 
 
-## Назначение native login и recovery identity — candidate api/v0.24.0
+## Native login — candidate api/v0.25.0 без миграции
 
-003/FR-046/SC-020,007/FR-057,CMP-CLIENT-033: StartSessionLoginRequest.purpose
-обязателен. USER_SESSION требует зарегистрированный профиль и original same-user.
-IDENTITY_RECOVERY требует existing protected identity-migration capsule; она может
-содержать legacy awaiting/uncertain enrollment без подтверждённого Node. Текущий
-OS owner начинает отдельный native consent, initial ownership claim запрещён.
-Temporary recovery actor не становится original profile human. Recovery SUCCEEDED
-подтверждает только native consent для восстановления и не назначает Node,
-enrollment receipt, map, traffic/file grant или успешный credential renewal.
+StartSessionLoginRequest.purpose обязателен: только USER_SESSION=1 для original
+registered user. Значение2 зарезервировано и не принимается. Нет identity recovery,
+protected capsule или переноса прежнего Node. Старые форматы и callers не
+адаптируются. API-first cleanup следует прямому указанию пользователя2026-12-09.
 
-Request UUID неизменно связывается с owner/profile/purpose. Changed-purpose retry
-конфликтует; exact retry возвращает прежнюю попытку до stale-CAS rejection и не
-создаёт новые proof/transaction/deadline. SessionLoginAttempt.purpose присутствует
-во всех phases и retained public receipts, включая UNCERTAIN. Unknown/UNSPECIFIED
-purpose не принимается; implicit same-user defaults и старые callers не
-поддерживаются. GetSession/GetSessionLogin остаются read-only snapshots, без
-wake/remote I/O/claim. Public purpose не раскрывает actor ID, private keys,
-original migration data, request bytes, session/renewal bearers или poll proofs.
-
-Только для IDENTITY_RECOVERY при всё ещё pending migration отдельный явный Start
-может заменить known terminal login до прежнего deadline с сохранением прежнего
-результата. Nonterminal/unknown consent не заменяется этим правилом. USER_SESSION
-сохраняет прежние deadline/replay bounds. Автоматический новый UUID и silent reset
-запрещены. Local login budget остаётся10min, server expiry может его сократить.
-
-Новые wire поля: StartSessionLoginRequest.purpose=4, SessionLoginAttempt.purpose=12;
-SessionLoginPurpose: USER_SESSION=1, IDENTITY_RECOVERY=2. Go helper проверяет shape
-и known purpose; eligibility/OS owner/CAS/durability и серверные Node/Network owner
-checks остаются за runtime. Go/Dart shared vectors различают2001/2002 в хвосте
-Start и6002 в public recovery attempt. Это serialization/unit evidence, не
-подтверждение remote human authority или установленной миграции.
-
-Раздел уточняет историческое same-user-only описание candidate api/v0.7.0 выше.
-Новые runtime/consumer pins следуют только после checked immutable API release;
-production, installed Client и ключи этим API не переключаются.
+Request UUID/profile/OS owner/purpose неизменны; exact replay сохраняет исходные
+attempt/deadline. Public result не раскрывает private material/bearer. Ordinary
+nonterminal/unknown outcome сохраняется для той же новой операции и не запускает
+другой Enroll. GetSession/GetSessionLogin остаются read-only snapshots.
+Producer SDK, descriptor и generation manifest обновляются одним воспроизводимым
+pipeline. Текущий candidate не опубликован и не переключает installed runtime.
