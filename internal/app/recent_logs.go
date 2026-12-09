@@ -17,6 +17,9 @@ import (
 
 const logRetention = 24 * time.Hour
 
+// Bound each maintenance transaction independently of the archived backlog.
+const logExpiryBatchSize = 256
+
 var logBucket = []byte("records")
 
 // Before startup has verified the protected state directory, retain only the
@@ -49,9 +52,6 @@ func (j *recentJournal) open(dir string, now time.Time) error {
 		if err != nil {
 			return err
 		}
-		if err = expireLogs(b, now); err != nil {
-			return err
-		}
 		return appendLogs(b, j.startup, now)
 	})
 	if err != nil {
@@ -76,15 +76,46 @@ func (j *recentJournal) close() error {
 
 func logKey(n uint64) []byte { return binary.BigEndian.AppendUint64(nil, n) }
 
-func expireLogs(b *bolt.Bucket, now time.Time) error {
+func expireLogs(b *bolt.Bucket, now time.Time) (bool, error) {
 	cutoff := logKey(uint64(now.Add(-logRetention).UnixNano()))
 	c := b.Cursor()
-	for k, _ := c.First(); k != nil && bytes.Compare(k, cutoff) < 0; k, _ = c.First() {
+	k, _ := c.First()
+	for n := 0; n < logExpiryBatchSize && k != nil && bytes.Compare(k, cutoff) < 0; n++ {
 		if err := c.Delete(); err != nil {
-			return err
+			return false, err
 		}
+		k, _ = c.First()
 	}
-	return nil
+	return k != nil && bytes.Compare(k, cutoff) < 0, nil
+}
+
+// Expiry is optional maintenance, never a startup prerequisite or an unbounded
+// part of an archive write. Release the journal lock between committed batches
+// so that paging, new events and shutdown can progress during catch-up.
+func (j *recentJournal) expire(now time.Time) (bool, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.db == nil {
+		return false, nil
+	}
+	// Avoid an extra disk commit after every archive write when the journal is
+	// already current. The exclusive journal lock keeps this check stable.
+	var expired bool
+	err := j.db.View(func(tx *bolt.Tx) error {
+		key, _ := tx.Bucket(logBucket).Cursor().First()
+		expired = key != nil && bytes.Compare(key, logKey(uint64(now.Add(-logRetention).UnixNano()))) < 0
+		return nil
+	})
+	if err != nil || !expired {
+		return false, err
+	}
+	var more bool
+	err = j.db.Update(func(tx *bolt.Tx) error {
+		var err error
+		more, err = expireLogs(tx.Bucket(logBucket), now)
+		return err
+	})
+	return more, err
 }
 
 func appendLogs(b *bolt.Bucket, records [][]byte, now time.Time) error {
@@ -132,11 +163,7 @@ func (j *recentJournal) write(records [][]byte, now time.Time) error {
 		return nil
 	}
 	return j.db.Update(func(tx *bolt.Tx) error {
-		b := tx.Bucket(logBucket)
-		if err := expireLogs(b, now); err != nil {
-			return err
-		}
-		return appendLogs(b, records, now)
+		return appendLogs(tx.Bucket(logBucket), records, now)
 	})
 }
 

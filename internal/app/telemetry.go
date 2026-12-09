@@ -227,11 +227,32 @@ func (q *logQueue) drainJournal() {
 	}()
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
+	maintenance := make(chan struct{}, 1)
+	scheduleMaintenance := func() {
+		select {
+		case maintenance <- struct{}{}:
+		default:
+		}
+	}
+	scheduleMaintenance()
 	for {
+		// Once admission closes, drain only accepted records. Shutdown must not
+		// wait for the remaining historical backlog to expire.
+		work := (<-chan struct{})(maintenance)
+		q.mu.Lock()
+		if q.closed {
+			work = nil
+		}
+		q.mu.Unlock()
 		select {
 		case <-ticker.C:
-			if q.journal.write(nil, time.Now()) != nil {
+			scheduleMaintenance()
+		case <-work:
+			more, err := q.journal.expire(time.Now())
+			if err != nil {
 				q.drop("journal_failure")
+			} else if more {
+				scheduleMaintenance()
 			}
 		case data, ok := <-q.archive:
 			if !ok {
@@ -246,6 +267,7 @@ func (q *logQueue) drainJournal() {
 			if err := q.journal.write(batch, time.Now()); err != nil {
 				q.drop("journal_failure")
 			}
+			scheduleMaintenance()
 		}
 	}
 }
