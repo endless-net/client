@@ -23,10 +23,10 @@ import (
 func fixture(t *testing.T) signingcontract.ServerKeyResponse {
 	t.Helper()
 	bundle := func(b byte) signingcontract.BootstrapTrustBundle {
-		raw := bytes.Repeat([]byte{b}, 32)
+		raw := fixtureMLDSAKey(t, bytes.Repeat([]byte{b}, 32)).PublicKey().Bytes()
 		digest := sha256.Sum256(raw)
-		key := signingcontract.BootstrapTrustKey{KeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:]), Algorithm: "ed25519", PublicKey: base64.RawURLEncoding.EncodeToString(raw)}
-		return signingcontract.BootstrapTrustBundle{Version: 1, ActiveKeyID: key.KeyID, Keys: []signingcontract.BootstrapTrustKey{key}}
+		key := signingcontract.BootstrapTrustKey{KeyID: signingcontract.KeyIDPrefix + base64.RawURLEncoding.EncodeToString(digest[:]), Algorithm: signingcontract.Algorithm, PublicKey: base64.RawURLEncoding.EncodeToString(raw)}
+		return signingcontract.BootstrapTrustBundle{Version: signingcontract.TrustBundleVersion, ActiveKeyID: key.KeyID, Keys: []signingcontract.BootstrapTrustKey{key}}
 	}
 	return signingcontract.ServerKeyResponse{TrustBundle: bundle(1), RelayTrustBundle: bundle(3)}
 }

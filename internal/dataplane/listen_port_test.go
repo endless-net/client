@@ -116,7 +116,7 @@ func TestPrimaryConfirmationSavesSharedListenPort(t *testing.T) {
 		t.Fatal("expected a configured primary peer")
 	}
 	for key, peer := range configured.peers {
-		engine.direct.session(key, device.PeerSessionEstablished)
+		engine.direct.session(key, device.PeerSessionEstablished, true)
 		g.publishTransportStatus(sample)
 		if hints.port.Port != 0 {
 			t.Fatal("engine start or handshake alone saved a port")

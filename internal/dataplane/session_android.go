@@ -138,11 +138,11 @@ func (s *AndroidRelay) Endpoint(ctx context.Context, generation uint64) (netip.A
 	ad := coordinator.TransportAdvertisement{
 		IntentGeneration: generation,
 		Capabilities: transport.Capabilities{Version: transport.Version, Engines: []transport.Capability{
-			{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: 1},
+			{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: transport.Version, CryptoSuite: transport.HybridSuite},
 		}},
 		Endpoints: []coordinator.TransportEndpoint{},
 		ProposedProfiles: []transport.Profile{
-			{Version: 1, ID: transport.WireGuard, Revision: 1, Engine: transport.WireGuard, ProtocolVersion: "1", Prelude: []transport.Datagram{}},
+			{Version: transport.Version, ID: transport.WireGuard, Revision: 1, Engine: transport.WireGuard, ProtocolVersion: "1", Prelude: []transport.Datagram{}, CryptoSuite: transport.HybridSuite},
 		},
 	}
 	if err := coordinator.ValidateTransportAdvertisement(ad); err != nil {

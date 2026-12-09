@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/endless-net/client/api/transport"
+
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
@@ -17,7 +19,7 @@ import (
 )
 
 func pendingPeerTransport(peerID string) *clientv0.PeerTransportStatus {
-	return &clientv0.PeerTransportStatus{PeerId: peerID, SearchState: clientv0.TransportSearchState_TRANSPORT_SEARCH_STATE_IDLE, ReasonKey: "client.transport.awaiting_path"}
+	return &clientv0.PeerTransportStatus{PeerId: peerID, SearchState: clientv0.TransportSearchState_TRANSPORT_SEARCH_STATE_IDLE, ReasonKey: "client.transport.awaiting_path", RequestedCryptoSuite: transport.HybridSuite}
 }
 
 // The supervisor owns the negotiation. The UDP and cipher receivers update
@@ -114,6 +116,7 @@ func (g *transportSupervisor) publishTransportStatus(now connectivity.ClockSampl
 			switch choice {
 			case peerRouteRelay:
 				v.SelectedPath = clientv0.PathKind_PATH_KIND_RELAY
+				v.EstablishedCryptoSuite = p.channel.establishedCryptoSuite()
 				v.Engine, v.ProtocolVersion = "wireguard", "1"
 				v.ReasonKey = "client.transport.relay"
 				if !p.checkedRelay.Wall.IsZero() {
@@ -122,6 +125,7 @@ func (g *transportSupervisor) publishTransportStatus(now connectivity.ClockSampl
 				}
 			case peerRouteDirect:
 				if p.direct != nil {
+					v.EstablishedCryptoSuite = p.direct.establishedCryptoSuite()
 					p.direct.bind.mu.Lock()
 					profile := p.direct.bind.assignment.offer.Profile
 					endpoint := p.direct.bind.assignment.peerEndpoint
@@ -153,6 +157,7 @@ func (g *transportSupervisor) publishTransportStatus(now connectivity.ClockSampl
 			}
 		}
 		if path := primary[peer.ID]; !overridden && path.Authenticated && g.lease.Permissions().ExistingFlows {
+			v.RequestedCryptoSuite, v.EstablishedCryptoSuite = path.RequestedCryptoSuite, path.EstablishedCryptoSuite
 			v.SelectedPath = clientv0.PathKind_PATH_KIND_DIRECT
 			v.Engine, v.ProtocolVersion = "wireguard", "1"
 			v.ReasonKey = "client.transport.direct"
@@ -263,6 +268,7 @@ func (g *transportSupervisor) observePeerPaths(value connectivity.Map, peers []*
 			result[i].DirectAttempt = nil
 			result[i].SelectedPath = clientv0.PathKind_PATH_KIND_UNSPECIFIED
 			result[i].SelectedCandidate = nil
+			result[i].EstablishedCryptoSuite = ""
 			result[i].Engine, result[i].ProtocolVersion, result[i].TransportProfileId = "", "", ""
 			result[i].TransportProfileRevision = 0
 			result[i].CheckedAt, result[i].NextSearchAt = nil, nil

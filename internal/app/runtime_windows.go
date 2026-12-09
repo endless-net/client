@@ -12,6 +12,7 @@ import (
 	"time"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
+	"github.com/endless-net/client/internal/bootstrapkey"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/fileexchange"
@@ -48,6 +49,9 @@ func NewWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output io.Writer, bootstrapRoots map[string]signing.BootstrapRoot) (*WindowsRuntime, error) {
 	if c.Validate() != nil || build == nil || output == nil || digest == [32]byte{} || build.Version == "" || build.Commit == "" || build.Platform != clientv0.Platform_PLATFORM_WINDOWS || build.Architecture != runtime.GOARCH {
 		return nil, ErrConfig
+	}
+	if len(bootstrapRoots) == 0 {
+		return nil, bootstrapkey.ErrKey
 	}
 	c.AllowedSIDs = append([]string(nil), c.AllowedSIDs...)
 	build = proto.Clone(build).(*clientv0.BuildIdentity)

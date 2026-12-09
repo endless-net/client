@@ -5,7 +5,6 @@ package connectivity
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -90,15 +89,15 @@ func TestPublicTLSMapTransportReceivesBeforeEOFAndThenSignedRevoke(t *testing.T)
 	f.profile.ControlOrigin = server.URL
 	f.profile.Attempt.ControlOrigin = server.URL
 	f.profile.Trust = state.ServerTrust{KeyID: announcement.KeyID, AnnouncementID: announcement.ID, Bundle: announcement.Bundle}
-	private := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{73}, 32))
-	public := private.Public().(ed25519.PublicKey)
+	private := testwire.MLDSAKey(bytes.Repeat([]byte{73}, 32))
+	public := private.PublicKey().Bytes()
 	rootDigest := sha256.Sum256(public)
-	root := signing.BootstrapRoot{KeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(rootDigest[:]), PublicKey: public}
+	root := signing.BootstrapRoot{KeyID: "ml-dsa-65:" + base64.RawURLEncoding.EncodeToString(rootDigest[:]), PublicKey: public}
 	var bundles signing.ServerKeyResponse
 	if err := json.Unmarshal(f.trust.Bundle, &bundles); err != nil {
 		t.Fatal(err)
 	}
-	(testwire.DeviceLogin{Origin: server.URL, Node: f.value.Node.ID, Network: f.value.Network.ID, WireGuard: f.value.Node.PublicKey, Identity: f.profile.Keys.IdentityPrivate[32:], RelayKey: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{63}, 32)), RelayKeyID: bundles.RelayTrustBundle.ActiveKeyID, Now: f.config.Now}).Mount(mux)
+	(testwire.DeviceLogin{Origin: server.URL, Node: f.value.Node.ID, Network: f.value.Network.ID, WireGuard: f.value.Node.PublicKey, Identity: testwire.MLDSAKey(f.profile.Keys.IdentityPrivate).PublicKey().Bytes(), RelayKey: testwire.MLDSAKey(bytes.Repeat([]byte{63}, 32)), RelayKeyID: bundles.RelayTrustBundle.ActiveKeyID, Now: f.config.Now}).Mount(mux)
 	metadata := signing.BootstrapMetadata{Origin: server.URL, Revision: 1, IssuedAt: f.now.Add(-time.Second), ExpiresAt: f.now.Add(time.Minute), Bundles: bundles}
 	signedBootstrap := func(metadata signing.BootstrapMetadata) *signingwire.GetBootstrapResponse {
 		t.Helper()
@@ -106,7 +105,7 @@ func TestPublicTLSMapTransportReceivesBeforeEOFAndThenSignedRevoke(t *testing.T)
 		if err != nil {
 			t.Fatal(err)
 		}
-		response, err := signing.NewBootstrapResponse(metadata, root.KeyID, ed25519.Sign(private, message))
+		response, err := signing.NewBootstrapResponse(metadata, root.KeyID, testwire.MLDSASignature(private, message))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -169,11 +168,11 @@ func TestPublicTLSMapTransportReceivesBeforeEOFAndThenSignedRevoke(t *testing.T)
 	// Advance to a distinct map key under the pinned bootstrap root. A fresh
 	// map signed by that key can be accepted while a rollback still fails closed.
 	f.now = issued.Add(time.Second)
-	f.mapPrivate = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{74}, ed25519.SeedSize))
-	mapPublic := f.mapPrivate.Public().(ed25519.PublicKey)
+	f.mapPrivate = testwire.MLDSAKey(bytes.Repeat([]byte{74}, 32))
+	mapPublic := f.mapPrivate.PublicKey().Bytes()
 	mapDigest := sha256.Sum256(mapPublic)
 	mapKey := &metadata.Bundles.TrustBundle.Keys[0]
-	mapKey.KeyID = "ed25519:" + base64.RawURLEncoding.EncodeToString(mapDigest[:])
+	mapKey.KeyID = "ml-dsa-65:" + base64.RawURLEncoding.EncodeToString(mapDigest[:])
 	mapKey.PublicKey = base64.RawURLEncoding.EncodeToString(mapPublic)
 	metadata.Bundles.TrustBundle.ActiveKeyID = mapKey.KeyID
 	metadata.Revision++

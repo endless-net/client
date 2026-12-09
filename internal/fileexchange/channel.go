@@ -2,7 +2,7 @@ package fileexchange
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
@@ -38,8 +38,9 @@ func (l PeerLease) valid(now time.Time) bool {
 		l.PeerKey != [sha256.Size]byte{} && now.Before(l.Until)
 }
 
-func EndpointFingerprint(key ed25519.PrivateKey) ([sha256.Size]byte, error) {
-	if len(key) != ed25519.PrivateKeySize {
+func EndpointFingerprint(seed []byte) ([sha256.Size]byte, error) {
+	key, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
+	if err != nil {
 		return [sha256.Size]byte{}, ErrAccess
 	}
 	der, err := x509.MarshalPKIXPublicKey(key.Public())
@@ -49,9 +50,13 @@ func EndpointFingerprint(key ed25519.PrivateKey) ([sha256.Size]byte, error) {
 	return sha256.Sum256(der), nil
 }
 
-func endpointCertificate(key ed25519.PrivateKey, l PeerLease, now time.Time) (tls.Certificate, error) {
-	own, err := EndpointFingerprint(key)
+func endpointCertificate(seed []byte, l PeerLease, now time.Time) (tls.Certificate, error) {
+	own, err := EndpointFingerprint(seed)
 	if err != nil || !l.valid(now) || own == l.PeerKey {
+		return tls.Certificate{}, ErrAccess
+	}
+	key, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
+	if err != nil {
 		return tls.Certificate{}, ErrAccess
 	}
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
@@ -75,6 +80,10 @@ func verifyPeer(cs tls.ConnectionState, l PeerLease, now time.Time, usage x509.E
 	if leaf == nil || sha256.Sum256(leaf.RawSubjectPublicKeyInfo) != l.PeerKey || leaf.IsCA || leaf.KeyUsage&x509.KeyUsageDigitalSignature == 0 {
 		return ErrAccess
 	}
+	public, ok := leaf.PublicKey.(*mldsa.PublicKey)
+	if !ok || public.Parameters() != mldsa.MLDSA65() || leaf.SignatureAlgorithm != x509.MLDSA65 {
+		return ErrAccess
+	}
 	roots := x509.NewCertPool()
 	roots.AddCert(leaf)
 	_, err := leaf.Verify(x509.VerifyOptions{Roots: roots, DNSName: cs.ServerName, CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{usage}})
@@ -84,8 +93,8 @@ func verifyPeer(cs tls.ConnectionState, l PeerLease, now time.Time, usage x509.E
 	return nil
 }
 
-func operationTLS(key ed25519.PrivateKey, l PeerLease, now func() time.Time, server bool) (*tls.Config, error) {
-	cert, err := endpointCertificate(key, l, now())
+func operationTLS(seed []byte, l PeerLease, now func() time.Time, server bool) (*tls.Config, error) {
+	cert, err := endpointCertificate(seed, l, now())
 	if err != nil {
 		return nil, err
 	}
@@ -106,11 +115,11 @@ func operationTLS(key ed25519.PrivateKey, l PeerLease, now func() time.Time, ser
 
 // PeerClient opens only the supplied pair of overlay IPs. SNI selects the
 // operation, never a DNS destination. No system proxy or redirect is allowed.
-func PeerClient(key ed25519.PrivateKey, l PeerLease, local, remote netip.Addr, now func() time.Time) (rpc.FileExchangeServiceClient, func(), error) {
+func PeerClient(seed []byte, l PeerLease, local, remote netip.Addr, now func() time.Time) (rpc.FileExchangeServiceClient, func(), error) {
 	if now == nil || !local.Is4() || !remote.Is4() || local == remote || !local.IsGlobalUnicast() || !remote.IsGlobalUnicast() {
 		return nil, nil, ErrAccess
 	}
-	config, err := operationTLS(key, l, now, false)
+	config, err := operationTLS(seed, l, now, false)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -123,7 +132,7 @@ func PeerClient(key ed25519.PrivateKey, l PeerLease, local, remote netip.Addr, n
 	return rpc.NewFileExchangeServiceClient(client, origin, connect.WithReadMaxBytes(2*ChunkSize), connect.WithSendMaxBytes(2*ChunkSize)), transport.CloseIdleConnections, nil
 }
 
-type ChannelAuthority func(context.Context, string) (ed25519.PrivateKey, PeerLease, error)
+type ChannelAuthority func(context.Context, string) ([]byte, PeerLease, error)
 
 // PeerServerTLS resolves the registered operation from SNI. It fails the
 // handshake before accepting any request if the lease or key has changed.

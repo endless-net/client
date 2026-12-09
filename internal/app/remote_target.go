@@ -4,7 +4,7 @@ package app
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"net"
 	"net/netip"
@@ -28,7 +28,7 @@ func targetKey(p state.Profile, v connectivity.Observation, now time.Time) (remo
 	c, a := p.Connection, p.Attempt
 	local, err := netip.ParseAddr(v.Local.Address)
 	if err != nil || !local.Is4() || !local.IsGlobalUnicast() || c == nil || a == nil || a.Phase != enrollment.Registered ||
-		a.NodeID == "" || len(p.Keys.IdentityPrivate) != ed25519.PrivateKeySize || c.Intent != state.IntentConnected || v.Profile != p.ID || v.Generation != c.Generation ||
+		a.NodeID == "" || len(p.Keys.IdentityPrivate) != mldsa.PrivateKeySize || c.Intent != state.IntentConnected || v.Profile != p.ID || v.Generation != c.Generation ||
 		v.Intent != c.Intent || v.Phase != connectivity.PhaseConnected || !v.Local.Known || !v.Local.Applied || v.Local.ControlUnavailable ||
 		!v.Local.Permission.NewFlows || v.Local.Permission.Revoked || v.Local.Permission.ClockUnsafe || (!v.Local.Permission.ExpiresAt.IsZero() && !now.Before(v.Local.Permission.ExpiresAt)) ||
 		v.Local.MapRevision == 0 {

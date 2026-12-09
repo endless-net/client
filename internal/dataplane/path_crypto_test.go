@@ -83,7 +83,7 @@ func TestActualIsolatedCryptoChallengeEchoOverCandidateSocket(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				caps := transport.Capabilities{Version: 1, Engines: []transport.Capability{{Engine: engine, ProtocolVersion: "1", ProfileVersion: 1}}}
+				caps := transport.Capabilities{Version: transport.Version, Engines: []transport.Capability{{Engine: engine, ProtocolVersion: "1", ProfileVersion: transport.Version, CryptoSuite: transport.HybridSuite}}}
 				f.snapshot.Node.Transport.Capabilities = caps
 				f.snapshot.Node.Transport.Endpoints[0].ProfileDigest = digest
 				plan := f.snapshot.Peers[0].Transport

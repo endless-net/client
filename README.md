@@ -137,8 +137,7 @@ Retained receive-only Direct
 Protected State format4 хранит success metadata без transport parameters/keys:
 глобально≤256 hints, original success TTL24h, exact pair/context/profile binding,
 RTT и stable span/count. Удалённые bindings, failure, неизвестный контекст и
-clock rollback снимают приоритет; чтение/restart не продлевают TTL. Прямая
-миграция formats1/2/3 сохраняет keys, enrollment, intent/resources и revoke journal.
+clock rollback снимают приоритет; чтение/restart не продлевают TTL. Новый private format проверяется без конверсии предыдущих версий.
 Хранилище само не подтверждает достижимость. Supervisor подключает отдельный
 coalescing worker: один OS/Store вызов≤3s, current profile/intent и полный
 разрешённый набор pair/profile перед каждым commit. Lookup меняет порядок свежих
@@ -441,19 +440,21 @@ Output размещается вне checkout либо в ignored каталог
 Branch CI проверяет код и собирает outputs. Push обычного v0.MINOR.PATCH выпускает
 runtime/source; независимый api/v0.MINOR.PATCH — только API/SDK, где объявлено.
 Новая v0-линейка не поддерживает обратную совместимость, включая patch;
-сохранение данных прямой миграцией не означает поддержку прежнего бинарника.
+прежние форматы не конвертируются и не принимаются новым runtime.
 
 Build helper закрепляет version/tag, exact clean commit и дату commit в Windows
 бинарнике. IPC digest проверяется по descriptor опубликованного Client SDK0.2.0,
 его resolved version/directory и Origin.Hash. Проверки и ограничения описаны в
 [AGENTS.md](AGENTS.md); успешная сборка не является продуктовой приёмкой.
 
-Отдельный Windows integration test
+Исторический Windows integration test
 `TestWindowsRuntimeAgainstActualOwnerChain` принимает путь
 `ENDLESSNET_CLIENT_OWNER_CHAIN_FIXTURE` к Temp JSON с `address` (loopback), `ca`
 (base64 PEM), `bootstrap` (base64 канонический Signing JSON) и `bootstrap_root`
-(base64 32-байтного открытого ключа Ed25519). Клиент проверяет подписанный
-`BootstrapService.GetBootstrap` по этому отдельно переданному ключу.
+(base64 32-байтного открытого ключа Ed25519). Этот opt-in fixture пока не
+адаптирован к текущему ML-DSA-65 runtime и не входит в unit-приёмку; его прежний
+root не принимается текущим runtime. Целевой bootstrap использует1952-byte
+ML-DSA-65 public key из независимой доверенной поставки.
 Внешний изолированный fixture
 готовит Account/Network и native session, явно заданные в test source. Проверка
 использует настоящие DPAPI/pipe, List/Select через SDK, теряет committed response
@@ -610,3 +611,37 @@ Windows-проверки; обычная сборка не запускает MS
 ## Значения по умолчанию
 
 Каждый поддерживаемый параметр имеет явный default. Полный точный список env-значений задаётся тегами envDefault в [Windows Config](internal/app/config_windows.go), [ConnectionConfig](internal/app/connection_config_windows.go) и [TelemetryConfig](internal/app/telemetry.go); для CLI приоритет имеют явные флаги. Пустой default означает отсутствие адреса, секрета, списка прав или факта установки. Если такие данные обязательны для выбранного режима, Validate отклоняет запуск до обслуживания запросов. Defaults не подставляют действующие секреты, не включают сбор без согласия и не обходят проверку полномочий. Корректные overrides сохраняются; некорректное непустое значение вызывает ошибку.
+
+
+## Подготовка гибридного туннеля
+
+Рабочая версия закрепляет Client API0.25.0 и Tunnel Go0.3.0. Для WG/AWG
+запрашивается только noise-ikhfs-psk2-x25519-mlkem768-chachapoly-blake2s;
+profile/capability version2 независима от ControlVersion1. Native kernel
+backends без этой suite не используются. Requested suite и фактический suite
+выведенного keypair отображаются отдельно; закрытая или устаревшая сессия
+не сохраняет признак established.
+
+Это ещё не готовый runtime-выпуск. Published Coordinator API0.79 закреплён;
+подписи и peer certificates используют ML-DSA-65. Protected state14 принимается
+только в текущем формате: проверка не меняет байты, старые ключи/Node не
+переносятся. Нужна новая регистрация; старые локальные данные автоматически не
+удаляются. Recovery worker, capsules и identity rebind отсутствуют.
+Установленный Client и production не переключены.
+Гибридный обмен защищает конфиденциальность записанного трафика; он сохраняет
+классическую X25519 аутентификацию handshake и не заявляет более широкой гарантии.
+
+
+Постквантовый bootstrap root входит в daemon как явный доверенный build input.
+Runtime release получает `ENDLESSNET_CLIENT_BOOTSTRAP_PUBLIC_KEY` из repository
+variable `CLIENT_BOOTSTRAP_PUBLIC_KEY`: ML-DSA-65 public key1952 bytes,
+canonical base64url без padding. Сборка проверяет материал и закрепляет его только
+за `https://api.endlessnet.ru`; runtime повторяет проверку. Отсутствующий/неверный
+root блокирует выпуск и запуск, прежний Ed25519 root не используется. Материал
+передают через независимую авторизованную поставку, а не HTTP bootstrap ответ.
+Настоящий production key этим изменением не создаётся и repository variable
+не устанавливается; до его доверенной доставки runtime выпуск не готов.
+
+
+Native login обслуживает только обычную сессию original registered user.
+Published Client API0.25 закреплён; контракт допускает только USER_SESSION.

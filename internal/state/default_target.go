@@ -1,8 +1,6 @@
 package state
 
 import (
-	"crypto/ed25519"
-	"encoding/base64"
 	"time"
 
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
@@ -20,11 +18,15 @@ func validateDefaultTarget(p Profile) error {
 	if d == nil {
 		return nil
 	}
-	if p.Attempt == nil || p.Attempt.BrowserApproval || len(p.Keys.IdentityPrivate) != ed25519.PrivateKeySize {
+	if p.Attempt == nil || p.Attempt.BrowserApproval {
 		return ErrCorrupt
 	}
-	r, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest([]byte(d.Request), coordinator.DefaultTargetMaxBytes)
-	if err != nil || coordinator.VerifyDefaultTargetIdentityProof(r) != nil || r.RequestID != p.Attempt.RequestID || !r.CreatedAt.Equal(p.Attempt.CreatedAt) || r.ExpiresAt.After(p.Attempt.Deadline) || r.ExpiresAt.After(p.Secrets.SessionExpiresAt) || r.SessionTokenBinding != coordinator.RegistrationSessionTokenBinding(p.Secrets.Access) || r.IdentityPublicKey != coordinator.IdentityPublicKeyPrefix+base64.RawURLEncoding.EncodeToString(p.Keys.IdentityPrivate[ed25519.SeedSize:]) {
+	public, err := p.Keys.IdentityPublicKey()
+	if err != nil {
+		return ErrCorrupt
+	}
+	r, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest([]byte(d.Request), coordinator.DefaultTargetRequestMaxBytes)
+	if err != nil || coordinator.VerifyDefaultTargetIdentityProof(r) != nil || r.RequestID != p.Attempt.RequestID || !r.CreatedAt.Equal(p.Attempt.CreatedAt) || r.ExpiresAt.After(p.Attempt.Deadline) || r.ExpiresAt.After(p.Secrets.SessionExpiresAt) || r.SessionTokenBinding != coordinator.RegistrationSessionTokenBinding(p.Secrets.Access) || r.IdentityPublicKey != public {
 		return ErrCorrupt
 	}
 	if d.Receipt != "" {

@@ -3,19 +3,20 @@ package dataplane
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
-	"net/http"
-	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/endless-net/client/internal/testwire"
 
 	relay "github.com/endless-net/relay/api/wire"
 	signing "github.com/endless-net/signing/api/contract"
@@ -50,8 +51,8 @@ func (f *candidateFixture) withRelayLifetime(t *testing.T, address string, lifet
 	f.refresh(t, &cursor)
 }
 
-// net.Pipe and the injected TLS state exercise published frame I/O only. This
-// fixture does not claim a real TLS handshake or external Relay authentication.
+// In-memory frame I/O and synthetic TLS binding exercise Relay logic only.
+// This fixture opens no TLS server and proves no external authentication.
 type relayPipeSocket struct {
 	net.Conn
 	state tls.ConnectionState
@@ -63,6 +64,9 @@ func (*relayPipeSocket) RemoteAddr() net.Addr {
 
 func (s *relayPipeSocket) ConnectionState() tls.ConnectionState {
 	return s.state
+}
+func (*relayPipeSocket) deviceProofExporter() ([]byte, error) {
+	return bytes.Repeat([]byte{85}, 32), nil
 }
 
 func relayPipeFixture(t *testing.T) (*RelayTransport, *candidateFixture, <-chan *relay.ClientFrame, func(string, []byte)) {
@@ -397,7 +401,7 @@ func TestRelayPeerIntentChangeRetiresOldCipherBinding(t *testing.T) {
 
 type fixtureRelayGrant struct {
 	token relay.Credential
-	key   ed25519.PrivateKey
+	key   *mldsa.PrivateKey
 }
 
 func (g *fixtureRelayGrant) CurrentRelayCredential() (relay.Credential, bool) {
@@ -408,33 +412,24 @@ func (g *fixtureRelayGrant) RelayProof(token relay.Credential, endpoint string, 
 	if err != nil {
 		return relay.DeviceProof{}, err
 	}
-	return relay.DeviceProof{Sequence: seq, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(g.key, payload))}, nil
+	return relay.DeviceProof{Sequence: seq, Signature: base64.RawURLEncoding.EncodeToString(testwire.MLDSASignature(g.key, payload))}, nil
 }
-func newFixtureRelayGrant(network, node, wg string, key ed25519.PrivateKey, expiry time.Time) *fixtureRelayGrant {
-	issuer := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{83}, 32))
-	digest := sha256.Sum256(issuer[32:])
-	token := relay.Credential{DeviceClaims: relay.DeviceClaims{Algorithm: relay.CredentialAlgorithm, KeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:]), Issuer: "https://control.example", Audience: relay.RelayAudience, Scope: relay.RelayConnectScope, NetworkID: network, NodeID: node, WireGuardPublicKey: wg, IdentityPublicKey: "enp_" + base64.RawURLEncoding.EncodeToString(key[32:]), SessionID: "session", AccessRevision: 1, ExpiresAt: expiry}}
+func newFixtureRelayGrant(network, node, wg string, seed []byte, expiry time.Time) *fixtureRelayGrant {
+	key := testwire.MLDSAKey(seed)
+	issuer := testwire.MLDSAKey(bytes.Repeat([]byte{83}, 32))
+	digest := sha256.Sum256(issuer.PublicKey().Bytes())
+	token := relay.Credential{DeviceClaims: relay.DeviceClaims{Algorithm: relay.CredentialAlgorithm, KeyID: "ml-dsa-65:" + base64.RawURLEncoding.EncodeToString(digest[:]), Issuer: "https://control.example", Audience: relay.RelayAudience, Scope: relay.RelayConnectScope, NetworkID: network, NodeID: node, WireGuardPublicKey: wg, IdentityPublicKey: "enp_" + base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()), SessionID: "session", AccessRevision: 1, ExpiresAt: expiry}}
 	payload, err := relay.CredentialSigningPayload(token.DeviceClaims)
 	if err != nil {
 		panic(err)
 	}
-	token.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(issuer, payload))
+	token.Signature = base64.RawURLEncoding.EncodeToString(testwire.MLDSASignature(issuer, payload))
 	return &fixtureRelayGrant{token, key}
 }
+
+// Synthetic metadata for the injected unit socket, never evidence of a chain
+// verification or TLS handshake. The production adapter derives actual state.
 func fixtureTLSState(t *testing.T) tls.ConnectionState {
 	t.Helper()
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }))
-	defer srv.Close()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp, err := srv.Client().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := resp.Body.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return *resp.TLS
+	return tls.ConnectionState{Version: tls.VersionTLS13, HandshakeComplete: true, VerifiedChains: [][]*x509.Certificate{{new(x509.Certificate)}}}
 }

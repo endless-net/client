@@ -2,7 +2,6 @@ package remotechannel
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/tls"
 	"net"
 	"net/http"
@@ -39,7 +38,7 @@ type SourcePeer struct {
 	cancel    context.CancelFunc
 }
 
-func OpenSourcePeer(ctx context.Context, raw net.Conn, key ed25519.PrivateKey, session, stream, targetNode string) (*SourcePeer, error) {
+func OpenSourcePeer(ctx context.Context, raw net.Conn, key []byte, session, stream, targetNode string) (*SourcePeer, error) {
 	if raw == nil {
 		return nil, errChannel
 	}

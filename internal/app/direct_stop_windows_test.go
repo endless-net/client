@@ -8,7 +8,6 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdh"
-	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
 	"io"
@@ -80,7 +79,10 @@ func TestDirectStopDeliveryRecoversAfterRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	identity := contract.IdentityPublicKeyPrefix + base64.RawURLEncoding.EncodeToString(p.Keys.IdentityPrivate[ed25519.SeedSize:])
+	identity, err := p.Keys.IdentityPublicKey()
+	if err != nil {
+		t.Fatal(err)
+	}
 	clearConnectionKeys(value)
 	ch := &wire.DirectStopChallenge{AccountId: pending.Account, NetworkId: pending.Network, NodeId: pending.Node, RegistrationId: pending.Registration, ClosureId: "closing", PublicKey: base64.StdEncoding.EncodeToString(key.PublicKey().Bytes()), PeerKey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{12}, 32)), MapHash: strings.Repeat("ab", 32), Nonce: bytes.Repeat([]byte{1}, 32), FencedAt: timestamppb.New(pending.VerifiedAt.Add(-time.Second))}
 	available := false

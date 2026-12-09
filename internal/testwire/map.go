@@ -174,7 +174,7 @@ func wireACLGrant(g contract.ACLGrant) *wire.MapACLGrant {
 
 func wireTransportProfile(p transport.Profile) *wire.TransportProfile {
 	response := &wire.TransportProfile{
-		Version: p.Version, Id: p.ID, Revision: p.Revision, Engine: p.Engine, ProtocolVersion: p.ProtocolVersion,
+		Version: p.Version, Id: p.ID, Revision: p.Revision, Engine: p.Engine, ProtocolVersion: p.ProtocolVersion, CryptoSuite: p.CryptoSuite,
 		Prelude: mapWireSlice(p.Prelude, func(d transport.Datagram) *wire.TransportDatagram {
 			return &wire.TransportDatagram{
 				DelayMs: uint32(d.DelayMS),
@@ -240,7 +240,7 @@ func wireAdvertisement(a *contract.TransportAdvertisement) *wire.TransportAdvert
 	result.ProposedProfiles = mapWireSlice(a.ProposedProfiles, wireTransportProfile)
 	for _, engine := range a.Capabilities.Engines {
 		result.Capabilities.Engines = append(result.Capabilities.Engines, &wire.TransportCapability{
-			Engine: engine.Engine, ProtocolVersion: engine.ProtocolVersion, ProfileVersion: engine.ProfileVersion,
+			Engine: engine.Engine, ProtocolVersion: engine.ProtocolVersion, ProfileVersion: engine.ProfileVersion, CryptoSuite: engine.CryptoSuite,
 		})
 	}
 	for _, endpoint := range a.Endpoints {

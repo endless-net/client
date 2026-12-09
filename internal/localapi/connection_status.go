@@ -154,6 +154,7 @@ func publicPeerTransport(v *clientv0.PeerTransportStatus, current bool, metadata
 	out := proto.CloneOf(v)
 	if !current {
 		out.SelectedCandidate = nil
+		out.EstablishedCryptoSuite = ""
 	}
 	if attempt := out.DirectAttempt; attempt != nil {
 		now := metadata.GetGeneratedAt()

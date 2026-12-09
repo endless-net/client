@@ -2,7 +2,6 @@ package state
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -37,13 +36,13 @@ func (s *Store) EnsureFileKey(ctx context.Context, profile string) error {
 	return err
 }
 
-func (p Profile) FileEndpointKey(operation string) (ed25519.PrivateKey, error) {
+// FileEndpointKey derives the operation-specific ML-DSA-65 seed. The caller
+// clears this seed after use; expanded standard-library keys are opaque.
+func (p Profile) FileEndpointKey(operation string) ([]byte, error) {
 	if len(p.FileTLSSeed) != 32 || !validID(operation) {
 		return nil, ErrFileRestricted
 	}
 	mac := hmac.New(sha256.New, p.FileTLSSeed)
-	_, _ = mac.Write([]byte("endlessnet.file-exchange.tls.v1\x00" + operation))
-	seed := mac.Sum(nil)
-	defer clear(seed)
-	return ed25519.NewKeyFromSeed(seed), nil
+	_, _ = mac.Write([]byte("endlessnet.file-exchange.tls.ml-dsa-65.v2\x00" + operation))
+	return mac.Sum(nil), nil
 }

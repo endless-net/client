@@ -30,7 +30,7 @@ func TestDirectTrackerRequiresAuthenticatedTransportAtCurrentBinding(t *testing.
 	initial := tk.config.Load()
 	endpoint := initial.peers[[32]byte(key)].endpoint
 	now := time.Now().UTC()
-	tk.session(key, device.PeerSessionEstablished)
+	tk.session(key, device.PeerSessionEstablished, true)
 	paths, _, _ := tk.snapshot()
 	if paths[0].Authenticated {
 		t.Fatal("session key event stood in for delivered transport")
@@ -69,7 +69,7 @@ func TestDirectTrackerRequiresAuthenticatedTransportAtCurrentBinding(t *testing.
 	if !paths[0].Authenticated {
 		t.Fatal("new endpoint transport missing")
 	}
-	tk.session(key, device.PeerSessionExpired)
+	tk.session(key, device.PeerSessionExpired, false)
 	tk.authenticated([32]byte(key), remote, current, now.Add(2*time.Second))
 	paths, _, _ = tk.snapshot()
 	if paths[0].Authenticated {
@@ -81,14 +81,14 @@ func TestDirectTrackerRequiresAuthenticatedTransportAtCurrentBinding(t *testing.
 	if err := tk.configure(m.Peers, primaryPeerBindings(m.Peers, nil)); err != nil {
 		t.Fatal(err)
 	}
-	tk.session(key, device.PeerSessionEstablished)
+	tk.session(key, device.PeerSessionEstablished, true)
 	tk.authenticated([32]byte(key), remote, current, now.Add(3*time.Second))
 	paths, _, _ = tk.snapshot()
 	if paths[0].Authenticated {
 		t.Fatal("remove/readd adopted stale receive binding")
 	}
 	tk.close()
-	tk.session(key, device.PeerSessionEstablished)
+	tk.session(key, device.PeerSessionEstablished, true)
 	paths, _, closed := tk.snapshot()
 	if !closed || len(paths) != 0 {
 		t.Fatal("closed tracker retained path")
@@ -289,10 +289,10 @@ func TestPrimaryDirectAttemptJournal(t *testing.T) {
 	}
 	key := peerKey(t, m.Peers[0].PublicKey)
 	tk.requestProbe(key)
-	tk.session(key, device.PeerSessionHandshake)
-	tk.session(key, device.PeerSessionNone)
-	tk.session(key, device.PeerSessionHandshake)
-	tk.session(key, device.PeerSessionEstablished)
+	tk.session(key, device.PeerSessionHandshake, false)
+	tk.session(key, device.PeerSessionNone, false)
+	tk.session(key, device.PeerSessionHandshake, false)
+	tk.session(key, device.PeerSessionEstablished, true)
 	config := tk.config.Load()
 	for range 2 {
 		tk.authenticated(key, config.peers[key].endpoint, config, time.Now())

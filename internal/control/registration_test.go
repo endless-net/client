@@ -5,7 +5,7 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -34,7 +34,7 @@ type registrationFixture struct {
 	request      coordinator.RegisterNodeRequest
 	result       coordinator.RegisterNodeResponse
 	announcement Announcement
-	key          ed25519.PrivateKey
+	key          *mldsa.PrivateKey
 	now          time.Time
 	original     []byte
 }
@@ -57,7 +57,7 @@ func newRegistrationFixture(t *testing.T) registrationFixture {
 	}
 	p.Attempt = &a
 	p.Hostname = "device"
-	p.RemoteInFlight, p.InFlightAt = true, *clock
+	p.RemoteInFlight, p.InFlightAt = false, time.Time{}
 	p.Secrets.RegistrationID = "83e11eba-fd12-46ba-a977-9038c0f6a2f0"
 	p.Secrets.Access = strings.Repeat("a", 43)
 	p.Secrets.SessionExpiresAt = clock.Add(time.Hour)
@@ -69,11 +69,13 @@ func newRegistrationFixture(t *testing.T) registrationFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, 32))
-	public := key.Public().(ed25519.PublicKey)
+	p.RemoteInFlight, p.InFlightAt = true, *clock
+	p.Secrets.RegistrationRequest = string(original)
+	key := fixtureMLDSAKey(t, bytes.Repeat([]byte{7}, 32))
+	public := key.PublicKey().Bytes()
 	digest := sha256.Sum256(public)
 	bundles := fixture(t)
-	bundles.TrustBundle.Keys[0].KeyID = "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:])
+	bundles.TrustBundle.Keys[0].KeyID = "ml-dsa-65:" + base64.RawURLEncoding.EncodeToString(digest[:])
 	bundles.TrustBundle.Keys[0].PublicKey = base64.RawURLEncoding.EncodeToString(public)
 	bundles.TrustBundle.ActiveKeyID = bundles.TrustBundle.Keys[0].KeyID
 	before, after := clock.Add(-time.Hour), clock.Add(4*time.Hour)
@@ -93,14 +95,14 @@ func newRegistrationFixture(t *testing.T) registrationFixture {
 func (f *registrationFixture) sign(t *testing.T, keyID string, issued time.Time) {
 	t.Helper()
 
-	sig := &coordinator.MapSignature{Version: 10, Algorithm: "ed25519-network-map-v10", KeyID: keyID, IssuedAt: issued}
+	sig := &coordinator.MapSignature{Version: coordinator.MapSignatureVersion, Algorithm: coordinator.MapSignatureAlgorithm, KeyID: keyID, IssuedAt: issued}
 	payload, err := coordinator.NetworkMapSigningPayload(f.result.Snapshot(), keyID, issued)
 	if err != nil {
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256(payload)
 	sig.PayloadHash = hex.EncodeToString(hash[:])
-	sig.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.key, payload))
+	sig.Signature = base64.RawURLEncoding.EncodeToString(fixtureMLDSASign(t, f.key, payload))
 	f.result.MapSignature = sig
 }
 
@@ -181,7 +183,7 @@ func TestDirectRegistrationRejectsForeignOrInvalidCredential(t *testing.T) {
 				f.result.Node.PublicKey = "foreign"
 			case "signature":
 
-				f.key = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{8}, 32))
+				f.key = fixtureMLDSAKey(t, bytes.Repeat([]byte{8}, 32))
 				f.sign(t, f.result.MapSignature.KeyID, f.now.Add(-time.Second))
 			case "purpose":
 				var bundle signing.ServerKeyResponse
@@ -211,6 +213,8 @@ func TestDirectRegistrationRejectsForeignOrInvalidCredential(t *testing.T) {
 func TestJoinRegistrationReplaysFrozenProofWithoutSession(t *testing.T) {
 	f := newRegistrationFixture(t)
 	const key = "fixture-registration-key"
+	f.p.RemoteInFlight, f.p.InFlightAt = false, time.Time{}
+	f.p.Secrets.RegistrationRequest = ""
 	f.p.Secrets.Access = ""
 	f.p.Secrets.SessionExpiresAt = time.Time{}
 	f.p.JoinTokenDigest = state.CredentialDigest(key)
@@ -219,6 +223,7 @@ func TestJoinRegistrationReplaysFrozenProofWithoutSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.p.Secrets.RegistrationRequest = string(original)
+	f.p.RemoteInFlight, f.p.InFlightAt = true, f.now
 	request, err := coordinator.DecodeRegisterNodeRequest(original, len(original))
 	if err != nil || coordinator.VerifyRegisterNodeIdentityProof(request) != nil || request.SessionTokenBinding != "" {
 		t.Fatal("invalid join proof", err)

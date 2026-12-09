@@ -2,7 +2,6 @@ package localapi
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/localipc"
+	"github.com/endless-net/client/internal/testwire"
 	signing "github.com/endless-net/signing/api/contract"
 	"google.golang.org/protobuf/proto"
 )
@@ -38,10 +38,10 @@ func TestRootVerifiedWakePinsAutomaticallyAndAcceptsNextRevision(t *testing.T) {
 			bundle.Keys[i].NotBefore, bundle.Keys[i].NotAfter = &start, &end
 		}
 	}
-	private := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{91}, 32))
-	public := private.Public().(ed25519.PublicKey)
-	digest := sha256.Sum256(public)
-	root := signing.BootstrapRoot{KeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:]), PublicKey: public}
+	private := testwire.MLDSAKey(bytes.Repeat([]byte{91}, 32))
+	public := private.PublicKey()
+	digest := sha256.Sum256(public.Bytes())
+	root := signing.BootstrapRoot{KeyID: signing.KeyIDPrefix + base64.RawURLEncoding.EncodeToString(digest[:]), PublicKey: public.Bytes()}
 	var raw []byte
 	sign := func(revision uint64) {
 		metadata := signing.BootstrapMetadata{Origin: origin, Revision: revision, IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Hour), Bundles: bundles}
@@ -49,7 +49,7 @@ func TestRootVerifiedWakePinsAutomaticallyAndAcceptsNextRevision(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		response, err := signing.NewBootstrapResponse(metadata, root.KeyID, ed25519.Sign(private, message))
+		response, err := signing.NewBootstrapResponse(metadata, root.KeyID, testwire.MLDSASignature(private, message))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdh"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/endless-net/client/internal/testwire"
 
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
@@ -52,13 +54,13 @@ func (a sessionAnnouncements) Fetch(context.Context, string) (control.Announceme
 
 func sessionSignedFixtureAt(t *testing.T, now time.Time) (*state.Store, *cleanupSlot, *sessionClock, connectivity.Map) {
 	t.Helper()
-	bundle := func(seed byte) (signing.BootstrapTrustBundle, ed25519.PrivateKey) {
-		key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, 32))
-		public := key.Public().(ed25519.PublicKey)
+	bundle := func(seed byte) (signing.BootstrapTrustBundle, *mldsa.PrivateKey) {
+		key := testwire.MLDSAKey(bytes.Repeat([]byte{seed}, 32))
+		public := key.PublicKey().Bytes()
 		hash := sha256.Sum256(public)
-		id := "ed25519:" + base64.RawURLEncoding.EncodeToString(hash[:])
+		id := "ml-dsa-65:" + base64.RawURLEncoding.EncodeToString(hash[:])
 		before, after := now.Add(-time.Hour), now.Add(2*time.Hour)
-		return signing.BootstrapTrustBundle{Version: 1, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{{KeyID: id, Algorithm: "ed25519", PublicKey: base64.RawURLEncoding.EncodeToString(public), NotBefore: &before, NotAfter: &after}}}, key
+		return signing.BootstrapTrustBundle{Version: 2, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{{KeyID: id, Algorithm: "ml-dsa-65", PublicKey: base64.RawURLEncoding.EncodeToString(public), NotBefore: &before, NotAfter: &after}}}, key
 	}
 	mapBundle, mapKey := bundle(61)
 
@@ -92,7 +94,7 @@ func sessionSignedFixtureAt(t *testing.T, now time.Time) (*state.Store, *cleanup
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256(payload)
-	snapshot.MapSignature = &coordinator.MapSignature{Version: 10, Algorithm: "ed25519-network-map-v10", KeyID: trust.KeyID, IssuedAt: now, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, payload))}
+	snapshot.MapSignature = &coordinator.MapSignature{Version: 11, Algorithm: "ml-dsa-65-network-map-v11", KeyID: trust.KeyID, IssuedAt: now, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(testwire.MLDSASignature(mapKey, payload))}
 	event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + snapshot.MapSignature.PayloadHash, To: snapshot.Revision, Snapshot: &snapshot, ResultSignature: snapshot.MapSignature}
 	raw, err = json.Marshal(event)
 	if err != nil {

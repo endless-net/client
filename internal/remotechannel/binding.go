@@ -3,7 +3,7 @@ package remotechannel
 
 import (
 	"bytes"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -23,8 +23,9 @@ const peerName = "remote.endlessnet.invalid"
 // Neither an IP address nor a self-signed certificate grants access. TLS
 // proves possession of this key. Coordinator must authorize the exact key,
 // overlay peer identity and exporter together before any data is forwarded.
-func registrationTLS(key ed25519.PrivateKey, server bool, now time.Time) (*tls.Config, error) {
-	if len(key) != ed25519.PrivateKeySize || !bytes.Equal(ed25519.NewKeyFromSeed(key[:ed25519.SeedSize]), key) {
+func registrationTLS(seed []byte, server bool, now time.Time) (*tls.Config, error) {
+	key, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
+	if err != nil {
 		return nil, errChannel
 	}
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
@@ -52,7 +53,7 @@ func registrationTLS(key ed25519.PrivateKey, server bool, now time.Time) (*tls.C
 	return cfg, nil
 }
 
-func registrationKey(cs tls.ConnectionState, now time.Time, server bool) (ed25519.PublicKey, error) {
+func registrationKey(cs tls.ConnectionState, now time.Time, server bool) ([]byte, error) {
 	if cs.Version != tls.VersionTLS13 || cs.NegotiatedProtocol != "h2" || cs.DidResume || cs.ServerName != peerName || len(cs.PeerCertificates) != 1 {
 		return nil, errChannel
 	}
@@ -60,8 +61,8 @@ func registrationKey(cs tls.ConnectionState, now time.Time, server bool) (ed2551
 	if leaf == nil || leaf.IsCA || leaf.KeyUsage&x509.KeyUsageDigitalSignature == 0 || now.Before(leaf.NotBefore) || !now.Before(leaf.NotAfter) {
 		return nil, errChannel
 	}
-	key, ok := leaf.PublicKey.(ed25519.PublicKey)
-	if !ok || len(key) != ed25519.PublicKeySize || leaf.CheckSignature(leaf.SignatureAlgorithm, leaf.RawTBSCertificate, leaf.Signature) != nil {
+	key, ok := leaf.PublicKey.(*mldsa.PublicKey)
+	if !ok || key.Parameters() != mldsa.MLDSA65() || leaf.SignatureAlgorithm != x509.MLDSA65 || leaf.CheckSignature(leaf.SignatureAlgorithm, leaf.RawTBSCertificate, leaf.Signature) != nil {
 		return nil, errChannel
 	}
 	roots := x509.NewCertPool()
@@ -73,7 +74,7 @@ func registrationKey(cs tls.ConnectionState, now time.Time, server bool) (ed2551
 	if _, err := leaf.Verify(x509.VerifyOptions{DNSName: peerName, Roots: roots, CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{usage}}); err != nil {
 		return nil, errChannel
 	}
-	return key, nil
+	return key.Bytes(), nil
 }
 
 func idOK(s string) bool {

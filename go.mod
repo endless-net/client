@@ -8,13 +8,13 @@ require (
 	github.com/caarlos0/env/v11 v11.4.1
 	github.com/cilium/ebpf v0.22.0
 	github.com/endless-net/billing/api v0.30.0
-	github.com/endless-net/client/api v0.22.0
-	github.com/endless-net/coordinator/api v0.76.0
-	github.com/endless-net/identity/api v0.23.0
+	github.com/endless-net/client/api v0.25.0
+	github.com/endless-net/coordinator/api v0.79.0
+	github.com/endless-net/identity/api v0.24.1
 	github.com/endless-net/management/api v0.36.1
-	github.com/endless-net/relay/api v0.6.1
-	github.com/endless-net/signing/api v0.7.0
-	github.com/endless-net/tunnel-go v0.2.2
+	github.com/endless-net/relay/api v0.7.0
+	github.com/endless-net/signing/api v0.8.0
+	github.com/endless-net/tunnel-go v0.3.0
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/google/uuid v1.6.0
 	github.com/mdlayher/genetlink v1.4.0

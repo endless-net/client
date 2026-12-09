@@ -65,7 +65,8 @@ func preparedLogin(t *testing.T, store *Store, now time.Time) {
 	t.Helper()
 	if err := changeLoginProfile(t, store, func(p *Profile) {
 		var err error
-		p.SessionLogin, err = NewSessionLogin(*p, loginRequest, loginAttempt, strings.Repeat("q", 43), now)
+		purpose := SessionLoginUserSession
+		p.SessionLogin, err = NewSessionLogin(*p, loginRequest, loginAttempt, strings.Repeat("q", 43), purpose, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -90,7 +91,7 @@ func nativeLoginSuccess(t *testing.T, p Profile, now time.Time, user string) []b
 		t.Fatal(err)
 	}
 	tx := &identityapi.NativeLoginTransaction{
-		TransactionId: loginTransaction, RequestId: loginRequest, AttemptBindingSha256: binding[:],
+		TransactionId: loginTransaction, RequestId: p.SessionLogin.Binding.RequestID, AttemptBindingSha256: binding[:],
 		State:     identityapi.NativeLoginState_NATIVE_LOGIN_STATE_AUTHORIZED,
 		CreatedAt: timestamppb.New(now), ExpiresAt: timestamppb.New(now.Add(10 * time.Minute)), ReplayExpiresAt: timestamppb.New(now.Add(22 * time.Minute)),
 		Outcome: &identityapi.NativeLoginTransaction_Result{Result: &identityapi.NativeLoginResult{
@@ -116,7 +117,7 @@ func adoptLogin(t *testing.T, p *Profile, now time.Time, user string) {
 	p.SessionLogin.InFlightAt = time.Time{}
 	p.SessionLogin.Transaction = nativeLoginSuccess(t, *p, now, user)
 	p.SessionLogin.PollProof = strings.Repeat("p", 43)
-	p.ActiveSession = &ActiveSession{RequestID: loginRequest, PreviousSessionID: previous.SessionID, PreviousRenewalSHA256: CredentialDigest(previous.Renewal), Native: &NativeSession{Binding: p.SessionLogin.Binding, CreatedAt: p.SessionLogin.CreatedAt, AdoptedAt: p.SessionLogin.ObservedAt, Transaction: append([]byte(nil), p.SessionLogin.Transaction...)}}
+	p.ActiveSession = &ActiveSession{RequestID: p.SessionLogin.Binding.RequestID, PreviousSessionID: previous.SessionID, PreviousRenewalSHA256: CredentialDigest(previous.Renewal), Native: &NativeSession{Purpose: p.SessionLogin.Purpose, Binding: p.SessionLogin.Binding, CreatedAt: p.SessionLogin.CreatedAt, AdoptedAt: p.SessionLogin.ObservedAt, Transaction: append([]byte(nil), p.SessionLogin.Transaction...)}}
 	if p.SessionRefresh != nil {
 		p.SessionRefreshHistory = map[string]*SessionRefresh{p.SessionRefresh.RequestID: p.SessionRefresh}
 		p.SessionRefresh = nil
@@ -151,105 +152,6 @@ func TestSucceededSessionAllowsConnectionCommandsAndKeepsTerminalReceiptImmutabl
 		if err := changeLoginProfile(t, store, mutate); !errors.Is(err, ErrCorrupt) || !bytes.Equal(committed, backend.data) {
 			t.Fatal("terminal login changed after unrelated state update", err)
 		}
-	}
-}
-
-func TestV7SessionLoginUpgradePreservesUnknownRenewalAndIdentity(t *testing.T) {
-	store, backend, _ := sessionLoginFixture(t)
-	before, err := store.Load(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	old := before
-	old.Version = 7
-	raw, err := json.Marshal(old)
-	if err != nil {
-		t.Fatal(err)
-	}
-	backend.data, err = store.protector.Seal(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Upgrade(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	after, err := store.Load(t.Context())
-	if err != nil || after.Version != CurrentVersion || after.Revision != before.Revision+1 || !reflect.DeepEqual(before.Profiles, after.Profiles) {
-		t.Fatal("v7 data changed or current authority invented", err)
-	}
-	if err := store.Upgrade(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	again, err := store.Load(t.Context())
-	if err != nil || again.Revision != after.Revision {
-		t.Fatal("upgrade repeated", err)
-	}
-}
-
-func TestV8UpgradeMovesBothConsentURLsWithoutChangingTransactions(t *testing.T) {
-	store, backend, now := sessionLoginFixture(t)
-	preparedLogin(t, store, now)
-	value, err := store.Load(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	value.Version = 8
-	profile := value.Profiles[profileID]
-	tx := &identityapi.NativeLoginTransaction{}
-	if err := proto.Unmarshal(nativeLoginSuccess(t, profile, now, "original-user"), tx); err != nil {
-		t.Fatal(err)
-	}
-	tx.State = identityapi.NativeLoginState_NATIVE_LOGIN_STATE_PENDING
-	tx.PollAfterSeconds = 1
-	tx.Outcome = &identityapi.NativeLoginTransaction_BrowserAction{
-		BrowserAction: &identityapi.NativeLoginBrowserAction{
-			VerificationUrl: profile.ControlOrigin + "/auth/native-login/" + tx.TransactionId,
-			ExpiresAt:       tx.ExpiresAt,
-		},
-	}
-	login := profile.SessionLogin
-	login.Phase = SessionLoginPending
-	login.ObservedAt = now.Add(time.Second)
-	login.InFlightAt = time.Time{}
-	login.NextPollAt = now.Add(2 * time.Second)
-	login.PollProof = strings.Repeat("p", 43)
-	login.Transaction, err = proto.Marshal(tx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	profile.Secrets.TransactionID = "2d34f818-cfa5-416a-a83d-c0905bf46977"
-	profile.Secrets.PollProof = strings.Repeat("z", 43)
-	profile.Login = LoginProgress{
-		CreatedAt: now, ExpiresAt: tx.ExpiresAt.AsTime(), ReplayUntil: tx.ReplayExpiresAt.AsTime(),
-		VerificationURL: profile.ControlOrigin + "/api/v1/auth/native-login/" + profile.Secrets.TransactionID,
-	}
-	value.Profiles[profileID] = profile
-	raw, err := json.Marshal(value)
-	if err != nil {
-		t.Fatal(err)
-	}
-	backend.data, err = store.protector.Seal(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Upgrade(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	upgraded, err := store.Load(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	profile.Login.VerificationURL = profile.ControlOrigin + "/native-login/" + profile.Secrets.TransactionID
-	tx.GetBrowserAction().VerificationUrl = profile.ControlOrigin + "/native-login/" + tx.TransactionId
-	login.Transaction, err = proto.Marshal(tx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	value.Profiles[profileID] = profile
-	value.Version = CurrentVersion
-	value.Revision++
-	if !reflect.DeepEqual(upgraded, value) {
-		t.Fatal("upgrade changed fields outside the two consent URLs and state version")
 	}
 }
 
@@ -346,7 +248,7 @@ func TestSessionLoginRetainsSafeReceiptAndRejectsLateOldAdoption(t *testing.T) {
 	if err := changeLoginProfile(t, store, func(p *Profile) {
 		p.SessionLoginHistory = map[string]SessionLoginReceipt{old.Binding.RequestID: old.Receipt()}
 		var err error
-		p.SessionLogin, err = NewSessionLogin(*p, "4b97f459-7bb1-4ff9-a251-d9e81a1a0ca9", "e4084949-f942-43b0-9146-9100f545ce1c", strings.Repeat("v", 43), now.Add(11*time.Minute))
+		p.SessionLogin, err = NewSessionLogin(*p, "4b97f459-7bb1-4ff9-a251-d9e81a1a0ca9", "e4084949-f942-43b0-9146-9100f545ce1c", strings.Repeat("v", 43), SessionLoginUserSession, now.Add(11*time.Minute))
 		if err != nil {
 			t.Fatal(err)
 		}

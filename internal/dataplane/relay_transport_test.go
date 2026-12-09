@@ -3,10 +3,10 @@ package dataplane
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -29,6 +29,8 @@ type relaySocketFixture struct {
 	chunk                       int
 	output                      bytes.Buffer
 	state                       tls.ConnectionState
+	exporter                    []byte
+	exporterErr                 error
 	closed                      bool
 	beforeRead                  func()
 	beforeFrameWrite            func()
@@ -80,6 +82,9 @@ func (s *relaySocketFixture) SetWriteDeadline(v time.Time) error {
 	return nil
 }
 func (s *relaySocketFixture) ConnectionState() tls.ConnectionState { return s.state }
+func (s *relaySocketFixture) deviceProofExporter() ([]byte, error) {
+	return s.exporter, s.exporterErr
+}
 
 func relayTransportFixture(t *testing.T, frames ...relay.Message) (*RelayTransport, *relaySocketFixture, *packetPermission) {
 	t.Helper()
@@ -99,8 +104,8 @@ func relayTransportFixture(t *testing.T, frames ...relay.Message) (*RelayTranspo
 		}
 		input.Write(raw)
 	}
-	socket := &relaySocketFixture{input: bytes.NewReader(input.Bytes()), chunk: len(ready), state: fixtureTLSState(t)}
-	grant := newFixtureRelayGrant("network", "node", base64.StdEncoding.EncodeToString(make([]byte, 32)), ed25519.NewKeyFromSeed(make([]byte, 32)), expires)
+	socket := &relaySocketFixture{input: bytes.NewReader(input.Bytes()), chunk: len(ready), state: fixtureTLSState(t), exporter: bytes.Repeat([]byte{85}, 32)}
+	grant := newFixtureRelayGrant("network", "node", base64.StdEncoding.EncodeToString(make([]byte, 32)), make([]byte, 32), expires)
 	transport, err := newRelayTransport(t.Context(), snapshot, grant, p.get, "edge", RelayConfig{Now: time.Now, DialTimeout: time.Second, IOTimeout: 2 * time.Second, HeartbeatInterval: time.Second})
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +132,7 @@ func openingRelayMapFixture(t *testing.T) (*RelayTransport, *relaySocketFixture,
 	if err != nil {
 		t.Fatal(err)
 	}
-	socket := &relaySocketFixture{input: bytes.NewReader(raw), chunk: len(raw), state: fixtureTLSState(t)}
+	socket := &relaySocketFixture{input: bytes.NewReader(raw), chunk: len(raw), state: fixtureTLSState(t), exporter: bytes.Repeat([]byte{85}, 32)}
 	transport.dial = func(context.Context, string, *tls.Config) (relaySocket, error) { return socket, nil }
 	t.Cleanup(transport.Close)
 	return transport, socket, f
@@ -360,7 +365,7 @@ func TestRelayTransportDoesNotMarshalOrWriteOversizedPayload(t *testing.T) {
 }
 
 func TestRelayTransportRejectsUnverifiedTLSAndLateAuthority(t *testing.T) {
-	for _, name := range []string{"TLS12", "unverified-chain", "not-handshaken", "offline-before-open", "expired", "revoked-after-dial"} {
+	for _, name := range []string{"TLS12", "unverified-chain", "not-handshaken", "offline-before-open", "expired", "revoked-after-dial", "exporter-error", "exporter-short", "exporter-long"} {
 		t.Run(name, func(t *testing.T) {
 			transport, socket, permission := relayTransportFixture(t)
 			switch name {
@@ -370,6 +375,12 @@ func TestRelayTransportRejectsUnverifiedTLSAndLateAuthority(t *testing.T) {
 				socket.state.VerifiedChains = nil
 			case "not-handshaken":
 				socket.state.HandshakeComplete = false
+			case "exporter-error":
+				socket.exporterErr = errors.New("synthetic exporter unavailable")
+			case "exporter-short":
+				socket.exporter = socket.exporter[:31]
+			case "exporter-long":
+				socket.exporter = append(socket.exporter, 0)
 			case "offline-before-open":
 				permission.set(connectivity.Permission{ExistingFlows: true})
 			case "expired":
@@ -539,5 +550,24 @@ func TestRelayCloseRecordsFirstCauseAndCredentialLifetime(t *testing.T) {
 	}
 	if err := json.Unmarshal(logs.Bytes(), &event); err != nil || event.Reason != "peer_eof" || event.Remaining <= 0 {
 		t.Fatalf("close event: %s (%v)", logs.Bytes(), err)
+	}
+}
+
+func TestRelayDeviceProofUsesSocketBinding(t *testing.T) {
+	transport, socket, _ := relayTransportFixture(t)
+	if err := transport.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	socket.mu.Lock()
+	raw := bytes.Clone(socket.output.Bytes())
+	socket.mu.Unlock()
+	message, err := relay.NewDecoder(bytes.NewReader(raw)).Read()
+	hello, ok := message.(*relay.ClientHello)
+	if err != nil || !ok {
+		t.Fatal("missing opening proof", err)
+	}
+	if !relay.VerifyDeviceProof(hello.Credential, transport.edge.Addr, socket.exporter, 1, hello.Proof) ||
+		relay.VerifyDeviceProof(hello.Credential, transport.edge.Addr, bytes.Repeat([]byte{86}, 32), 1, hello.Proof) {
+		t.Fatal("device proof was not bound to this socket")
 	}
 }

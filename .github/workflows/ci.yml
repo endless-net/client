@@ -93,6 +93,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         env:
           TAG: ${{ github.ref_name }}
+          ENDLESSNET_CLIENT_BOOTSTRAP_PUBLIC_KEY: ${{ vars.CLIENT_BOOTSTRAP_PUBLIC_KEY }}
         run: go run ./scripts/ci build --tag "$TAG" --go-only
       - uses: actions/upload-artifact@v4
         if: startsWith(github.ref, 'refs/tags/')

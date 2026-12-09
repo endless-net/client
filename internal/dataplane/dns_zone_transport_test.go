@@ -1,7 +1,6 @@
 package dataplane
 
 import (
-	"crypto/ed25519"
 	"testing"
 
 	"github.com/endless-net/client/internal/control"
@@ -29,7 +28,7 @@ func TestZoneSurvivesNodeMapTransport(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return coordinator.VerifyNetworkMap(snapshot, f.mapKey.Public().(ed25519.PublicKey), f.snapshot.Network.AccountID, f.snapshot.Network.ID, f.snapshot.Node.ID, f.snapshot.Node.PublicKey, f.snapshot.MapSignature.IssuedAt)
+		return coordinator.VerifyNetworkMap(snapshot, f.mapKey.PublicKey(), f.snapshot.Network.AccountID, f.snapshot.Network.ID, f.snapshot.Node.ID, f.snapshot.Node.PublicKey, f.snapshot.MapSignature.IssuedAt)
 	}
 	if err = verify(); err != nil {
 		t.Fatal("decoded zone failed signature verification", err)

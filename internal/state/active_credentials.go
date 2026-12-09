@@ -46,7 +46,7 @@ func (p Profile) CurrentSession() (SessionCredentials, error) {
 		if len(a.Operation) != 0 || a.RequestID != a.Native.Binding.RequestID || a.PreviousRenewalSHA256 == "" {
 			return SessionCredentials{}, ErrCorrupt
 		}
-		tx, err := nativeTransaction(p, a.Native.Binding, a.Native.CreatedAt, a.Native.Transaction)
+		tx, err := nativeTransaction(p, a.Native.Binding, a.Native.CreatedAt, a.Native.Purpose, a.Native.Transaction)
 		if err != nil || tx.State != identityapi.NativeLoginState_NATIVE_LOGIN_STATE_AUTHORIZED {
 			return SessionCredentials{}, ErrCorrupt
 		}

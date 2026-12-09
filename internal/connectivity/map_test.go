@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdh"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/endless-net/client/internal/testwire"
 
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/enrollment"
@@ -54,20 +56,20 @@ type mapFixture struct {
 	config                   VerifierConfig
 	trust                    control.Announcement
 	now                      time.Time
-	mapPrivate, relayPrivate ed25519.PrivateKey
+	mapPrivate, relayPrivate *mldsa.PrivateKey
 	value                    coordinator.NetworkMapSnapshot
 }
 
 func newMapFixture(t *testing.T) *mapFixture {
 	t.Helper()
 	f := &mapFixture{now: time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)}
-	bundle := func(seed byte) (signing.BootstrapTrustBundle, ed25519.PrivateKey) {
-		private := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, 32))
-		public := private.Public().(ed25519.PublicKey)
+	bundle := func(seed byte) (signing.BootstrapTrustBundle, *mldsa.PrivateKey) {
+		private := testwire.MLDSAKey(bytes.Repeat([]byte{seed}, 32))
+		public := private.PublicKey().Bytes()
 		hash := sha256.Sum256(public)
-		id := "ed25519:" + base64.RawURLEncoding.EncodeToString(hash[:])
+		id := "ml-dsa-65:" + base64.RawURLEncoding.EncodeToString(hash[:])
 		before, after := f.now.Add(-time.Hour), f.now.Add(2*time.Hour)
-		return signing.BootstrapTrustBundle{Version: 1, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{{KeyID: id, Algorithm: "ed25519", PublicKey: base64.RawURLEncoding.EncodeToString(public), NotBefore: &before, NotAfter: &after}}}, private
+		return signing.BootstrapTrustBundle{Version: 2, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{{KeyID: id, Algorithm: "ml-dsa-65", PublicKey: base64.RawURLEncoding.EncodeToString(public), NotBefore: &before, NotAfter: &after}}}, private
 	}
 	mapBundle, mapPrivate := bundle(61)
 	relayBundle, relayPrivate := bundle(63)
@@ -134,7 +136,7 @@ func (f *mapFixture) sign(t *testing.T, previous *state.MapCursor, issued time.T
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256(payload)
-	f.value.MapSignature = &coordinator.MapSignature{Version: 10, Algorithm: "ed25519-network-map-v10", KeyID: key, IssuedAt: issued, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapPrivate, payload))}
+	f.value.MapSignature = &coordinator.MapSignature{Version: 11, Algorithm: "ml-dsa-65-network-map-v11", KeyID: key, IssuedAt: issued, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(testwire.MLDSASignature(f.mapPrivate, payload))}
 	event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + f.value.MapSignature.PayloadHash, To: f.value.Revision, Snapshot: &f.value, ResultSignature: f.value.MapSignature}
 	if previous != nil {
 		event.Type = "resync"
@@ -158,7 +160,7 @@ func (f *mapFixture) openingRecord(t *testing.T, raw []byte, nonce string) []byt
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapPrivate, payload))
+	proof.Signature = base64.RawURLEncoding.EncodeToString(testwire.MLDSASignature(f.mapPrivate, payload))
 	event.TimeProof = &proof
 	result, err := json.Marshal(event)
 	if err != nil {
@@ -393,7 +395,7 @@ func TestVerifierDenialAndDenyAllAreDifferentFromUnavailableAuthority(t *testing
 				sig := event.Snapshot.MapSignature
 				sig.KeyID = key
 				sig.PayloadHash = hex.EncodeToString(hash[:])
-				sig.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.relayPrivate, payload))
+				sig.Signature = base64.RawURLEncoding.EncodeToString(testwire.MLDSASignature(f.relayPrivate, payload))
 				event.ResultSignature = sig
 				raw, _ = json.Marshal(event)
 			case "outer-signature":
@@ -486,11 +488,11 @@ func TestMapAndEndpointKeepBootstrapOutageSeparateFromTrust(t *testing.T) {
 	if err := json.Unmarshal(current.Bundle, &bundle); err != nil {
 		t.Fatal(err)
 	}
-	private := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{65}, ed25519.SeedSize))
-	public := private.Public().(ed25519.PublicKey)
+	private := testwire.MLDSAKey(bytes.Repeat([]byte{65}, 32))
+	public := private.PublicKey().Bytes()
 	digest := sha256.Sum256(public)
 	key := &bundle.TrustBundle.Keys[0]
-	key.KeyID = "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:])
+	key.KeyID = "ml-dsa-65:" + base64.RawURLEncoding.EncodeToString(digest[:])
 	key.PublicKey = base64.RawURLEncoding.EncodeToString(public)
 	bundle.TrustBundle.ActiveKeyID = key.KeyID
 	raw, err := json.Marshal(bundle)

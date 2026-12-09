@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/ed25519"
 	"io"
 
 	files "github.com/endless-net/client/api/client/files/v1"
@@ -103,7 +102,7 @@ func (f *fileTransfers) directory(p state.Profile, resource string) *fileexchang
 	return f.directories[directoryKey{profile: p.ID, resource: resource, root: root}]
 }
 
-func (f *fileTransfers) folderAuthority(ctx context.Context, p state.Profile, a control.FileAccess) (ed25519.PrivateKey, fileexchange.PeerLease, error) {
+func (f *fileTransfers) folderAuthority(ctx context.Context, p state.Profile, a control.FileAccess) ([]byte, fileexchange.PeerLease, error) {
 	dir := f.directory(p, a.Resource)
 	if dir == nil || !f.peerAvailable(p, a.RecipientNode) {
 		return nil, fileexchange.PeerLease{}, fileexchange.ErrAccess

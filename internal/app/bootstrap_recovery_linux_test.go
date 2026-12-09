@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdh"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -451,7 +451,7 @@ func runLinuxObserverFixture(t *testing.T, kernelFlow bool, checkFlow func(*test
 			t.Fatal(err)
 		}
 		fixture.nodePublic = base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
-		(testwire.DeviceLogin{Origin: gateway.URL, Node: p.Attempt.NodeID, Network: p.Attempt.NetworkID, WireGuard: fixture.nodePublic, Identity: bytes.Clone(p.Keys.IdentityPrivate[32:]), RelayKey: relayKey, RelayKeyID: relay.ActiveKeyID, Now: time.Now}).Mount(mux)
+		(testwire.DeviceLogin{Origin: gateway.URL, Node: p.Attempt.NodeID, Network: p.Attempt.NetworkID, WireGuard: fixture.nodePublic, Identity: bytes.Clone(testwire.MLDSAKey(p.Keys.IdentityPrivate).PublicKey().Bytes()), RelayKey: relayKey, RelayKeyID: relay.ActiveKeyID, Now: time.Now}).Mount(mux)
 	})
 	metadata := signing.BootstrapMetadata{Origin: gateway.URL, Revision: 1, IssuedAt: now.Add(-time.Second), ExpiresAt: now.Add(time.Minute), Bundles: bundles}
 	fixture.bootstrap = recoveryFixtureBootstrap(t, metadata, root.ActiveKeyID, rootKey)
@@ -462,7 +462,7 @@ func runLinuxObserverFixture(t *testing.T, kernelFlow bool, checkFlow func(*test
 		t.Fatal(err)
 	}
 	bootstrap, err := control.NewVerifiedBootstrap(gateway.Client(), 65536, time.Now, map[string]signing.BootstrapRoot{
-		gateway.URL: {KeyID: root.ActiveKeyID, PublicKey: rootKey.Public().(ed25519.PublicKey)},
+		gateway.URL: {KeyID: root.ActiveKeyID, PublicKey: rootKey.PublicKey().Bytes()},
 	}, store)
 	if err != nil {
 		t.Fatal(err)
@@ -630,7 +630,7 @@ type recoveryGatewayFixture struct {
 	holdWindows       atomic.Bool
 	reportCalls       atomic.Uint32
 
-	mapKey               ed25519.PrivateKey
+	mapKey               *mldsa.PrivateKey
 	mapKeyID, nodePublic string
 	bootstrap, foreign   *signingwire.GetBootstrapResponse
 	revokeMembership     chan struct{}
@@ -693,7 +693,7 @@ func (f *recoveryGatewayFixture) WatchMaps(ctx context.Context, req *connect.Req
 	if err != nil {
 		return err
 	}
-	proof.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapKey, message))
+	proof.Signature = base64.RawURLEncoding.EncodeToString(testwire.MLDSASignature(f.mapKey, message))
 	event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"},
 		EventID: "map:" + signature.PayloadHash, To: value.Revision, Snapshot: &value, ResultSignature: signature, TimeProof: proof}
 	if err := stream.Send(testwire.Update(event)); err != nil {
@@ -734,30 +734,30 @@ func (f *recoveryGatewayFixture) signMap(value *coordinator.NetworkMapSnapshot, 
 		return nil, err
 	}
 	digest := sha256.Sum256(payload)
-	signature := &coordinator.MapSignature{Version: 10, Algorithm: "ed25519-network-map-v10", KeyID: f.mapKeyID, IssuedAt: now,
-		PayloadHash: hex.EncodeToString(digest[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapKey, payload))}
+	signature := &coordinator.MapSignature{Version: 11, Algorithm: "ml-dsa-65-network-map-v11", KeyID: f.mapKeyID, IssuedAt: now,
+		PayloadHash: hex.EncodeToString(digest[:]), Signature: base64.RawURLEncoding.EncodeToString(testwire.MLDSASignature(f.mapKey, payload))}
 	value.MapSignature = signature
 	return signature, nil
 }
 
-func recoveryFixtureBundle(seed byte, now time.Time) (signing.BootstrapTrustBundle, ed25519.PrivateKey) {
-	private := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, ed25519.SeedSize))
-	public := private.Public().(ed25519.PublicKey)
+func recoveryFixtureBundle(seed byte, now time.Time) (signing.BootstrapTrustBundle, *mldsa.PrivateKey) {
+	private := testwire.MLDSAKey(bytes.Repeat([]byte{seed}, 32))
+	public := private.PublicKey().Bytes()
 	digest := sha256.Sum256(public)
-	id := "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:])
+	id := "ml-dsa-65:" + base64.RawURLEncoding.EncodeToString(digest[:])
 	before, after := now.Add(-time.Hour), now.Add(2*time.Hour)
-	return signing.BootstrapTrustBundle{Version: 1, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{
-		{KeyID: id, Algorithm: "ed25519", PublicKey: base64.RawURLEncoding.EncodeToString(public), NotBefore: &before, NotAfter: &after},
+	return signing.BootstrapTrustBundle{Version: 2, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{
+		{KeyID: id, Algorithm: "ml-dsa-65", PublicKey: base64.RawURLEncoding.EncodeToString(public), NotBefore: &before, NotAfter: &after},
 	}}, private
 }
 
-func recoveryFixtureBootstrap(t *testing.T, metadata signing.BootstrapMetadata, keyID string, key ed25519.PrivateKey) *signingwire.GetBootstrapResponse {
+func recoveryFixtureBootstrap(t *testing.T, metadata signing.BootstrapMetadata, keyID string, key *mldsa.PrivateKey) *signingwire.GetBootstrapResponse {
 	t.Helper()
 	raw, err := signing.BootstrapSigningBytes(metadata, keyID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := signing.NewBootstrapResponse(metadata, keyID, ed25519.Sign(key, raw))
+	result, err := signing.NewBootstrapResponse(metadata, keyID, testwire.MLDSASignature(key, raw))
 	if err != nil {
 		t.Fatal(err)
 	}

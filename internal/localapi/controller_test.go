@@ -20,6 +20,7 @@ import (
 	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/localipc"
 	"github.com/endless-net/client/internal/state"
+	"github.com/endless-net/client/internal/testwire"
 	signingcontract "github.com/endless-net/signing/api/contract"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -423,10 +424,10 @@ func (a *testAnnouncements) Fetch(_ context.Context, origin string) (control.Ann
 		return control.Announcement{}, a.err
 	}
 	bundle := func(value byte) signingcontract.BootstrapTrustBundle {
-		raw := bytes.Repeat([]byte{value}, 32)
+		raw := testwire.MLDSAKey(bytes.Repeat([]byte{value}, 32)).PublicKey().Bytes()
 		digest := sha256.Sum256(raw)
-		key := signingcontract.BootstrapTrustKey{KeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:]), Algorithm: "ed25519", PublicKey: base64.RawURLEncoding.EncodeToString(raw)}
-		return signingcontract.BootstrapTrustBundle{Version: 1, ActiveKeyID: key.KeyID, Keys: []signingcontract.BootstrapTrustKey{key}}
+		key := signingcontract.BootstrapTrustKey{KeyID: signingcontract.KeyIDPrefix + base64.RawURLEncoding.EncodeToString(digest[:]), Algorithm: signingcontract.Algorithm, PublicKey: base64.RawURLEncoding.EncodeToString(raw)}
+		return signingcontract.BootstrapTrustBundle{Version: signingcontract.TrustBundleVersion, ActiveKeyID: key.KeyID, Keys: []signingcontract.BootstrapTrustKey{key}}
 	}
 	raw, err := json.Marshal(signingcontract.ServerKeyResponse{TrustBundle: bundle(1), RelayTrustBundle: bundle(9 + a.variant)})
 	if err != nil {
@@ -465,6 +466,9 @@ func TestQuotaDenialAllowsNewJoinAndPreservesEarlierReceipt(t *testing.T) {
 			return err
 		}
 		p.Attempt = &a
+		// A confirmed quota denial clears the original secret-bearing request,
+		// as RegistrationExecutor.apply does before allowing a new command.
+		p.Secrets.RegistrationRequest = ""
 		p.Registration.BlockedReason = state.QuotaDeniedReason
 		s.Profiles[s.ActiveProfileID] = p
 		return nil

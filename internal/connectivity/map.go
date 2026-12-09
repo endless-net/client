@@ -6,7 +6,7 @@ package connectivity
 import (
 	"context"
 	"crypto/ecdh"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -68,7 +68,7 @@ type VerifierConfig struct {
 }
 
 type Verifier struct {
-	identityPrivate                                   ed25519.PrivateKey
+	identityPrivate                                   *mldsa.PrivateKey
 	config                                            VerifierConfig
 	profileID, origin, account, network, node, public string
 	anchorID                                          string
@@ -87,6 +87,9 @@ func NewVerifier(p state.Profile, c VerifierConfig) (*Verifier, error) {
 }
 
 func newBinding(p state.Profile, c VerifierConfig, connected bool) (*Verifier, error) {
+	if _, err := coordinator.MapDeliveryMaxBytes(c.MaxBytes); err != nil {
+		return nil, ErrConfig
+	}
 	if p.Connection == nil || p.Connection.Generation == 0 || p.Connection.Intent != state.IntentConnected && p.Connection.Intent != state.IntentDisconnected || connected && p.Connection.Intent != state.IntentConnected || p.Attempt != nil && !pathID(p.Attempt.NodeID) {
 		return nil, ErrConfig
 	}
@@ -107,7 +110,11 @@ func newBinding(p state.Profile, c VerifierConfig, connected bool) (*Verifier, e
 	if err != nil {
 		return nil, err
 	}
-	return &Verifier{identityPrivate: slices.Clone(p.Keys.IdentityPrivate), config: c, profileID: p.ID, origin: p.ControlOrigin, account: p.Attempt.AccountID, network: p.Attempt.NetworkID, node: p.Attempt.NodeID, public: base64.StdEncoding.EncodeToString(private.PublicKey().Bytes()), anchorID: p.Trust.AnnouncementID, generation: p.Connection.Generation, floor: floor}, nil
+	identity, err := p.Keys.IdentitySigningKey()
+	if err != nil {
+		return nil, ErrConfig
+	}
+	return &Verifier{identityPrivate: identity, config: c, profileID: p.ID, origin: p.ControlOrigin, account: p.Attempt.AccountID, network: p.Attempt.NetworkID, node: p.Attempt.NodeID, public: base64.StdEncoding.EncodeToString(private.PublicKey().Bytes()), anchorID: p.Trust.AnnouncementID, generation: p.Connection.Generation, floor: floor}, nil
 }
 
 func (v *Verifier) previous(cursor *state.MapCursor) (*state.MapCursor, error) {
@@ -298,7 +305,11 @@ func (v *Verifier) verify(parent context.Context, raw []byte, previous *state.Ma
 	if parent.Err() != nil {
 		return empty, parent.Err()
 	}
-	event, err := coordinator.DecodeMapStreamEvent(raw, v.config.MaxBytes)
+	maxBytes, err := coordinator.MapDeliveryMaxBytes(v.config.MaxBytes)
+	if err != nil {
+		return empty, ErrConfig
+	}
+	event, err := coordinator.DecodeMapStreamEvent(raw, maxBytes)
 	if err != nil {
 		return empty, ErrMapEvent
 	}
@@ -335,6 +346,10 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 	if value == nil || value.MapSignature == nil || event.ResultSignature == nil || !sameSignature(value.MapSignature, event.ResultSignature) || event.To != value.Revision || value.Revision.Network == 0 || value.Revision.Global != 0 || value.Network.Revision != value.Revision.Network || value.RegistrationBinding != "" {
 		return empty, ErrMapEnvelope
 	}
+	snapshot, err := json.Marshal(value)
+	if err != nil || len(snapshot) > v.config.MaxBytes {
+		return empty, ErrMapEnvelope
+	}
 	trust, err := v.currentTrust(parent)
 	if err != nil {
 		return empty, err
@@ -356,10 +371,14 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 	if err != nil {
 		return empty, ErrMapSigningKey
 	}
+	publicKey, err := mldsa.NewPublicKey(mldsa.MLDSA65(), public)
+	if err != nil {
+		return empty, ErrMapSigningKey
+	}
 	start, end := now, now
 	var timeProof mapTimeAuthority
 	if challenge != nil {
-		if coordinator.VerifyMapTimeProof(*event.TimeProof, *sig, challenge.nonce, ed25519.PublicKey(public)) != nil {
+		if coordinator.VerifyMapTimeProof(*event.TimeProof, *sig, challenge.nonce, publicKey) != nil {
 			return empty, ErrMapTimeProof
 		}
 		timeProof = mapTimeAuthority{serverTime: event.TimeProof.ServerTime, sent: challenge.sent}
@@ -372,7 +391,7 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 	if sig.IssuedAt.After(start) {
 		return empty, ErrMapNotYetValid
 	}
-	if coordinator.VerifyNetworkMap(*value, ed25519.PublicKey(public), v.account, v.network, v.node, v.public, start) != nil {
+	if coordinator.VerifyNetworkMap(*value, publicKey, v.account, v.network, v.node, v.public, start) != nil {
 		return empty, ErrMapEnvelope
 	}
 	if previous != nil {

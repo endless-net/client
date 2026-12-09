@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/endless-net/client/api/transport"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	"github.com/endless-net/tunnel-go/wireguard/conn"
 	"github.com/endless-net/tunnel-go/wireguard/device"
@@ -23,9 +24,10 @@ var ErrDirectPath = errors.New("direct path not confirmed")
 // Authenticated means an inbound transport/keepalive passed the pinned engine's
 // decryption and replay checks at the currently configured Direct endpoint.
 type DirectPath struct {
-	PeerID, PublicKey, Endpoint string
-	Authenticated               bool
-	ConfirmedAt                 time.Time
+	PeerID, PublicKey, Endpoint                  string
+	Authenticated                                bool
+	ConfirmedAt                                  time.Time
+	RequestedCryptoSuite, EstablishedCryptoSuite string
 }
 
 type directPeer struct {
@@ -130,12 +132,15 @@ func (t *directTracker) endAttempt(p *directState, reason string) {
 	}
 }
 
-func (t *directTracker) session(key device.NoisePublicKey, state device.PeerSessionState) {
+func (t *directTracker) session(key device.NoisePublicKey, state device.PeerSessionState, hybrid bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	p, exists := t.peers[[32]byte(key)]
 	if !exists || t.closed {
 		return
+	}
+	if state == device.PeerSessionEstablished && !hybrid {
+		state = device.PeerSessionNone
 	}
 	switch state {
 	case device.PeerSessionHandshake, device.PeerSessionEstablished:
@@ -233,7 +238,11 @@ func (t *directTracker) snapshot() ([]DirectPath, <-chan struct{}, bool) {
 	defer t.mu.Unlock()
 	paths := make([]DirectPath, 0, len(t.peers))
 	for _, p := range t.peers {
-		paths = append(paths, DirectPath{PeerID: p.peer.id, PublicKey: p.peer.public, Endpoint: p.peer.endpoint.String(), Authenticated: p.session == device.PeerSessionEstablished && !p.confirmed.IsZero(), ConfirmedAt: p.confirmed})
+		established := ""
+		if p.session == device.PeerSessionEstablished {
+			established = transport.HybridSuite
+		}
+		paths = append(paths, DirectPath{PeerID: p.peer.id, PublicKey: p.peer.public, Endpoint: p.peer.endpoint.String(), Authenticated: p.session == device.PeerSessionEstablished && !p.confirmed.IsZero(), ConfirmedAt: p.confirmed, RequestedCryptoSuite: transport.HybridSuite, EstablishedCryptoSuite: established})
 	}
 	sort.Slice(paths, func(i, j int) bool { return paths[i].PublicKey < paths[j].PublicKey })
 	return paths, t.changed, t.closed

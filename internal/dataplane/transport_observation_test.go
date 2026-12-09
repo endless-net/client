@@ -27,6 +27,7 @@ func TestTransportObservationFencesAndDetachedPublicFields(t *testing.T) {
 	sample, _ := f.clock.Sample()
 	g := &transportSupervisor{lease: f.lease, statusCursor: f.verified, status: []*clientv0.PeerTransportStatus{{PeerId: "peer", SelectedPath: clientv0.PathKind_PATH_KIND_DIRECT, Engine: "amneziawg", ProtocolVersion: "3.1", TransportProfileId: "fixture-profile", TransportProfileRevision: 1, CheckedAt: timestamppb.New(sample.Wall), SearchState: clientv0.TransportSearchState_TRANSPORT_SEARCH_STATE_IDLE}}}
 	g.status[0].SelectedCandidate = &clientv0.PathCandidate{Kind: clientv0.PathKind_PATH_KIND_DIRECT, ProbeStatistics: &clientv0.PathProbeStatistics{Completed: 2, TimedOut: 1}}
+	g.status[0].RequestedCryptoSuite, g.status[0].EstablishedCryptoSuite = transport.HybridSuite, transport.HybridSuite
 	value := g.transportStatuses(f.verified)
 	value[0].SelectedCandidate.ProbeStatistics.Completed = 999
 	if g.transportStatuses(f.verified)[0].SelectedCandidate.ProbeStatistics.Completed != 2 {
@@ -41,7 +42,7 @@ func TestTransportObservationFencesAndDetachedPublicFields(t *testing.T) {
 	}
 	f.lease.PausePackets(true)
 	value = g.transportStatuses(f.verified)
-	if value[0].SelectedCandidate != nil {
+	if value[0].SelectedCandidate != nil || value[0].EstablishedCryptoSuite != "" || value[0].RequestedCryptoSuite != transport.HybridSuite {
 		t.Fatal("paused path retained RTT or counters")
 	}
 	if len(value) != 1 || value[0].SelectedPath != clientv0.PathKind_PATH_KIND_UNSPECIFIED || value[0].Engine != "" || value[0].TransportProfileId != "" || value[0].TransportProfileRevision != 0 || value[0].CheckedAt != nil || value[0].ReasonKey != "client.transport.paused" {
@@ -87,12 +88,15 @@ func TestTransportObservationDistinguishesSignedIncompatibilityAndMissingProfile
 			}
 			switch mode {
 			case "disjoint":
-				f.snapshot.Node.Transport.Capabilities.Engines = []transport.Capability{{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: 1}}
+				f.snapshot.Node.Transport.Capabilities.Engines = []transport.Capability{{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: transport.Version, CryptoSuite: transport.HybridSuite}}
 			case "common_wg_but_catalog_unsupported":
-				f.snapshot.Node.Transport.Capabilities.Engines = []transport.Capability{{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: 1}}
-				f.snapshot.Peers[0].Transport.PeerAdvertisement.Capabilities.Engines = []transport.Capability{{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: 1}, {Engine: transport.AmneziaWG, ProtocolVersion: "3.1", ProfileVersion: 1}}
+				f.snapshot.Node.Transport.Capabilities.Engines = []transport.Capability{{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: transport.Version, CryptoSuite: transport.HybridSuite}}
+				f.snapshot.Peers[0].Transport.PeerAdvertisement.Capabilities.Engines = []transport.Capability{{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: transport.Version, CryptoSuite: transport.HybridSuite}, {Engine: transport.AmneziaWG, ProtocolVersion: "3.1", ProfileVersion: transport.Version, CryptoSuite: transport.
+
+					// Real producer canonical signature and Client verifier.
+					HybridSuite}}
 			}
-			f.refresh(t, &cursor) // Real producer canonical signature and Client verifier.
+			f.refresh(t, &cursor)
 			if err := n.relay.bind.mux.Update(f.verified); err != nil {
 				t.Fatal(err)
 			}

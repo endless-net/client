@@ -15,6 +15,7 @@ import (
 	approvalmodel "github.com/endless-net/client/internal/approval"
 	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/state"
+	coordinator "github.com/endless-net/coordinator/api/enrollment"
 )
 
 func saveApprovalProfile(t *testing.T, f *approvalFixture, p state.Profile) error {
@@ -41,6 +42,11 @@ func newApprovalStateFixture(t *testing.T, assigned bool) (approvalFixture, Appr
 		t.Fatal(err)
 	}
 	f.p = prepared
+	f.original = []byte(prepared.Secrets.RegistrationRequest)
+	f.request, err = coordinator.DecodeCreateNodeEnrollmentRequest(f.original, len(f.original))
+	if err != nil {
+		t.Fatal(err)
+	}
 	return f, target
 }
 

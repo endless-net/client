@@ -5,8 +5,8 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -410,14 +410,14 @@ func TestNativeBindingKnownVector(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := s.Profiles[loginProfile]
-	p.Keys.IdentityPrivate = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32))
+	p.Keys.IdentityPrivate = bytes.Repeat([]byte{1}, 32)
 	fingerprint, err := p.Keys.Fingerprint()
 	if err != nil {
 		t.Fatal(err)
 	}
 	p.Attempt.DeviceKeyHash = fingerprint
 	public, binding, err := NativeBinding(p)
-	if err != nil || public != "enp_iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w" || hex.EncodeToString(binding[:]) != "2091d28cc49274a1991ed67ff84a712e1bdd52ff5b64d5d3d10494279afe4420" {
+	if err != nil || public != "enp_"+base64.RawURLEncoding.EncodeToString(fixtureMLDSAKey(t, bytes.Repeat([]byte{1}, 32)).PublicKey().Bytes()) || hex.EncodeToString(binding[:]) != "57986fc8fc7a74e4b70e27f72560e49a6014d5517d9de5bd1a06c0be70dd925d" {
 		t.Fatal("published ordered length-prefix binding changed", err)
 	}
 }

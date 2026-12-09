@@ -1,7 +1,7 @@
 package app
 
 import (
-	"crypto/ed25519"
+	"bytes"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
@@ -13,14 +13,13 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/control"
+	"github.com/endless-net/client/internal/testwire"
 	contract "github.com/endless-net/coordinator/api/enrollment"
 )
 
 func TestClientSignsOnlyChallengedRegistration(t *testing.T) {
-	pub, key, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testwire.MLDSAKey(bytes.Repeat([]byte{27}, 32))
+	pub := key.PublicKey()
 	now := time.Now().UTC()
 	leaf := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: now, NotAfter: now.Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature}
 	der, err := x509.CreateCertificate(rand.Reader, leaf, leaf, pub, key)

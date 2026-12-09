@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/ed25519"
 	"time"
 
 	"connectrpc.com/connect"
@@ -33,7 +32,7 @@ func (f *fileTransfers) folderProfile(ctx context.Context, original state.Profil
 	return p, func() { clearConnectionKeys(s) }, nil
 }
 
-func (f *fileTransfers) folderDecision(ctx context.Context, p state.Profile, a control.FileAccess, key ed25519.PrivateKey) (fileexchange.PeerLease, bool, error) {
+func (f *fileTransfers) folderDecision(ctx context.Context, p state.Profile, a control.FileAccess, key []byte) (fileexchange.PeerLease, bool, error) {
 	hash, err := fileexchange.EndpointFingerprint(key)
 	if err != nil {
 		return fileexchange.PeerLease{}, false, err

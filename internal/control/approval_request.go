@@ -1,12 +1,9 @@
 package control
 
 import (
-	"bytes"
 	"crypto/ecdh"
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"time"
 
 	approvalmodel "github.com/endless-net/client/internal/approval"
@@ -57,12 +54,9 @@ func PrepareApproval(p state.Profile, target ApprovalTarget) ([]byte, error) {
 		Hostname: p.Hostname, PublicKey: base64.StdEncoding.EncodeToString(wg.PublicKey().Bytes()),
 		DeviceFingerprint: hex.EncodeToString(fingerprint[:]),
 	}
-	if coordinator.SetRegisterNodeIdentityProof(&request, ed25519.PrivateKey(p.Keys.IdentityPrivate)) != nil {
-		return nil, ErrRegistrationProtocol
-	}
-	raw, err := json.Marshal(request)
-	if err != nil || p.Secrets.RegistrationRequest != "" && !bytes.Equal(raw, []byte(p.Secrets.RegistrationRequest)) || p.RemoteInFlight && p.Secrets.RegistrationRequest == "" {
-		return nil, ErrRegistrationProtocol
+	_, raw, err := signedRegistrationRequest(p, request)
+	if err != nil {
+		return nil, err
 	}
 	return raw, nil
 }

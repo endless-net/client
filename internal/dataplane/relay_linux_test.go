@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/endless-net/client/internal/testwire"
 	relay "github.com/endless-net/relay/api/wire"
 )
 
@@ -131,6 +132,6 @@ func validLinuxTestRelayCredential(credential relay.Credential) bool {
 		(credential.NodeID != "fixture-node-1" && credential.NodeID != "fixture-node-2") {
 		return false
 	}
-	public := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{83}, 32)).Public().(ed25519.PublicKey)
+	public := testwire.MLDSAKey(bytes.Repeat([]byte{83}, 32)).PublicKey().Bytes()
 	return relay.VerifyCredential(credential, "https://control.example", public, time.Now())
 }

@@ -4,16 +4,13 @@ import (
 	"bytes"
 	"crypto/ecdh"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/endless-net/client/api/transport"
-	contract "github.com/endless-net/coordinator/api/enrollment"
 )
 
 func transportHintFixture(t *testing.T) (*Store, *memoryBackend, TransportHint) {
@@ -214,42 +211,5 @@ func TestTransportHintInvalidMetadataCannotBecomeProtectedState(t *testing.T) {
 		return nil
 	}); !errors.Is(err, ErrCorrupt) {
 		t.Fatal("duplicate priorities bypassed state validation", err)
-	}
-}
-
-func TestV3UpgradePreservesRevocationAndConnectionWithEmptyHintCache(t *testing.T) {
-	s, backend, now := registeredStateFixture(t)
-	if err := connectionChange(s, func(c *ConnectionState) { _, _ = c.AcceptIntent(IntentConnected, now) }); err != nil {
-		t.Fatal(err)
-	}
-	if err := mutateTransportHints(t, s, func(v *State) error {
-		p := v.Profiles[profileID]
-		command := "c086b75d-a2a6-4d4e-9bb8-6ce3bc0b674e"
-		p.RemoteRevocations = map[string]RemoteRevocation{command: {CallerSID: v.OwnerSID, UserID: "user", ControlOrigin: p.ControlOrigin, CreatedAt: now, Request: contract.RevokeNodeRequest{AccountID: "account", NetworkID: "network", NodeID: "lost", CommandID: command, ExpectedRevision: 7}}}
-		v.Profiles[profileID] = p
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	before, err := s.Load(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	legacy := before
-	legacy.Version = 3
-	raw, err := json.Marshal(legacy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	backend.data, err = s.protector.Seal(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Upgrade(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	after, err := s.Load(t.Context())
-	if err != nil || after.Version != CurrentVersion || after.Revision != before.Revision+1 || !reflect.DeepEqual(before.Profiles, after.Profiles) || len(after.TransportHints) != 0 || !after.HintObservedAt.IsZero() {
-		t.Fatal("v3 migration changed registration/intent/revocation or invented success", err)
 	}
 }

@@ -1,22 +1,29 @@
 package control
 
 import (
-	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
 
+	"github.com/endless-net/client/internal/bootstrapkey"
 	signingcontract "github.com/endless-net/signing/api/contract"
 )
 
+// Supplied only by the owner release build from an independently trusted public
+// key. No default, server lookup or old-key signature establishes a new root.
+var releaseBootstrapPublicKey string
+
 // EmbeddedBootstrapRoots is the release-owned independent public trust catalog.
-// Map keys are canonical control origins; KeyID identifies the root material.
-// Public inventory was obtained on 2026-11-12 through the authenticated spb SSH
-// channel from OpenBao Transit endlessnet-bootstrap-root version1. Private key
-// export/backup/deletion are disabled. No HTTP response can replace this anchor.
 func EmbeddedBootstrapRoots() map[string]signingcontract.BootstrapRoot {
-	public, err := base64.StdEncoding.Strict().DecodeString("NUyS36ISrNjTAzf3g+gdJirn4clrb9S/M9qKe+zM7Hs=")
-	if err != nil || len(public) != ed25519.PublicKeySize {
+	return bootstrapRoots(releaseBootstrapPublicKey)
+}
+
+func bootstrapRoots(encoded string) map[string]signingcontract.BootstrapRoot {
+	key, err := bootstrapkey.Decode(encoded)
+	if err != nil {
 		return nil
 	}
-	const id = "ed25519:kVpTYm6e_7P3FClgPRZ4Ql83ssXdvlXqC0GVD9FJEC4"
-	return map[string]signingcontract.BootstrapRoot{"https://api.endlessnet.ru": {KeyID: id, PublicKey: ed25519.PublicKey(public)}}
+	public := key.Bytes()
+	digest := sha256.Sum256(public)
+	id := signingcontract.KeyIDPrefix + base64.RawURLEncoding.EncodeToString(digest[:])
+	return map[string]signingcontract.BootstrapRoot{"https://api.endlessnet.ru": {KeyID: id, PublicKey: public}}
 }

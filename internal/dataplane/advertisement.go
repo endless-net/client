@@ -30,7 +30,7 @@ func transportAdvertisement(generation uint64) coordinator.TransportAdvertisemen
 	caps := TransportCapabilities()
 	ad := coordinator.TransportAdvertisement{IntentGeneration: generation, Capabilities: caps, Endpoints: []coordinator.TransportEndpoint{}}
 	for _, engine := range caps.Engines {
-		p := transport.Profile{Version: engine.ProfileVersion, ID: engine.Engine, Revision: 1, Engine: engine.Engine, ProtocolVersion: engine.ProtocolVersion, Prelude: []transport.Datagram{}}
+		p := transport.Profile{Version: engine.ProfileVersion, CryptoSuite: engine.CryptoSuite, ID: engine.Engine, Revision: 1, Engine: engine.Engine, ProtocolVersion: engine.ProtocolVersion, Prelude: []transport.Datagram{}}
 		switch engine.Engine {
 		case transport.WireGuard:
 		case transport.AmneziaWG:

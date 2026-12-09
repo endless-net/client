@@ -471,6 +471,9 @@ func TestCandidateBindOldNonceCannotReplaceNewerAttempt(t *testing.T) {
 }
 
 func TestPreparedPortSurvivesAdvertisementUntilAdapterAttachment(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires separate UDP socket profile")
+	}
 	f := newCandidateEngineFixture(t, transport.WireGuard)
 	socket, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {

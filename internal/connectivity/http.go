@@ -215,9 +215,9 @@ func connectivityCallError(err error, mutation bool) error {
 	return ErrUnavailable
 }
 
-func (t *Transport) client(httpClient connect.HTTPClient, origin string) publicqueryv1connect.ConnectivityServiceClient {
-	return publicqueryv1connect.NewConnectivityServiceClient(httpClient, origin,
-		control.RPCDiagnostics(t.calls), connect.WithReadMaxBytes(t.config.MaxResponseBytes), connect.WithSendMaxBytes(t.config.MaxRequestBytes))
+func (t *Transport) client(httpClient connect.HTTPClient, origin string, options ...connect.ClientOption) publicqueryv1connect.ConnectivityServiceClient {
+	defaults := []connect.ClientOption{control.RPCDiagnostics(t.calls), connect.WithReadMaxBytes(t.config.MaxResponseBytes), connect.WithSendMaxBytes(t.config.MaxRequestBytes)}
+	return publicqueryv1connect.NewConnectivityServiceClient(httpClient, origin, append(defaults, options...)...)
 }
 func validAnnouncement(p state.Profile, r coordinator.UpdateNodeEndpointRequest) bool {
 	if coordinator.ValidateNodePostureMetadata(r.Posture) != nil || (r.Posture != nil && r.Status != "online") || p.Connection == nil || r.Generation == 0 || r.Generation != p.Connection.EndpointGeneration || len(r.Candidates) != 0 {
@@ -400,7 +400,11 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 	defer headerTimer.Stop()
 	detail.Step = "open_rpc"
 	httpClient := &mapStreamHTTPClient{HTTPClient: t.streams}
-	stream, err := t.client(httpClient, v.origin).WatchMaps(ctx, request)
+	mapMaxBytes, err := coordinator.MapDeliveryMaxBytes(v.config.MaxBytes)
+	if err != nil {
+		return ErrConfig
+	}
+	stream, err := t.client(httpClient, v.origin, connect.WithReadMaxBytes(mapMaxBytes)).WatchMaps(ctx, request)
 	detail.HTTPSpan = httpClient.span
 	if err != nil {
 		if ctx.Err() != nil {

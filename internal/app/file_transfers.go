@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"errors"
 	"io"
@@ -296,7 +295,7 @@ func (f *fileTransfers) setIncoming(profile string, work control.FileWork) {
 	}
 }
 
-func (f *fileTransfers) authority(ctx context.Context, p state.Profile, o state.FileOffer) (ed25519.PrivateKey, fileexchange.PeerLease, error) {
+func (f *fileTransfers) authority(ctx context.Context, p state.Profile, o state.FileOffer) ([]byte, fileexchange.PeerLease, error) {
 	node := o.SenderNode
 	if p.FileSender(o, f.now()) {
 		node = o.RecipientNode
@@ -343,7 +342,7 @@ func (f *fileTransfers) incomingOffer(ctx context.Context, op string) (state.Pro
 	return p, o, s, nil
 }
 
-func (f *fileTransfers) channel(ctx context.Context, op string) (ed25519.PrivateKey, fileexchange.PeerLease, error) {
+func (f *fileTransfers) channel(ctx context.Context, op string) ([]byte, fileexchange.PeerLease, error) {
 	f.mu.Lock()
 	a, isFolder := f.folderOps[op]
 	profile := f.incomingProfile

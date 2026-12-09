@@ -5,7 +5,6 @@ import (
 	"time"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
-	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/localipc"
 	"github.com/endless-net/client/internal/state"
 	identityapi "github.com/endless-net/identity/api/v1"
@@ -53,7 +52,7 @@ func (c *Controller) startSessionLogin(parent context.Context, caller localipc.P
 			receipt = &r
 		}
 		if receipt != nil {
-			if otherID != id {
+			if otherID != id || receipt.Purpose != request.Purpose {
 				return nil, userFailure(codes.FailedPrecondition, clientv0.ErrorCode_ERROR_CODE_RESOURCE_CONFLICT, "client.session.binding_conflict")
 			}
 			if profile.SessionLogin != nil && profile.SessionLogin.Binding.RequestID == request.RequestId {
@@ -62,7 +61,7 @@ func (c *Controller) startSessionLogin(parent context.Context, caller localipc.P
 			return &clientv0.StartSessionLoginResponse{Attempt: c.projectSessionLoginReceipt(s, *receipt)}, nil
 		}
 	}
-	if p.Attempt == nil || p.Attempt.Phase != enrollment.Registered || p.Secrets.UserID == "" {
+	if !p.CanStartSessionLogin(request.Purpose) {
 		return nil, userFailure(codes.FailedPrecondition, clientv0.ErrorCode_ERROR_CODE_NEEDS_ENROLLMENT, "client.session.registration_required")
 	}
 	if c.config.SessionLogins == nil {
@@ -77,7 +76,7 @@ func (c *Controller) startSessionLogin(parent context.Context, caller localipc.P
 			return err
 		}
 		profile, exists := value.Profiles[id]
-		if !exists || profile.Attempt == nil || profile.Attempt.Phase != enrollment.Registered {
+		if !exists || !profile.CanStartSessionLogin(request.Purpose) {
 			return userFailure(codes.FailedPrecondition, clientv0.ErrorCode_ERROR_CODE_NEEDS_ENROLLMENT, "client.session.registration_required")
 		}
 		now := c.config.Now().UTC()
@@ -108,7 +107,7 @@ func (c *Controller) startSessionLogin(parent context.Context, caller localipc.P
 		if err != nil {
 			return err
 		}
-		profile.SessionLogin, err = state.NewSessionLogin(profile, request.RequestId, attempt, proof, now)
+		profile.SessionLogin, err = state.NewSessionLogin(profile, request.RequestId, attempt, proof, request.Purpose, now)
 		if err != nil {
 			return err
 		}
@@ -174,7 +173,7 @@ func (c *Controller) getSessionLogin(parent context.Context, caller localipc.Pri
 
 func (c *Controller) projectSessionLoginReceipt(s state.State, r state.SessionLoginReceipt) *clientv0.SessionLoginAttempt {
 	phases := map[state.SessionLoginPhase]clientv0.SessionLoginPhase{state.SessionLoginPreparing: clientv0.SessionLoginPhase_SESSION_LOGIN_PHASE_PREPARING, state.SessionLoginPending: clientv0.SessionLoginPhase_SESSION_LOGIN_PHASE_AWAITING_CONFIRMATION, state.SessionLoginSucceeded: clientv0.SessionLoginPhase_SESSION_LOGIN_PHASE_SUCCEEDED, state.SessionLoginDenied: clientv0.SessionLoginPhase_SESSION_LOGIN_PHASE_DENIED, state.SessionLoginExpired: clientv0.SessionLoginPhase_SESSION_LOGIN_PHASE_EXPIRED, state.SessionLoginFailed: clientv0.SessionLoginPhase_SESSION_LOGIN_PHASE_FAILED, state.SessionLoginUncertain: clientv0.SessionLoginPhase_SESSION_LOGIN_PHASE_UNCERTAIN}
-	runtime := &clientv0.SessionLoginAttempt{AttemptId: r.Binding.AttemptID, RequestId: r.Binding.RequestID, ProfileId: r.Binding.ProfileID, Phase: phases[r.Phase], CreatedAt: timestamppb.New(r.CreatedAt), Deadline: timestamppb.New(r.Deadline), Metadata: &clientv0.SnapshotMetadata{InstanceId: c.config.RuntimeID, Revision: s.Revision, GeneratedAt: timestamppb.New(c.config.Now())}}
+	runtime := &clientv0.SessionLoginAttempt{Purpose: r.Purpose, AttemptId: r.Binding.AttemptID, RequestId: r.Binding.RequestID, ProfileId: r.Binding.ProfileID, Phase: phases[r.Phase], CreatedAt: timestamppb.New(r.CreatedAt), Deadline: timestamppb.New(r.Deadline), Metadata: &clientv0.SnapshotMetadata{InstanceId: c.config.RuntimeID, Revision: s.Revision, GeneratedAt: timestamppb.New(c.config.Now())}}
 	if r.Reason != "" {
 		runtime.Restriction = &clientv0.Restriction{Availability: clientv0.Availability_AVAILABILITY_TEMPORARILY_UNAVAILABLE, ReasonKey: r.Reason, ActionOwner: clientv0.ActionOwner_ACTION_OWNER_USER}
 	}

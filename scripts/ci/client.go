@@ -18,7 +18,7 @@ import (
 )
 
 const clientSDK = "github.com/endless-net/client/api"
-const clientSDKVersion = "v0.22.0"
+const clientSDKVersion = "v0.25.0"
 
 var digestPattern = regexp.MustCompile("^[0-9a-f]{64}$")
 

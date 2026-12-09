@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/state"
@@ -17,6 +18,8 @@ func approvalProfile(t *testing.T, assigned bool) state.Profile {
 	f := newRegistrationFixture(t)
 	p := f.p
 	p.RemoteInFlight = false
+	p.InFlightAt = time.Time{}
+	p.Secrets.RegistrationRequest = ""
 	if !assigned {
 		p.Attempt.Phase = enrollment.ChoosingContext
 		p.Attempt.AccountID, p.Attempt.NetworkID = "", ""

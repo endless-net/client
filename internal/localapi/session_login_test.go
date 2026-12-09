@@ -36,7 +36,7 @@ func (r *sessionRunner) Wake(ctx context.Context, profile, attempt string) error
 }
 
 func sessionRequest() *clientv0.StartSessionLoginRequest {
-	return &clientv0.StartSessionLoginRequest{RequestId: sessionRequestID, Mutation: connectionMutation(3)}
+	return &clientv0.StartSessionLoginRequest{Purpose: clientv0.SessionLoginPurpose_SESSION_LOGIN_PURPOSE_USER_SESSION, RequestId: sessionRequestID, Mutation: connectionMutation(3)}
 }
 
 func TestSessionLoginLostACKExactRetryAcrossRestartAndPureQueries(t *testing.T) {
@@ -68,6 +68,14 @@ func TestSessionLoginLostACKExactRetryAcrossRestartAndPureQueries(t *testing.T) 
 	if err != nil || replay.Attempt.AttemptId != read.Attempt.AttemptId || !replay.Attempt.Deadline.AsTime().Equal(read.Attempt.Deadline.AsTime()) {
 		t.Fatal("exact retry required stale instance/CAS or started another login", err)
 	}
+	if replay.Attempt.Purpose != clientv0.SessionLoginPurpose_SESSION_LOGIN_PURPOSE_USER_SESSION {
+		t.Fatal("public replay lost immutable purpose")
+	}
+	changedPurpose := sessionRequest()
+	changedPurpose.Purpose = clientv0.SessionLoginPurpose(2)
+	if _, err := restarted.startSessionLogin(t.Context(), caller, changedPurpose); status.Code(err) != codes.InvalidArgument || status.Convert(err).Message() != "client.session.invalid_input" {
+		t.Fatal("unsupported purpose was not rejected before stale CAS", err)
+	}
 	if _, err := restarted.getSessionLogin(t.Context(), caller, &clientv0.GetSessionLoginRequest{Selector: &clientv0.GetSessionLoginRequest_Current{Current: true}}); err != nil {
 		t.Fatal(err)
 	}
@@ -92,6 +100,18 @@ func TestSessionLoginOwnerAndInvalidInputsDoNotClaimOrMutate(t *testing.T) {
 	c.config.SessionLogins = runner
 	c.config.MaxSessionLogins = 1
 	before := append([]byte(nil), backend.data...)
+	for _, purpose := range []clientv0.SessionLoginPurpose{0, 99, -1} {
+		request := sessionRequest()
+		request.Purpose = purpose
+		if _, err := c.startSessionLogin(t.Context(), caller, request); status.Code(err) != codes.InvalidArgument {
+			t.Fatal("missing/unknown purpose accepted", err)
+		}
+	}
+	recovery := sessionRequest()
+	recovery.Purpose = clientv0.SessionLoginPurpose(2)
+	if _, err := c.startSessionLogin(t.Context(), caller, recovery); status.Code(err) != codes.InvalidArgument {
+		t.Fatal("unsupported purpose accepted", err)
+	}
 	foreign := localipc.Principal{SID: "S-1-5-21-99", Administrator: true}
 	if _, err := c.startSessionLogin(t.Context(), foreign, sessionRequest()); status.Code(err) != codes.PermissionDenied {
 		t.Fatal("foreign admin started owner login", err)

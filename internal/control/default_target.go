@@ -3,7 +3,7 @@ package control
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -36,13 +36,34 @@ func PrepareDefaultTarget(p state.Profile) ([]byte, error) {
 		expires = p.Secrets.SessionExpiresAt
 	}
 	r := coordinator.EnsureDefaultEnrollmentTargetRequest{SchemaVersion: 1, RequestID: p.Attempt.RequestID, AttemptBindingSHA256: hex.EncodeToString(binding[:]), SessionTokenBinding: coordinator.RegistrationSessionTokenBinding(p.Secrets.Access), CreatedAt: p.Attempt.CreatedAt, ExpiresAt: expires}
-	if coordinator.SetDefaultTargetIdentityProof(&r, ed25519.PrivateKey(p.Keys.IdentityPrivate)) != nil {
+	identity, err := p.Keys.IdentitySigningKey()
+	if err != nil {
+		return nil, ErrDefaultTargetProtocol
+	}
+	r.IdentityPublicKey = coordinator.IdentityPublicKeyPrefix + base64.RawURLEncoding.EncodeToString(identity.PublicKey().Bytes())
+	if p.DefaultTarget != nil {
+		raw := []byte(p.DefaultTarget.Request)
+		original, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest(raw, coordinator.DefaultTargetRequestMaxBytes)
+		if err != nil || coordinator.VerifyDefaultTargetIdentityProof(original) != nil {
+			return nil, ErrDefaultTargetProtocol
+		}
+		actual, err := coordinator.DefaultTargetProofPayload(original)
+		expected, expectedErr := coordinator.DefaultTargetProofPayload(r)
+		if err != nil || expectedErr != nil || !bytes.Equal(actual, expected) {
+			return nil, ErrDefaultTargetProtocol
+		}
+		return raw, nil
+	}
+	if p.RemoteInFlight {
+		return nil, ErrDefaultTargetProtocol
+	}
+	if coordinator.SetDefaultTargetIdentityProof(&r, identity) != nil {
 		return nil, ErrDefaultTargetProtocol
 	}
 	return json.Marshal(r)
 }
 
-const maxEnrollmentServerLead = 10 * time.Second
+const maxEnrollmentServerLead = enrollment.MaxServerLead
 
 // Allow a small server lead when checking the resolver receipt. Never extend its
 // expiration or admit a request that is not yet valid on the client clock.
@@ -66,10 +87,10 @@ func NewDefaultTarget(client *http.Client, announcements Announcements, config R
 func (d *DefaultTarget) Resolve(ctx context.Context, p state.Profile, original []byte) (coordinator.DefaultEnrollmentTarget, error) {
 	var zero coordinator.DefaultEnrollmentTarget
 	expected, err := PrepareDefaultTarget(p)
-	if err != nil || !bytes.Equal(expected, original) || len(original) > min(coordinator.DefaultTargetMaxBytes, d.registration.config.MaxRequestBytes) || p.DefaultTarget == nil || p.DefaultTarget.Request != string(original) || !p.RemoteInFlight {
+	if err != nil || !bytes.Equal(expected, original) || len(original) > min(coordinator.DefaultTargetRequestMaxBytes, d.registration.config.MaxRequestBytes) || p.DefaultTarget == nil || p.DefaultTarget.Request != string(original) || !p.RemoteInFlight {
 		return zero, ErrDefaultTargetProtocol
 	}
-	r, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest(original, coordinator.DefaultTargetMaxBytes)
+	r, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest(original, coordinator.DefaultTargetRequestMaxBytes)
 	if err != nil {
 		return zero, ErrDefaultTargetProtocol
 	}
@@ -100,7 +121,7 @@ func (d *DefaultTarget) Resolve(ctx context.Context, p state.Profile, original [
 		CreatedAt: timestamppb.New(r.CreatedAt), ExpiresAt: timestamppb.New(r.ExpiresAt),
 	}, p.Secrets.Access)
 	client := publicqueryv1connect.NewEnrollmentServiceClient(d.registration.http, p.ControlOrigin,
-		RPCDiagnostics(d.registration.http), connect.WithSendMaxBytes(min(coordinator.DefaultTargetMaxBytes, d.registration.config.MaxRequestBytes)),
+		RPCDiagnostics(d.registration.http), connect.WithSendMaxBytes(min(coordinator.DefaultTargetRequestMaxBytes, d.registration.config.MaxRequestBytes)),
 		connect.WithReadMaxBytes(min(coordinator.DefaultTargetMaxBytes, d.registration.config.MaxResponseBytes)))
 	response, err := client.EnsureDefaultEnrollmentTarget(ctx, req)
 	if err != nil {

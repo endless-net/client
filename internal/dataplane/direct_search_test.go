@@ -514,7 +514,7 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 				t.Fatal("expected a primary peer")
 			}
 			for key, peer := range configured.peers {
-				primary.direct.session(key, device.PeerSessionEstablished)
+				primary.direct.session(key, device.PeerSessionEstablished, true)
 				primary.direct.authenticated(key, peer.endpoint, configured, time.Now())
 			}
 		}
@@ -1333,7 +1333,7 @@ func TestSearchResumesUnfinishedLastProfileBeforeRepeatingFailedProfiles(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	capability := transport.Capability{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: 1}
+	capability := transport.Capability{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: transport.Version, CryptoSuite: transport.HybridSuite}
 	f.snapshot.Node.Transport.Capabilities.Engines = append(f.snapshot.Node.Transport.Capabilities.Engines, capability)
 	f.snapshot.Peers[0].Transport.PeerAdvertisement.Capabilities.Engines = append(f.snapshot.Peers[0].Transport.PeerAdvertisement.Capabilities.Engines, capability)
 	f.snapshot.Peers[0].Transport.Profiles = append(f.snapshot.Peers[0].Transport.Profiles, coordinator.TransportProfileOffer{Profile: plain, Digest: digest, LocalEndpoints: []string{}, PeerEndpoints: []string{}})

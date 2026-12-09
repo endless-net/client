@@ -71,7 +71,7 @@ func defaultTargetFixture(t *testing.T) *defaultFixture {
 		} else if !bytes.Equal(f.original, raw) {
 			t.Fatal("resolver replay changed bytes")
 		}
-		r, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest(raw, coordinator.DefaultTargetMaxBytes)
+		r, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest(raw, coordinator.DefaultTargetRequestMaxBytes)
 		if err != nil || coordinator.VerifyDefaultTargetIdentityProof(r) != nil {
 			t.Fatal("invalid proof", err)
 		}

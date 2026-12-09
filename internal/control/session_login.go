@@ -335,7 +335,7 @@ func (w *SessionLoginWorker) apply(p state.Profile, tx *identityapi.NativeLoginT
 	if tx == nil {
 		return p, ErrNativeProtocol
 	}
-	if tx.GetResult() != nil && tx.GetResult().Session.UserId != p.Secrets.UserID {
+	if tx.GetResult() != nil && !p.AcceptsSessionLoginUser(l.Purpose, tx.GetResult().Session.UserId) {
 		l.Phase = state.SessionLoginFailed
 		l.Reason = state.SessionLoginForeignUser
 		l.InFlightAt = time.Time{}
@@ -382,7 +382,7 @@ func (w *SessionLoginWorker) apply(p state.Profile, tx *identityapi.NativeLoginT
 			return p, nil
 		}
 		l.Phase = state.SessionLoginSucceeded
-		p.ActiveSession = &state.ActiveSession{RequestID: l.Binding.RequestID, PreviousSessionID: previous.SessionID, PreviousRenewalSHA256: state.CredentialDigest(previous.Renewal), Native: &state.NativeSession{Binding: l.Binding, CreatedAt: l.CreatedAt, AdoptedAt: now, Transaction: append([]byte(nil), raw...)}}
+		p.ActiveSession = &state.ActiveSession{RequestID: l.Binding.RequestID, PreviousSessionID: previous.SessionID, PreviousRenewalSHA256: state.CredentialDigest(previous.Renewal), Native: &state.NativeSession{Purpose: l.Purpose, Binding: l.Binding, CreatedAt: l.CreatedAt, AdoptedAt: now, Transaction: append([]byte(nil), raw...)}}
 		if p.SessionRefresh != nil {
 			history := make(map[string]*state.SessionRefresh, len(p.SessionRefreshHistory)+1)
 			for id, r := range p.SessionRefreshHistory {

@@ -880,7 +880,7 @@ func linuxDirectFixture(t *testing.T, role, relayAddress string) *candidateFixtu
 			t.Fatal(err)
 		}
 		local := coordinator.TransportAdvertisement{IntentGeneration: 1,
-			Capabilities: transport.Capabilities{Version: 1, Engines: []transport.Capability{{Engine: profile.Engine, ProtocolVersion: profile.ProtocolVersion, ProfileVersion: profile.Version}}},
+			Capabilities: transport.Capabilities{Version: transport.Version, Engines: []transport.Capability{{Engine: profile.Engine, ProtocolVersion: profile.ProtocolVersion, ProfileVersion: profile.Version}}},
 			Endpoints:    []coordinator.TransportEndpoint{}}
 		f.snapshot.Node.Transport = &local
 		p.Transport.LocalNodeID, p.Transport.LocalPublicKey = node, f.snapshot.Node.PublicKey

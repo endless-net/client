@@ -173,7 +173,7 @@ func (e *DefaultTargetExecutor) apply(p state.Profile, result coordinator.Defaul
 		p.InFlightAt = time.Time{}
 		return p, nil
 	}
-	r, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest([]byte(progress.Request), coordinator.DefaultTargetMaxBytes)
+	r, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest([]byte(progress.Request), coordinator.DefaultTargetRequestMaxBytes)
 	if err != nil || result.Match(r, defaultTargetCheckTime(r, result, now)) != nil {
 		return p, ErrDefaultTargetProtocol
 	}

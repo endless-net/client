@@ -2,7 +2,6 @@ package remotechannel
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/tls"
 	"errors"
 	"io"
@@ -50,7 +49,7 @@ func ServeTarget(ctx context.Context, raw net.Conn, p state.Profile, paths conne
 	if !ok || path.Node == p.Attempt.NodeID || !path.Matches(raw) || path.BindTCP == nil {
 		return errChannel
 	}
-	config, err := registrationTLS(ed25519.PrivateKey(p.Keys.IdentityPrivate), true, time.Now())
+	config, err := registrationTLS(p.Keys.IdentityPrivate, true, time.Now())
 	if err != nil {
 		return err
 	}

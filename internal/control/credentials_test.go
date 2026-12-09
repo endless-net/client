@@ -2,7 +2,7 @@ package control
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -58,11 +58,11 @@ func (s *sessionRotationFixture) RenewSession(ctx context.Context, r *connect.Re
 		user = "foreign-user"
 	}
 	if s.access == "" {
-		_, key, err := ed25519.GenerateKey(nil)
+		key, err := mldsa.GenerateKey(mldsa.MLDSA65())
 		if err != nil {
 			s.t.Fatal(err)
 		}
-		signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.EdDSA, Key: key}, new(jose.SignerOptions).WithType(useraccess.TokenType).WithHeader("kid", "fixture"))
+		signer, err := jose.NewSigner(jose.SigningKey{Algorithm: useraccess.Algorithm, Key: key}, new(jose.SignerOptions).WithType(useraccess.TokenType).WithHeader("kid", "fixture"))
 		if err != nil {
 			s.t.Fatal(err)
 		}

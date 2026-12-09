@@ -3,7 +3,6 @@ package control
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"errors"
 	"net/http"
@@ -60,8 +59,12 @@ func (r *RemoteAccess) trusted(ctx context.Context, p state.Profile) error {
 // A fresh challenge is checked against the registration from protected storage.
 // This also lets the original device report an actual stop after its user grant ends.
 func (r *RemoteAccess) proof(ctx context.Context, p state.Profile, method string, body proto.Message) (string, error) {
+	key, err := p.Keys.IdentitySigningKey()
+	if err != nil {
+		return "", ErrSessionDenied
+	}
 	identity, err := p.RegistrationIdentity(r.maxBytes)
-	if err != nil || len(p.Keys.IdentityPrivate) != ed25519.PrivateKeySize {
+	if err != nil {
 		return "", ErrSessionDenied
 	}
 	node := rpc.NewConnectivityServiceClient(r.http, p.ControlOrigin, r.options())
@@ -74,7 +77,7 @@ func (r *RemoteAccess) proof(ctx context.Context, p state.Profile, method string
 		return "", ErrTargetProtocol
 	}
 	reg := device.DeviceRegistration{Origin: p.ControlOrigin, Network: p.Attempt.NetworkID, Node: p.Attempt.NodeID, RegistrationID: m.RegistrationId, WireGuardKey: identity.PublicKey, IdentityKey: identity.IdentityPublicKey}
-	auth, err := reg.Authorization(p.Keys.IdentityPrivate, method, m.Challenge, body)
+	auth, err := reg.Authorization(key, method, m.Challenge, body)
 	if err != nil {
 		return "", ErrTargetProtocol
 	}

@@ -1,9 +1,7 @@
 package state
 
 import (
-	"crypto/ed25519"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/binary"
 )
 
@@ -17,7 +15,10 @@ func NativeLoginBinding(p Profile) (string, [32]byte, error) {
 	if err != nil || fingerprint != p.Attempt.DeviceKeyHash || p.ID != p.Attempt.ProfileID || p.ControlOrigin != p.Attempt.ControlOrigin {
 		return "", [32]byte{}, ErrCorrupt
 	}
-	public := "enp_" + base64.RawURLEncoding.EncodeToString(p.Keys.IdentityPrivate[ed25519.SeedSize:])
+	public, err := p.Keys.IdentityPublicKey()
+	if err != nil {
+		return "", [32]byte{}, ErrCorrupt
+	}
 	h := sha256.New()
 	for _, field := range []string{"endlessnet-native-login-003-v1", p.ControlOrigin, p.ID, p.Attempt.AttemptID, p.Attempt.RequestID, public} {
 		if uint64(len(field)) > uint64(^uint32(0)) {

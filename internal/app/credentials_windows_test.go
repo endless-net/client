@@ -5,7 +5,6 @@ package app
 import (
 	"context"
 	"crypto/ecdh"
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -75,7 +74,11 @@ func newOnlineRenewalBackend(t *testing.T, mode string) *onlineRenewalFixture {
 			p.Secrets.Access, p.Secrets.Renewal, p.Secrets.UserID, p.Secrets.SessionID = "", "", "", ""
 			p.Secrets.SessionExpiresAt, p.Secrets.RenewalExpiresAt = time.Time{}, time.Time{}
 		}
-		if err := coordinator.SetRegisterNodeIdentityProof(&r, ed25519.PrivateKey(p.Keys.IdentityPrivate)); err != nil {
+		identityKey, err := p.Keys.IdentitySigningKey()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := coordinator.SetRegisterNodeIdentityProof(&r, identityKey); err != nil {
 			t.Fatal(err)
 		}
 		raw, err := json.Marshal(r)

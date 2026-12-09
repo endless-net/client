@@ -2,12 +2,13 @@ package connectivity
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/endless-net/client/internal/testwire"
 
 	wire "github.com/endless-net/coordinator/api/publicquery/v1"
 	relay "github.com/endless-net/relay/api/wire"
@@ -62,9 +63,9 @@ func TestDeviceGrantRequiresSignatureAndDeviceSessionBinding(t *testing.T) {
 	if err := json.Unmarshal(f.trust.Bundle, &trust); err != nil {
 		t.Fatal(err)
 	}
-	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{63}, 32))
-	b := deviceBinding{origin: f.trust.Origin, network: f.value.Network.ID, node: f.value.Node.ID, wireGuard: f.value.Node.PublicKey, identity: "enp_" + base64.RawURLEncoding.EncodeToString(f.profile.Keys.IdentityPrivate[32:])}
-	s := deviceSession{binding: b, id: "session-A", now: f.config.Now, key: f.profile.Keys.IdentityPrivate}
+	key := testwire.MLDSAKey(bytes.Repeat([]byte{63}, 32))
+	b := deviceBinding{origin: f.trust.Origin, network: f.value.Network.ID, node: f.value.Node.ID, wireGuard: f.value.Node.PublicKey, identity: "enp_" + base64.RawURLEncoding.EncodeToString(testwire.MLDSAKey(f.profile.Keys.IdentityPrivate).PublicKey().Bytes())}
+	s := deviceSession{binding: b, id: "session-A", now: f.config.Now, key: testwire.MLDSAKey(f.profile.Keys.IdentityPrivate)}
 	base := relay.DeviceClaims{Algorithm: relay.CredentialAlgorithm, KeyID: trust.RelayTrustBundle.ActiveKeyID, Issuer: b.origin, Audience: relay.RelayAudience, Scope: relay.RelayConnectScope, WireGuardPublicKey: b.wireGuard, IdentityPublicKey: b.identity, NetworkID: b.network, NodeID: b.node, SessionID: s.id, AccessRevision: 3, ExpiresAt: f.now.Add(time.Minute)}
 	for _, name := range []string{"valid", "issuer", "network", "node", "identity", "wg", "session", "revision", "expired", "signature", "wrong-key"} {
 		t.Run(name, func(t *testing.T) {
@@ -79,7 +80,7 @@ func TestDeviceGrantRequiresSignatureAndDeviceSessionBinding(t *testing.T) {
 			case "session":
 				c.SessionID = "other"
 			case "identity":
-				c.IdentityPublicKey = "enp_" + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
+				c.IdentityPublicKey = "enp_" + base64.RawURLEncoding.EncodeToString(testwire.MLDSAKey(bytes.Repeat([]byte{69}, 32)).PublicKey().Bytes())
 			case "wg":
 				c.WireGuardPublicKey = base64.StdEncoding.EncodeToString(make([]byte, 32))
 			case "revision":
@@ -93,7 +94,7 @@ func TestDeviceGrantRequiresSignatureAndDeviceSessionBinding(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			signature := ed25519.Sign(key, payload)
+			signature := testwire.MLDSASignature(key, payload)
 			if name == "signature" {
 				signature[0] ^= 1
 			}

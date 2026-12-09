@@ -114,7 +114,7 @@ func StreamResponse(request *http.Request, body io.ReadCloser) *http.Response {
 }
 
 func clientCapability(e *wire.TransportCapability) transport.Capability {
-	return transport.Capability{Engine: e.Engine, ProtocolVersion: e.ProtocolVersion, ProfileVersion: e.ProfileVersion}
+	return transport.Capability{Engine: e.Engine, ProtocolVersion: e.ProtocolVersion, ProfileVersion: e.ProfileVersion, CryptoSuite: e.CryptoSuite}
 }
 
 func DeviceProof(r contract.RegisterNodeRequest) *wire.DeviceRegistrationProof {

@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdh"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -16,6 +15,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/endless-net/client/internal/testwire"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
@@ -56,13 +57,13 @@ func nextSessionMap(t *testing.T, s *WindowsSession, previous connectivity.Map, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{61}, 32))
+	key := testwire.MLDSAKey(bytes.Repeat([]byte{61}, 32))
 	payload, err := coordinator.NetworkMapSigningPayload(snapshot, trust.KeyID, sample.Wall)
 	if err != nil {
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256(payload)
-	snapshot.MapSignature = &coordinator.MapSignature{Version: 10, Algorithm: "ed25519-network-map-v10", KeyID: trust.KeyID, IssuedAt: sample.Wall, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, payload))}
+	snapshot.MapSignature = &coordinator.MapSignature{Version: 11, Algorithm: "ml-dsa-65-network-map-v11", KeyID: trust.KeyID, IssuedAt: sample.Wall, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(testwire.MLDSASignature(key, payload))}
 	event := coordinator.MapStreamEvent{Type: "resync", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + snapshot.MapSignature.PayloadHash, From: previous.Cursor().Revision, To: snapshot.Revision, Snapshot: &snapshot, ResultSignature: snapshot.MapSignature}
 	if p.Connection.MapCursor == nil {
 		event.Type = "snapshot"
@@ -649,8 +650,10 @@ func TestWindowsSessionRefreshWithdrawsExitAndKeepsSubnet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(encoded) > 65536 {
-		t.Fatal("exit and subnet exceed installed plaintext state limit", len(encoded))
+	// protectedCleanupStoreAt configures a 1 MiB plaintext budget. The old
+	// 64 KiB assertion predates ML-DSA trust bundles and signatures.
+	if len(encoded) > 1<<20 {
+		t.Fatal("exit and subnet exceed configured fixture plaintext limit", len(encoded))
 	}
 	var exitIDs []wf.RuleID
 	var office wf.RuleID

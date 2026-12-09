@@ -15,6 +15,7 @@ import (
 
 	"github.com/caarlos0/env/v11"
 	clientv0 "github.com/endless-net/client/api/client/v0"
+	"github.com/endless-net/client/internal/bootstrapkey"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/dataplane"
@@ -65,7 +66,7 @@ func InitializeLinuxState(ctx context.Context) error {
 		return err
 	}
 	// Installer retries and future upgrades preserve the current identity.
-	return store.Upgrade(ctx)
+	return store.CheckFormat(ctx)
 }
 
 func ValidateLinuxState(ctx context.Context) error {
@@ -135,7 +136,7 @@ func newLinuxApp(build *clientv0.BuildIdentity, digest [32]byte, output io.Write
 	if err != nil {
 		return nil, err
 	}
-	if err := store.Upgrade(ctx); err != nil {
+	if err := store.CheckFormat(ctx); err != nil {
 		return nil, err
 	}
 	view, err := store.Load(ctx)
@@ -188,7 +189,11 @@ func composeLinux(lc fx.Lifecycle, shutdown fx.Shutdowner, t *Telemetry, store *
 		return err
 	}
 	lc.Append(fx.Hook{OnStop: func(context.Context) error { client.CloseIdleConnections(); return nil }})
-	bootstrap, err := control.NewVerifiedBootstrap(client, linuxMessageBytes, time.Now, control.EmbeddedBootstrapRoots(), store)
+	roots := control.EmbeddedBootstrapRoots()
+	if len(roots) == 0 {
+		return bootstrapkey.ErrKey
+	}
+	bootstrap, err := control.NewVerifiedBootstrap(client, linuxMessageBytes, time.Now, roots, store)
 	if err != nil {
 		return err
 	}

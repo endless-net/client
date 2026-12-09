@@ -3,6 +3,7 @@ package remotechannel
 import (
 	"bytes"
 	"context"
+	"crypto/mldsa"
 	"io"
 	"sync/atomic"
 	"testing"
@@ -131,7 +132,7 @@ func prepareSourceFixture(t *testing.T, protocol wire.RemoteAccessProtocol, life
 		wire: &memoryPeer{socket.done, make(chan *peer.ExchangeRemoteAccessResponse, 2), make(chan *peer.ExchangeRemoteAccessRequest, 2)},
 		view: &sourcePipe{socket.done, make(chan *api.OpenRemoteAccessStreamRequest, 2), make(chan *api.OpenRemoteAccessStreamResponse, 8)},
 		done: make(chan error, 1)}
-	f.peer = &SourcePeer{raw: socket, frames: f.wire, cancel: func() {}, stop: func() bool { return true }, binding: &wire.RemoteAccessChannelBinding{SessionId: "s", StreamId: "b", PeerNodeId: "dst", ChannelBinding: bytes.Repeat([]byte{2}, 32), PeerIdentityPublicKey: bytes.Repeat([]byte{3}, 32)}}
+	f.peer = &SourcePeer{raw: socket, frames: f.wire, cancel: func() {}, stop: func() bool { return true }, binding: &wire.RemoteAccessChannelBinding{SessionId: "s", StreamId: "b", PeerNodeId: "dst", ChannelBinding: bytes.Repeat([]byte{2}, 32), PeerIdentityPublicKey: bytes.Repeat([]byte{3}, mldsa.MLDSA65PublicKeySize)}}
 	port := uint32(22)
 	if protocol == wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP {
 		port = 3389

@@ -3,7 +3,9 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/mldsa"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -66,5 +68,22 @@ func TestWintunArchive(t *testing.T) {
 	manifest.Files["wintun.dll"] = file
 	if _, err := extractDriver(buffer.Bytes(), manifest); err == nil {
 		t.Fatal("accepted changed Wintun bytes")
+	}
+}
+
+func TestClientBuildRequiresExplicitMLDSA65BootstrapRoot(t *testing.T) {
+	key, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), bytes.Repeat([]byte{9}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded := base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())
+	flag, err := clientBootstrapFlag(encoded)
+	if err != nil || len(strings.Fields(flag)) != 2 || !strings.HasSuffix(flag, "="+encoded) {
+		t.Fatal("explicit public material lost from release build", err)
+	}
+	for _, bad := range []string{"", base64.RawURLEncoding.EncodeToString(make([]byte, 32)), encoded + " -X injected=value"} {
+		if _, err := clientBootstrapFlag(bad); err == nil {
+			t.Fatal("missing/classical/injected build root accepted")
+		}
 	}
 }

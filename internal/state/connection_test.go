@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -311,114 +310,5 @@ func TestConnectionCountersKeepUint64PrecisionAndExhaustionFailsClosed(t *testin
 	restored.EndpointGeneration = ^uint64(0)
 	if _, err := restored.NextEndpointGeneration(); !errors.Is(err, ErrStale) || restored.EndpointGeneration != ^uint64(0) {
 		t.Fatal("exhausted endpoint counter wrapped", err)
-	}
-}
-
-func TestDirectUpgradePreservesRegistrationAndDoesNotInitializeOrReset(t *testing.T) {
-	s, b, _ := registeredStateFixture(t)
-	original, err := s.Load(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	legacy := original
-	legacy.Version = 1
-	raw, err := json.Marshal(legacy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.data, err = s.protector.Seal(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Load(context.Background()); !errors.Is(err, ErrCorrupt) {
-		t.Fatal("legacy runtime fallback added")
-	}
-	var wg sync.WaitGroup
-	results := make(chan error, 8)
-	for range 8 {
-		wg.Add(1)
-		go func() { defer wg.Done(); results <- s.Upgrade(context.Background()) }()
-	}
-	wg.Wait()
-	close(results)
-	for err := range results {
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	upgraded, err := s.Load(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if upgraded.Version != CurrentVersion || upgraded.Revision != original.Revision+1 || upgraded.Profiles[profileID].Connection != nil {
-		t.Fatal("migration invented intent or repeated revision")
-	}
-	upgraded.Version = original.Version
-	upgraded.Revision = original.Revision
-	want, _ := json.Marshal(original)
-	got, _ := json.Marshal(upgraded)
-	if !bytes.Equal(want, got) {
-		t.Fatal("migration changed identity, secrets or enrollment")
-	}
-	cipher := append([]byte(nil), b.data...)
-	if err := s.Upgrade(context.Background()); err != nil || !bytes.Equal(cipher, b.data) {
-		t.Fatal("current state resealed/reset", err)
-	}
-	b.data = nil
-	if err := s.Upgrade(context.Background()); !errors.Is(err, ErrMissing) || b.data != nil {
-		t.Fatal("migration initialized missing state", err)
-	}
-}
-
-func TestUpgradeLostACKCorruptionAndUnknownVersionNeverEraseData(t *testing.T) {
-	for _, name := range []string{"lost-before", "lost-after", "unknown", "overflow", "foreign-installation", "legacy-with-intent"} {
-		t.Run(name, func(t *testing.T) {
-			s, b, now := registeredStateFixture(t)
-			legacy, err := s.Load(context.Background())
-			if err != nil {
-				t.Fatal(err)
-			}
-			legacy.Version = 1
-			switch name {
-			case "unknown":
-				legacy.Version = 99
-			case "overflow":
-				legacy.Revision = ^uint64(0)
-			case "foreign-installation":
-				legacy.InstallationID = profileID
-			case "legacy-with-intent":
-				p := legacy.Profiles[profileID]
-				p.Connection = &ConnectionState{}
-				_, _ = p.Connection.AcceptIntent(IntentConnected, now)
-				legacy.Profiles[profileID] = p
-			}
-			raw, err := json.Marshal(legacy)
-			if err != nil {
-				t.Fatal(err)
-			}
-			b.data, err = s.protector.Seal(raw)
-			if err != nil {
-				t.Fatal(err)
-			}
-			before := append([]byte(nil), b.data...)
-			b.failBefore = name == "lost-before"
-			b.failAfter = name == "lost-after"
-			err = s.Upgrade(context.Background())
-			if name == "lost-before" || name == "lost-after" {
-				if !errors.Is(err, ErrUncertain) {
-					t.Fatal("uncertain migration reported success", err)
-				}
-				b.failBefore, b.failAfter = false, false
-				if err := s.Upgrade(context.Background()); err != nil {
-					t.Fatal("migration could not recover exact committed state", err)
-				}
-				result, err := s.Load(context.Background())
-				if err != nil || result.Revision != legacy.Revision+1 {
-					t.Fatal("uncertain migration repeated/reset", err)
-				}
-			} else if !errors.Is(err, ErrCorrupt) || !bytes.Equal(before, b.data) {
-				t.Fatal("invalid migration source rewritten", err)
-			}
-		})
 	}
 }

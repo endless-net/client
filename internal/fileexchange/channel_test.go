@@ -2,7 +2,7 @@ package fileexchange
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -17,8 +17,14 @@ func TestBothPeersPinTheExactOperationAndDeadline(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Second)
 	now := func() time.Time { return at }
 	op := offered(0).GetHeader().Binding.OperationId
-	_, a, _ := ed25519.GenerateKey(nil)
-	_, b, _ := ed25519.GenerateKey(nil)
+	a := make([]byte, 32)
+	if _, err := rand.Read(a); err != nil {
+		t.Fatal(err)
+	}
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatal(err)
+	}
 	pa, _ := EndpointFingerprint(a)
 	pb, _ := EndpointFingerprint(b)
 	h := offered(0).GetHeader().Binding

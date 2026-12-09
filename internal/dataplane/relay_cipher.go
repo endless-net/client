@@ -36,8 +36,21 @@ type relayCipher struct {
 func (*relayCipher) String() string   { return "[encrypted Relay peer channel]" }
 func (*relayCipher) GoString() string { return "[encrypted Relay peer channel]" }
 
+func (c *relayCipher) establishedCryptoSuite() string {
+	if c == nil {
+		return ""
+	}
+	c.mu.Lock()
+	closed, cipher := c.closed, c.cipher
+	c.mu.Unlock()
+	if !closed {
+		return cipher.establishedCryptoSuite()
+	}
+	return ""
+}
+
 func relayBaseline() transport.Profile {
-	return transport.Profile{Version: 1, ID: "relay-wireguard", Revision: 1, Engine: transport.WireGuard, ProtocolVersion: "1", Prelude: []transport.Datagram{}}
+	return transport.Profile{Version: transport.Version, CryptoSuite: transport.HybridSuite, ID: "relay-wireguard", Revision: 1, Engine: transport.WireGuard, ProtocolVersion: "1", Prelude: []transport.Datagram{}}
 }
 
 func newRelayCipher(parent context.Context, mux *relayMux, value connectivity.Map, lease *connectivity.Lease, peerID string, private []byte, mtu int, sink func([]byte) error) (*relayCipher, error) {
@@ -62,8 +75,8 @@ func newRelayCipher(parent context.Context, mux *relayMux, value connectivity.Ma
 	peer.Endpoint = bind.endpoint.String()
 	peer.Transport = nil // Service address routes belong only to the Direct cipher.
 	bind.mu.Unlock()
-	_, err = buildPeerCipher(ctx, local, peer, private, relayBaseline(), port, bind, func(_ wgdevice.NoisePublicKey, state wgdevice.PeerSessionState) {
-		if state == wgdevice.PeerSessionEstablished {
+	_, err = buildPeerCipher(ctx, local, peer, private, relayBaseline(), port, bind, func(_ wgdevice.NoisePublicKey, state wgdevice.PeerSessionState, hybrid bool) {
+		if state == wgdevice.PeerSessionEstablished && hybrid {
 			c.hadSession.Store(true)
 			c.sessionLost.Store(false)
 		} else if c.hadSession.Load() && !c.sessionLost.Swap(true) {

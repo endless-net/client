@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/endless-net/client/api/transport"
+
 	"github.com/endless-net/client/internal/connectivity"
 )
 
@@ -56,6 +58,21 @@ type assignedCipher struct {
 func (*assignedCipher) String() string   { return "[assigned encrypted peer channel]" }
 func (*assignedCipher) GoString() string { return "[assigned encrypted peer channel]" }
 
+func (c *assignedCipher) establishedCryptoSuite() string {
+	if c == nil {
+		return ""
+	}
+	c.mu.Lock()
+	closed, engine := c.closed, c.cipher
+	c.mu.Unlock()
+	if !closed {
+		if reporter, ok := engine.(interface{ establishedCryptoSuite() string }); ok {
+			return reporter.establishedCryptoSuite()
+		}
+	}
+	return ""
+}
+
 func newAssignedCipher(parent context.Context, m connectivity.Map, lease *connectivity.Lease, peerID, profileID string, private []byte, mtu int, clock connectivity.Clock, sink func([]byte) error) (*assignedCipher, error) {
 	return buildAssignedCipher(parent, m, lease, peerID, profileID, private, mtu, clock, sink, nil)
 }
@@ -82,7 +99,7 @@ func prepareAssignedCipher(parent context.Context, m connectivity.Map, lease *co
 	cfg := directCipherConfig{preferredPort: preferredPort, assignment: assignment, private: private, mtu: mtu, clock: clock}
 	// The native peer route owns host addresses only. Resource prefixes use the
 	// signed Direct profile in the userspace engine so its packet guards apply.
-	if kernel != nil && len(assignment.prefixes) == 0 && !assignment.routerSource {
+	if kernel != nil && assignment.offer.Profile.CryptoSuite != transport.HybridSuite && len(assignment.prefixes) == 0 && !assignment.routerSource {
 		channel, err := openAssignedEngine(parent, cfg, sink, socketFactory, kernel)
 		if !canFinishPreparation(parent, clock, assignment, sourceChanged) {
 			if channel != nil {

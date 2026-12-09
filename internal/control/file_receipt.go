@@ -2,7 +2,6 @@ package control
 
 import (
 	"context"
-	"crypto/ed25519"
 	"time"
 
 	"connectrpc.com/connect"
@@ -15,7 +14,11 @@ import (
 )
 
 func (f *FileGrants) deviceProof(ctx context.Context, p state.Profile, method string, body proto.Message) (string, error) {
-	if p.Attempt == nil || p.Attempt.Phase != enrollment.Registered || p.Secrets.RegistrationID == "" || len(p.Keys.IdentityPrivate) != ed25519.PrivateKeySize {
+	if p.Attempt == nil || p.Attempt.Phase != enrollment.Registered || p.Secrets.RegistrationID == "" {
+		return "", ErrSessionDenied
+	}
+	key, err := p.Keys.IdentitySigningKey()
+	if err != nil {
 		return "", ErrSessionDenied
 	}
 	identity, err := p.RegistrationIdentity(f.maxBytes)
@@ -36,7 +39,7 @@ func (f *FileGrants) deviceProof(ctx context.Context, p state.Profile, method st
 		return "", ErrTargetProtocol
 	}
 	reg := device.DeviceRegistration{Origin: p.ControlOrigin, Network: p.Attempt.NetworkID, Node: p.Attempt.NodeID, RegistrationID: ch.RegistrationId, WireGuardKey: identity.PublicKey, IdentityKey: identity.IdentityPublicKey}
-	proof, err := reg.Authorization(p.Keys.IdentityPrivate, method, ch.Challenge, body)
+	proof, err := reg.Authorization(key, method, ch.Challenge, body)
 	if err != nil {
 		return "", ErrTargetProtocol
 	}

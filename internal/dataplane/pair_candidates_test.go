@@ -3,7 +3,6 @@ package dataplane
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
@@ -38,7 +37,7 @@ func streamCandidateChanges(t *testing.T, f *candidateFixture, changed string, r
 		if err != nil {
 			return nil, err
 		}
-		proof.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapKey, payload))
+		proof.Signature = base64.RawURLEncoding.EncodeToString(testwire.MLDSASignature(f.mapKey, payload))
 		open := testwire.Update(api.MapStreamEvent{EventID: "map", Type: "snapshot", Snapshot: &s, TimeProof: &proof})
 		body, err := testwire.Frame(open)
 		if err != nil {
@@ -68,7 +67,7 @@ func streamCandidateChanges(t *testing.T, f *candidateFixture, changed string, r
 			if err != nil {
 				return nil, err
 			}
-			frame := &wire.SignedPairCandidates{KeyId: s.MapSignature.KeyID, Payload: raw, Signature: ed25519.Sign(f.mapKey, api.PairCandidatesSigningPayload(raw))}
+			frame := &wire.SignedPairCandidates{KeyId: s.MapSignature.KeyID, Payload: raw, Signature: testwire.MLDSASignature(f.mapKey, api.PairCandidatesSigningPayload(raw))}
 			data, err := testwire.Frame(&wire.WatchMapsResponse{EventId: "pair-candidates", From: plan.Revision, Update: &wire.WatchMapsResponse_PairCandidates{PairCandidates: frame}})
 			if err != nil {
 				return nil, err
@@ -147,9 +146,9 @@ func TestExpiredPlanRejectsSignedPairCandidates(t *testing.T) {
 
 func (f *candidateFixture) loginFixture(now time.Time) testwire.DeviceLogin {
 	s := f.snapshot
-	issuer := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{83}, 32))
-	digest := sha256.Sum256(issuer[32:])
-	return testwire.DeviceLogin{Origin: f.profile.ControlOrigin, Network: s.Network.ID, Node: s.Node.ID, WireGuard: s.Node.PublicKey, Identity: f.profile.Keys.IdentityPrivate[32:], RelayKey: issuer, RelayKeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:]), Now: func() time.Time { return now }, RelayLifetime: f.loginRelayTTL}
+	issuer := testwire.MLDSAKey(bytes.Repeat([]byte{83}, 32))
+	digest := sha256.Sum256(issuer.PublicKey().Bytes())
+	return testwire.DeviceLogin{Origin: f.profile.ControlOrigin, Network: s.Network.ID, Node: s.Node.ID, WireGuard: s.Node.PublicKey, Identity: testwire.MLDSAKey(f.profile.Keys.IdentityPrivate).PublicKey().Bytes(), RelayKey: issuer, RelayKeyID: "ml-dsa-65:" + base64.RawURLEncoding.EncodeToString(digest[:]), Now: func() time.Time { return now }, RelayLifetime: f.loginRelayTTL}
 }
 
 func (f *candidateFixture) openDeviceMap(t *testing.T, v *connectivity.Verifier) error {
@@ -167,7 +166,7 @@ func (f *candidateFixture) openDeviceMap(t *testing.T, v *connectivity.Verifier)
 		if err != nil {
 			return nil, err
 		}
-		proof.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapKey, payload))
+		proof.Signature = base64.RawURLEncoding.EncodeToString(testwire.MLDSASignature(f.mapKey, payload))
 		frame, err := testwire.Frame(testwire.Update(api.MapStreamEvent{EventID: "map", Type: "snapshot", Snapshot: &snap, TimeProof: &proof}))
 		if err != nil {
 			return nil, err

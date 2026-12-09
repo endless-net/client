@@ -173,6 +173,9 @@ func TestPeerCipherMetadataCarriesActualWireSizeAndDropsOnlyAnnotatedPackets(t *
 				t.Fatal(err)
 			}
 			defer second.Close()
+			if first.establishedCryptoSuite() != "" || second.establishedCryptoSuite() != "" {
+				t.Fatal("requested profile was reported as an established crypto session")
+			}
 			if err := first.Queue(cipherIPv4("100.64.0.1", "100.64.0.2", 1), true); err != nil {
 				t.Fatal(err)
 			}
@@ -200,12 +203,19 @@ func TestPeerCipherMetadataCarriesActualWireSizeAndDropsOnlyAnnotatedPackets(t *
 			if sentBytes.Load() <= 29 || sentBytes.Load() != receivedBytes.Load() {
 				t.Fatal("post-AEAD metadata lost actual padding/header wire size", sentBytes.Load(), receivedBytes.Load())
 			}
+			if first.establishedCryptoSuite() != transport.HybridSuite || second.establishedCryptoSuite() != transport.HybridSuite {
+				t.Fatal("real hybrid keypair was not reported by both engines")
+			}
+			first.Close()
+			if first.establishedCryptoSuite() != "" {
+				t.Fatal("closed cipher retained an established crypto suite")
+			}
 		})
 	}
 }
 
 func cipherProfile(engine string) transport.Profile {
-	profile := transport.Profile{Version: 1, ID: "fixture-profile", Revision: 1, Engine: engine, ProtocolVersion: "1", Prelude: []transport.Datagram{}}
+	profile := transport.Profile{Version: transport.Version, ID: "fixture-profile", Revision: 1, Engine: engine, ProtocolVersion: "1", Prelude: []transport.Datagram{}, CryptoSuite: transport.HybridSuite}
 	if engine == transport.AmneziaWG {
 		profile.ProtocolVersion = "3.1"
 		profile.AWG = &transport.AWG{Headers: []transport.Range{{Min: 100, Max: 200}, {Min: 300, Max: 400}, {Min: 500, Max: 600}, {Min: 700, Max: 800}}, Padding: []uint16{12, 16, 20, 24},

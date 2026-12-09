@@ -221,7 +221,7 @@ func (d *mapDecoder) advertisement(a *wire.TransportAdvertisement) *coordinator.
 		ProposedProfiles: decodeSlice(a.ProposedProfiles, d.transportProfile),
 		Capabilities: clienttransport.Capabilities{Version: a.Capabilities.Version,
 			Engines: decodeSlice(a.Capabilities.Engines, func(e *wire.TransportCapability) clienttransport.Capability {
-				return clienttransport.Capability{Engine: e.Engine, ProtocolVersion: e.ProtocolVersion, ProfileVersion: e.ProfileVersion}
+				return clienttransport.Capability{Engine: e.Engine, ProtocolVersion: e.ProtocolVersion, ProfileVersion: e.ProfileVersion, CryptoSuite: e.CryptoSuite}
 			}),
 		},
 		Endpoints: append([]coordinator.TransportEndpoint{}, decodeSlice(a.Endpoints, func(e *wire.TransportEndpoint) coordinator.TransportEndpoint {
@@ -273,7 +273,7 @@ func (d *mapDecoder) transportProfile(p *wire.TransportProfile) clienttransport.
 		d.err = errMapShape
 		return clienttransport.Profile{}
 	}
-	value := clienttransport.Profile{Version: p.Version, ID: p.Id, Revision: p.Revision, Engine: p.Engine, ProtocolVersion: p.ProtocolVersion,
+	value := clienttransport.Profile{Version: p.Version, ID: p.Id, Revision: p.Revision, Engine: p.Engine, ProtocolVersion: p.ProtocolVersion, CryptoSuite: p.CryptoSuite,
 		Prelude: make([]clienttransport.Datagram, 0, len(p.Prelude))}
 	for _, datagram := range p.Prelude {
 		value.Prelude = append(value.Prelude, clienttransport.Datagram{DelayMS: d.uint16(datagram.DelayMs),

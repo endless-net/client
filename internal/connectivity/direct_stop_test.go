@@ -3,7 +3,6 @@ package connectivity
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
 	"io"
@@ -84,7 +83,7 @@ func TestDirectStopRefusesUnverifiedEvidence(t *testing.T) {
 func TestDirectStopResendsIdenticalSignedObservationAfterLostReply(t *testing.T) {
 	f := newMapFixture(t)
 	ch := stopChallenge(f)
-	identity := contract.IdentityPublicKeyPrefix + base64.RawURLEncoding.EncodeToString(f.profile.Keys.IdentityPrivate[ed25519.SeedSize:])
+	identity := contract.IdentityPublicKeyPrefix + base64.RawURLEncoding.EncodeToString(testwire.MLDSAKey(f.profile.Keys.IdentityPrivate).PublicKey().Bytes())
 	gets, reports, reads := 0, 0, 0
 	var first []byte
 	tr := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {

@@ -2,7 +2,6 @@ package state
 
 import (
 	"crypto/ecdh"
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/hex"
 	"time"
@@ -51,8 +50,12 @@ func validateApproval(p Profile) error {
 	if err != nil || !validID(p.Secrets.RegistrationID) || q.IdempotencyID != p.Secrets.RegistrationID || q.Hostname != p.Hostname || q.JoinToken != "" || q.SessionTokenBinding != "" || q.NetworkID == "" && q.NetworkName == "" || coordinator.VerifyRegisterNodeIdentityProof(q) != nil {
 		return ErrCorrupt
 	}
+	public, err := p.Keys.IdentityPublicKey()
+	if err != nil {
+		return ErrCorrupt
+	}
 	fingerprint, err := p.Keys.Fingerprint()
-	if err != nil || q.DeviceFingerprint != hex.EncodeToString(fingerprint[:]) || q.IdentityPublicKey != "enp_"+base64.RawURLEncoding.EncodeToString(p.Keys.IdentityPrivate[ed25519.SeedSize:]) {
+	if err != nil || q.DeviceFingerprint != hex.EncodeToString(fingerprint[:]) || q.IdentityPublicKey != public {
 		return ErrCorrupt
 	}
 	wg, err := ecdh.X25519().NewPrivateKey(p.Keys.WireGuardPrivate)

@@ -42,7 +42,7 @@ func (b *relayPeerBind) newControl(kind, digest, candidateID string, nonce []byt
 	if peer.Transport == nil {
 		return transport.Control{}, ErrNoAuthority
 	}
-	value := transport.Control{Version: transport.Version, Kind: kind, AccountID: account, NetworkID: b.mux.transport.network, SourceNodeID: local.ID, DestinationNodeID: peer.ID, SourcePublicKey: local.PublicKey, DestinationPublicKey: peer.PublicKey, SourceGeneration: m.IntentGeneration(), DestinationGeneration: peer.Transport.PeerAdvertisement.IntentGeneration, NetworkRevision: revision, ProfileDigest: digest, CandidateID: candidateID, Nonce: append([]byte(nil), nonce...)}
+	value := transport.Control{Version: transport.ControlVersion, Kind: kind, AccountID: account, NetworkID: b.mux.transport.network, SourceNodeID: local.ID, DestinationNodeID: peer.ID, SourcePublicKey: local.PublicKey, DestinationPublicKey: peer.PublicKey, SourceGeneration: m.IntentGeneration(), DestinationGeneration: peer.Transport.PeerAdvertisement.IntentGeneration, NetworkRevision: revision, ProfileDigest: digest, CandidateID: candidateID, Nonce: append([]byte(nil), nonce...)}
 	if err := b.controlAllowed(value, false); err != nil {
 		return transport.Control{}, err
 	}

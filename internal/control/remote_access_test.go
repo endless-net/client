@@ -2,7 +2,9 @@ package control
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -23,7 +25,7 @@ func TestRemoteAccessDeviceLease(t *testing.T) {
 	for _, protocol := range []wire.RemoteAccessProtocol{wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_SSH, wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP} {
 		for _, source := range []bool{false, true} {
 			p := state.Profile{Attempt: &enrollment.Attempt{AccountID: "account", NetworkID: "network", NodeID: "target"}}
-			ch := &wire.RemoteAccessChannelBinding{SessionId: "session", StreamId: "stream", PeerNodeId: "source", ChannelBinding: bytes.Repeat([]byte{2}, 32), PeerIdentityPublicKey: bytes.Repeat([]byte{3}, 32)}
+			ch := &wire.RemoteAccessChannelBinding{SessionId: "session", StreamId: "stream", PeerNodeId: "source", ChannelBinding: bytes.Repeat([]byte{2}, 32), PeerIdentityPublicKey: bytes.Repeat([]byte{3}, device.IdentityPublicKeySize)}
 			nonce := []byte(nil)
 			if source {
 				p.Attempt.NodeID = "source"
@@ -74,6 +76,14 @@ func TestRemoteAccessCredentials(t *testing.T) {
 	p.Secrets.RegistrationRequest = string(f.original)
 	challenge := bytes.Repeat([]byte{7}, 32)
 	reg := device.DeviceRegistration{Origin: p.ControlOrigin, Network: p.Attempt.NetworkID, Node: "src", RegistrationID: p.Secrets.RegistrationID, WireGuardKey: f.request.PublicKey, IdentityKey: f.request.IdentityPublicKey}
+	verifyProof := func(header, procedure string, body proto.Message) error {
+		return reg.VerifyAndConsume(t.Context(), header, procedure, body, func(_ context.Context, bound device.DeviceRegistration, got []byte) error {
+			if bound != reg || !bytes.Equal(got, challenge) {
+				return errors.New("wrong fixture challenge")
+			}
+			return nil
+		})
+	}
 	wrongRegistration := false
 	var calls, issued int
 	roundTrip := transport(func(q *http.Request) (*http.Response, error) {
@@ -100,8 +110,8 @@ func TestRemoteAccessCredentials(t *testing.T) {
 			m := new(wire.PrepareRemoteAccessRequest)
 			body := readRPC(t, q, m)
 			hash := sha256.Sum256([]byte(p.Secrets.Access))
-			expected, err := reg.Authorization(p.Keys.IdentityPrivate, q.URL.Path, challenge, m)
-			if err != nil || expected != proof || auth != "Bearer "+p.Secrets.Access || bytes.Contains(body, []byte(p.Secrets.Access)) || m.Caller.SourceNodeId != reg.Node ||
+			err := verifyProof(proof, q.URL.Path, m)
+			if err != nil || auth != "Bearer "+p.Secrets.Access || bytes.Contains(body, []byte(p.Secrets.Access)) || m.Caller.SourceNodeId != reg.Node ||
 				!bytes.Equal(m.Caller.BearerSha256, hash[:]) || m.AttemptId != "attempt" || m.Target.TargetNodeId != "dst" {
 				t.Fatal("detached proof must cover bearer identity and exact request")
 			}
@@ -116,8 +126,8 @@ func TestRemoteAccessCredentials(t *testing.T) {
 		case rpc.RemoteAccessDeviceServiceReportRemoteAccessStopProcedure:
 			m := new(wire.ReportRemoteAccessStopRequest)
 			readRPC(t, q, m)
-			expected, err := reg.Authorization(p.Keys.IdentityPrivate, q.URL.Path, challenge, m)
-			if err != nil || expected != auth || proof != "" {
+			err := verifyProof(auth, q.URL.Path, m)
+			if err != nil || proof != "" {
 				t.Fatal("terminal report must use original device only")
 			}
 			return rpcResponse(t, q, new(wire.ReportRemoteAccessStopResponse)), nil

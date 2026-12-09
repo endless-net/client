@@ -20,6 +20,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/endless-net/client/internal/bootstrapkey"
 )
 
 var releaseTag = regexp.MustCompile("^(api/)?v0[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$")
@@ -290,7 +292,11 @@ func (r runner) buildEntries(ctx context.Context, a artifact, sha, version strin
 		if err != nil {
 			return nil, err
 		}
-		args = append(args, "-ldflags", "-X main.version="+version+" -X main.commit="+sha+" -X main.buildDate="+date)
+		anchor, err := clientBootstrapFlag(os.Getenv("ENDLESSNET_CLIENT_BOOTSTRAP_PUBLIC_KEY"))
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "-ldflags", "-X main.version="+version+" -X main.commit="+sha+" -X main.buildDate="+date+" "+anchor)
 	}
 	if a.Target.OS == "android" {
 		if a.Package != "./cmd/endlessnet-android" {
@@ -309,7 +315,11 @@ func (r runner) buildEntries(ctx context.Context, a artifact, sha, version strin
 		}
 		env = goEnvironment("GOOS=android", "GOARCH="+a.Target.Arch, "CGO_ENABLED=1", "CC="+compiler)
 		// Pion's Android interface enumeration depends on anet's documented linker flag.
-		args = append(args, "-ldflags", "-checklinkname=0 -s -w -X main.version="+version+" -X main.commit="+sha+" -X main.contractDigest="+digest)
+		anchor, err := clientBootstrapFlag(os.Getenv("ENDLESSNET_CLIENT_BOOTSTRAP_PUBLIC_KEY"))
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "-ldflags", "-checklinkname=0 -s -w -X main.version="+version+" -X main.commit="+sha+" -X main.contractDigest="+digest+" "+anchor)
 	}
 	if _, err := r.run(ctx, filepath.Join(r.root, a.Module), env, append(args, "-o", binary, a.Package)...); err != nil {
 		return nil, err
@@ -478,4 +488,11 @@ func fileDigest(path string) ([sha256.Size]byte, error) {
 	_, err = io.Copy(hash, file)
 	copy(digest[:], hash.Sum(nil))
 	return digest, errors.Join(err, file.Close())
+}
+
+func clientBootstrapFlag(encoded string) (string, error) {
+	if _, err := bootstrapkey.Decode(encoded); err != nil {
+		return "", errors.New("ENDLESSNET_CLIENT_BOOTSTRAP_PUBLIC_KEY: trusted ML-DSA-65 release root required")
+	}
+	return "-X github.com/endless-net/client/internal/control.releaseBootstrapPublicKey=" + encoded, nil
 }

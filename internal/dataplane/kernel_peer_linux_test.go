@@ -942,7 +942,7 @@ func testLinuxServiceExchange(t *testing.T, f *candidateFixture, a candidateAssi
 		}
 		t.Cleanup(func() { _ = accepted.Close() })
 		_, cancel := context.WithCancel(ctx)
-		rt := &RelayTransport{socket: tls.Client(relayConn, &tls.Config{}), ready: true, cancel: cancel, done: make(chan struct{})}
+		rt := &RelayTransport{socket: relayTLSSocket{tls.Client(relayConn, &tls.Config{})}, ready: true, cancel: cancel, done: make(chan struct{})}
 		t.Cleanup(rt.Close)
 		return rt
 	}

@@ -22,7 +22,7 @@ func bearer[T any](message *T, token string) *connect.Request[T] {
 }
 
 func registrationProof(r coordinator.RegisterNodeRequest) *wire.DeviceRegistrationProof {
-	return &wire.DeviceRegistrationProof{
+	proof := &wire.DeviceRegistrationProof{
 		Version: uint32(r.SchemaVersion), IdempotencyId: r.IdempotencyID, NetworkId: r.NetworkID,
 		NetworkName: r.NetworkName, AccountId: r.AccountID, CellId: r.CellID, Hostname: r.Hostname,
 		ClientVersion: r.ClientVersion, IdentityPublicKey: r.IdentityPublicKey, IdentitySignature: r.IdentitySignature,
@@ -30,6 +30,7 @@ func registrationProof(r coordinator.RegisterNodeRequest) *wire.DeviceRegistrati
 		EndpointGeneration: r.EndpointGeneration, EndpointCandidates: r.EndpointCandidates, EndpointTtl: r.EndpointTTL,
 		AdvertisedIps: r.AdvertisedIPs, Tags: r.Tags,
 	}
+	return proof
 }
 
 func knownRPC(m protoreflect.Message) bool {

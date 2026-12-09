@@ -35,7 +35,7 @@ func pendingEndpointFixture(t *testing.T, s *Store, now time.Time, ads ...*coord
 
 func TestEndpointTransportReceiptSurvivesIndependentDecodeAndStaysImmutable(t *testing.T) {
 	s, _, now := registeredStateFixture(t)
-	ad := &coordinator.TransportAdvertisement{IntentGeneration: 1, Capabilities: transport.Capabilities{Version: 1, Engines: []transport.Capability{{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: 1}}}, Endpoints: []coordinator.TransportEndpoint{}}
+	ad := &coordinator.TransportAdvertisement{IntentGeneration: 1, Capabilities: transport.Capabilities{Version: transport.Version, Engines: []transport.Capability{{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: transport.Version, CryptoSuite: transport.HybridSuite}}}, Endpoints: []coordinator.TransportEndpoint{}}
 	request := pendingEndpointFixture(t, s, now, ad)
 	ack := coordinator.UpdateNodeEndpointResponse{SchemaVersion: 2, NodeID: "node", NetworkID: "network", Endpoint: request.Endpoint, Generation: 1, Online: true, UpdatedAt: now, ExpiresAt: now.Add(30 * time.Second), Revision: coordinator.MapRevision{Network: 2}, Transport: ad}
 	if err := connectionChange(s, func(c *ConnectionState) { c.EndpointRequest.Sent = true }); err != nil {

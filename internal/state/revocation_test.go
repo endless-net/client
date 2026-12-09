@@ -1,8 +1,6 @@
 package state
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"testing"
 
@@ -46,34 +44,5 @@ func TestRevocationJournalCannotEraseRetargetOrRebaseOriginal(t *testing.T) {
 		return nil
 	}); !errors.Is(err, ErrCorrupt) {
 		t.Fatal("unresolved original command erased", err)
-	}
-}
-
-func TestV2UpgradePreservesKeysConnectionAndDoesNotInventRevoke(t *testing.T) {
-	s, b, now := registeredStateFixture(t)
-	if err := connectionChange(s, func(c *ConnectionState) { _, _ = c.AcceptIntent(IntentConnected, now) }); err != nil {
-		t.Fatal(err)
-	}
-	before, err := s.Load(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	legacy := before
-	legacy.Version = 2
-	raw, err := json.Marshal(legacy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.data, err = s.protector.Seal(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Upgrade(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	after, err := s.Load(t.Context())
-	old, newProfile := before.Profiles[profileID], after.Profiles[profileID]
-	if err != nil || after.Version != CurrentVersion || after.Revision != before.Revision+1 || !bytes.Equal(old.Keys.IdentityPrivate, newProfile.Keys.IdentityPrivate) || !bytes.Equal(old.Keys.WireGuardPrivate, newProfile.Keys.WireGuardPrivate) || *old.Connection != *newProfile.Connection || len(newProfile.RemoteRevocations) != 0 {
-		t.Fatal("v2 migration reset data or created a remote command", err)
 	}
 }

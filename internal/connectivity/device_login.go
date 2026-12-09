@@ -3,7 +3,7 @@ package connectivity
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -44,7 +44,7 @@ type deviceSession struct {
 	nextStream, relayStream uint64
 	mu                      sync.RWMutex
 	blocked                 bool
-	key                     ed25519.PrivateKey
+	key                     *mldsa.PrivateKey
 	binding                 deviceBinding
 	id                      string
 	now                     func() time.Time
@@ -52,10 +52,10 @@ type deviceSession struct {
 }
 
 func (t *Transport) deviceSession(ctx context.Context, v *Verifier) (*deviceSession, error) {
-	if len(v.identityPrivate) != ed25519.PrivateKeySize {
+	if v.identityPrivate == nil || v.identityPrivate.PublicKey().Parameters() != mldsa.MLDSA65() {
 		return nil, ErrConfig
 	}
-	b := deviceBinding{origin: v.origin, network: v.network, node: v.node, wireGuard: v.public, identity: coordinator.IdentityPublicKeyPrefix + base64.RawURLEncoding.EncodeToString(v.identityPrivate[ed25519.SeedSize:]), profile: v.profileID, generation: v.generation}
+	b := deviceBinding{origin: v.origin, network: v.network, node: v.node, wireGuard: v.public, identity: coordinator.IdentityPublicKeyPrefix + base64.RawURLEncoding.EncodeToString(v.identityPrivate.PublicKey().Bytes()), profile: v.profileID, generation: v.generation}
 	select {
 	case t.deviceLogin <- struct{}{}:
 		defer func() { <-t.deviceLogin }()
@@ -176,7 +176,14 @@ func (m Map) RelayProof(token relay.Credential, endpoint string, exporter []byte
 	if err != nil {
 		return relay.DeviceProof{}, err
 	}
-	return relay.DeviceProof{Sequence: sequence, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(s.key, payload))}, nil
+	if s.key == nil || s.key.PublicKey().Parameters() != mldsa.MLDSA65() {
+		return relay.DeviceProof{}, ErrDenied
+	}
+	signature, err := s.key.Sign(nil, payload, nil)
+	if err != nil {
+		return relay.DeviceProof{}, ErrProtocol
+	}
+	return relay.DeviceProof{Sequence: sequence, Signature: base64.RawURLEncoding.EncodeToString(signature)}, nil
 }
 
 // Streams may briefly overlap during a handoff. Only a newer stream may

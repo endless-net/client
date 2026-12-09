@@ -3,7 +3,6 @@ package dataplane
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/testwire"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	relay "github.com/endless-net/relay/api/wire"
 )
@@ -33,6 +33,9 @@ func (g *rotatingTestGrant) CurrentRelayCredential() (relay.Credential, bool) {
 }
 
 func TestRelayTLSCredentialHandoff(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires separate TLS transport profile")
+	}
 	fixture := httptest.NewTLSServer(http.NotFoundHandler())
 	cert := fixture.TLS.Certificates[0]
 	roots := x509.NewCertPool()
@@ -46,11 +49,11 @@ func TestRelayTLSCredentialHandoff(t *testing.T) {
 	endpoint := listener.Addr().String()
 	now := time.Now().UTC()
 	wg := base64.StdEncoding.EncodeToString(make([]byte, 32))
-	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{37}, 32))
+	key := bytes.Repeat([]byte{37}, 32)
 	first := newFixtureRelayGrant("network", "node", wg, key, now.Add(20*time.Second))
 	next := newFixtureRelayGrant("network", "node", wg, key, now.Add(time.Minute))
 	grant := &rotatingTestGrant{fixtureRelayGrant: first}
-	issuer := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{83}, 32)).Public().(ed25519.PublicKey)
+	issuer := testwire.MLDSAKey(bytes.Repeat([]byte{83}, 32)).PublicKey().Bytes()
 	var offset atomic.Int64
 	clock := func() time.Time { return now.Add(time.Duration(offset.Load())) }
 	serve := func(expected relay.Credential, frames int) error {
@@ -127,7 +130,7 @@ func TestRelayTLSCredentialHandoff(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		return c.(*tls.Conn), nil
+		return relayTLSSocket{c.(*tls.Conn)}, nil
 	}
 	if err = tr.Open(t.Context()); err != nil {
 		t.Fatal(err)

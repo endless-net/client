@@ -4,13 +4,15 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdh"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/endless-net/client/internal/testwire"
 
 	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
@@ -39,7 +41,7 @@ type candidateFixture struct {
 	clock                  *probeClock
 	profile                state.Profile
 	snapshot               coordinator.NetworkMapSnapshot
-	mapKey                 ed25519.PrivateKey
+	mapKey                 *mldsa.PrivateKey
 	trust                  control.Announcement
 	lease                  *connectivity.Lease
 	verified               connectivity.Map
@@ -65,13 +67,13 @@ func candidateFixtureAt(t *testing.T, engine string, now time.Time) *candidateFi
 func candidateAccountFixture(t *testing.T, engine string, now time.Time, account string, settings *coordinator.MapClientSettings) *candidateFixture {
 	t.Helper()
 	f := &candidateFixture{clock: &probeClock{sample: connectivity.ClockSample{Wall: now, Uptime: time.Hour, UpperUptime: time.Hour, Epoch: "candidate-unit"}}}
-	bundle := func(seed byte) (signing.BootstrapTrustBundle, ed25519.PrivateKey) {
-		key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, 32))
-		public := key.Public().(ed25519.PublicKey)
+	bundle := func(seed byte) (signing.BootstrapTrustBundle, *mldsa.PrivateKey) {
+		key := testwire.MLDSAKey(bytes.Repeat([]byte{seed}, 32))
+		public := key.PublicKey().Bytes()
 		hash := sha256.Sum256(public)
-		id := "ed25519:" + base64.RawURLEncoding.EncodeToString(hash[:])
+		id := "ml-dsa-65:" + base64.RawURLEncoding.EncodeToString(hash[:])
 		before, after := now.Add(-time.Hour), now.Add(2*time.Hour)
-		return signing.BootstrapTrustBundle{Version: 1, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{{KeyID: id, Algorithm: "ed25519", PublicKey: base64.RawURLEncoding.EncodeToString(public), NotBefore: &before, NotAfter: &after}}}, key
+		return signing.BootstrapTrustBundle{Version: 2, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{{KeyID: id, Algorithm: "ml-dsa-65", PublicKey: base64.RawURLEncoding.EncodeToString(public), NotBefore: &before, NotAfter: &after}}}, key
 	}
 	maps, mapKey := bundle(81)
 
@@ -121,7 +123,7 @@ func candidateAccountFixture(t *testing.T, engine string, now time.Time, account
 	if err != nil {
 		t.Fatal(err)
 	}
-	caps := transport.Capabilities{Version: 1, Engines: []transport.Capability{{Engine: engine, ProtocolVersion: profile.ProtocolVersion, ProfileVersion: 1}}}
+	caps := transport.Capabilities{Version: transport.Version, Engines: []transport.Capability{{Engine: engine, ProtocolVersion: profile.ProtocolVersion, ProfileVersion: transport.Version, CryptoSuite: transport.HybridSuite}}}
 	localAd := &coordinator.TransportAdvertisement{IntentGeneration: 1, Capabilities: caps, Endpoints: []coordinator.TransportEndpoint{{ProfileID: profile.ID, ProfileDigest: digest, Endpoint: "192.0.2.10:51821"}}}
 	peerAd := coordinator.TransportAdvertisement{IntentGeneration: 4, Capabilities: caps, Endpoints: []coordinator.TransportEndpoint{{ProfileID: profile.ID, ProfileDigest: digest, Endpoint: "192.0.2.20:51820"}}}
 	local := coordinator.Node{ID: "node", NetworkID: "network", PublicKey: base64.StdEncoding.EncodeToString(localKey.PublicKey().Bytes()), AssignedIP: "100.70.0.1", ApprovalState: "approved", Status: "online", EndpointExpiresAt: &expires, Transport: localAd}
@@ -175,7 +177,7 @@ func (f *candidateFixture) verifyResult(t *testing.T, previous *state.MapCursor)
 		t.Fatal(err)
 	}
 	hash := sha256.Sum256(payload)
-	signature := &coordinator.MapSignature{Version: 10, Algorithm: "ed25519-network-map-v10", KeyID: f.trust.KeyID, IssuedAt: now, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.mapKey, payload))}
+	signature := &coordinator.MapSignature{Version: 11, Algorithm: "ml-dsa-65-network-map-v11", KeyID: f.trust.KeyID, IssuedAt: now, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(testwire.MLDSASignature(f.mapKey, payload))}
 	f.snapshot.MapSignature = signature
 	event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + signature.PayloadHash, To: f.snapshot.Revision, Snapshot: &f.snapshot, ResultSignature: signature}
 	raw, err := json.Marshal(event)

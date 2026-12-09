@@ -3,7 +3,6 @@ package control
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -105,7 +104,7 @@ func TestApprovalCompleteRejectsUnboundUnsignedOrPartialRegistration(t *testing.
 			case "hostname":
 				f.result.Node.Hostname = "foreign"
 			case "signature":
-				f.key = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{12}, 32))
+				f.key = fixtureMLDSAKey(t, bytes.Repeat([]byte{12}, 32))
 				f.sign(t, keyID, f.now.Add(-time.Second))
 			case "purpose":
 				var bundles signing.ServerKeyResponse

@@ -3,7 +3,6 @@ package localapi
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -20,6 +19,7 @@ import (
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/localipc"
 	"github.com/endless-net/client/internal/state"
+	"github.com/endless-net/client/internal/testwire"
 	signing "github.com/endless-net/signing/api/contract"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -72,10 +72,10 @@ func observationSource(t *testing.T, c *Controller, now *time.Time, contentions 
 			bundle.Keys[i].NotAfter = &end
 		}
 	}
-	private := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{92}, 32))
-	public := private.Public().(ed25519.PublicKey)
-	digest := sha256.Sum256(public)
-	root := signing.BootstrapRoot{KeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:]), PublicKey: public}
+	private := testwire.MLDSAKey(bytes.Repeat([]byte{92}, 32))
+	public := private.PublicKey()
+	digest := sha256.Sum256(public.Bytes())
+	root := signing.BootstrapRoot{KeyID: signing.KeyIDPrefix + base64.RawURLEncoding.EncodeToString(digest[:]), PublicKey: public.Bytes()}
 	s := &observationAnnouncements{remaining: contentions}
 	s.source, err = control.NewVerifiedBootstrap(&http.Client{Transport: bootstrapTransport(func(r *http.Request) (*http.Response, error) {
 		s.gets++
@@ -87,7 +87,7 @@ func observationSource(t *testing.T, c *Controller, now *time.Time, contentions 
 		if err != nil {
 			t.Fatal(err)
 		}
-		response, err := signing.NewBootstrapResponse(metadata, root.KeyID, ed25519.Sign(private, message))
+		response, err := signing.NewBootstrapResponse(metadata, root.KeyID, testwire.MLDSASignature(private, message))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdh"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -156,21 +156,50 @@ func prepareRegistration(p state.Profile, key string) ([]byte, error) {
 		SessionTokenBinding: coordinator.RegistrationSessionTokenBinding(p.Secrets.Access),
 		PublicKey:           base64.StdEncoding.EncodeToString(wg.PublicKey().Bytes()), DeviceFingerprint: hex.EncodeToString(fingerprint[:]),
 	}
-	if coordinator.SetRegisterNodeIdentityProof(&request, ed25519.PrivateKey(p.Keys.IdentityPrivate)) != nil {
-		return nil, ErrRegistrationProtocol
+	request, raw, err := signedRegistrationRequest(p, request)
+	if err != nil {
+		return nil, err
 	}
 	if p.DefaultTarget != nil {
-		original, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest([]byte(p.DefaultTarget.Request), coordinator.DefaultTargetMaxBytes)
+		original, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest([]byte(p.DefaultTarget.Request), coordinator.DefaultTargetRequestMaxBytes)
 		receipt, receiptErr := coordinator.DecodeDefaultEnrollmentTarget([]byte(p.DefaultTarget.Receipt), coordinator.DefaultTargetMaxBytes)
 		if err != nil || receiptErr != nil || receipt.MatchRegistration(original, request, receipt.ResolvedAt) != nil {
 			return nil, ErrRegistrationProtocol
 		}
 	}
-	raw, err := json.Marshal(request)
-	if err != nil {
-		return nil, ErrRegistrationProtocol
-	}
 	return raw, nil
+}
+
+// signedRegistrationRequest reuses the original signature and exact JSON bytes.
+// A fresh randomized ML-DSA signature is never a replay comparison oracle.
+func signedRegistrationRequest(p state.Profile, expected coordinator.RegisterNodeRequest) (coordinator.RegisterNodeRequest, []byte, error) {
+	fail := func() (coordinator.RegisterNodeRequest, []byte, error) {
+		return coordinator.RegisterNodeRequest{}, nil, ErrRegistrationProtocol
+	}
+	key, err := p.Keys.IdentitySigningKey()
+	if err != nil {
+		return fail()
+	}
+	expected.IdentityPublicKey = coordinator.IdentityPublicKeyPrefix + base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())
+	if p.Secrets.RegistrationRequest != "" {
+		raw := []byte(p.Secrets.RegistrationRequest)
+		original, err := coordinator.DecodeRegisterNodeRequest(raw, len(raw))
+		if err != nil || coordinator.VerifyRegisterNodeIdentityProof(original) != nil || !bytes.Equal(coordinator.RegistrationIdentityProofPayload(original), coordinator.RegistrationIdentityProofPayload(expected)) {
+			return fail()
+		}
+		return original, raw, nil
+	}
+	if p.RemoteInFlight {
+		return fail()
+	}
+	if coordinator.SetRegisterNodeIdentityProof(&expected, key) != nil {
+		return fail()
+	}
+	raw, err := json.Marshal(expected)
+	if err != nil {
+		return fail()
+	}
+	return expected, raw, nil
 }
 
 // Register sends once, using only the original persisted request. Failure after
@@ -181,7 +210,22 @@ func (r *Registration) Register(ctx context.Context, p state.Profile, original [
 		return RegisteredResult{}, err
 	}
 	expected, err := PrepareRegistration(p)
-	if err != nil || len(original) > r.config.MaxRequestBytes || !bytes.Equal(original, expected) || !p.RemoteInFlight || p.InFlightAt.IsZero() {
+	return r.register(ctx, p, original, expected, err)
+}
+
+func (r *Registration) register(ctx context.Context, p state.Profile, original, expected []byte, prepareErr error) (RegisteredResult, error) {
+	deadline := time.Time{}
+	if p.Attempt != nil {
+		deadline = p.Attempt.Deadline
+	}
+	return r.registerBefore(ctx, p, original, expected, prepareErr, deadline)
+}
+
+func (r *Registration) registerBefore(ctx context.Context, p state.Profile, original, expected []byte, prepareErr error, deadline time.Time) (RegisteredResult, error) {
+	if err := ctx.Err(); err != nil {
+		return RegisteredResult{}, err
+	}
+	if prepareErr != nil || len(original) > r.config.MaxRequestBytes || !bytes.Equal(original, expected) || !p.RemoteInFlight || p.InFlightAt.IsZero() {
 		return RegisteredResult{}, ErrRegistrationProtocol
 	}
 	request, err := coordinator.DecodeRegisterNodeRequest(original, r.config.MaxRequestBytes)
@@ -189,13 +233,13 @@ func (r *Registration) Register(ctx context.Context, p state.Profile, original [
 		return RegisteredResult{}, ErrRegistrationProtocol
 	}
 	if p.DefaultTarget != nil {
-		resolver, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest([]byte(p.DefaultTarget.Request), coordinator.DefaultTargetMaxBytes)
+		resolver, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest([]byte(p.DefaultTarget.Request), coordinator.DefaultTargetRequestMaxBytes)
 		receipt, receiptErr := coordinator.DecodeDefaultEnrollmentTarget([]byte(p.DefaultTarget.Receipt), coordinator.DefaultTargetMaxBytes)
 		if err != nil || receiptErr != nil || receipt.MatchRegistration(resolver, request, defaultTargetCheckTime(resolver, receipt, r.config.Now())) != nil {
 			return RegisteredResult{}, ErrRegistrationProtocol
 		}
 	}
-	remaining := p.Attempt.Deadline.Sub(r.config.Now())
+	remaining := deadline.Sub(r.config.Now())
 	for _, deadline := range []time.Time{p.Secrets.SessionExpiresAt, p.Attempt.RecoveryUntil} {
 		if !deadline.IsZero() && (deadline.Equal(p.Secrets.SessionExpiresAt) || p.Attempt.Uncertain) && deadline.Sub(r.config.Now()) < remaining {
 			remaining = deadline.Sub(r.config.Now())
@@ -276,7 +320,7 @@ func (r *Registration) verify(p state.Profile, request coordinator.RegisterNodeR
 // verifyResult checks the device/result binding and trusted credential purpose.
 // Each caller must separately enforce its own credential class and live budgets;
 // browser approval must not weaken the native-session checks above.
-func (r *Registration) mapKey(p state.Profile, signature *coordinator.MapSignature, now time.Time) (ed25519.PublicKey, error) {
+func (r *Registration) mapKey(p state.Profile, signature *coordinator.MapSignature, now time.Time) (*mldsa.PublicKey, error) {
 	// Revalidate the retained, approved announcement at response time too.
 	a := Announcement{Origin: p.ControlOrigin, KeyID: p.Trust.KeyID, ID: p.Trust.AnnouncementID, Bundle: p.Trust.Bundle}
 	if a.Validate(now) != nil {
@@ -300,7 +344,11 @@ func (r *Registration) mapKey(p state.Profile, signature *coordinator.MapSignatu
 	if err != nil {
 		return nil, ErrRegistrationProtocol
 	}
-	return ed25519.PublicKey(public), nil
+	keyValue, err := mldsa.NewPublicKey(mldsa.MLDSA65(), public)
+	if err != nil {
+		return nil, ErrRegistrationProtocol
+	}
+	return keyValue, nil
 }
 
 func (r *Registration) verifyResult(p state.Profile, request coordinator.RegisterNodeRequest, result coordinator.RegisterNodeResponse, now time.Time) (RegisteredResult, error) {

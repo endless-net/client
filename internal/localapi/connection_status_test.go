@@ -33,7 +33,7 @@ func TestEndpointExchangeTracksDispatchAndValidatedReceipt(t *testing.T) {
 		Status: "online", Generation: 2, TTL: "1m", Endpoint: "192.0.2.1:1234",
 		Transport: &coordinator.TransportAdvertisement{
 			IntentGeneration: 3,
-			Capabilities:     transport.Capabilities{Version: 1, Engines: []transport.Capability{{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: 1}}},
+			Capabilities:     transport.Capabilities{Version: transport.Version, Engines: []transport.Capability{{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: transport.Version, CryptoSuite: transport.HybridSuite}}},
 			Endpoints: []coordinator.TransportEndpoint{
 				{ProfileID: "wg", ProfileDigest: strings.Repeat("a", 64), Endpoint: "192.0.2.1:1234"},
 				{ProfileID: "wg", ProfileDigest: strings.Repeat("a", 64), Endpoint: "192.0.2.2:1234"},

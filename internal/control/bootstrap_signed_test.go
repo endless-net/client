@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
@@ -99,10 +98,10 @@ func TestBootstrapRenewalDistinguishesOutageFromRejectedTrust(t *testing.T) {
 
 func signedFixture(t *testing.T, origin string, now time.Time, revision uint64) ([]byte, signing.BootstrapRoot) {
 	t.Helper()
-	private := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{83}, 32))
-	public := private.Public().(ed25519.PublicKey)
+	private := fixtureMLDSAKey(t, bytes.Repeat([]byte{83}, 32))
+	public := private.PublicKey().Bytes()
 	digest := sha256.Sum256(public)
-	root := signing.BootstrapRoot{KeyID: "ed25519:" + base64.RawURLEncoding.EncodeToString(digest[:]), PublicKey: public}
+	root := signing.BootstrapRoot{KeyID: "ml-dsa-65:" + base64.RawURLEncoding.EncodeToString(digest[:]), PublicKey: public}
 	metadata := signing.BootstrapMetadata{Origin: origin, Revision: revision, IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Hour), Bundles: fixture(t)}
 	start, end := now.Add(-time.Hour), now.Add(2*time.Hour)
 	for _, bundle := range []*signing.BootstrapTrustBundle{&metadata.Bundles.TrustBundle, &metadata.Bundles.RelayTrustBundle} {
@@ -114,7 +113,7 @@ func signedFixture(t *testing.T, origin string, now time.Time, revision uint64) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := encode(t, signing.SignedBootstrap{Version: 2, Purpose: "bootstrap", RootKeyID: root.KeyID, Metadata: metadata, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(private, message))})
+	raw := encode(t, signing.SignedBootstrap{Version: signing.BootstrapVersion, Purpose: "bootstrap", RootKeyID: root.KeyID, Metadata: metadata, Signature: base64.RawURLEncoding.EncodeToString(fixtureMLDSASign(t, private, message))})
 	return raw, root
 }
 
@@ -202,7 +201,7 @@ func TestSignedBootstrapRootTimeOriginAndSignatureRefusals(t *testing.T) {
 				envelope.Signature = base64.RawURLEncoding.EncodeToString(make([]byte, 64))
 				raw = encode(t, envelope)
 			case "root-id":
-				envelope.RootKeyID = "ed25519:" + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
+				envelope.RootKeyID = "ml-dsa-65:" + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
 				raw = encode(t, envelope)
 			case "root-material":
 				pinned.PublicKey = bytes.Repeat([]byte{99}, 32)

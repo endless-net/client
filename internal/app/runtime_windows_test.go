@@ -5,6 +5,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"net/http"
 	"os"
@@ -18,13 +20,16 @@ import (
 	"errors"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
+	"github.com/endless-net/client/internal/bootstrapkey"
 	"github.com/endless-net/client/internal/control"
+	"github.com/endless-net/client/internal/testwire"
+	signing "github.com/endless-net/signing/api/contract"
 )
 
 func runtimeMetadata(t *testing.T) (*clientv0.BuildIdentity, [32]byte) {
 	t.Helper()
-	// Published Client API0.2.0 descriptor, separately resolved/rebuilt with Buf.
-	raw, err := hex.DecodeString("cf89bccd1774dbb4d720945832be302fe7d15be886892b48d218bc1cabbfebd3")
+	// Published Client API0.25.0 descriptor, independently checked against the module.
+	raw, err := hex.DecodeString("3f390f7b1035cad39a6614942d93f5731d94228b3e183dace7553de5ec1b9e91")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +50,10 @@ func TestWindowsAssemblyDoesNotAcquireStateOrPipeDuringConstruction(t *testing.T
 	}
 	build, digest := runtimeMetadata(t)
 	var logs bytes.Buffer
-	r, err := NewWindows(c, build, digest, &logs)
+	key := testwire.MLDSAKey(bytes.Repeat([]byte{9}, 32)).PublicKey().Bytes()
+	hash := sha256.Sum256(key)
+	roots := map[string]signing.BootstrapRoot{"https://api.endlessnet.ru": {KeyID: signing.KeyIDPrefix + base64.RawURLEncoding.EncodeToString(hash[:]), PublicKey: key}}
+	r, err := newWindows(c, build, digest, &logs, roots)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,9 +79,9 @@ func TestWindowsAssemblyDoesNotAcquireStateOrPipeDuringConstruction(t *testing.T
 	if announcement, err := r.bootstrap.Fetch(t.Context(), c.ControlOrigin); !errors.Is(err, control.ErrBootstrap) || announcement.VerifiedAt(time.Now()) {
 		t.Fatal("actual NewWindows accepted missing independently embedded root", err)
 	}
-	// Exercise the actual composition's embedded-catalog lookup without a live
+	// Exercise the injected catalog lookup without a live
 	// request, private root key, initialized store or SCM operation. Only this
-	// fixture-owned HTTP transport changes; the production catalog stays intact.
+	// fixture-owned catalog/HTTP transport changes; no production key is supplied.
 	observed, ok := r.http.Transport.(*observedHTTP)
 	if !ok {
 		t.Fatal("runtime missing observed public HTTP transport")
@@ -110,4 +118,15 @@ func TestWindowsAssemblyDoesNotAcquireStateOrPipeDuringConstruction(t *testing.T
 		t.Fatal("caller mutated IPC admission")
 	}
 
+}
+
+func TestWindowsRuntimeRequiresIndependentReleaseRoot(t *testing.T) {
+	c, err := ParseWindows(configEnvironment())
+	if err != nil {
+		t.Fatal(err)
+	}
+	build, digest := runtimeMetadata(t)
+	if _, err := NewWindows(c, build, digest, new(bytes.Buffer)); !errors.Is(err, bootstrapkey.ErrKey) {
+		t.Fatal("runtime accepted missing release root", err)
+	}
 }

@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdh"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/dataplane"
@@ -322,13 +323,13 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 	fixture := &connectionBackendFixture{originals: map[uint64][]byte{}, acks: map[uint64]coordinator.UpdateNodeEndpointResponse{}, patches: make(chan uint64, 32)}
 	fixture.now = time.Now
 	now := time.Now().UTC()
-	bundle := func(seed byte) (signing.BootstrapTrustBundle, ed25519.PrivateKey) {
-		key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, 32))
-		pub := key.Public().(ed25519.PublicKey)
+	bundle := func(seed byte) (signing.BootstrapTrustBundle, *mldsa.PrivateKey) {
+		key := testwire.MLDSAKey(bytes.Repeat([]byte{seed}, 32))
+		pub := key.PublicKey().Bytes()
 		hash := sha256.Sum256(pub)
-		id := "ed25519:" + base64.RawURLEncoding.EncodeToString(hash[:])
+		id := "ml-dsa-65:" + base64.RawURLEncoding.EncodeToString(hash[:])
 		before, after := now.Add(-time.Hour), now.Add(24*time.Hour)
-		return signing.BootstrapTrustBundle{Version: 1, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{{KeyID: id, Algorithm: "ed25519", PublicKey: base64.RawURLEncoding.EncodeToString(pub), NotBefore: &before, NotAfter: &after}}}, key
+		return signing.BootstrapTrustBundle{Version: 2, ActiveKeyID: id, Keys: []signing.BootstrapTrustKey{{KeyID: id, Algorithm: "ml-dsa-65", PublicKey: base64.RawURLEncoding.EncodeToString(pub), NotBefore: &before, NotAfter: &after}}}, key
 	}
 	mapBundle, mapKey := bundle(61)
 	relayBundle, relayKey := bundle(63)
@@ -349,7 +350,7 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 		if err != nil {
 			t.Fatal(err)
 		}
-		fixture.login = testwire.DeviceLogin{RelayKey: relayKey, Origin: announcement.Origin, Node: p.Attempt.NodeID, Network: p.Attempt.NetworkID, WireGuard: base64.StdEncoding.EncodeToString(wg.PublicKey().Bytes()), Identity: bytes.Clone(p.Keys.IdentityPrivate[32:]), RelayKeyID: relayBundle.ActiveKeyID, Now: func() time.Time { return fixture.now() }}
+		fixture.login = testwire.DeviceLogin{RelayKey: relayKey, Origin: announcement.Origin, Node: p.Attempt.NodeID, Network: p.Attempt.NetworkID, WireGuard: base64.StdEncoding.EncodeToString(wg.PublicKey().Bytes()), Identity: bytes.Clone(testwire.MLDSAKey(p.Keys.IdentityPrivate).PublicKey().Bytes()), RelayKeyID: relayBundle.ActiveKeyID, Now: func() time.Time { return fixture.now() }}
 		p.Trust = state.ServerTrust{KeyID: announcement.KeyID, AnnouncementID: announcement.ID, Bundle: announcement.Bundle}
 	})
 	if err := workerIntent(t, fixture.store, state.IntentConnected, now, workerRuntime); err != nil {
@@ -448,7 +449,7 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 				return nil, err
 			}
 			hash := sha256.Sum256(payload)
-			m.MapSignature = &coordinator.MapSignature{Version: 10, Algorithm: "ed25519-network-map-v10", KeyID: mapBundle.ActiveKeyID, IssuedAt: issued, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, payload))}
+			m.MapSignature = &coordinator.MapSignature{Version: 11, Algorithm: "ml-dsa-65-network-map-v11", KeyID: mapBundle.ActiveKeyID, IssuedAt: issued, PayloadHash: hex.EncodeToString(hash[:]), Signature: base64.RawURLEncoding.EncodeToString(testwire.MLDSASignature(mapKey, payload))}
 			event := coordinator.MapStreamEvent{Type: "snapshot", ProtocolVersion: 3, Capabilities: []string{"snapshot", "signed-delta", "checkpoint", "resync", "heartbeat"}, EventID: "map:" + m.MapSignature.PayloadHash, To: m.Revision, Snapshot: &m, ResultSignature: m.MapSignature}
 			if opening {
 				if watch.Cursor != nil {
@@ -460,7 +461,7 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 				if err != nil {
 					return nil, err
 				}
-				proof.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(mapKey, message))
+				proof.Signature = base64.RawURLEncoding.EncodeToString(testwire.MLDSASignature(mapKey, message))
 				event.TimeProof = &proof
 			}
 			return testwire.Frame(testwire.Update(event))
@@ -922,7 +923,7 @@ func TestTerminalSourceFailurePurgesHintsButOldGenerationCannotPurgeNewIntent(t 
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	hint := state.TransportHint{Key: state.TransportHintKey{LocalProfileID: workerProfile, AccountID: p.Attempt.AccountID, NetworkID: p.Attempt.NetworkID, LocalNodeID: p.Attempt.NodeID, PeerNodeID: "peer", LocalPublicKey: base64.StdEncoding.EncodeToString(local.PublicKey().Bytes()), PeerPublicKey: base64.StdEncoding.EncodeToString(peer.PublicKey().Bytes()), ContextDigest: strings.Repeat("1", 64), Engine: "wireguard", ProtocolVersion: "1", TransportProfileID: "profile", ProfileVersion: 1, ProfileDigest: strings.Repeat("2", 64)}, SucceededAt: now, ExpiresAt: now.Add(state.TransportHintTTL), StableSpan: 5 * time.Second, SuccessfulProbes: 3}
+	hint := state.TransportHint{Key: state.TransportHintKey{LocalProfileID: workerProfile, AccountID: p.Attempt.AccountID, NetworkID: p.Attempt.NetworkID, LocalNodeID: p.Attempt.NodeID, PeerNodeID: "peer", LocalPublicKey: base64.StdEncoding.EncodeToString(local.PublicKey().Bytes()), PeerPublicKey: base64.StdEncoding.EncodeToString(peer.PublicKey().Bytes()), ContextDigest: strings.Repeat("1", 64), Engine: "wireguard", ProtocolVersion: "1", TransportProfileID: "profile", ProfileVersion: transport.Version, ProfileDigest: strings.Repeat("2", 64)}, SucceededAt: now, ExpiresAt: now.Add(state.TransportHintTTL), StableSpan: 5 * time.Second, SuccessfulProbes: 3}
 	if err := f.store.Update(t.Context(), value.Revision, func(next *state.State) error { return next.RecordTransportSuccess(hint, now) }); err != nil {
 		t.Fatal(err)
 	}

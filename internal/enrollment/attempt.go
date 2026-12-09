@@ -12,10 +12,11 @@ import (
 )
 
 const (
-	LoginTTL    = 600 * time.Second
-	ApprovalTTL = 600 * time.Second
-	RecoveryTTL = 120 * time.Second
-	AttemptTTL  = 1320 * time.Second
+	LoginTTL      = 600 * time.Second
+	ApprovalTTL   = 600 * time.Second
+	RecoveryTTL   = 120 * time.Second
+	AttemptTTL    = 1320 * time.Second
+	MaxServerLead = 10 * time.Second
 )
 
 var (

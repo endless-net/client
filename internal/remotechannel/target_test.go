@@ -3,8 +3,7 @@ package remotechannel
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
+	"crypto/mldsa"
 	"crypto/tls"
 	"crypto/x509"
 	"io"
@@ -140,7 +139,7 @@ func newTargetFixture(t *testing.T, protocol wire.RemoteAccessProtocol) *targetF
 	f := &targetFixture{socket: newMemorySocket(), physical: newMemorySocket()}
 	f.frames = &memoryFrames{done: f.physical.done, in: make(chan *peer.ExchangeRemoteAccessRequest, 3), out: make(chan *peer.ExchangeRemoteAccessResponse, 3)}
 	f.binding = &wire.RemoteAccessChannelBinding{SessionId: "59002026-4102-42d2-b28b-33456217630b", StreamId: "df0862c7-e740-4563-8782-03c24b710000",
-		PeerNodeId: "source", PeerIdentityPublicKey: bytes.Repeat([]byte{8}, 32), ChannelBinding: bytes.Repeat([]byte{9}, 32)}
+		PeerNodeId: "source", PeerIdentityPublicKey: bytes.Repeat([]byte{8}, mldsa.MLDSA65PublicKeySize), ChannelBinding: bytes.Repeat([]byte{9}, 32)}
 	port := uint32(2222)
 	if protocol == wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP {
 		port = 3389
@@ -463,12 +462,12 @@ func TestRemoteChannelWindowCannotRevive(t *testing.T) {
 }
 
 func TestRemoteRegistrationTLSProof(t *testing.T) {
-	_, key, err := ed25519.GenerateKey(rand.Reader)
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	cfg, err := registrationTLS(key, true, now)
+	cfg, err := registrationTLS(key.Bytes(), true, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -478,7 +477,7 @@ func TestRemoteRegistrationTLSProof(t *testing.T) {
 	}
 	cs := tls.ConnectionState{Version: tls.VersionTLS13, NegotiatedProtocol: "h2", ServerName: peerName, PeerCertificates: []*x509.Certificate{cert}}
 	for _, server := range []bool{true, false} {
-		if proof, err := registrationKey(cs, now, server); err != nil || !bytes.Equal(proof, key.Public().(ed25519.PublicKey)) {
+		if proof, err := registrationKey(cs, now, server); err != nil || !bytes.Equal(proof, key.PublicKey().Bytes()) {
 			t.Fatal("valid registration proof rejected")
 		}
 	}

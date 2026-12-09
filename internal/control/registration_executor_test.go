@@ -390,6 +390,8 @@ func TestRegistrationWireRejectionPreservesEarlierUnknownOutcome(t *testing.T) {
 func (f *registrationFixture) useJoinKey(t *testing.T) {
 	t.Helper()
 	const key = "fixture-join-key"
+	f.p.RemoteInFlight, f.p.InFlightAt = false, time.Time{}
+	f.p.Secrets.RegistrationRequest = ""
 	f.p.JoinTokenDigest = state.CredentialDigest(key)
 	f.p.Secrets.Access = ""
 	f.p.Secrets.SessionExpiresAt = time.Time{}

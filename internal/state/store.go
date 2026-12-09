@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdh"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
@@ -35,7 +35,7 @@ var (
 type Keys struct{ IdentityPrivate, WireGuardPrivate []byte }
 
 func GenerateKeys() (Keys, error) {
-	_, identity, err := ed25519.GenerateKey(rand.Reader)
+	identity, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		return Keys{}, err
 	}
@@ -43,17 +43,18 @@ func GenerateKeys() (Keys, error) {
 	if err != nil {
 		return Keys{}, err
 	}
-	return Keys{IdentityPrivate: identity, WireGuardPrivate: wg.Bytes()}, nil
+	return Keys{IdentityPrivate: identity.Bytes(), WireGuardPrivate: wg.Bytes()}, nil
 }
 
 func (k Keys) Fingerprint() ([32]byte, error) {
-	if len(k.IdentityPrivate) != ed25519.PrivateKeySize || !bytes.Equal(ed25519.NewKeyFromSeed(k.IdentityPrivate[:ed25519.SeedSize]), k.IdentityPrivate) || len(k.WireGuardPrivate) != 32 || bytes.Equal(k.WireGuardPrivate, make([]byte, 32)) {
+	identity, err := k.IdentitySigningKey()
+	if err != nil || len(k.WireGuardPrivate) != 32 || bytes.Equal(k.WireGuardPrivate, make([]byte, 32)) {
 		return [32]byte{}, ErrCorrupt
 	}
 	if _, err := ecdh.X25519().NewPrivateKey(k.WireGuardPrivate); err != nil {
 		return [32]byte{}, ErrCorrupt
 	}
-	return sha256.Sum256(k.IdentityPrivate[ed25519.SeedSize:]), nil
+	return sha256.Sum256(identity.PublicKey().Bytes()), nil
 }
 
 type RemoteSecrets struct {
@@ -158,7 +159,7 @@ type State struct {
 }
 
 const (
-	CurrentVersion uint32 = 11
+	CurrentVersion uint32 = 14
 	MaxPlainBytes         = 64 << 20
 	MaxCipherBytes        = MaxPlainBytes + (1 << 20)
 )
@@ -362,8 +363,8 @@ func (s *Store) decode(slot Slot) (State, error) {
 	if json.Unmarshal(plain, &header) != nil {
 		return State{}, ErrCorrupt
 	}
-	if header.Version > 0 && header.Version < 10 {
-		return decodePreDeviceKeyState(plain)
+	if header.Version != CurrentVersion {
+		return State{}, ErrUnsupportedFormat
 	}
 	var state State
 	d := json.NewDecoder(bytes.NewReader(plain))
@@ -427,7 +428,7 @@ func (s *Store) save(ctx context.Context, slot Slot, state State) error {
 }
 
 // Initialize is an explicit installation action. Startup performs the direct
-// Upgrade then Load; neither initializes missing or repairs corrupt state.
+// CheckFormat then Load; neither initializes missing or repairs corrupt state.
 func (s *Store) Initialize(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

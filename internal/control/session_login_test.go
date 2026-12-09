@@ -36,11 +36,6 @@ func sessionWorkerFixture(t *testing.T) (*SessionLoginWorker, *nativeFixtureServ
 		p.Secrets.RegistrationID = "f58fd7b4-38e2-48bb-8734-fcf7ff23cd48"
 		p.Secrets.RegistrationRequest = "original-request"
 		p.SessionRefresh = &state.SessionRefresh{RequestID: "13266c15-5293-49d6-b205-e52966fec374", ExpectedSessionID: p.Secrets.SessionID, UserID: p.Secrets.UserID, Renewal: p.Secrets.Renewal, CreatedAt: *clock, Deadline: clock.Add(10 * time.Minute)}
-		var err error
-		p.SessionLogin, err = state.NewSessionLogin(p, sessionLoginRequest, sessionLoginAttempt, strings.Repeat("q", 43), *clock)
-		if err != nil {
-			return err
-		}
 		s.Profiles[loginProfile] = p
 		return nil
 	}); err != nil {
@@ -53,6 +48,11 @@ func sessionWorkerFixture(t *testing.T) (*SessionLoginWorker, *nativeFixtureServ
 	if err := e.store.Update(t.Context(), s.Revision, func(s *state.State) error {
 		p := s.Profiles[loginProfile]
 		p.SessionRefresh.SentAt = *clock
+		var err error
+		p.SessionLogin, err = state.NewSessionLogin(p, sessionLoginRequest, sessionLoginAttempt, strings.Repeat("q", 43), state.SessionLoginUserSession, *clock)
+		if err != nil {
+			return err
+		}
 		s.Profiles[loginProfile] = p
 		return nil
 	}); err != nil {

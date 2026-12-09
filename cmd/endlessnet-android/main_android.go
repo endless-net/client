@@ -74,7 +74,7 @@ func run() error {
 	if e = store.Initialize(ctx); e != nil && !errors.Is(e, state.ErrStale) {
 		return e
 	}
-	if e = store.Upgrade(ctx); e != nil {
+	if e = store.CheckFormat(ctx); e != nil {
 		return e
 	}
 	h := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

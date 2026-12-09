@@ -2,7 +2,7 @@ package connectivity
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"encoding/base64"
 	"maps"
 	"reflect"
@@ -103,7 +103,11 @@ func (v *Verifier) pairUpdate(ctx context.Context, base Map, frame *wire.SignedP
 	if err != nil {
 		return empty, ErrTrust
 	}
-	update, err := api.VerifyPairCandidatesEnvelope(frame, ed25519.PublicKey(public), s.MapSignature.PayloadHash, nonce)
+	publicKey, err := mldsa.NewPublicKey(mldsa.MLDSA65(), public)
+	if err != nil {
+		return empty, ErrTrust
+	}
+	update, err := api.VerifyPairCandidatesEnvelope(frame, publicKey, s.MapSignature.PayloadHash, nonce)
 	if err != nil {
 		return empty, ErrMapEnvelope
 	}

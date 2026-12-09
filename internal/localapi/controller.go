@@ -101,9 +101,7 @@ func validOrigin(origin string) bool {
 
 func clearProfileKeys(s state.State) {
 	for _, profile := range s.Profiles {
-		clear(profile.FileTLSSeed)
-		clear(profile.Keys.IdentityPrivate)
-		clear(profile.Keys.WireGuardPrivate)
+		profile.ClearPrivate()
 	}
 }
 

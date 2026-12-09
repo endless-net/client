@@ -2,7 +2,6 @@ package remotechannel
 
 import (
 	"context"
-	"crypto/ed25519"
 	"errors"
 	"net"
 	"sync"
@@ -35,7 +34,7 @@ func (s SourceSession) Serve(ctx context.Context, raw net.Conn, v SourceView) er
 		return errChannel
 	}
 	m := s.Activated.GetAttempt()
-	p, err := OpenSourcePeer(ctx, raw, ed25519.PrivateKey(s.Profile.Keys.IdentityPrivate), m.GetSessionId(), m.GetStreamId(), m.GetTarget().GetTargetNodeId())
+	p, err := OpenSourcePeer(ctx, raw, s.Profile.Keys.IdentityPrivate, m.GetSessionId(), m.GetStreamId(), m.GetTarget().GetTargetNodeId())
 	if err != nil {
 		return err
 	}

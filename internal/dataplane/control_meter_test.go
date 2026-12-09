@@ -397,7 +397,7 @@ func testRetainedControlMeter(t *testing.T, kernel kernelPreparer) {
 			}
 			plan := a.snapshot.Peers[0].Transport
 			plan.Profiles[0].Profile, plan.Profiles[0].Digest = profile, digest
-			caps := transport.Capabilities{Version: 1, Engines: []transport.Capability{{Engine: engine, ProtocolVersion: profile.ProtocolVersion, ProfileVersion: 1}}}
+			caps := transport.Capabilities{Version: transport.Version, Engines: []transport.Capability{{Engine: engine, ProtocolVersion: profile.ProtocolVersion, ProfileVersion: transport.Version, CryptoSuite: transport.HybridSuite}}}
 			a.snapshot.Node.Transport.Capabilities, plan.PeerAdvertisement.Capabilities = caps, caps
 			a.snapshot.Node.Transport.Endpoints[0].ProfileDigest = digest
 			plan.PeerAdvertisement.Endpoints[0].ProfileDigest = digest

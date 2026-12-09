@@ -28,6 +28,9 @@ type windowsDirectEngine struct {
 }
 
 func prepareWindowsDirect(ctx context.Context, cfg directCipherConfig, channel *assignedCipher, port *packetPort) (directPeerEngine, error) {
+	if cfg.assignment.offer.Profile.CryptoSuite == transport.HybridSuite {
+		return nil, errKernelUnavailable
+	}
 	if cfg.assignment.offer.Profile.Engine != transport.WireGuard || cfg.assignment.plan.LocalProbeIPv4 == "" {
 		return nil, errKernelUnavailable
 	}

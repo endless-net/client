@@ -3,7 +3,6 @@ package connectivity
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 
 	publicv1connect "github.com/endless-net/coordinator/api/publicquery/v1/publicqueryv1connect"
@@ -47,7 +46,7 @@ func CaptureDirectStop(ctx context.Context, p state.Profile, c VerifierConfig, r
 func observeDirectStop(ctx context.Context, p state.Profile, v *Verifier, ch *wire.DirectStopChallenge, readback *state.DirectStopReadback) (*wire.ReportDirectStopRequest, [32]byte, error) {
 	var empty [32]byte
 	if ch == nil || readback == nil || !readback.Matches(p) || v == nil || ch.AccountId != v.account || ch.NetworkId != v.network || ch.NodeId != v.node ||
-		ch.PublicKey != v.public || ch.RegistrationId == "" || ch.RegistrationId != p.Secrets.RegistrationID || len(p.Keys.IdentityPrivate) != ed25519.PrivateKeySize {
+		ch.PublicKey != v.public || ch.RegistrationId == "" || ch.RegistrationId != p.Secrets.RegistrationID {
 		return nil, empty, ErrMap
 	}
 	if err := ctx.Err(); err != nil {
@@ -65,7 +64,15 @@ func observeDirectStop(ctx context.Context, p state.Profile, v *Verifier, ch *wi
 	if err = ctx.Err(); err != nil {
 		return nil, empty, err
 	}
-	return &wire.ReportDirectStopRequest{Observation: obs, IdentitySignature: ed25519.Sign(p.Keys.IdentityPrivate, payload)}, sha256.Sum256(payload), nil
+	key, err := p.Keys.IdentitySigningKey()
+	if err != nil {
+		return nil, empty, ErrMap
+	}
+	signature, err := key.Sign(nil, payload, nil)
+	if err != nil {
+		return nil, empty, ErrProtocol
+	}
+	return &wire.ReportDirectStopRequest{Observation: obs, IdentitySignature: signature}, sha256.Sum256(payload), nil
 }
 
 func (t *Transport) ReportStoppedDirectPaths(parent context.Context, p state.Profile, c VerifierConfig, readback *state.DirectStopReadback) error {

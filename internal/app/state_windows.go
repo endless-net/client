@@ -18,8 +18,8 @@ var ErrProtectedState = errors.New("client protected state unavailable")
 
 // ProtectedState binds the existing Windows backend to Fx. Store is available
 // for constructor wiring, but refuses operations before successful startup and
-// after shutdown begins. Startup performs the explicit format migration before
-// Load; it never calls Initialize, resets state or generates keys.
+// after shutdown begins. Startup checks the current format without conversion.
+// Unsupported data is retained unchanged; startup never initializes over it.
 type ProtectedState struct {
 	logger *slog.Logger
 	store  *state.Store
@@ -81,7 +81,7 @@ func (s *ProtectedState) start(ctx context.Context) error {
 		_ = backend.Close()
 		return ErrProtectedState
 	}
-	if err := startup.Upgrade(ctx); err != nil {
+	if err := startup.CheckFormat(ctx); err != nil {
 		_ = backend.Close()
 		return ErrProtectedState
 	}

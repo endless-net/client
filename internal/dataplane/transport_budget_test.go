@@ -11,70 +11,34 @@ import (
 	"github.com/endless-net/client/internal/connectivity"
 )
 
-func TestKernelPreparationFallbackUsesOneReservationAndCurrentAssignment(t *testing.T) {
-	cleanupFailed := errors.New("kernel cleanup incomplete")
-	for _, tc := range []struct {
-		name        string
-		kernelError error
-		transition  bool
-		revoke      bool
-		wantError   error
-	}{
-		{name: "same profile in Go", kernelError: errKernelUnavailable},
-		{name: "cleanup failure stops preparation", kernelError: cleanupFailed, wantError: cleanupFailed},
-		{name: "unavailable with cleanup failure", kernelError: errors.Join(errKernelUnavailable, cleanupFailed), wantError: cleanupFailed},
-		{name: "source changed during cleanup", kernelError: errKernelUnavailable, transition: true, wantError: ErrNoAuthority},
-		{name: "lease revoked during cleanup", kernelError: errKernelUnavailable, revoke: true, wantError: ErrNoAuthority},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newCandidateFixture(t)
-			plan := f.snapshot.Peers[0].Transport
-			second := plan.PeerAdvertisement.Endpoints[0]
-			second.Endpoint = "192.0.2.21:51820"
-			plan.PeerAdvertisement.Endpoints = append(plan.PeerAdvertisement.Endpoints, second)
-			plan.Profiles[0].PeerEndpoints = append(plan.Profiles[0].PeerEndpoints, second.Endpoint)
-			cursor := f.verified.Cursor()
-			f.clock.advance(time.Millisecond, time.Millisecond)
-			f.refresh(t, &cursor)
-			budget, err := newTransportBudget(1)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var digest string
-			budget.kernel = func(ctx context.Context, cfg directCipherConfig, channel *assignedCipher, port *packetPort) (directPeerEngine, error) {
-				if len(budget.engines) != 1 || cfg.assignment.peerEndpoint != second.Endpoint || cfg.assignment.lease != f.lease || cfg.assignment.peer.ID != "peer" {
-					t.Fatal("incorrect reservation or signed assignment")
-				}
-				digest = cfg.assignment.offer.Digest
-				if tc.revoke {
-					f.lease.Revoke()
-				}
-				if tc.transition {
-					epoch := f.lease.BlockSource()
-					if err := f.lease.EndSourceTransition(epoch); err != nil {
-						t.Fatal(err)
-					}
-				}
-				return nil, tc.kernelError
-			}
-			opened := 0
-			factory := func(uint16) (candidateSocket, error) {
-				opened++
-				return newCandidateSocketFixture(), nil
-			}
-			channel, err := budget.newAssigned(t.Context(), f.verified, f.lease, "peer", "fixture-profile", f.profile.Keys.WireGuardPrivate, 1280, f.clock, func([]byte) error { return nil }, factory, budget.kernel, 0, 1)
-			if tc.wantError == nil {
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer channel.Close()
-				if channel.bind.assignment.peerEndpoint != second.Endpoint || digest == "" || channel.cipher.(*peerCipher).profileDigest != digest || opened != 1 || len(budget.engines) != 1 {
-					t.Fatal("fallback changed the profile or allocation")
-				}
-			} else if !errors.Is(err, tc.wantError) || channel != nil || opened != 0 || len(budget.engines) != 0 {
-				t.Fatalf("unexpected fallback or retained allocation: %v", err)
-			}
-		})
+func TestHybridPreparationSkipsClassicalKernelWithOneReservation(t *testing.T) {
+	f := newCandidateFixture(t)
+	budget, err := newTransportBudget(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	budget.kernel = func(context.Context, directCipherConfig, *assignedCipher, *packetPort) (directPeerEngine, error) {
+		called = true
+		return nil, ErrEngine
+	}
+	opened := 0
+	factory := func(uint16) (candidateSocket, error) { opened++; return newCandidateSocketFixture(), nil }
+	channel, err := budget.newAssigned(t.Context(), f.verified, f.lease, "peer", "fixture-profile", f.profile.Keys.WireGuardPrivate, 1280, f.clock, func([]byte) error { return nil }, factory, budget.kernel, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer channel.Close()
+	engine, ok := channel.cipher.(*peerCipher)
+	if called || !ok || opened != 1 || len(budget.engines) != 1 || engine.profileDigest != f.snapshot.Peers[0].Transport.Profiles[0].Digest {
+		t.Fatal("hybrid profile selected a classical backend or extra allocation")
+	}
+	if channel.establishedCryptoSuite() != "" {
+		t.Fatal("new hybrid engine was reported as established before handshake")
+	}
+	channel.Close()
+	if len(budget.engines) != 0 {
+		t.Fatal("closed hybrid engine retained its reservation")
 	}
 }
 
@@ -325,7 +289,7 @@ func (s *failingCloseSocket) Close() error {
 	return s.err
 }
 
-func TestKernelPartialListenerCleanupBeforeGoFallback(t *testing.T) {
+func TestFailedPreparerCleansPartialListenerWithoutRetry(t *testing.T) {
 	closeFailure := errors.New("listener close failed")
 	for _, closeErr := range []error{nil, closeFailure} {
 		f := newCandidateFixture(t)
@@ -339,33 +303,32 @@ func TestKernelPartialListenerCleanupBeforeGoFallback(t *testing.T) {
 			return nil, errKernelUnavailable
 		}
 		opens := 0
-		listen := func(uint16) (candidateSocket, error) {
-			opens++
-			if opens == 1 {
-				return first, nil
-			}
-			select {
-			case <-first.done:
-			default:
-				t.Error("fallback before previous socket closed")
-			}
-			select {
-			case <-staged.done:
-			default:
-				t.Error("fallback before previous queue closed")
-			}
-			return newCandidateSocketFixture(), nil
+		listen := func(uint16) (candidateSocket, error) { opens++; return first, nil }
+		sample, err := f.clock.Sample()
+		if err != nil {
+			t.Fatal(err)
 		}
-		channel, err := prepareAssignedCipher(t.Context(), f.verified, f.lease, "peer", "fixture-profile", f.profile.Keys.WireGuardPrivate, 1280, f.clock, func([]byte) error { return nil }, listen, preparer, 0, 0)
-		if closeErr != nil {
-			if channel != nil || !errors.Is(err, closeErr) || opens != 1 {
-				t.Fatalf("retried after uncertain cleanup: opens %d, error %v", opens, err)
-			}
-			continue
+		assignment, err := newCandidateAssignment(f.verified, f.lease, "peer", "fixture-profile", sample.Wall)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if err != nil || opens != 2 {
-			t.Fatalf("fallback: opens %d, error %v", opens, err)
+		cfg := directCipherConfig{assignment: assignment, private: f.profile.Keys.WireGuardPrivate, mtu: 1280, clock: f.clock}
+		channel, err := openAssignedEngine(t.Context(), cfg, func([]byte) error { return nil }, listen, preparer)
+		if channel != nil || !errors.Is(err, errKernelUnavailable) || opens != 1 {
+			t.Fatal("failed preparer was retried or retained allocation", err, opens)
 		}
-		channel.Close()
+		if closeErr != nil && !errors.Is(err, closeErr) {
+			t.Fatal("uncertain cleanup was hidden", err)
+		}
+		select {
+		case <-first.done:
+		default:
+			t.Fatal("failed preparer retained socket")
+		}
+		select {
+		case <-staged.done:
+		default:
+			t.Fatal("failed preparer retained packet queue")
+		}
 	}
 }

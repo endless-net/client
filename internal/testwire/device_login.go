@@ -2,7 +2,7 @@ package testwire
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"encoding/base64"
 
@@ -30,9 +30,9 @@ func HasDeviceProof(h http.Header) bool {
 }
 
 type DeviceLogin struct {
-	RelayKey                                     ed25519.PrivateKey
+	RelayKey                                     *mldsa.PrivateKey
 	Origin, Network, Node, WireGuard, RelayKeyID string
-	Identity                                     ed25519.PublicKey
+	Identity                                     []byte
 	Now                                          func() time.Time
 	RelayLifetime                                time.Duration
 }
@@ -104,7 +104,7 @@ func DeviceLoginTransport(f DeviceLogin, next func(*http.Request) (*http.Respons
 		if err != nil {
 			return nil, err
 		}
-		token.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(f.RelayKey, payload))
+		token.Signature = base64.RawURLEncoding.EncodeToString(MLDSASignature(f.RelayKey, payload))
 		raw, err = json.Marshal(token)
 		if err != nil {
 			return nil, err

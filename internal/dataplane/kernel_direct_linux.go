@@ -19,6 +19,10 @@ type linuxDirectEngine struct {
 }
 
 func prepareLinuxDirect(ctx context.Context, cfg directCipherConfig, channel *assignedCipher, port *packetPort) (directPeerEngine, error) {
+	// The native WG/AWG modules do not implement the mandatory hybrid wire.
+	if cfg.assignment.offer.Profile.CryptoSuite == transport.HybridSuite {
+		return nil, errKernelUnavailable
+	}
 	if cfg.assignment.offer.Profile.Engine != transport.WireGuard && cfg.assignment.offer.Profile.Engine != transport.AmneziaWG {
 		return nil, errKernelUnavailable
 	}

@@ -13,7 +13,7 @@ import (
 
 func wireTransportProfile(p clienttransport.Profile) *wire.TransportProfile {
 	response := &wire.TransportProfile{
-		Version: p.Version, Id: p.ID, Revision: p.Revision, Engine: p.Engine, ProtocolVersion: p.ProtocolVersion,
+		Version: p.Version, Id: p.ID, Revision: p.Revision, Engine: p.Engine, ProtocolVersion: p.ProtocolVersion, CryptoSuite: p.CryptoSuite,
 		Prelude: decodeSlice(p.Prelude, func(d clienttransport.Datagram) *wire.TransportDatagram {
 			return &wire.TransportDatagram{
 				DelayMs: uint32(d.DelayMS),
@@ -53,7 +53,7 @@ func EndpointRequest(node string, r coordinator.UpdateNodeEndpointRequest) *wire
 		value.Transport.ProposedProfiles = decodeSlice(a.ProposedProfiles, wireTransportProfile)
 		for _, e := range a.Capabilities.Engines {
 			value.Transport.Capabilities.Engines = append(value.Transport.Capabilities.Engines, &wire.TransportCapability{
-				Engine: e.Engine, ProtocolVersion: e.ProtocolVersion, ProfileVersion: e.ProfileVersion,
+				Engine: e.Engine, ProtocolVersion: e.ProtocolVersion, ProfileVersion: e.ProfileVersion, CryptoSuite: e.CryptoSuite,
 			})
 		}
 		for _, e := range a.Endpoints {

@@ -11,8 +11,8 @@ import (
 )
 
 // Packaging verifies these opaque pins against the resolved immutable SDK.
-const clientAPIRevision = "4314a1a5d2b9d4dde1e25a23b38e2c153d0abd8e"
-const clientContractSHA256 = "a4436fa601c2409bf80505dae6503d4c43d45259ed430eb4b4f77ba9d4134fe5"
+const clientAPIRevision = "6caa38d2495e0927dce7ced54170b8ad78773d74"
+const clientContractSHA256 = "3f390f7b1035cad39a6614942d93f5731d94228b3e183dace7553de5ec1b9e91"
 
 // Set only by the owner build helper from the selected clean commit/tag.
 var version, commit, buildDate string

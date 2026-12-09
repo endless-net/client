@@ -49,6 +49,16 @@ func (c RelayConfig) Validate() error {
 type relaySocket interface {
 	net.Conn
 	ConnectionState() tls.ConnectionState
+	deviceProofExporter() ([]byte, error)
+}
+
+// Only the native TLS adapter derives the exporter used by device proofs.
+// Unit sockets implement this boundary without opening a TLS connection.
+type relayTLSSocket struct{ *tls.Conn }
+
+func (s relayTLSSocket) deviceProofExporter() ([]byte, error) {
+	state := s.ConnectionState()
+	return state.ExportKeyingMaterial(relay.DeviceProofExporterLabel, nil, 32)
 }
 
 type relayGrant interface {
@@ -176,7 +186,7 @@ func newRelayTransport(parent context.Context, snapshot coordinator.NetworkMapSn
 			_ = connection.Close()
 			return nil, ErrRelay
 		}
-		return secure, nil
+		return relayTLSSocket{secure}, nil
 	}
 	context.AfterFunc(lifetime, func() { t.Close() })
 	return t, nil
@@ -297,8 +307,8 @@ func (t *RelayTransport) Open(parent context.Context) (result error) {
 	t.socket = socket
 	t.decoder = relay.NewDecoder(socket)
 	t.mu.Unlock()
-	exporter, err := state.ExportKeyingMaterial(relay.DeviceProofExporterLabel, nil, 32)
-	if err != nil {
+	exporter, err := socket.deviceProofExporter()
+	if err != nil || len(exporter) != 32 {
 		t.closeWithReason("tls_exporter")
 		return ErrRelay
 	}

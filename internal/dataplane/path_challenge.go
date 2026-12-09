@@ -295,5 +295,5 @@ func replyControl(value transport.Control, kind string) transport.Control {
 }
 
 func (a candidateAssignment) control(kind string, revision uint64, candidateID string, nonce []byte) transport.Control {
-	return transport.Control{Version: transport.Version, Kind: kind, AccountID: a.plan.AccountID, NetworkID: a.plan.NetworkID, SourceNodeID: a.plan.LocalNodeID, DestinationNodeID: a.plan.PeerNodeID, SourcePublicKey: a.plan.LocalPublicKey, DestinationPublicKey: a.plan.PeerPublicKey, SourceGeneration: a.plan.LocalIntentGeneration, DestinationGeneration: a.plan.PeerAdvertisement.IntentGeneration, NetworkRevision: revision, ProfileDigest: a.offer.Digest, CandidateID: candidateID, Nonce: nonce}
+	return transport.Control{Version: transport.ControlVersion, Kind: kind, AccountID: a.plan.AccountID, NetworkID: a.plan.NetworkID, SourceNodeID: a.plan.LocalNodeID, DestinationNodeID: a.plan.PeerNodeID, SourcePublicKey: a.plan.LocalPublicKey, DestinationPublicKey: a.plan.PeerPublicKey, SourceGeneration: a.plan.LocalIntentGeneration, DestinationGeneration: a.plan.PeerAdvertisement.IntentGeneration, NetworkRevision: revision, ProfileDigest: a.offer.Digest, CandidateID: candidateID, Nonce: nonce}
 }

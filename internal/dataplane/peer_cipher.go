@@ -147,6 +147,22 @@ type peerCipher struct {
 	closed        bool
 	done          chan struct{}
 	closeOnce     sync.Once
+	session       atomic.Uint32
+}
+
+const hybridSessionBit uint32 = 1 << 8
+
+func (c *peerCipher) establishedCryptoSuite() string {
+	if c == nil {
+		return ""
+	}
+	c.mu.Lock()
+	closed := c.closed
+	c.mu.Unlock()
+	if !closed && c.session.Load() == uint32(wgdevice.PeerSessionEstablished)|hybridSessionBit {
+		return transport.HybridSuite
+	}
+	return ""
 }
 
 func (*peerCipher) String() string   { return "[isolated encrypted peer channel]" }
@@ -228,6 +244,9 @@ func cipherConfiguration(local coordinator.Node, peer coordinator.Peer, private 
 	_, _ = fmt.Fprintf(&output, "private_key=%s\nlisten_port=0\n", hex.EncodeToString(private))
 	output.Write(parameters)
 	_, _ = fmt.Fprintf(&output, "public_key=%s\nreplace_allowed_ips=true\nallowed_ip=%s\npersistent_keepalive_interval=0\n", hex.EncodeToString(public), peer.AllowedIPs[0])
+	if profile.Engine == transport.WireGuard {
+		output.WriteString("hybrid=true\n")
+	}
 	for _, prefix := range resources {
 		fmt.Fprintf(&output, "allowed_ip=%s\n", prefix)
 	}
@@ -259,14 +278,18 @@ var compiledPeerEngines = [...]struct {
 	open       func(*packetPort, *cipherBind, transport.Profile, <-chan struct{}, wgdevice.PeerSessionStateFunc) wireGuardDevice
 }{
 	{
-		capability: transport.Capability{Engine: transport.AmneziaWG, ProtocolVersion: "3.1", ProfileVersion: transport.Version},
-		open: func(port *packetPort, bind *cipherBind, profile transport.Profile, configured <-chan struct{}, _ wgdevice.PeerSessionStateFunc) wireGuardDevice {
+		capability: transport.Capability{Engine: transport.AmneziaWG, ProtocolVersion: "3.1", ProfileVersion: transport.Version, CryptoSuite: transport.HybridSuite},
+		open: func(port *packetPort, bind *cipherBind, profile transport.Profile, configured <-chan struct{}, observe wgdevice.PeerSessionStateFunc) wireGuardDevice {
 			tun := &amneziaPort{packetPort: port, configured: configured, expectedOffset: awgdevice.MessageTransportHeaderSize + int(profile.AWG.Padding[3])}
-			return awgdevice.NewDevice(tun, bind, awgdevice.NewLogger(awgdevice.LogLevelSilent, ""))
+			d := awgdevice.NewDevice(tun, bind, awgdevice.NewLogger(awgdevice.LogLevelSilent, ""), awgdevice.WithHybridHandshake())
+			d.SetSessionStateFunc(func(key awgdevice.NoisePublicKey, state awgdevice.PeerSessionState, hybrid bool) {
+				observe(wgdevice.NoisePublicKey(key), wgdevice.PeerSessionState(state), hybrid)
+			})
+			return d
 		},
 	},
 	{
-		capability: transport.Capability{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: transport.Version},
+		capability: transport.Capability{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: transport.Version, CryptoSuite: transport.HybridSuite},
 		open: func(port *packetPort, bind *cipherBind, _ transport.Profile, _ <-chan struct{}, observe wgdevice.PeerSessionStateFunc) wireGuardDevice {
 			d := wgdevice.NewDevice(wireGuardPort{port}, &wireGuardBind{Bind: bind}, wgdevice.NewLogger(wgdevice.LogLevelSilent, ""))
 			// Upstream does not replay state. Install the observer before IpcSet/Up.
@@ -292,10 +315,23 @@ func buildPeerCipher(ctx context.Context, local coordinator.Node, peer coordinat
 	guarded := &cipherBind{Bind: bind}
 	var device wireGuardDevice
 	configured := make(chan struct{})
-	want := transport.Capability{Engine: profile.Engine, ProtocolVersion: profile.ProtocolVersion, ProfileVersion: profile.Version}
+	want := transport.Capability{Engine: profile.Engine, ProtocolVersion: profile.ProtocolVersion, ProfileVersion: profile.Version, CryptoSuite: profile.CryptoSuite}
+	var current atomic.Pointer[peerCipher]
+	report := func(key wgdevice.NoisePublicKey, state wgdevice.PeerSessionState, hybrid bool) {
+		status := uint32(state)
+		if hybrid && state == wgdevice.PeerSessionEstablished {
+			status |= hybridSessionBit
+		}
+		if cipher := current.Load(); cipher != nil {
+			cipher.session.Store(status)
+		}
+		if observe != nil {
+			observe(key, state, hybrid)
+		}
+	}
 	for _, engine := range compiledPeerEngines {
 		if engine.capability == want {
-			device = engine.open(port, guarded, profile, configured, observe)
+			device = engine.open(port, guarded, profile, configured, report)
 			break
 		}
 	}
@@ -303,6 +339,7 @@ func buildPeerCipher(ctx context.Context, local coordinator.Node, peer coordinat
 		return nil, ErrConfiguration
 	}
 	cipher := &peerCipher{device: device, bind: guarded, port: port, profileDigest: digest, peer: peer, done: make(chan struct{})}
+	current.Store(cipher)
 	if device.IpcSetOperation(bytes.NewReader(raw)) != nil || ctx.Err() != nil {
 		cipher.Close()
 		return nil, ErrEngine
@@ -364,7 +401,7 @@ func wireGuardHandshakePacket(raw []byte) bool {
 		return false
 	}
 	kind := binary.LittleEndian.Uint32(raw[:4])
-	return kind == wgdevice.MessageInitiationType && len(raw) == wgdevice.MessageInitiationSize || kind == wgdevice.MessageResponseType && len(raw) == wgdevice.MessageResponseSize
+	return kind == wgdevice.MessageInitiationType && len(raw) == wgdevice.MessageHybridInitiationSize || kind == wgdevice.MessageResponseType && len(raw) == wgdevice.MessageHybridResponseSize
 }
 
 func (c *peerCipher) BoundPort() (uint16, error) {

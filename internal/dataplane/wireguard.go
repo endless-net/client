@@ -289,7 +289,7 @@ func configurationWithResets(m coordinator.NetworkMapSnapshot, private []byte, p
 	}
 	for _, p := range m.Peers {
 		pub, _ := base64.StdEncoding.Strict().DecodeString(p.PublicKey)
-		output.WriteString("public_key=" + hex.EncodeToString(pub) + "\nreplace_allowed_ips=true\nallowed_ip=" + p.AllowedIPs[0] + "\n")
+		output.WriteString("public_key=" + hex.EncodeToString(pub) + "\nhybrid=true\nreplace_allowed_ips=true\nallowed_ip=" + p.AllowedIPs[0] + "\n")
 		prefixes := resourceIPs[p.PublicKey]
 		for _, prefix := range prefixes {
 			output.WriteString("allowed_ip=" + prefix + "\n")

@@ -31,6 +31,8 @@ func newApprovalFixture(t *testing.T, assigned bool) approvalFixture {
 	t.Helper()
 	f := newRegistrationFixture(t)
 	f.p.RemoteInFlight = false
+	f.p.InFlightAt = time.Time{}
+	f.p.Secrets.RegistrationRequest = ""
 	target := ApprovalTarget{NetworkName: "Requested network"}
 	if assigned {
 		target.AccountID, target.NetworkID = f.p.Attempt.AccountID, f.p.Attempt.NetworkID
@@ -48,6 +50,7 @@ func newApprovalFixture(t *testing.T, assigned bool) approvalFixture {
 	}
 	f.original, f.request = raw, q
 	f.p.RemoteInFlight = true
+	f.p.InFlightAt = f.now
 	f.p.Secrets.RegistrationRequest = string(raw)
 	v := coordinator.NodeEnrollmentRequest{ID: "opaque-request-1", Status: "pending", AccountID: q.AccountID, NetworkID: q.NetworkID, NetworkName: q.NetworkName, Hostname: q.Hostname, PublicKey: q.PublicKey, IdentityPublicKey: q.IdentityPublicKey, DeviceFingerprint: q.DeviceFingerprint, CreatedAt: f.now, ExpiresAt: f.now.Add(enrollment.ApprovalTTL), ApprovalURL: approvalBase + "?enrollment_request=opaque-request-1"}
 	return approvalFixture{registrationFixture: f, view: v, token: "poll_" + strings.Repeat("p", 43)}
