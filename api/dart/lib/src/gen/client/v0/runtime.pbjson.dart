@@ -267,6 +267,22 @@ final $typed_data.Uint8List connectionPhaseDescriptor = $convert.base64Decode(
     'RUNUSU5HEAISHgoaQ09OTkVDVElPTl9QSEFTRV9DT05ORUNURUQQAxIiCh5DT05ORUNUSU9OX1'
     'BIQVNFX0RJU0NPTk5FQ1RJTkcQBBIgChxDT05ORUNUSU9OX1BIQVNFX0xPQ0FMX1JFQURZEAU=');
 
+@$core.Deprecated('Use sessionLoginPurposeDescriptor instead')
+const SessionLoginPurpose$json = {
+  '1': 'SessionLoginPurpose',
+  '2': [
+    {'1': 'SESSION_LOGIN_PURPOSE_UNSPECIFIED', '2': 0},
+    {'1': 'SESSION_LOGIN_PURPOSE_USER_SESSION', '2': 1},
+    {'1': 'SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY', '2': 2},
+  ],
+};
+
+/// Descriptor for `SessionLoginPurpose`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List sessionLoginPurposeDescriptor = $convert.base64Decode(
+    'ChNTZXNzaW9uTG9naW5QdXJwb3NlEiUKIVNFU1NJT05fTE9HSU5fUFVSUE9TRV9VTlNQRUNJRk'
+    'lFRBAAEiYKIlNFU1NJT05fTE9HSU5fUFVSUE9TRV9VU0VSX1NFU1NJT04QARIrCidTRVNTSU9O'
+    'X0xPR0lOX1BVUlBPU0VfSURFTlRJVFlfUkVDT1ZFUlkQAg==');
+
 @$core.Deprecated('Use sessionLoginPhaseDescriptor instead')
 const SessionLoginPhase$json = {
   '1': 'SessionLoginPhase',
@@ -908,6 +924,14 @@ const SessionLoginAttempt$json = {
       '5': 13,
       '10': 'pollAfterSeconds'
     },
+    {
+      '1': 'purpose',
+      '3': 12,
+      '4': 1,
+      '5': 14,
+      '6': '.client.v0.SessionLoginPurpose',
+      '10': 'purpose'
+    },
   ],
 };
 
@@ -923,7 +947,8 @@ final $typed_data.Uint8List sessionLoginAttemptDescriptor = $convert.base64Decod
     'Jvd3NlckFjdGlvblINYnJvd3NlckFjdGlvbhI4CgtyZXN0cmljdGlvbhgJIAEoCzIWLmNsaWVu'
     'dC52MC5SZXN0cmljdGlvblILcmVzdHJpY3Rpb24SLAoHc2Vzc2lvbhgKIAEoCzISLmNsaWVudC'
     '52MC5TZXNzaW9uUgdzZXNzaW9uEiwKEnBvbGxfYWZ0ZXJfc2Vjb25kcxgLIAEoDVIQcG9sbEFm'
-    'dGVyU2Vjb25kcw==');
+    'dGVyU2Vjb25kcxI4CgdwdXJwb3NlGAwgASgOMh4uY2xpZW50LnYwLlNlc3Npb25Mb2dpblB1cn'
+    'Bvc2VSB3B1cnBvc2U=');
 
 @$core.Deprecated('Use recoveryDescriptor instead')
 const Recovery$json = {

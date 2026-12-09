@@ -3841,11 +3841,13 @@ class StartSessionLoginRequest extends $pb.GeneratedMessage {
     $4.MutationContext? mutation,
     $4.ProfileRef? profile,
     $core.String? requestId,
+    $5.SessionLoginPurpose? purpose,
   }) {
     final result = create();
     if (mutation != null) result.mutation = mutation;
     if (profile != null) result.profile = profile;
     if (requestId != null) result.requestId = requestId;
+    if (purpose != null) result.purpose = purpose;
     return result;
   }
 
@@ -3867,6 +3869,8 @@ class StartSessionLoginRequest extends $pb.GeneratedMessage {
     ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
         subBuilder: $4.ProfileRef.create)
     ..aOS(3, _omitFieldNames ? '' : 'requestId')
+    ..aE<$5.SessionLoginPurpose>(4, _omitFieldNames ? '' : 'purpose',
+        enumValues: $5.SessionLoginPurpose.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3922,6 +3926,18 @@ class StartSessionLoginRequest extends $pb.GeneratedMessage {
   $core.bool hasRequestId() => $_has(2);
   @$pb.TagNumber(3)
   void clearRequestId() => $_clearField(3);
+
+  /// Required. USER_SESSION needs the original registered user. IDENTITY_RECOVERY
+  /// needs an existing protected migration and may lack a confirmed Node; native
+  /// consent alone grants no Node rights and cannot silently replace that user.
+  @$pb.TagNumber(4)
+  $5.SessionLoginPurpose get purpose => $_getN(3);
+  @$pb.TagNumber(4)
+  set purpose($5.SessionLoginPurpose value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasPurpose() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearPurpose() => $_clearField(4);
 }
 
 class StartSessionLoginResponse extends $pb.GeneratedMessage {

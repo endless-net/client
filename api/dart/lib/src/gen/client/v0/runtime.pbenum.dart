@@ -429,8 +429,36 @@ class ConnectionPhase extends $pb.ProtobufEnum {
   const ConnectionPhase._(super.value, super.name);
 }
 
-/// Explicit login of the original registered user. This never creates a Node,
-/// replaces enrollment identity or implies successful Node credential renewal.
+/// The purpose is immutable for a persisted login request. Recovery consent is
+/// temporary authority for an existing protected identity-migration capsule; it
+/// neither registers a Node nor makes its actor the profile's original user.
+class SessionLoginPurpose extends $pb.ProtobufEnum {
+  static const SessionLoginPurpose SESSION_LOGIN_PURPOSE_UNSPECIFIED =
+      SessionLoginPurpose._(
+          0, _omitEnumNames ? '' : 'SESSION_LOGIN_PURPOSE_UNSPECIFIED');
+  static const SessionLoginPurpose SESSION_LOGIN_PURPOSE_USER_SESSION =
+      SessionLoginPurpose._(
+          1, _omitEnumNames ? '' : 'SESSION_LOGIN_PURPOSE_USER_SESSION');
+  static const SessionLoginPurpose SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY =
+      SessionLoginPurpose._(
+          2, _omitEnumNames ? '' : 'SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY');
+
+  static const $core.List<SessionLoginPurpose> values = <SessionLoginPurpose>[
+    SESSION_LOGIN_PURPOSE_UNSPECIFIED,
+    SESSION_LOGIN_PURPOSE_USER_SESSION,
+    SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY,
+  ];
+
+  static final $core.List<SessionLoginPurpose?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static SessionLoginPurpose? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const SessionLoginPurpose._(super.value, super.name);
+}
+
+/// Explicit native login. Neither purpose creates a Node, replaces enrollment
+/// identity, applies a map or implies successful Node credential renewal.
 class SessionLoginPhase extends $pb.ProtobufEnum {
   static const SessionLoginPhase SESSION_LOGIN_PHASE_UNSPECIFIED =
       SessionLoginPhase._(

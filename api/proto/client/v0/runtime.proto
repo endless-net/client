@@ -225,8 +225,17 @@ message Session {
   bool seamless_renewal_supported = 5;
 }
 
-// Explicit login of the original registered user. This never creates a Node,
-// replaces enrollment identity or implies successful Node credential renewal.
+// The purpose is immutable for a persisted login request. Recovery consent is
+// temporary authority for an existing protected identity-migration capsule; it
+// neither registers a Node nor makes its actor the profile's original user.
+enum SessionLoginPurpose {
+  SESSION_LOGIN_PURPOSE_UNSPECIFIED = 0;
+  SESSION_LOGIN_PURPOSE_USER_SESSION = 1;
+  SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY = 2;
+}
+
+// Explicit native login. Neither purpose creates a Node, replaces enrollment
+// identity, applies a map or implies successful Node credential renewal.
 enum SessionLoginPhase {
   SESSION_LOGIN_PHASE_UNSPECIFIED = 0;
   SESSION_LOGIN_PHASE_PREPARING = 1;
@@ -257,11 +266,14 @@ message SessionLoginAttempt {
   // Present only while awaiting current browser confirmation.
   SessionLoginBrowserAction browser_action = 8;
   Restriction restriction = 9;
-  // Only SUCCEEDED, after durable same-user adoption. Not a Node receipt.
+  // Only SUCCEEDED, after durable adoption for the declared purpose. Recovery
+  // exposes no actor ID or bearer and is not the original user's session grant.
   Session session = 10;
   // 1..30 while further polling is possible; 0 terminal/no further polling.
   // UNCERTAIN may remain after deadline with 0; never infer remote failure.
   uint32 poll_after_seconds = 11;
+  // Required known purpose, including retained terminal/uncertain results.
+  SessionLoginPurpose purpose = 12;
 }
 
 message Recovery {

@@ -173,8 +173,10 @@ type ClientServiceClient interface {
 	RemoveProfile(ctx context.Context, in *RemoveProfileRequest, opts ...grpc.CallOption) (*RemoveProfileResponse, error)
 	// UF-17: expiry, warning deadline and renewal availability.
 	GetSession(ctx context.Context, in *GetSessionRequest, opts ...grpc.CallOption) (*GetSessionResponse, error)
-	// Explicit same-user login of a registered profile; never Enroll/Connect.
-	// Persist the request UUID before dispatch. Exact retries keep one attempt.
+	// Explicit native login for user-session reauthentication or recovery of an
+	// existing protected identity migration, including an unresolved enrollment.
+	// Never Enroll/Connect. Persist UUID and purpose before dispatch; an exact
+	// retry keeps one attempt, while a changed purpose conflicts.
 	StartSessionLogin(ctx context.Context, in *StartSessionLoginRequest, opts ...grpc.CallOption) (*StartSessionLoginResponse, error)
 	// Pure owner snapshot: no claim, mutation, remote I/O or worker wake.
 	GetSessionLogin(ctx context.Context, in *GetSessionLoginRequest, opts ...grpc.CallOption) (*GetSessionLoginResponse, error)
@@ -974,8 +976,10 @@ type ClientServiceServer interface {
 	RemoveProfile(context.Context, *RemoveProfileRequest) (*RemoveProfileResponse, error)
 	// UF-17: expiry, warning deadline and renewal availability.
 	GetSession(context.Context, *GetSessionRequest) (*GetSessionResponse, error)
-	// Explicit same-user login of a registered profile; never Enroll/Connect.
-	// Persist the request UUID before dispatch. Exact retries keep one attempt.
+	// Explicit native login for user-session reauthentication or recovery of an
+	// existing protected identity migration, including an unresolved enrollment.
+	// Never Enroll/Connect. Persist UUID and purpose before dispatch; an exact
+	// retry keeps one attempt, while a changed purpose conflicts.
 	StartSessionLogin(context.Context, *StartSessionLoginRequest) (*StartSessionLoginResponse, error)
 	// Pure owner snapshot: no claim, mutation, remote I/O or worker wake.
 	GetSessionLogin(context.Context, *GetSessionLoginRequest) (*GetSessionLoginResponse, error)

@@ -34,11 +34,16 @@ func TestSessionLoginOwnerSurfaceAndCutover(t *testing.T) {
 }
 
 func validSessionLoginStart() *clientv0.StartSessionLoginRequest {
-	return &clientv0.StartSessionLoginRequest{RequestId: sessionLoginRequestID, Mutation: &clientv0.MutationContext{ExpectedInstanceId: "instance-fixture", ExpectedRevision: 7}}
+	return &clientv0.StartSessionLoginRequest{RequestId: sessionLoginRequestID, Purpose: clientv0.SessionLoginPurpose_SESSION_LOGIN_PURPOSE_USER_SESSION, Mutation: &clientv0.MutationContext{ExpectedInstanceId: "instance-fixture", ExpectedRevision: 7}}
 }
 
 func TestSessionLoginStartInputValidation(t *testing.T) {
 	for name, change := range map[string]func(*clientv0.StartSessionLoginRequest){
+		"missing purpose": func(r *clientv0.StartSessionLoginRequest) {
+			r.Purpose = clientv0.SessionLoginPurpose_SESSION_LOGIN_PURPOSE_UNSPECIFIED
+		},
+		"unknown purpose":  func(r *clientv0.StartSessionLoginRequest) { r.Purpose = 99 },
+		"negative purpose": func(r *clientv0.StartSessionLoginRequest) { r.Purpose = -1 },
 		"missing request":  func(r *clientv0.StartSessionLoginRequest) { r.RequestId = "" },
 		"uppercase UUID":   func(r *clientv0.StartSessionLoginRequest) { r.RequestId = strings.ToUpper(sessionLoginRequestID) },
 		"nil UUID":         func(r *clientv0.StartSessionLoginRequest) { r.RequestId = "00000000-0000-0000-0000-000000000000" },
@@ -74,6 +79,11 @@ func TestSessionLoginStartInputValidation(t *testing.T) {
 		if err := clientv0.ValidateStartSessionLoginRequest(request); err != nil {
 			t.Fatal(err)
 		}
+	}
+	request := validSessionLoginStart()
+	request.Purpose = clientv0.SessionLoginPurpose_SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY
+	if err := clientv0.ValidateStartSessionLoginRequest(request); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -130,9 +140,24 @@ func TestSessionLoginLookupValidationAndSharedWire(t *testing.T) {
 		t.Fatal("binary selector semantics changed", err)
 	}
 	start, err := proto.MarshalOptions{Deterministic: true}.Marshal(validSessionLoginStart())
-	const wantStart = "0a140a10696e7374616e63652d6669787475726510071a2436313166623033382d333239632d346465352d383732612d383962636162313732383761"
+	const wantStart = "0a140a10696e7374616e63652d6669787475726510071a2436313166623033382d333239632d346465352d383732612d3839626361623137323837612001"
 	if err != nil || hex.EncodeToString(start) != wantStart {
 		t.Fatalf("shared Go/Dart Start vector changed: %x %v", start, err)
+	}
+}
+
+func TestSessionLoginRecoveryPurposeHasDistinctSharedWire(t *testing.T) {
+	request := validSessionLoginStart()
+	request.Purpose = clientv0.SessionLoginPurpose_SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(request)
+	const want = "0a140a10696e7374616e63652d6669787475726510071a2436313166623033382d333239632d346465352d383732612d3839626361623137323837612002"
+	if err != nil || hex.EncodeToString(raw) != want {
+		t.Fatal("recovery purpose lost in request wire", err)
+	}
+	result := &clientv0.SessionLoginAttempt{Purpose: clientv0.SessionLoginPurpose_SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY}
+	raw, err = proto.Marshal(result)
+	if err != nil || !bytes.Equal(raw, []byte{0x60, 2}) {
+		t.Fatal("recovery purpose lost in public result", err)
 	}
 }
 

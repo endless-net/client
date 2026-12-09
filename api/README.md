@@ -441,3 +441,41 @@ Up может успешно завершить локальную подгот�
 готовность. Down/restart подчиняются прежним ownership/intent/current-state guards.
 Новых RPC, credentials, UI и выбора сети нет. Результат только typed state; runtime
 adoption/installed acceptance выполняются после producer publication и exact pins.
+
+
+## Назначение native login и recovery identity — candidate api/v0.24.0
+
+003/FR-046/SC-020,007/FR-057,CMP-CLIENT-033: StartSessionLoginRequest.purpose
+обязателен. USER_SESSION требует зарегистрированный профиль и original same-user.
+IDENTITY_RECOVERY требует existing protected identity-migration capsule; она может
+содержать legacy awaiting/uncertain enrollment без подтверждённого Node. Текущий
+OS owner начинает отдельный native consent, initial ownership claim запрещён.
+Temporary recovery actor не становится original profile human. Recovery SUCCEEDED
+подтверждает только native consent для восстановления и не назначает Node,
+enrollment receipt, map, traffic/file grant или успешный credential renewal.
+
+Request UUID неизменно связывается с owner/profile/purpose. Changed-purpose retry
+конфликтует; exact retry возвращает прежнюю попытку до stale-CAS rejection и не
+создаёт новые proof/transaction/deadline. SessionLoginAttempt.purpose присутствует
+во всех phases и retained public receipts, включая UNCERTAIN. Unknown/UNSPECIFIED
+purpose не принимается; implicit same-user defaults и старые callers не
+поддерживаются. GetSession/GetSessionLogin остаются read-only snapshots, без
+wake/remote I/O/claim. Public purpose не раскрывает actor ID, private keys,
+original migration data, request bytes, session/renewal bearers или poll proofs.
+
+Только для IDENTITY_RECOVERY при всё ещё pending migration отдельный явный Start
+может заменить known terminal login до прежнего deadline с сохранением прежнего
+результата. Nonterminal/unknown consent не заменяется этим правилом. USER_SESSION
+сохраняет прежние deadline/replay bounds. Автоматический новый UUID и silent reset
+запрещены. Local login budget остаётся10min, server expiry может его сократить.
+
+Новые wire поля: StartSessionLoginRequest.purpose=4, SessionLoginAttempt.purpose=12;
+SessionLoginPurpose: USER_SESSION=1, IDENTITY_RECOVERY=2. Go helper проверяет shape
+и known purpose; eligibility/OS owner/CAS/durability и серверные Node/Network owner
+checks остаются за runtime. Go/Dart shared vectors различают2001/2002 в хвосте
+Start и6002 в public recovery attempt. Это serialization/unit evidence, не
+подтверждение remote human authority или установленной миграции.
+
+Раздел уточняет историческое same-user-only описание candidate api/v0.7.0 выше.
+Новые runtime/consumer pins следуют только после checked immutable API release;
+production, installed Client и ключи этим API не переключаются.

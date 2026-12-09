@@ -1191,6 +1191,7 @@ class SessionLoginAttempt extends $pb.GeneratedMessage {
     $1.Restriction? restriction,
     Session? session,
     $core.int? pollAfterSeconds,
+    SessionLoginPurpose? purpose,
   }) {
     final result = create();
     if (attemptId != null) result.attemptId = attemptId;
@@ -1204,6 +1205,7 @@ class SessionLoginAttempt extends $pb.GeneratedMessage {
     if (restriction != null) result.restriction = restriction;
     if (session != null) result.session = session;
     if (pollAfterSeconds != null) result.pollAfterSeconds = pollAfterSeconds;
+    if (purpose != null) result.purpose = purpose;
     return result;
   }
 
@@ -1239,6 +1241,8 @@ class SessionLoginAttempt extends $pb.GeneratedMessage {
         subBuilder: Session.create)
     ..aI(11, _omitFieldNames ? '' : 'pollAfterSeconds',
         fieldType: $pb.PbFieldType.OU3)
+    ..aE<SessionLoginPurpose>(12, _omitFieldNames ? '' : 'purpose',
+        enumValues: SessionLoginPurpose.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1354,7 +1358,8 @@ class SessionLoginAttempt extends $pb.GeneratedMessage {
   @$pb.TagNumber(9)
   $1.Restriction ensureRestriction() => $_ensure(8);
 
-  /// Only SUCCEEDED, after durable same-user adoption. Not a Node receipt.
+  /// Only SUCCEEDED, after durable adoption for the declared purpose. Recovery
+  /// exposes no actor ID or bearer and is not the original user's session grant.
   @$pb.TagNumber(10)
   Session get session => $_getN(9);
   @$pb.TagNumber(10)
@@ -1376,6 +1381,16 @@ class SessionLoginAttempt extends $pb.GeneratedMessage {
   $core.bool hasPollAfterSeconds() => $_has(10);
   @$pb.TagNumber(11)
   void clearPollAfterSeconds() => $_clearField(11);
+
+  /// Required known purpose, including retained terminal/uncertain results.
+  @$pb.TagNumber(12)
+  SessionLoginPurpose get purpose => $_getN(11);
+  @$pb.TagNumber(12)
+  set purpose(SessionLoginPurpose value) => $_setField(12, value);
+  @$pb.TagNumber(12)
+  $core.bool hasPurpose() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearPurpose() => $_clearField(12);
 }
 
 class Recovery extends $pb.GeneratedMessage {

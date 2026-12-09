@@ -233,5 +233,18 @@
     "repeat": "byte-identical",
     "descriptor_command": "buf build --as-file-descriptor-set -o client.binpb",
     "ci_correction": "Initial API CI rejected default Buf image format for client.binpb; rebuilt as the exact file-descriptor-set required by scripts/check-api-build.sh."
+  },
+  "pqc_identity_recovery": {
+    "status": "unreleased-candidate",
+    "baseline_tag": "api/v0.23.0",
+    "baseline_revision": "6caa38d2495e0927dce7ced54170b8ad78773d74",
+    "target_api_tag": "api/v0.24.0",
+    "runtime_adopted": false,
+    "scope": "explicit immutable USER_SESSION/IDENTITY_RECOVERY login purpose; recovery may lack confirmed Node and grants no Node/original-human authority",
+    "generated_files": 46,
+    "generated_manifest_sha256": "b3a07b7a7f44b8afd576c7af3472b865b18ea3f51d1380d44b64da72b929442d",
+    "descriptor_sha256": "7b6ae1df01f6d651191c611680641da97f912aa273d95ba07b8406d16081c9ee",
+    "generation_environment": "Ubuntu26.04.1 / Go1.27.4 / Buf1.50.0 / pinned local plugins / Dart3.13.5",
+    "descriptor_command": "buf build --as-file-descriptor-set -o client.binpb"
   }
 }

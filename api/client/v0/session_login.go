@@ -25,10 +25,15 @@ func validSessionLoginProfile(profile *ProfileRef) bool {
 }
 
 // ValidateStartSessionLoginRequest checks typed input only. The runtime must
-// separately enforce OS owner, current profile/registration, replay binding,
-// instance/revision CAS, same user and durable dispatch before any side effects.
+// separately enforce OS owner, current purpose-specific eligibility, immutable
+// UUID/purpose replay binding, instance/revision CAS and durable dispatch. User
+// sessions require the original user; recovery requires a protected migration
+// and never grants Node authority or replaces that user by the temporary actor.
 func ValidateStartSessionLoginRequest(request *StartSessionLoginRequest) error {
 	if request == nil || !sessionLoginKnown(request) || !validSessionLoginProfile(request.Profile) || !validSessionLoginUUID(request.RequestId) || request.Mutation == nil || !sessionLoginKnown(request.Mutation) || request.Mutation.ExpectedInstanceId == "" || request.Mutation.ExpectedRevision == 0 {
+		return ErrInvalidSessionLoginInput
+	}
+	if request.Purpose != SessionLoginPurpose_SESSION_LOGIN_PURPOSE_USER_SESSION && request.Purpose != SessionLoginPurpose_SESSION_LOGIN_PURPOSE_IDENTITY_RECOVERY {
 		return ErrInvalidSessionLoginInput
 	}
 	return nil

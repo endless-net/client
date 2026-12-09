@@ -426,8 +426,10 @@ class ClientServiceClient extends $grpc.Client {
     return $createUnaryCall(_$getSession, request, options: options);
   }
 
-  /// Explicit same-user login of a registered profile; never Enroll/Connect.
-  /// Persist the request UUID before dispatch. Exact retries keep one attempt.
+  /// Explicit native login for user-session reauthentication or recovery of an
+  /// existing protected identity migration, including an unresolved enrollment.
+  /// Never Enroll/Connect. Persist UUID and purpose before dispatch; an exact
+  /// retry keeps one attempt, while a changed purpose conflicts.
   $grpc.ResponseFuture<$2.StartSessionLoginResponse> startSessionLogin(
     $2.StartSessionLoginRequest request, {
     $grpc.CallOptions? options,

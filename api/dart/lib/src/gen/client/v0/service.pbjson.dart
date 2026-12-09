@@ -1452,6 +1452,14 @@ const StartSessionLoginRequest$json = {
       '10': 'profile'
     },
     {'1': 'request_id', '3': 3, '4': 1, '5': 9, '10': 'requestId'},
+    {
+      '1': 'purpose',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.client.v0.SessionLoginPurpose',
+      '10': 'purpose'
+    },
   ],
 };
 
@@ -1459,7 +1467,8 @@ const StartSessionLoginRequest$json = {
 final $typed_data.Uint8List startSessionLoginRequestDescriptor = $convert.base64Decode(
     'ChhTdGFydFNlc3Npb25Mb2dpblJlcXVlc3QSNgoIbXV0YXRpb24YASABKAsyGi5jbGllbnQudj'
     'AuTXV0YXRpb25Db250ZXh0UghtdXRhdGlvbhIvCgdwcm9maWxlGAIgASgLMhUuY2xpZW50LnYw'
-    'LlByb2ZpbGVSZWZSB3Byb2ZpbGUSHQoKcmVxdWVzdF9pZBgDIAEoCVIJcmVxdWVzdElk');
+    'LlByb2ZpbGVSZWZSB3Byb2ZpbGUSHQoKcmVxdWVzdF9pZBgDIAEoCVIJcmVxdWVzdElkEjgKB3'
+    'B1cnBvc2UYBCABKA4yHi5jbGllbnQudjAuU2Vzc2lvbkxvZ2luUHVycG9zZVIHcHVycG9zZQ==');
 
 @$core.Deprecated('Use startSessionLoginResponseDescriptor instead')
 const StartSessionLoginResponse$json = {
