@@ -98,6 +98,7 @@ func (p Profile) DeniedJoinReceipt() DeniedJoin {
 }
 
 type Profile struct {
+	FinishedLogins                 map[string]FinishedLogin     `json:",omitempty"`
 	FolderMutations                map[string]FolderMutation    `json:",omitempty"`
 	SharedFiles                    map[string]SharedFileCommand `json:",omitempty"`
 	RemoteViews                    map[string]RemoteView        `json:",omitempty"`
@@ -235,6 +236,9 @@ func (s State) Validate(installation string) error {
 			if p.Trust.KeyID == "" || p.Trust.AnnouncementID != fmt.Sprintf("sha256:%x", digest) {
 				return ErrCorrupt
 			}
+		}
+		if validateFinishedLogins(p, s.OwnerSID) != nil {
+			return ErrCorrupt
 		}
 		for request, d := range p.DeniedJoins {
 			if p.Attempt == nil || d.Attempt.Validate() != nil || request != d.Attempt.RequestID || request == p.Attempt.RequestID || d.Attempt.ProfileID != id || d.Attempt.Owner != s.OwnerSID || d.Attempt.ControlOrigin != p.ControlOrigin || d.Attempt.Phase != enrollment.Denied || d.Attempt.Uncertain || d.KeyDigest == "" || d.Hostname == "" {
@@ -538,6 +542,11 @@ func (s *Store) update(ctx context.Context, expected *uint64, change func(*State
 				if next.DeniedJoins[request] != denial {
 					return ErrCorrupt
 				}
+			}
+			if replaced, err := loginRetryUpdate(p, next); err != nil {
+				return err
+			} else if replaced {
+				continue
 			}
 			if p.CanRetryQuotaDenial() && next.Attempt != nil && next.Attempt.Phase == enrollment.Registering && next.JoinTokenDigest != "" && next.Attempt.RequestID != p.Attempt.RequestID && next.Attempt.AttemptID != p.Attempt.AttemptID && len(next.DeniedJoins) == len(p.DeniedJoins)+1 && next.DeniedJoins[p.Attempt.RequestID] == p.DeniedJoinReceipt() {
 				if !bytes.Equal(p.Keys.IdentityPrivate, next.Keys.IdentityPrivate) || !bytes.Equal(p.Keys.WireGuardPrivate, next.Keys.WireGuardPrivate) || next.Attempt.Uncertain || next.RemoteInFlight || next.Registration != (RegistrationProgress{}) || next.Secrets.RegistrationID == p.Secrets.RegistrationID {

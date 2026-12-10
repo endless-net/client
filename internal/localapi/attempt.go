@@ -77,6 +77,11 @@ func (c *Controller) getObserved(ctx context.Context, p localipc.Principal, req 
 	}
 	id := profileID(req.Profile, s.ActiveProfileID)
 	profile, ok := s.Profiles[id]
+	for request, receipt := range profile.FinishedLogins {
+		if req.GetRequestId() == request || req.GetAttemptId() != "" && req.GetAttemptId() == receipt.Attempt.AttemptID {
+			return &clientv0.GetEnrollmentAttemptResponse{Attempt: c.projectFinishedLogin(&s, id, receipt)}, nil
+		}
+	}
 	if denial, found := profile.DeniedJoins[req.GetRequestId()]; found {
 		return &clientv0.GetEnrollmentAttemptResponse{Attempt: c.projectDeniedJoin(&s, id, denial)}, nil
 	}

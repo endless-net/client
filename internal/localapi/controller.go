@@ -412,9 +412,26 @@ func (c *Controller) begin(ctx context.Context, p localipc.Principal, req *clien
 			s.ActiveProfileID = id
 		}
 		for otherID, other := range s.Profiles {
-			if _, archived := other.DeniedJoins[req.RequestId]; otherID != id && (archived || other.Attempt != nil && other.Attempt.RequestID == req.RequestId) {
+			_, archivedLogin := other.FinishedLogins[req.RequestId]
+			if _, archived := other.DeniedJoins[req.RequestId]; otherID != id && (archived || archivedLogin || other.Attempt != nil && other.Attempt.RequestID == req.RequestId) {
 				return errBindingConflict
 			}
+		}
+		if receipt, found := profile.FinishedLogins[req.RequestId]; found {
+			if target != nil || receipt.Mode != int32(req.Mode) || receipt.Hostname != req.Hostname {
+				return errBindingConflict
+			}
+			result = c.projectFinishedLogin(s, profile.ID, receipt)
+			return errReplay
+		}
+		if target == nil && profile.CanRetryLogin() && profile.Attempt.RequestID != req.RequestId {
+			if profile.FinishedLogins == nil {
+				profile.FinishedLogins = make(map[string]state.FinishedLogin)
+			}
+			profile.FinishedLogins[profile.Attempt.RequestID] = profile.FinishedLoginReceipt()
+			profile.Attempt = nil
+			profile.Secrets = state.RemoteSecrets{}
+			profile.Login = state.LoginProgress{}
 		}
 		if denial, found := profile.DeniedJoins[req.RequestId]; found {
 			if target == nil || denial.KeyDigest != keyDigest || denial.Attempt.AccountID != target.AccountId || denial.Attempt.NetworkID != target.NetworkId || denial.Mode != int32(req.Mode) || denial.Hostname != req.Hostname {
@@ -581,4 +598,8 @@ func (c *Controller) project(s *state.State, p state.Profile, a enrollment.Attem
 		r.Restriction = &clientv0.Restriction{Availability: clientv0.Availability_AVAILABILITY_TEMPORARILY_UNAVAILABLE, ReasonKey: "client.enrollment.outcome_unknown", ActionOwner: clientv0.ActionOwner_ACTION_OWNER_SUPPORT}
 	}
 	return r
+}
+
+func (c *Controller) projectFinishedLogin(s *state.State, id string, receipt state.FinishedLogin) *clientv0.EnrollmentAttempt {
+	return c.project(s, state.Profile{ID: id, Mode: receipt.Mode, Hostname: receipt.Hostname}, receipt.Attempt)
 }
