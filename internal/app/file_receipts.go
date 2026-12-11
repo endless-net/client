@@ -18,6 +18,13 @@ type fileReceiptReporter interface {
 	ReconcileSend(context.Context, state.Profile, state.FileSend) (ipc.FileDeliveryState, error)
 }
 
+const receiptCommitLimit = 32
+
+type reportedReceipt struct {
+	operation string
+	receipt   state.FileReceipt
+}
+
 type fileReceipts struct {
 	store    fileReceiptStore
 	reporter fileReceiptReporter
@@ -91,6 +98,18 @@ func (w *fileReceipts) flush(ctx context.Context) (pending bool) {
 				pending = true
 			}
 		}
+		var retained [receiptCommitLimit]reportedReceipt
+		batch := retained[:0]
+		commit := func() bool {
+			if len(batch) == 0 {
+				return true
+			}
+			stale, err := w.markReported(ctx, s.OwnerSID, id, batch)
+			pending = pending || stale
+			batch = batch[:0]
+			// A failed commit can have reached disk. Reload on the next pass.
+			return err == nil
+		}
 		for op, receipt := range profile.IncomingFiles {
 			if ctx.Err() != nil {
 				return true
@@ -102,21 +121,43 @@ func (w *fileReceipts) flush(ctx context.Context) (pending bool) {
 				pending = true
 				continue
 			}
-			err = w.store.UpdateCurrent(ctx, func(current *state.State) error {
-				p := current.Profiles[id]
-				r, ok := p.IncomingFiles[op]
-				if !ok || r != receipt {
-					return state.ErrStale
-				}
-				r.Reported = true
-				p.IncomingFiles[op] = r
-				current.Profiles[id] = p
-				return nil
-			})
-			if err != nil {
-				pending = true
+			batch = append(batch, reportedReceipt{operation: op, receipt: receipt})
+			if len(batch) == receiptCommitLimit && !commit() {
+				return true
 			}
+		}
+		if !commit() {
+			return true
 		}
 	}
 	return pending
+}
+
+func (w *fileReceipts) markReported(ctx context.Context, owner, profile string, batch []reportedReceipt) (stale bool, err error) {
+	if err = ctx.Err(); err != nil {
+		return false, err
+	}
+	err = w.store.UpdateCurrent(ctx, func(current *state.State) error {
+		p, ok := current.Profiles[profile]
+		if !ok || current.OwnerSID != owner || current.ActiveProfileID != profile {
+			return state.ErrStale
+		}
+		changed := false
+		for _, ack := range batch {
+			receipt, ok := p.IncomingFiles[ack.operation]
+			if !ok || receipt != ack.receipt {
+				stale = true
+				continue
+			}
+			receipt.Reported = true
+			p.IncomingFiles[ack.operation] = receipt
+			changed = true
+		}
+		if !changed {
+			return state.ErrStale
+		}
+		current.Profiles[profile] = p
+		return nil
+	})
+	return stale, err
 }

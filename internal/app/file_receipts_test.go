@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -24,8 +25,9 @@ func (s *receiptMemory) UpdateCurrent(_ context.Context, f func(*state.State) er
 }
 
 type receiptRemote struct {
-	calls []state.FileReceipt
-	lost  bool
+	calls    []state.FileReceipt
+	onReport func()
+	lost     bool
 }
 
 func (c *receiptRemote) ReconcileSend(context.Context, state.Profile, state.FileSend) (ipc.FileDeliveryState, error) {
@@ -52,10 +54,122 @@ func TestSenderRecoversDeliveryWithoutResendingPeerBytes(t *testing.T) {
 
 func (c *receiptRemote) ReportReceipt(_ context.Context, _ state.Profile, r state.FileReceipt) error {
 	c.calls = append(c.calls, r)
+	if c.onReport != nil {
+		c.onReport()
+	}
 	if c.lost {
 		return context.DeadlineExceeded
 	}
 	return nil
+}
+
+type receiptStoreProbe struct {
+	*receiptMemory
+	beforeSave func(*state.State)
+	commits    int
+	uncertain  bool
+}
+
+func (s *receiptStoreProbe) UpdateCurrent(ctx context.Context, f func(*state.State) error) error {
+	if s.beforeSave != nil {
+		s.beforeSave(&s.s)
+	}
+	if err := s.receiptMemory.UpdateCurrent(ctx, f); err != nil {
+		return err
+	}
+	s.commits++
+	if s.uncertain {
+		return state.ErrUncertain
+	}
+	return nil
+}
+
+func receiptBatchFixture(n int) (*receiptStoreProbe, *receiptRemote, *fileReceipts) {
+	p := state.Profile{ID: "local", IncomingFiles: make(map[string]state.FileReceipt, n)}
+	for i := range n {
+		op := strconv.Itoa(i)
+		p.IncomingFiles[op] = state.FileReceipt{Offer: state.FileOffer{Operation: op}, State: state.FileCancelled, CancelCommand: "decision"}
+	}
+	store := &receiptStoreProbe{receiptMemory: &receiptMemory{
+		s: state.State{OwnerSID: "owner", ActiveProfileID: p.ID, Profiles: map[string]state.Profile{p.ID: p}},
+	}}
+	remote := &receiptRemote{}
+	return store, remote, newFileReceipts(store, remote, time.Second)
+}
+
+func TestReceiptWorkerBoundsLocalCommits(t *testing.T) {
+	const n = 100
+	store, remote, worker := receiptBatchFixture(n)
+	remote.onReport = func() {
+		acknowledgedBeforeThisCall := len(remote.calls) - 1
+		if got, want := store.commits, acknowledgedBeforeThisCall/receiptCommitLimit; got != want {
+			t.Fatalf("commit count before remote call %d: got %d, want %d", len(remote.calls), got, want)
+		}
+	}
+	if worker.flush(t.Context()) {
+		t.Fatal("successful commits left pending work")
+	}
+	if worker.flush(t.Context()) {
+		t.Fatal("retry found pending work after successful commits")
+	}
+	if store.commits != 4 || len(remote.calls) != n {
+		t.Fatalf("got %d commits and %d reports", store.commits, len(remote.calls))
+	}
+}
+
+func TestReceiptWorkerKeepsCurrentOwnerAndReceipt(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		change      func(*state.State)
+		wantCommits int
+	}{
+		{name: "owner changed", change: func(s *state.State) { s.OwnerSID = "another" }},
+		{name: "profile changed", change: func(s *state.State) { s.ActiveProfileID = "another" }},
+		{name: "receipt changed", wantCommits: 1, change: func(s *state.State) {
+			receipts := s.Profiles["local"].IncomingFiles
+			stale := receipts["0"]
+			stale.CancelCommand = "new decision"
+			receipts["0"] = stale
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, _, worker := receiptBatchFixture(2)
+			store.beforeSave = tc.change
+			if !worker.flush(t.Context()) {
+				t.Fatal("stale acknowledgement did not request another pass")
+			}
+			receipts := store.s.Profiles["local"].IncomingFiles
+			if store.commits != tc.wantCommits || receipts["0"].Reported || receipts["1"].Reported != (tc.wantCommits == 1) {
+				t.Fatal("acknowledgements did not preserve current scope or state")
+			}
+		})
+	}
+}
+
+func TestReceiptWorkerReloadsAfterUncertainCommit(t *testing.T) {
+	store, remote, worker := receiptBatchFixture(receiptCommitLimit + 1)
+	store.uncertain = true
+	if !worker.flush(t.Context()) || store.commits != 1 || len(remote.calls) != receiptCommitLimit {
+		t.Fatal("worker continued after uncertain commit")
+	}
+	store.uncertain = false
+	if worker.flush(t.Context()) || store.commits != 2 || len(remote.calls) != receiptCommitLimit+1 {
+		t.Fatal("reload replayed a committed receipt or lost an unreported receipt")
+	}
+}
+
+func TestReceiptWorkerStopsOnCancellation(t *testing.T) {
+	store, remote, worker := receiptBatchFixture(2)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	remote.onReport = cancel
+	if !worker.flush(ctx) || store.commits != 0 || len(remote.calls) != 1 {
+		t.Fatal("cancelled flush issued another report or committed its partial batch")
+	}
+	remote.onReport = nil
+	if worker.flush(t.Context()) || store.commits != 1 || len(remote.calls) != 3 {
+		t.Fatal("subsequent flush failed to replay the uncommitted receipt")
+	}
 }
 func TestReceiptWorkerReplaysOnlyUnacknowledgedTerminalDecisions(t *testing.T) {
 	r := state.FileReceipt{Offer: state.FileOffer{Operation: "op"}, State: state.FileCancelled, CancelCommand: "decision"}
