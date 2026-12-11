@@ -32,6 +32,10 @@ func NewFileGrants(client *http.Client, trust Announcements, maxBytes int, now f
 	return &FileGrants{http: b.client, trust: trust, maxBytes: maxBytes, now: b.now}, nil
 }
 
+func (f *FileGrants) options() connect.ClientOption {
+	return connect.WithClientOptions(RPCDiagnostics(f.http), connect.WithReadMaxBytes(f.maxBytes), connect.WithSendMaxBytes(f.maxBytes))
+}
+
 func fileUUID(s string) bool {
 	id, err := uuid.Parse(s)
 	return err == nil && id != uuid.Nil && id.String() == s
@@ -89,7 +93,7 @@ func (f *FileGrants) listFolders(ctx context.Context, p state.Profile, r *ipc.Li
 	}
 	out := new(ipc.ListSharedFolderGrantsResponse)
 	err = withNativeSession(ctx, p, f.trust, f.now, func(ctx context.Context, access string) error {
-		client := rpc.NewFileGrantServiceClient(f.http, p.ControlOrigin, RPCDiagnostics(f.http), connect.WithReadMaxBytes(f.maxBytes), connect.WithSendMaxBytes(f.maxBytes))
+		client := rpc.NewFileGrantServiceClient(f.http, p.ControlOrigin, f.options())
 		page, err := client.ListFileGrants(ctx, bearer(&wire.ListFileGrantsRequest{AccountId: p.Attempt.AccountID, NetworkId: p.Attempt.NetworkID, NodeId: p.Attempt.NodeID, View: view, PageSize: r.PageSize, PageToken: r.PageToken, Lookup: lookup}, access))
 		if err != nil {
 			switch connect.CodeOf(err) {

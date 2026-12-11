@@ -46,10 +46,6 @@ func (f *FileGrants) deviceProof(ctx context.Context, p state.Profile, method st
 	return proof, nil
 }
 
-func (f *FileGrants) options() connect.ClientOption {
-	return connect.WithClientOptions(RPCDiagnostics(f.http), connect.WithReadMaxBytes(f.maxBytes), connect.WithSendMaxBytes(f.maxBytes))
-}
-
 func receiptRequest(p state.Profile, r state.FileReceipt, now time.Time) (*wire.ReportFileOperationRequest, wire.FileOperationState, error) {
 	if !p.FileRecipient(r.Offer, now) {
 		return nil, 0, ErrTargetDenied
