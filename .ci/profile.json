@@ -51,28 +51,6 @@
       "kind": "go",
       "name": "client",
       "module": ".",
-      "package": "./cmd/client",
-      "target": {
-        "os": "darwin",
-        "arch": "amd64"
-      }
-    },
-    {
-      "release": "runtime",
-      "kind": "go",
-      "name": "client",
-      "module": ".",
-      "package": "./cmd/client",
-      "target": {
-        "os": "darwin",
-        "arch": "arm64"
-      }
-    },
-    {
-      "release": "runtime",
-      "kind": "go",
-      "name": "client",
-      "module": ".",
       "package": "./cmd/endlessnet-android",
       "target": {
         "os": "android",
