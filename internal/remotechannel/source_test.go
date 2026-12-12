@@ -100,6 +100,10 @@ func (a *sourceAuthority) Check(ctx context.Context, _ state.Profile, r *wire.Ch
 		now := time.Now()
 		out.Lease = &wire.RemoteAccessLease{Channel: proto.CloneOf(r.Channel), Target: proto.CloneOf(a.snap.Target), SourceNodeId: a.snap.SourceNodeId,
 			TargetServerName: a.snap.TargetServerName, CheckedAt: timestamppb.New(now), ExpiresAt: timestamppb.New(now.Add(10 * time.Second))}
+		if a.snap.Target.TargetPort == 0 {
+			out.Lease.OperatorUserId = "operator"
+			out.Lease.AccessUntil = a.snap.AccessUntil
+		}
 	}
 	return out, nil
 }
@@ -182,6 +186,31 @@ func (f *sourceFixture) login(t *testing.T) {
 	if !freshNonce((<-f.view.out).GetPresenceProbe()) || (<-f.view.out).GetState().GetPhase() != api.RemoteAccessPhase_REMOTE_ACCESS_PHASE_TARGET_LOGIN || !bytes.Equal((<-f.view.out).GetData(), []byte{2}) {
 		t.Fatal("incorrect publish order")
 	}
+}
+
+func TestAssistanceSourceRequiresConsentAndSkipsLogin(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := prepareSourceFixture(t, wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_VIEW, time.Minute, 0)
+		f.auth.snap.Target.TargetPort = 0
+		f.start(t, f.view)
+		synctest.Wait()
+		if (<-f.view.out).GetState().GetPhase() != api.RemoteAccessPhase_REMOTE_ACCESS_PHASE_AWAITING_CONSENT {
+			t.Fatal("no pending consent")
+		}
+		probe := (<-f.view.out).GetPresenceProbe()
+		f.view.in <- &api.OpenRemoteAccessStreamRequest{Frame: &api.OpenRemoteAccessStreamRequest_PresenceReply{PresenceReply: probe}}
+		synctest.Wait()
+		if !freshNonce((<-f.view.out).GetPresenceProbe()) || len(f.view.out) != 0 {
+			t.Fatal("active before consent")
+		}
+		f.wire.in <- &peer.ExchangeRemoteAccessResponse{Frame: &peer.ExchangeRemoteAccessResponse_Ready{Ready: &peer.RemoteAccessAttachment{SessionId: "s", StreamId: "b"}}}
+		synctest.Wait()
+		if (<-f.view.out).GetState().GetPhase() != api.RemoteAccessPhase_REMOTE_ACCESS_PHASE_ACTIVE {
+			t.Fatal("unexpected target login")
+		}
+		f.cancel(ErrOperatorClosed)
+		<-f.done
+	})
 }
 
 func TestRemoteSourceLoginAndTypedStop(t *testing.T) {

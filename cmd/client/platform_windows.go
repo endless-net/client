@@ -11,9 +11,13 @@ import (
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/app"
+	"github.com/endless-net/client/internal/rfb"
 )
 
 func runPlatform(logger *slog.Logger, mode string, digest [32]byte) bool {
+	if mode == "assist-view" || mode == "assist-control" {
+		return rfb.RunConsole(mode == "assist-control") == nil
+	}
 	environment := map[string]string{}
 	if mode == "installed-run" || mode == "installed-init" {
 		var err error

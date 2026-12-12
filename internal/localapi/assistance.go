@@ -122,7 +122,9 @@ func (c *Controller) WatchRemoteAssistance(stream assistanceStream) error {
 }
 
 func serveAssistance(stream assistanceStream, o assistanceOffer, current func() bool, now func() time.Time) error {
-	ctx, cancel := context.WithCancel(stream.Context())
+	ctx, cancel := context.WithTimeout(stream.Context(), o.invite.AccessUntil.AsTime().Sub(now()))
+	unblock := context.AfterFunc(ctx, func() { _ = o.conn.Close() })
+	defer unblock()
 	defer cancel()
 	stop := context.AfterFunc(o.ctx, cancel)
 	defer stop()

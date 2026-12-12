@@ -3,6 +3,7 @@
 package rfb
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -36,6 +37,8 @@ func Serve(ctx context.Context, stream io.ReadWriteCloser, screen Desktop, width
 	}
 	stop := context.AfterFunc(ctx, closeStream)
 	defer stop()
+	var previous []byte
+	defer func() { clear(previous) }()
 	if err := handshake(stream, width, height); err != nil {
 		return err
 	}
@@ -47,7 +50,7 @@ func Serve(ctx context.Context, stream io.ReadWriteCloser, screen Desktop, width
 		if _, err := io.ReadFull(stream, kind[:]); err != nil {
 			return err
 		}
-		if err := message(ctx, stream, screen, width, height, control, kind[0]); err != nil {
+		if err := message(ctx, stream, screen, width, height, control, kind[0], &previous); err != nil {
 			return err
 		}
 	}
@@ -89,7 +92,7 @@ func handshake(rw io.ReadWriter, w, h uint16) error {
 	return err
 }
 
-func message(ctx context.Context, rw io.ReadWriter, d Desktop, w, h uint16, control bool, kind byte) error {
+func message(ctx context.Context, rw io.ReadWriter, d Desktop, w, h uint16, control bool, kind byte, previous *[]byte) error {
 	sizes := [6]int{19, 0, 3, 9, 7, 5}
 	if int(kind) >= len(sizes) || sizes[kind] == 0 {
 		return errProtocol
@@ -120,27 +123,12 @@ func message(ctx context.Context, rw io.ReadWriter, d Desktop, w, h uint16, cont
 		if b[0] > 1 || x >= w || y >= h || dx == 0 || dy == 0 || dx > w-x || dy > h-y {
 			return errProtocol
 		}
-		header := make([]byte, 16)
-		header[3] = 1
-		copy(header[4:12], b[1:9])
-		if _, err := rw.Write(header); err != nil {
-			return err
-		}
-		row := make([]byte, int(dx)*4)
-		for yy := y; yy < y+dy; yy++ {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if err := d.Row(ctx, x, yy, row); err != nil {
-				return err
-			}
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if _, err := rw.Write(row); err != nil {
+		if start, ok := d.(interface{ BeginFrame(context.Context) error }); ok {
+			if err := start.BeginFrame(ctx); err != nil {
 				return err
 			}
 		}
+		return update(ctx, rw, d, w, h, x, y, dx, dy, b[0] == 1, previous)
 	case 4:
 		if b[0] > 1 {
 			return errProtocol
@@ -155,6 +143,91 @@ func message(ctx context.Context, rw io.ReadWriter, d Desktop, w, h uint16, cont
 		}
 		if control {
 			return d.Pointer(ctx, b[0], x, y)
+		}
+	}
+	return nil
+}
+
+// Cache only a complete desktop from this connection. A subregion request
+// invalidates the baseline so a later incremental refresh cannot miss pixels.
+func update(ctx context.Context, out io.Writer, d Desktop, w, h, x, y, dx, dy uint16, incremental bool, previous *[]byte) error {
+	full := dx == w && dy == h
+	compare := full && incremental && *previous != nil
+	if !full {
+		clear(*previous)
+		*previous = nil
+	} else if *previous == nil {
+		*previous = make([]byte, 4*int(w)*int(h))
+	}
+	stride := int(dx) * 4
+	row := make([]byte, stride)
+	defer clear(row)
+	left, top, right, bottom := int(dx), int(dy), 0, 0
+	if full {
+		for j := 0; j < int(h); j++ {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := d.Row(ctx, 0, uint16(j), row); err != nil {
+				return err
+			}
+			prior := (*previous)[j*stride : (j+1)*stride]
+			if compare {
+				if bytes.Equal(row, prior) {
+					continue
+				}
+				top = min(top, j)
+				bottom = j + 1
+				for i := 0; i < left; i++ {
+					if !bytes.Equal(row[4*i:4*i+4], prior[4*i:4*i+4]) {
+						left = i
+						break
+					}
+				}
+				for i := int(dx); i > right; i-- {
+					if !bytes.Equal(row[4*i-4:4*i], prior[4*i-4:4*i]) {
+						right = i
+						break
+					}
+				}
+			}
+			copy(prior, row)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if compare {
+		if bottom == 0 {
+			_, err := out.Write([]byte{0, 0, 0, 0})
+			return err
+		}
+		x, y, dx, dy = uint16(left), uint16(top), uint16(right-left), uint16(bottom-top)
+	}
+	var header [16]byte
+	header[3] = 1
+	for i, v := range []uint16{x, y, dx, dy} {
+		order.PutUint16(header[4+2*i:], v)
+	}
+	if _, err := out.Write(header[:]); err != nil {
+		return err
+	}
+	for yy := y; yy < y+dy; yy++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		pixels := row
+		if full {
+			offset := int(yy)*stride + 4*int(x)
+			pixels = (*previous)[offset : offset+4*int(dx)]
+		} else if err := d.Row(ctx, x, yy, row); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if _, err := out.Write(pixels); err != nil {
+			return err
 		}
 	}
 	return nil

@@ -49,7 +49,7 @@ func TestActualRelayWireGuardControlAndApplicationStaySeparatedFromDirect(t *tes
 	wire := &memoryWireBind{address: a.peer.Endpoint}
 	peerBind := &relayCryptoFixtureBind{cipherFixtureBind: &cipherFixtureBind{memoryWireBind: wire}, emit: func(raw []byte) { inject("peer", raw) }}
 	var other *peerCipher
-	appReceived := make(chan struct{}, 1)
+	appReceived := make(chan []byte, 1)
 	port, err := newPacketPort(t.Context(), 576, f.lease.Permissions, func(raw []byte) error {
 		value, claimed, err := decodeControlPacket(raw, localIP, peerIP)
 		if err != nil {
@@ -67,7 +67,7 @@ func TestActualRelayWireGuardControlAndApplicationStaySeparatedFromDirect(t *tes
 			return other.Queue(reply, true)
 		}
 		select {
-		case appReceived <- struct{}{}:
+		case appReceived <- bytes.Clone(raw):
 		default:
 		}
 		return nil
@@ -156,6 +156,18 @@ func TestActualRelayWireGuardControlAndApplicationStaySeparatedFromDirect(t *tes
 	case <-appReceived:
 	case <-time.After(time.Second):
 		t.Fatal("Relay encrypted app frame not delivered to peer fixture")
+	}
+	frame := assistancePacket(t, localIP.String(), peerIP.String())
+	if err := channel.QueueApplication(frame); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case payload := <-appReceived:
+		if !bytes.Equal(payload, frame) {
+			t.Fatal("Relay RFB update changed")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Relay RFB update lost")
 	}
 	raw, err := controlPacket(localIP, peerIP, request)
 	if err != nil {

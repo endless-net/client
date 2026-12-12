@@ -315,6 +315,18 @@ func TestIsolatedWireGuardAndAWGEncryptSourceFenceAndRejectReplay(t *testing.T) 
 				secondBind.mu.Unlock()
 				t.Fatal("actual engine roundtrip failed", ctx.Err(), "last encrypted sizes", firstSize, secondSize, "opens", firstBind.opens.Load(), secondBind.opens.Load())
 			}
+			frame := assistancePacket(t, "100.64.0.1", "100.64.0.2")
+			if err := first.Queue(frame, false); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case raw := <-received:
+				if !bytes.Equal(raw, frame) {
+					t.Fatal("Direct RFB update changed")
+				}
+			case <-ctx.Done():
+				t.Fatal("Direct RFB update lost")
+			}
 			if err := first.SetEndpoint(ctx, peer.Endpoint); err != nil {
 				t.Fatal(err)
 			}

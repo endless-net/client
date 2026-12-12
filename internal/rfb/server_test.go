@@ -133,3 +133,36 @@ func TestCancelWithBlockedFrame(t *testing.T) {
 		t.Fatal("frame after stop")
 	}
 }
+
+type movingPixel struct {
+	sample
+	frame int
+}
+
+func (s *movingPixel) Row(ctx context.Context, x, y uint16, b []byte) error {
+	if y == 0 {
+		s.frame++
+	}
+	if err := s.sample.Row(ctx, x, y, b); err != nil {
+		return err
+	}
+	if y == 1 && s.frame >= 3 {
+		b[4] = 99
+	}
+	return nil
+}
+func TestIncrementalRaw(t *testing.T) {
+	input := []byte(hello)
+	for _, inc := range []byte{0, 1, 1, 0} {
+		input = append(input, 3, inc, 0, 0, 0, 0, 0, 3, 0, 2)
+	}
+	rw := &memory{Reader: bytes.NewReader(input)}
+	if err := Serve(t.Context(), rw, new(movingPixel), 3, 2, false); !errors.Is(err, io.EOF) {
+		t.Fatal(err)
+	}
+	updates := rw.Bytes()[52:]
+	want := []byte{0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 99, 1, 0, 0}
+	if len(updates) != 40+len(want)+40 || !bytes.Equal(updates[40:40+len(want)], want) {
+		t.Fatalf("bad delta %x", updates)
+	}
+}

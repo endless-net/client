@@ -169,6 +169,60 @@ func newTargetFixture(t *testing.T, protocol wire.RemoteAccessProtocol) *targetF
 	return f
 }
 
+func TestAssistanceTargetWaitsForConsentAndFencesRevocation(t *testing.T) {
+	for _, accept := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			f := newTargetFixture(t, wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_VIEW)
+			f.authority.target.TargetPort = 0
+			deadline := timestamppb.New(time.Now().Add(time.Minute))
+			f.authority.fail = func(n int32, out *wire.CheckRemoteAccessChannelResponse) error {
+				if n >= 3 {
+					return control.ErrTargetDenied
+				}
+				out.Lease.OperatorUserId = "operator"
+				out.Lease.AccessUntil = deadline
+				return nil
+			}
+			f.h.bindTCP = func(port uint16) (connectivity.RemoteTCPPermit, bool) {
+				p := new(targetPermit)
+				p.current.Store(port == connectivity.RemoteCarrierPort)
+				return p, p.current.Load()
+			}
+			decision := make(chan bool, 1)
+			f.h.assist = func(context.Context, string, *wire.RemoteAccessLease) (net.Conn, <-chan bool, error) {
+				return f.socket, decision, nil
+			}
+			done := make(chan error, 1)
+			go func() { done <- f.h.exchange(t.Context(), f.frames) }()
+			synctest.Wait()
+			if len(f.frames.out) != 0 || f.dials.Load() != 0 {
+				t.Fatal("unauthorized channel")
+			}
+			decision <- accept
+			synctest.Wait()
+			if accept {
+				if len(f.frames.out) != 1 || (<-f.frames.out).GetReady() == nil {
+					t.Fatal("missing consent acknowledgement")
+				}
+				f.socket.reads <- []byte("RFB 003.008\n")
+				synctest.Wait()
+				if string((<-f.frames.out).GetData()) != "RFB 003.008\n" {
+					t.Fatal("bad RFB handshake")
+				}
+				time.Sleep(6 * time.Second)
+			}
+			synctest.Wait()
+			if len(done) != 1 || f.dials.Load() != 0 || len(f.frames.out) != 0 {
+				t.Fatal("stream not fenced")
+			}
+			report := <-f.authority.stop
+			if accept && report.Reason != wire.RemoteAccessStopReason_REMOTE_ACCESS_STOP_REASON_ACCESS_REVOKED {
+				t.Fatal("revocation not reported")
+			}
+		})
+	}
+}
+
 func TestRemoteTargetOneSocketAndRevocation(t *testing.T) {
 	for _, p := range []wire.RemoteAccessProtocol{wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_SSH, wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP} {
 		t.Run(p.String(), func(t *testing.T) {

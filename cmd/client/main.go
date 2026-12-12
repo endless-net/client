@@ -28,7 +28,8 @@ func main() {
 	if len(os.Args) == 2 {
 		mode = os.Args[1]
 	}
-	if len(os.Args) > 2 || (len(os.Args) == 2 && mode != "init-state" && mode != "installed-init" && mode != "installed-run" && mode != "validate-config" && (runtime.GOOS != "linux" || mode != "publication-proxy")) {
+	assistance := runtime.GOOS == "windows" && (mode == "assist-view" || mode == "assist-control")
+	if len(os.Args) > 2 || (len(os.Args) == 2 && !assistance && mode != "init-state" && mode != "installed-init" && mode != "installed-run" && mode != "validate-config" && (runtime.GOOS != "linux" || mode != "publication-proxy")) {
 		logger.Error("client command rejected")
 		os.Exit(1)
 	}
