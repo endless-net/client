@@ -991,3 +991,27 @@ func TestWindowsRetainsConfirmedPairFromStreamOnFullMap(t *testing.T) {
 		s.current, s.policy = f.verified, next
 	}
 }
+
+func TestWindowsRefreshReportsFailedStepBeforeCleanup(t *testing.T) {
+	s, _, _, m, _, _, _, _, clock := wiredSessionFixture(t)
+	if err := startSessionFixture(t, s, m); err != nil {
+		t.Fatal(err)
+	}
+	clock.advance(time.Second)
+	next := nextSessionMap(t, s, m, clock, func(v *coordinator.NetworkMapSnapshot) { v.Peers = nil })
+	s.identity = func(uint64) (adapterIdentity, error) { return adapterIdentity{}, nil }
+	reported := false
+	s.config.ReportFailure = func(_ uint64, stage string, err error) {
+		if stage == "map.refresh.plan_filters" && errors.Is(err, ErrAdapterOwnership) && !s.stopped {
+			var failure refreshFailure
+			if !errors.As(err, &failure) {
+				t.Fatal("missing refresh details")
+			}
+			prev, target := failure.MapRevisions()
+			reported = prev == m.Cursor().Revision.Network && target == next.Cursor().Revision.Network
+		}
+	}
+	if err := s.Refresh(t.Context(), next); err == nil || !reported {
+		t.Fatalf("missing original refresh failure before teardown: %v", err)
+	}
+}

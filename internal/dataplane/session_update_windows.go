@@ -29,6 +29,17 @@ func (s *WindowsSession) updateContext(parent context.Context) (context.Context,
 	return ctx, finish, nil
 }
 
+type refreshFailure struct {
+	step             string
+	cause            error
+	previous, target uint64
+}
+
+func (e refreshFailure) Error() string                  { return e.step }
+func (e refreshFailure) Unwrap() error                  { return e.cause }
+func (e refreshFailure) MapRevisions() (uint64, uint64) { return e.previous, e.target }
+func (e refreshFailure) RefreshStep() string            { return e.step }
+
 func (s *WindowsSession) failUpdate(err error) error {
 	s.lease.Revoke()
 	s.cancel()
@@ -257,9 +268,16 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 	} else {
 		s.lease.PauseForApply(m)
 	}
+	previous := s.current.Cursor().Revision.Network
+	steps.Next("context")
 	defer func() {
 		if err != nil {
-			err = s.failUpdate(err)
+			// Capture the original operation before teardown can add cleanup errors.
+			failure := refreshFailure{step: steps.Stage, cause: err, previous: previous, target: m.Cursor().Revision.Network}
+			if report := s.config.ReportFailure; report != nil {
+				report(s.generation, "map.refresh."+steps.Stage, failure)
+			}
+			err = s.failUpdate(failure)
 		}
 	}()
 	ctx, finish, err := s.updateContext(parent)
@@ -293,11 +311,11 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 			return err
 		}
 		if s.dns != nil {
+			steps.Next("compile_dns")
 			snapshot, err := m.Snapshot()
 			if err != nil {
 				return err
 			}
-			steps.Next("compile_dns")
 			routes, err := compileNativeDNS(snapshot, func(end time.Time) bool { return s.lease.GrantDeadlineCurrent(m, end) })
 			if err != nil {
 				return err
@@ -316,7 +334,7 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 			s.dns.authority.Store(&m)
 			s.finishDNS(s.beginDNS(snapshot), m.Restrictions().DeclineDNS, nil)
 		}
-		return s.finishMapRefresh(ctx, m, sourceEpoch)
+		return s.finishMapRefresh(ctx, m, sourceEpoch, steps)
 	}
 	steps.Next("plan_addresses_and_routes")
 	ipPlan, err := PrepareIPPlan(m, s.id, s.tunnel.Record().LUID, s.config.RouteMetric, s.config.MaxPeers)
@@ -324,6 +342,7 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 		return err
 	}
 	if ipPlan.exit {
+		steps.Next("pin_outer")
 		if s.outer == nil {
 			return ErrConfiguration
 		}
@@ -331,15 +350,16 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 			return err
 		}
 	}
+	steps.Next("read_journal")
 	j, err := s.change(ctx, m, func(*state.ResourceJournal) error { return nil })
 	if err != nil {
 		return err
 	}
+	steps.Next("inspect_address")
 	a, desired := ipPlan.Prepared()
 	if len(j.Addresses) != 1 || j.Addresses[0].Prefix != a.Prefix || j.Addresses[0].Phase != state.EffectApplied {
 		return ErrIPConflict
 	}
-	steps.Next("inspect_address")
 	effect, err := s.ip.InspectAddress(ctx, ipPlan, j.Addresses[0])
 	if err != nil {
 		return err
@@ -347,6 +367,7 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 	if !effect.Ready {
 		return ErrIPConflict
 	}
+	steps.Next("record_address")
 	j, err = s.change(ctx, m, func(j *state.ResourceJournal) error { j.Addresses[0] = effect.Record; return nil })
 	if err != nil {
 		return err
@@ -355,6 +376,7 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 	if err := s.ip.Preflight(ctx, ipPlan, *j); err != nil {
 		return err
 	}
+	steps.Next("plan_filters")
 	plan, err := s.retainedPlan(ctx, m, *j, false)
 	if err != nil {
 		return err
@@ -376,6 +398,7 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 	removedResource := false
 	for _, old := range j.Routes {
 		if _, keep := wanted[old.Destination]; keep {
+			steps.Next("inspect_route")
 			if old.Phase != state.EffectApplied {
 				return ErrIPOwnership
 			}
@@ -384,6 +407,7 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 			}
 			continue
 		}
+		steps.Next("journal_removal")
 		removing := old
 		removing.Phase = state.EffectRemoving
 		_, err = s.change(ctx, m, func(j *state.ResourceJournal) error {
@@ -402,6 +426,7 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 		if err := s.ip.RemoveRoute(ctx, ipPlan, removing); err != nil {
 			return err
 		}
+		steps.Next("record_removal")
 		removedResource = removedResource || old.Resource
 		j, err = s.change(ctx, m, func(j *state.ResourceJournal) error {
 			for i, r := range j.Routes {
@@ -427,6 +452,7 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 		if found {
 			continue
 		}
+		steps.Next("journal_addition")
 		j, err = s.change(ctx, m, func(j *state.ResourceJournal) error { j.Routes = append(j.Routes, route); return nil })
 		if err != nil {
 			return err
@@ -436,6 +462,7 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 		if err != nil {
 			return err
 		}
+		steps.Next("record_route")
 		j, err = s.change(ctx, m, func(j *state.ResourceJournal) error {
 			for i, r := range j.Routes {
 				if r.Destination == route.Destination {
@@ -449,28 +476,34 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 			return err
 		}
 	}
+	steps.Next("reload_profile")
 	current, err := s.profile(ctx, m, true)
 	if err != nil {
 		return err
 	}
 	defer clear(current.Keys.WireGuardPrivate)
+	steps.Next("refresh_paths")
 	if err := s.refreshObservedPaths(ctx, m, current.Keys.WireGuardPrivate, false); err != nil {
 		return err
 	}
 	// Keep withdrawn resource guards until the route deletion receipts and
 	// WireGuard replacement are complete. Then release them in this refresh.
 	if removedResource {
+		steps.Next("replan_filters")
 		plan, err = s.retainedPlan(ctx, m, *j, false)
 		if err != nil {
 			return err
 		}
+		steps.Next("install_filters")
 		if err := s.installCurrentFilters(ctx, m, &plan); err != nil {
 			return err
 		}
 	}
+	steps.Next("apply_dns")
 	if err := s.applyDNS(ctx, m); err != nil {
 		return err
 	}
+	steps.Next("activation_fence")
 	if err := s.activationFence(ctx, m); err != nil {
 		return err
 	}
@@ -480,6 +513,7 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 	s.policy = plan
 	if localChange {
 		s.current = m
+		steps.Next("schedule_expiry")
 		if err := s.scheduleGrantExpiry(ctx); err != nil {
 			return err
 		}
@@ -487,11 +521,12 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 		s.lease.PausePackets(false)
 		return nil
 	}
-	return s.finishMapRefresh(ctx, m, sourceEpoch)
+	return s.finishMapRefresh(ctx, m, sourceEpoch, steps)
 }
 
-func (s *WindowsSession) finishMapRefresh(ctx context.Context, m connectivity.Map, sourceEpoch uint64) error {
+func (s *WindowsSession) finishMapRefresh(ctx context.Context, m connectivity.Map, sourceEpoch uint64, steps *diagnostics.Steps) error {
 	s.current = m
+	steps.Next("schedule_expiry")
 	if err := s.scheduleGrantExpiry(ctx); err != nil {
 		return err
 	}
@@ -499,6 +534,7 @@ func (s *WindowsSession) finishMapRefresh(ctx context.Context, m connectivity.Ma
 	if s.supervisor != nil {
 		s.supervisor.Update(m)
 	}
+	steps.Next("resume_source")
 	resumed, err := s.resumeSource(sourceEpoch)
 	if err != nil {
 		return err
@@ -506,9 +542,11 @@ func (s *WindowsSession) finishMapRefresh(ctx context.Context, m connectivity.Ma
 	if !resumed {
 		return nil
 	}
+	steps.Next("verify_lease")
 	if !s.lease.Permissions().NewFlows {
 		return connectivity.ErrExpired
 	}
+	steps.Next("record_applied")
 	return connectivity.RecordAppliedMap(ctx, s.store, s.generation, m)
 }
 

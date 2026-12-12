@@ -55,6 +55,22 @@ func connectionDetails(err error) *clientv0.Failure {
 		f.Code, f.ReasonKey, f.ActionOwner, f.Retryable = clientv0.ErrorCode_ERROR_CODE_PERMISSION_REQUIRED, "client.connection.permission_required", clientv0.ActionOwner_ACTION_OWNER_DEVICE_ADMINISTRATOR, false
 	case connectivity.FailureConflict:
 		f.Code, f.ReasonKey, f.ActionOwner, f.Retryable = clientv0.ErrorCode_ERROR_CODE_RESOURCE_CONFLICT, "client.connection.resource_conflict", clientv0.ActionOwner_ACTION_OWNER_DEVICE_ADMINISTRATOR, false
+	case connectivity.FailureRefreshState:
+		f.Code, f.ReasonKey, f.ActionOwner = clientv0.ErrorCode_ERROR_CODE_APPLY_FAILED, "client.connection.refresh_state", clientv0.ActionOwner_ACTION_OWNER_SUPPORT
+	case connectivity.FailureRefreshAuthorization:
+		f.Code, f.ReasonKey, f.ActionOwner = clientv0.ErrorCode_ERROR_CODE_APPLY_FAILED, "client.connection.refresh_authorization", clientv0.ActionOwner_ACTION_OWNER_SUPPORT
+	case connectivity.FailureRefreshAddress:
+		f.Code, f.ReasonKey, f.ActionOwner = clientv0.ErrorCode_ERROR_CODE_APPLY_FAILED, "client.connection.refresh_address", clientv0.ActionOwner_ACTION_OWNER_SUPPORT
+	case connectivity.FailureRefreshRoutes:
+		f.Code, f.ReasonKey, f.ActionOwner = clientv0.ErrorCode_ERROR_CODE_APPLY_FAILED, "client.connection.refresh_routes", clientv0.ActionOwner_ACTION_OWNER_SUPPORT
+	case connectivity.FailureRefreshFilters:
+		f.Code, f.ReasonKey, f.ActionOwner = clientv0.ErrorCode_ERROR_CODE_APPLY_FAILED, "client.connection.refresh_filters", clientv0.ActionOwner_ACTION_OWNER_SUPPORT
+	case connectivity.FailureRefreshPaths:
+		f.Code, f.ReasonKey, f.ActionOwner = clientv0.ErrorCode_ERROR_CODE_APPLY_FAILED, "client.connection.refresh_paths", clientv0.ActionOwner_ACTION_OWNER_SUPPORT
+	case connectivity.FailureRefreshDNS:
+		f.Code, f.ReasonKey, f.ActionOwner = clientv0.ErrorCode_ERROR_CODE_APPLY_FAILED, "client.connection.refresh_dns", clientv0.ActionOwner_ACTION_OWNER_SUPPORT
+	case connectivity.FailureRefreshContext:
+		f.Code, f.ReasonKey, f.ActionOwner = clientv0.ErrorCode_ERROR_CODE_APPLY_FAILED, "client.connection.refresh_context", clientv0.ActionOwner_ACTION_OWNER_SUPPORT
 	case connectivity.FailureApply:
 		f.Code, f.ReasonKey, f.ActionOwner = clientv0.ErrorCode_ERROR_CODE_APPLY_FAILED, "client.connection.apply_failed", clientv0.ActionOwner_ACTION_OWNER_SUPPORT
 	case connectivity.FailurePath:

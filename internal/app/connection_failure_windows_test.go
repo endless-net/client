@@ -112,3 +112,37 @@ func TestWindowsExpiredPairCandidatesLogsReasonAndTimeBounds(t *testing.T) {
 		}
 	}
 }
+
+type refreshTestError struct{ error }
+
+func (refreshTestError) RefreshStep() string { return "plan_filters" }
+func (e refreshTestError) Unwrap() error     { return e.error }
+func TestRefreshFailurePreservesActionableClassification(t *testing.T) {
+	for _, tc := range []struct {
+		cause error
+		want  connectivity.FailureKind
+	}{
+		{errors.New("private backend detail"), connectivity.FailureRefreshFilters},
+		{dataplane.ErrPolicyPermission, connectivity.FailurePermission},
+	} {
+		got := nativeConnectionFailure(refreshTestError{tc.cause}, connectivity.FailureApply)
+		if connectionOperationError(got) != tc.want {
+			t.Fatalf("unexpected refresh failure: %v", got)
+		}
+	}
+}
+
+func (refreshTestError) MapRevisions() (uint64, uint64) { return 41, 42 }
+
+func TestRefreshFailureLogsRevisionsAndRetainsRecovery(t *testing.T) {
+	signals, _, logs, _ := requestSignals(t)
+	err := refreshTestError{errors.New("synthetic-secret")}
+	if !recoverMapApplication(err) {
+		t.Fatal("stage details disabled recovery")
+	}
+	signals.windowsNetworkFailure(141, "map.refresh.plan_filters", err)
+	var record map[string]any
+	if json.Unmarshal(logs.Bytes(), &record) != nil || record["previous_map_revision"] != float64(41) || record["target_map_revision"] != float64(42) || strings.Contains(logs.String(), "synthetic-secret") {
+		t.Fatal("missing revisions or unsafe diagnostics")
+	}
+}

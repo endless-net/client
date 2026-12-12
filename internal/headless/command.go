@@ -113,6 +113,22 @@ func writeStatus(out io.Writer, s *clientv0.Status) error {
 
 func failureMessage(reason string) string {
 	switch reason {
+	case "client.connection.refresh_state":
+		return "При обновлении карты сети не удалось прочитать или сохранить состояние подключения. Туннель остановлен."
+	case "client.connection.refresh_authorization":
+		return "При обновлении карты сети не удалось подтвердить разрешение на применение карты. Туннель остановлен."
+	case "client.connection.refresh_address":
+		return "При обновлении карты сети не удалось подготовить или проверить IP-адрес туннеля. Туннель остановлен."
+	case "client.connection.refresh_routes":
+		return "При обновлении карты сети не удалось обновить маршруты Windows. Туннель остановлен."
+	case "client.connection.refresh_filters":
+		return "При обновлении карты сети не удалось обновить правила сетевой фильтрации Windows. Туннель остановлен."
+	case "client.connection.refresh_paths":
+		return "При обновлении карты сети не удалось применить пути к другим устройствам. Туннель остановлен."
+	case "client.connection.refresh_dns":
+		return "При обновлении карты сети не удалось применить настройки DNS. Туннель остановлен."
+	case "client.connection.refresh_context":
+		return "При обновлении карты сети не удалось начать применение карты сети. Туннель остановлен."
 	case "client.connection.session_create_failed":
 		return "Служба не смогла создать локальный сеанс туннеля."
 	case "client.connection.session_connect_failed":

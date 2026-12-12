@@ -413,3 +413,21 @@ func TestStatusAndPeersDistinguishAppliedMapFromTarget(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 }
+
+func TestRefreshFailureReasons(t *testing.T) {
+	for kind, reason := range map[connectivity.FailureKind]string{
+		connectivity.FailureRefreshState:         "refresh_state",
+		connectivity.FailureRefreshAuthorization: "refresh_authorization",
+		connectivity.FailureRefreshAddress:       "refresh_address",
+		connectivity.FailureRefreshRoutes:        "refresh_routes",
+		connectivity.FailureRefreshFilters:       "refresh_filters",
+		connectivity.FailureRefreshPaths:         "refresh_paths",
+		connectivity.FailureRefreshDNS:           "refresh_dns",
+		connectivity.FailureRefreshContext:       "refresh_context",
+	} {
+		f := ObservedConnectionFailure(kind)
+		if f == nil || f.ReasonKey != "client.connection."+reason || f.Code != clientv0.ErrorCode_ERROR_CODE_APPLY_FAILED || f.ActionOwner != clientv0.ActionOwner_ACTION_OWNER_SUPPORT {
+			t.Errorf("incorrect classification for %s", reason)
+		}
+	}
+}

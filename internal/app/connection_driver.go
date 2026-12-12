@@ -594,7 +594,7 @@ func recoverMapApplication(err error) bool {
 	if errors.Is(err, connectivity.ErrExpired) {
 		return true
 	}
-	switch nativeConnectionFailure(err, connectivity.FailureApply) {
+	switch nativeFailureKind(err, connectivity.FailureApply) {
 	case connectivity.FailureApply, connectivity.FailureMap, connectivity.FailureConflict, connectivity.FailurePermission, connectivity.FailureDNSAssignment, connectivity.FailureDNSUnsupported, context.DeadlineExceeded:
 		return true
 	}

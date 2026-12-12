@@ -14,6 +14,38 @@ import (
 // nativeConnectionFailure discards raw backend diagnostics. Keep only known
 // actionable classifications, with no arbitrary message or native code payload.
 func nativeConnectionFailure(err error, fallback connectivity.FailureKind) error {
+	kind := nativeFailureKind(err, fallback)
+	if kind != connectivity.FailureApply {
+		return kind
+	}
+	var refresh interface{ RefreshStep() string }
+	if !errors.As(err, &refresh) {
+		return kind
+	}
+	switch refresh.RefreshStep() {
+	case "profile", "persist_cursor", "read_journal", "record_address", "journal_removal", "record_removal", "journal_addition", "record_route", "reload_profile", "record_applied":
+		return connectivity.FailureRefreshState
+	case "confirm_lease", "activation_fence", "schedule_expiry", "resume_source", "verify_lease":
+		return connectivity.FailureRefreshAuthorization
+	case "plan_addresses_and_routes", "inspect_address":
+		return connectivity.FailureRefreshAddress
+	case "pin_outer", "verify_routes", "retire_direct_routes", "inspect_route", "remove_route", "create_route":
+		return connectivity.FailureRefreshRoutes
+	case "plan_filters", "install_filters", "replan_filters":
+		return connectivity.FailureRefreshFilters
+	case "refresh_paths":
+		return connectivity.FailureRefreshPaths
+	case "compile_dns", "apply_dns":
+		return connectivity.FailureRefreshDNS
+	case "context":
+		return connectivity.FailureRefreshContext
+	default:
+		return kind
+	}
+}
+
+// Recovery uses the underlying classification before presentation details.
+func nativeFailureKind(err error, fallback connectivity.FailureKind) error {
 	if err == nil {
 		return nil
 	}

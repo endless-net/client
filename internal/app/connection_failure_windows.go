@@ -45,6 +45,11 @@ func (s *Signals) windowsNetworkFailure(generation uint64, stage string, err err
 	// addresses or identifiers, so the diagnostic records only a bounded class
 	// and a typed Windows code if the backend preserved one.
 	fields := []any{"component", "connection", "generation", generation, "operation", stage, "outcome", "failure", "error_code", class}
+	var revisions interface{ MapRevisions() (uint64, uint64) }
+	if errors.As(err, &revisions) {
+		prev, target := revisions.MapRevisions()
+		fields = append(fields, "previous_map_revision", prev, "target_map_revision", target)
+	}
 	deadline := errors.Is(err, context.DeadlineExceeded)
 	var cleanup interface{ WFPCleanupStep() (string, bool) }
 	if errors.As(err, &cleanup) {

@@ -46,6 +46,14 @@ const (
 	FailureStateWrite
 	_
 	FailurePermissionRevoked
+	FailureRefreshState
+	FailureRefreshAuthorization
+	FailureRefreshAddress
+	FailureRefreshRoutes
+	FailureRefreshFilters
+	FailureRefreshPaths
+	FailureRefreshDNS
+	FailureRefreshContext
 )
 
 func (FailureKind) Error() string { return "connection failure" }
