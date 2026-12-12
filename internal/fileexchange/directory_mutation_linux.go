@@ -15,7 +15,7 @@ import (
 const beneath = unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_XDEV
 
 func changeDirectoryFD(root *os.File, rel string) (*os.File, string, error) {
-	fd, e := unix.Openat2(int(root.Fd()), rel, &unix.OpenHow{Flags: unix.O_DIRECTORY | unix.O_PATH | unix.O_CLOEXEC, Resolve: beneath})
+	fd, e := openExchangeAt(int(root.Fd()), rel, &unix.OpenHow{Flags: unix.O_DIRECTORY | unix.O_PATH | unix.O_CLOEXEC, Resolve: beneath})
 	if e != nil {
 		return nil, "", ErrAccess
 	}
@@ -28,7 +28,7 @@ func changeDirectoryFD(root *os.File, rel string) (*os.File, string, error) {
 	return d, id, nil
 }
 func changeFileID(dir *os.File, name string) (string, error) {
-	fd, e := unix.Openat2(int(dir.Fd()), name, &unix.OpenHow{Flags: unix.O_PATH | unix.O_CLOEXEC, Resolve: beneath})
+	fd, e := openExchangeAt(int(dir.Fd()), name, &unix.OpenHow{Flags: unix.O_PATH | unix.O_CLOEXEC, Resolve: beneath})
 	if e != nil {
 		return "", e
 	}

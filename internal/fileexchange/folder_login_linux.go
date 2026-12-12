@@ -107,7 +107,7 @@ func ServeLoggedInDirectory(socket *os.File) error {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return ErrAccess
 	}
-	fd, err := unix.Openat2(unix.AT_FDCWD, path, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_CLOEXEC | unix.O_DIRECTORY, Resolve: unix.RESOLVE_NO_SYMLINKS})
+	fd, err := openExchangeAt(unix.AT_FDCWD, path, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_CLOEXEC | unix.O_DIRECTORY, Resolve: unix.RESOLVE_NO_SYMLINKS})
 	if err != nil {
 		return ErrAccess
 	}

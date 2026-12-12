@@ -11,7 +11,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"github.com/endless-net/client/internal/localipc"
@@ -25,7 +24,7 @@ func LinuxCandidate(path string) (parent, candidate *os.File, err error) {
 	if os.Geteuid() == 0 || !filepath.IsAbs(path) || filepath.Clean(path) != path || !ValidName(filepath.Base(path)) {
 		return nil, nil, ErrAccess
 	}
-	fd, e := unix.Openat2(unix.AT_FDCWD, filepath.Dir(path), &unix.OpenHow{Flags: unix.O_DIRECTORY | unix.O_RDONLY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_NO_SYMLINKS})
+	fd, e := openExchangeAt(unix.AT_FDCWD, filepath.Dir(path), &unix.OpenHow{Flags: unix.O_DIRECTORY | unix.O_RDONLY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_NO_SYMLINKS})
 	if e != nil {
 		return nil, nil, ErrAccess
 	}
@@ -35,12 +34,12 @@ func LinuxCandidate(path string) (parent, candidate *os.File, err error) {
 		_ = parent.Close()
 		return nil, nil, ErrAccess
 	}
-	tmp, e := unix.Openat(fd, ".", unix.O_TMPFILE|unix.O_RDWR|unix.O_CLOEXEC, 0600)
+	tmp, e := newCandidate(fd)
 	if e != nil {
 		_ = parent.Close()
 		return nil, nil, ErrStorage
 	}
-	return parent, os.NewFile(uintptr(tmp), "unpublished-copy"), nil
+	return parent, tmp, nil
 }
 
 func linuxObjectID(f *os.File) (string, error) {
@@ -71,8 +70,7 @@ func ServeLinuxCandidate(socket, parent, temp *os.File, path string) error {
 		return ErrAccess
 	}
 	return serveLinuxCandidate(socket, parent, temp, path, time.Time{}, func() error {
-		from := "/proc/self/fd/" + strconv.Itoa(int(temp.Fd()))
-		return unix.Linkat(unix.AT_FDCWD, from, int(parent.Fd()), filepath.Base(path), unix.AT_SYMLINK_FOLLOW)
+		return publishCandidate(temp, int(parent.Fd()), filepath.Base(path))
 	})
 }
 
@@ -198,8 +196,8 @@ func linuxDestinationSocket(ctx context.Context, path string, c *net.UnixConn) (
 	}()
 	var dir, file unix.Stat_t
 	flags, err := unix.FcntlInt(tmp.Fd(), unix.F_GETFL, 0)
-	if err != nil || flags&unix.O_TMPFILE != unix.O_TMPFILE || flags&unix.O_ACCMODE != unix.O_RDWR || unix.Fstat(int(parent.Fd()), &dir) != nil || dir.Mode&unix.S_IFMT != unix.S_IFDIR ||
-		unix.Fstat(int(tmp.Fd()), &file) != nil || file.Mode&unix.S_IFMT != unix.S_IFREG || file.Nlink != 0 || file.Size != 0 || file.Uid != cred.Uid || file.Dev != dir.Dev {
+	if err != nil || flags&unix.O_ACCMODE != unix.O_RDWR || unix.Fstat(int(parent.Fd()), &dir) != nil || dir.Mode&unix.S_IFMT != unix.S_IFDIR ||
+		unix.Fstat(int(tmp.Fd()), &file) != nil || file.Mode&unix.S_IFMT != unix.S_IFREG || !candidateLinks(flags, uint64(file.Nlink)) || file.Size != 0 || file.Uid != cred.Uid || file.Dev != dir.Dev {
 		return nil, ErrAccess
 	}
 	pid, err := linuxObjectID(parent)
@@ -241,7 +239,7 @@ func linuxDestinationSocket(ctx context.Context, path string, c *net.UnixConn) (
 }
 
 func checkLinuxLink(dir *os.File, name, candidateID string) error {
-	fd, err := unix.Openat2(int(dir.Fd()), name, &unix.OpenHow{Flags: unix.O_PATH | unix.O_CLOEXEC, Resolve: unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_BENEATH})
+	fd, err := openExchangeAt(int(dir.Fd()), name, &unix.OpenHow{Flags: unix.O_PATH | unix.O_CLOEXEC, Resolve: unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_BENEATH})
 	if err != nil {
 		return ErrStorage
 	}
@@ -258,7 +256,7 @@ func checkLinuxLink(dir *os.File, name, candidateID string) error {
 // before publication. It neither reads bytes nor reopens a grant for data.
 func RecoverLinuxDestination(r state.FileReceipt) (bool, error) {
 	open := func(dir int, name string, flags uint64) (*os.File, error) {
-		fd, err := unix.Openat2(dir, name, &unix.OpenHow{Flags: unix.O_PATH | unix.O_CLOEXEC | flags, Resolve: unix.RESOLVE_NO_SYMLINKS})
+		fd, err := openExchangeAt(dir, name, &unix.OpenHow{Flags: unix.O_PATH | unix.O_CLOEXEC | flags, Resolve: unix.RESOLVE_NO_SYMLINKS})
 		if err != nil {
 			return nil, ErrStorage
 		}

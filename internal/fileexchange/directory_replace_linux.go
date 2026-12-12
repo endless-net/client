@@ -14,7 +14,7 @@ import (
 )
 
 func writableLinuxChild(parent *os.File, name string) (string, error) {
-	fd, e := unix.Openat2(int(parent.Fd()), name, &unix.OpenHow{Flags: unix.O_PATH | unix.O_CLOEXEC, Resolve: beneath})
+	fd, e := openExchangeAt(int(parent.Fd()), name, &unix.OpenHow{Flags: unix.O_PATH | unix.O_CLOEXEC, Resolve: beneath})
 	if e != nil {
 		return "", ErrAccess
 	}
@@ -75,8 +75,7 @@ func exchangeLinuxFile(parent *os.File, name string, temp *os.File, previous str
 	defer func() { _ = stage.Close() }()
 	defer removeEmptyStage(parent, stage, marker)
 	stagefd, pfd := int(stage.Fd()), int(parent.Fd())
-	from := "/proc/self/fd/" + strconv.Itoa(int(temp.Fd()))
-	if unix.Linkat(unix.AT_FDCWD, from, stagefd, "entry", unix.AT_SYMLINK_FOLLOW) != nil {
+	if publishCandidate(temp, stagefd, "entry") != nil {
 		return ErrStorage
 	}
 	discard := func() error {

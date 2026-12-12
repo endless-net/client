@@ -38,7 +38,7 @@ func (a AndroidSelections) Source(ctx context.Context, p localipc.Principal, pat
 	if ctx.Err() != nil || !androidOwner(p) || !a.valid(path, "outbox") {
 		return nil, "", 0, ErrAccess
 	}
-	fd, err := unix.Openat2(unix.AT_FDCWD, path, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NONBLOCK, Resolve: unix.RESOLVE_NO_SYMLINKS})
+	fd, err := openExchangeAt(unix.AT_FDCWD, path, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NONBLOCK, Resolve: unix.RESOLVE_NO_SYMLINKS})
 	if err != nil {
 		return nil, "", 0, ErrAccess
 	}
@@ -78,13 +78,13 @@ func (a AndroidSelections) Destination(ctx context.Context, p localipc.Principal
 	server, c, err := selectionPair()
 	if err != nil {
 		_ = parent.Close()
-		_ = tmp.Close()
+		closeCandidate(tmp)
 		return nil, err
 	}
 	go func() {
 		defer func() { _ = server.Close() }()
 		defer func() { _ = parent.Close() }()
-		defer func() { _ = tmp.Close() }()
+		defer func() { closeCandidate(tmp) }()
 		_ = ServeLinuxCandidate(server, parent, tmp, path)
 	}()
 	return linuxDestinationSocket(ctx, path, c)
@@ -115,7 +115,7 @@ func (a AndroidSelections) openFolder(ctx context.Context, path string) (*Direct
 	if !a.valid(path, "folders") {
 		return nil, ErrAccess
 	}
-	fd, err := unix.Openat2(unix.AT_FDCWD, path, &unix.OpenHow{Flags: unix.O_DIRECTORY | unix.O_RDONLY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_NO_SYMLINKS})
+	fd, err := openExchangeAt(unix.AT_FDCWD, path, &unix.OpenHow{Flags: unix.O_DIRECTORY | unix.O_RDONLY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_NO_SYMLINKS})
 	if err != nil {
 		return nil, ErrAccess
 	}

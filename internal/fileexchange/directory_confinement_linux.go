@@ -1,8 +1,11 @@
+//go:build !android
+
 package fileexchange
 
 import (
 	"os"
 	"runtime"
+	"strconv"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -43,4 +46,23 @@ func withRootRights(root *os.File, extra uint64, fn func() error) error {
 		result <- fn()
 	}()
 	return <-result
+}
+
+func openExchangeAt(dir int, name string, h *unix.OpenHow) (int, error) {
+	return unix.Openat2(dir, name, h)
+}
+
+func newCandidate(parent int) (*os.File, error) {
+	fd, e := unix.Openat(parent, ".", unix.O_TMPFILE|unix.O_RDWR|unix.O_CLOEXEC, 0600)
+	if e != nil {
+		return nil, e
+	}
+	return os.NewFile(uintptr(fd), "unpublished-copy"), nil
+}
+func candidateLinks(flags int, n uint64) bool {
+	return n == 0 && flags&unix.O_TMPFILE == unix.O_TMPFILE
+}
+func closeCandidate(f *os.File) { _ = f.Close() }
+func publishCandidate(f *os.File, parent int, name string) error {
+	return unix.Linkat(unix.AT_FDCWD, "/proc/self/fd/"+strconv.Itoa(int(f.Fd())), parent, name, unix.AT_SYMLINK_FOLLOW)
 }

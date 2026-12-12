@@ -15,7 +15,7 @@ import (
 // The unprivileged helper checks the selected root on each lookup. An O_PATH
 // handle identifies and checks the object before a regular file is opened.
 func reopenLinuxRoot(root *os.File, base string) (*os.File, error) {
-	fd, err := unix.Openat2(unix.AT_FDCWD, base, &unix.OpenHow{Flags: unix.O_DIRECTORY | unix.O_RDONLY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_NO_SYMLINKS})
+	fd, err := openExchangeAt(unix.AT_FDCWD, base, &unix.OpenHow{Flags: unix.O_DIRECTORY | unix.O_RDONLY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_NO_SYMLINKS})
 	if err != nil {
 		return nil, ErrAccess
 	}
@@ -52,7 +52,7 @@ func readLinuxDirectoryPart(ctx context.Context, root *os.File, base, rel string
 	}
 	defer func() { _ = verified.Close() }()
 	how := &unix.OpenHow{Flags: unix.O_PATH | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_XDEV | unix.RESOLVE_NO_SYMLINKS}
-	object, err := unix.Openat2(int(verified.Fd()), rel, how)
+	object, err := openExchangeAt(int(verified.Fd()), rel, how)
 	if err != nil {
 		return ReadPart{}, ErrAccess
 	}
@@ -75,7 +75,7 @@ func readLinuxDirectoryPart(ctx context.Context, root *os.File, base, rel string
 		return ReadPart{}, err
 	}
 	defer func() { _ = again.Close() }()
-	check, err := unix.Openat2(int(again.Fd()), rel, how)
+	check, err := openExchangeAt(int(again.Fd()), rel, how)
 	if err != nil {
 		return ReadPart{}, ErrAccess
 	}

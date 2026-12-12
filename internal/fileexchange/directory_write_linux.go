@@ -9,7 +9,6 @@ import (
 	"net"
 	"os"
 	"path"
-	"strconv"
 	"time"
 
 	"github.com/endless-net/client/internal/state"
@@ -75,7 +74,7 @@ func linuxSharedCandidate(root *os.File, base string, r sharedCandidateRequest) 
 		return nil, nil, nil, e
 	}
 	defer func() { _ = anchor.Close() }()
-	parentfd, e := unix.Openat2(int(anchor.Fd()), path.Dir(r.Path), &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: beneath})
+	parentfd, e := openExchangeAt(int(anchor.Fd()), path.Dir(r.Path), &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: beneath})
 	if e != nil {
 		return nil, nil, nil, ErrAccess
 	}
@@ -101,11 +100,11 @@ func linuxSharedCandidate(root *os.File, base string, r sharedCandidateRequest) 
 		return nil, nil, nil, ErrAccess
 	}
 	e = withRootRights(anchor, unix.LANDLOCK_ACCESS_FS_WRITE_FILE, func() error {
-		fd, e := unix.Openat(parentfd, ".", unix.O_TMPFILE|unix.O_RDWR|unix.O_CLOEXEC, 0600)
+		file, e := newCandidate(parentfd)
 		if e != nil {
 			return errors.Join(ErrStorage, e)
 		}
-		tmp = os.NewFile(uintptr(fd), "unpublished-shared-file")
+		tmp = file
 		return nil
 	})
 	if e != nil {
@@ -136,8 +135,7 @@ func linuxSharedCandidate(root *os.File, base string, r sharedCandidateRequest) 
 			if r.Replace {
 				return exchangeLinuxFile(d, name, tmp, r.Previous.Object, r.Until)
 			}
-			from := "/proc/self/fd/" + strconv.Itoa(int(tmp.Fd()))
-			return unix.Linkat(unix.AT_FDCWD, from, int(d.Fd()), name, unix.AT_SYMLINK_FOLLOW)
+			return publishCandidate(tmp, int(d.Fd()), name)
 		})
 	}
 	return parent, tmp, commit, nil
@@ -164,7 +162,7 @@ func serveSharedCandidate(root *os.File, base string, data []byte, slots chan st
 	}
 	ends, e := unix.Socketpair(unix.AF_UNIX, unix.SOCK_SEQPACKET|unix.SOCK_CLOEXEC, 0)
 	if e != nil {
-		_ = tmp.Close()
+		closeCandidate(tmp)
 		_ = parent.Close()
 		<-slots
 		return nil, ErrStorage
@@ -174,13 +172,13 @@ func serveSharedCandidate(root *os.File, base string, data []byte, slots chan st
 	if !ok {
 		_ = socket.Close()
 		_ = unix.Close(ends[1])
-		_ = tmp.Close()
+		closeCandidate(tmp)
 		_ = parent.Close()
 		<-slots
 		return nil, ErrAccess
 	}
 	go func() {
-		defer func() { _ = tmp.Close(); _ = parent.Close(); _ = socket.Close(); <-slots }()
+		defer func() { closeCandidate(tmp); _ = parent.Close(); _ = socket.Close(); <-slots }()
 		defer writes.remove(r.Operation, gate)
 		_ = serveLinuxCandidate(socket, parent, tmp, r.Path, r.Until, func() error { return gate.apply(commit) })
 	}()

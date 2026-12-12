@@ -60,14 +60,14 @@ func listLinuxDirectory(ctx context.Context, root *os.File, path, rel, after str
 	defer func() { _ = reopened.Close() }()
 	fd := int(reopened.Fd())
 	const resolve = unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_XDEV
-	dirfd, err := unix.Openat2(fd, rel, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: resolve})
+	dirfd, err := openExchangeAt(fd, rel, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: resolve})
 	if err != nil {
 		return nil, ErrAccess
 	}
 	dir := os.NewFile(uintptr(dirfd), "shared-directory")
 	defer func() { _ = dir.Close() }()
 	entries, err := collectChildren(ctx, dir, after, limit, func(name string) (*ipc.SharedFolderEntry, error) {
-		child, e := unix.Openat2(fd, rel+"/"+name, &unix.OpenHow{Flags: unix.O_PATH | unix.O_CLOEXEC, Resolve: resolve})
+		child, e := openExchangeAt(fd, rel+"/"+name, &unix.OpenHow{Flags: unix.O_PATH | unix.O_CLOEXEC, Resolve: resolve})
 		if e != nil {
 			return nil, nil
 		}
@@ -89,7 +89,7 @@ func listLinuxDirectory(ctx context.Context, root *os.File, path, rel, after str
 	if err != nil {
 		return nil, err
 	}
-	confirm, e := unix.Openat2(fd, rel, &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: resolve})
+	confirm, e := openExchangeAt(fd, rel, &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: resolve})
 	if e != nil {
 		return nil, ErrAccess
 	}
