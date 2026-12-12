@@ -2,6 +2,7 @@ package dataplane
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -21,6 +22,38 @@ import (
 	"golang.org/x/sys/windows/registry"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 )
+
+func TestWindowsDNSRuleProjection(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires Windows PowerShell")
+	}
+	system, err := windows.GetSystemDirectory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const script = `$ErrorActionPreference='Stop'
+$rules = @(
+  [pscustomobject]@{Namespace='host.test';NameServers=[ipaddress]'127.17.10.217'}
+  [pscustomobject]@{Namespace='.host.test';NameServers=@([ipaddress]'::1','192.0.2.1');DnsSecValidationRequired=$true}
+)
+$result = @($rules | ForEach-Object { ` + projectDNSRule + ` })
+ConvertTo-Json -InputObject $result -Compress -Depth 3`
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	shell := filepath.Join(system, "WindowsPowerShell", "v1.0", "powershell.exe")
+	raw, err := exec.CommandContext(ctx, shell, "-NoProfile", "-NonInteractive", "-Command", script).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rules []effectiveDNSRule
+	if err := json.Unmarshal(raw, &rules); err != nil {
+		t.Fatal(err)
+	}
+	if len(rules) != 2 || !slices.Equal(rules[0].Servers, []string{"127.17.10.217"}) ||
+		!slices.Equal(rules[1].Servers, []string{"::1", "192.0.2.1"}) || !rules[1].DNSSEC {
+		t.Fatalf("unexpected DNS projection: %+v", rules)
+	}
+}
 
 // Explicit per-query server selection exercises the Windows DNS client without
 // installing machine-wide DNS rules. Each fixture owns its loopback sockets.

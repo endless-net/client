@@ -23,6 +23,10 @@ type effectiveDNSRule struct {
 	DNSSEC       bool
 }
 
+// Windows PowerShell serializes IPAddress as an object unless converted
+// explicitly. Keep the array shape even for a single resolver.
+const projectDNSRule = `[pscustomobject]@{Namespaces=@($_.Namespace);Servers=@($_.NameServers | ForEach-Object { [string]$_ });DirectAccess=[bool]$_.DirectAccessEnabled;DNSSEC=[bool]$_.DnsSecValidationRequired}`
+
 func readWindowsDNSPolicy(ctx context.Context) ([]effectiveDNSRule, error) {
 	system, err := windows.GetSystemDirectory()
 	if err != nil {
@@ -32,7 +36,7 @@ func readWindowsDNSPolicy(ctx context.Context) ([]effectiveDNSRule, error) {
 	const script = `$ErrorActionPreference='Stop'
 Import-Module "$PSHOME\Modules\DnsClient\DnsClient.psd1"
 $rules = @(DnsClient\Get-DnsClientNrptPolicy -Effective | ForEach-Object {
-[pscustomobject]@{Namespaces=@($_.Namespace);Servers=@($_.NameServers);DirectAccess=[bool]$_.DirectAccessEnabled;DNSSEC=[bool]$_.DnsSecValidationRequired}
+` + projectDNSRule + `
 })
 ConvertTo-Json -InputObject $rules -Compress -Depth 3`
 	cmd := exec.CommandContext(ctx, filepath.Join(system, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script)
