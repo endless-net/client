@@ -703,3 +703,13 @@ func TestWindowsDirectPeerFilterPlanPreservesPairAuthority(t *testing.T) {
 		}
 	}
 }
+
+func TestProtectedPeerCapacity(t *testing.T) {
+	checkProtectedCapacity(t, func(m coordinator.NetworkMapSnapshot, limit int) error {
+		p, err := filterPlan(m, policySession, 12345, 17, 65536, limit, false)
+		if err == nil && len(p.scopes) != len(m.Peers)+1 {
+			t.Fatal("lost address guard")
+		}
+		return err
+	})
+}

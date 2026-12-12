@@ -22,7 +22,7 @@ type ConnectionConfig struct {
 	RouteMetric            uint32        `env:"ROUTE_METRIC" envDefault:"7"`
 	MaxPeers               int           `env:"MAX_PEERS" envDefault:"501"`
 	MaxRules               int           `env:"MAX_RULES" envDefault:"65536"`
-	MaxProtected           int           `env:"MAX_PROTECTED" envDefault:"32"`
+	MaxProtected           int           `env:"MAX_PROTECTED" envDefault:"1024"`
 	MaxInventoryRows       int           `env:"MAX_INVENTORY_ROWS" envDefault:"1024"`
 	MaxInterfaces          int           `env:"MAX_INTERFACES" envDefault:"256"`
 	MaxQueuedMaps          int           `env:"MAX_QUEUED_MAPS" envDefault:"8"`

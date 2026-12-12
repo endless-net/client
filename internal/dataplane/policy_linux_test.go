@@ -644,3 +644,13 @@ func TestLinuxExitRouterKeepsSubnetGrantIndependent(t *testing.T) {
 		}
 	}
 }
+
+func TestProtectedPeerCapacity(t *testing.T) {
+	checkProtectedCapacity(t, func(m coordinator.NetworkMapSnapshot, limit int) error {
+		p, err := prepareLinuxFilter(m, 65536, limit)
+		if err == nil && len(p.protected) != len(m.Peers)+1 {
+			t.Fatal("lost address guard")
+		}
+		return err
+	})
+}

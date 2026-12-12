@@ -291,7 +291,7 @@ func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock
 		Publication:       publications,
 		FlowCapacity:      128, FlowDumpBytes: linuxMessageBytes,
 		ListenPort: port, RandomListenPort: random,
-		MTU: 1420, MaxPeers: linuxMaxPeers, MaxGrants: linuxMaxGrants, MaxProtected: 32,
+		MTU: 1420, MaxPeers: linuxMaxPeers, MaxGrants: linuxMaxGrants, MaxProtected: dataplane.DefaultMaxProtected,
 		ProbeInterval: time.Second, RetryInterval: time.Second,
 		Relay: dataplane.RelayConfig{DialTimeout: 3 * time.Second, IOTimeout: 5 * time.Second, HeartbeatInterval: time.Second, Now: func() time.Time {
 			sample, err := clock.Sample()

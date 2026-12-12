@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/dataplane"
 )
 
 func configEnvironment() map[string]string {
@@ -33,6 +36,21 @@ func configEnvironment() map[string]string {
 		result["ENDLESSNET_CLIENT_"+key] = value
 	}
 	return result
+}
+
+func TestWindowsDefaultGuardCapacity(t *testing.T) {
+	env := configEnvironment()
+	for _, key := range []string{"MAX_PEERS", "MAX_RULES", "MAX_PROTECTED"} {
+		delete(env, "ENDLESSNET_CLIENT_CONNECTION_"+key)
+	}
+	config, err := ParseWindows(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	native := config.connectionDriver(nil, nil).Native
+	if native.MaxProtected != dataplane.DefaultMaxProtected || native.MaxPeers != connectivity.DefaultMaxPeers || native.MaxProtected < 2*(native.MaxPeers+1) || native.MaxGrants != connectivity.DefaultMaxRules {
+		t.Fatal("insufficient default filter capacity", native.MaxPeers, native.MaxProtected, native.MaxGrants)
+	}
 }
 
 func TestWindowsConfigUsesOnlyExplicitEnvironmentWithoutIO(t *testing.T) {
