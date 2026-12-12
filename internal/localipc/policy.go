@@ -23,8 +23,9 @@ var ErrPipeAuthentication = errors.New("local pipe authentication failed")
 var ErrSocketAccess = errors.New("invalid or inaccessible Client Unix socket")
 
 type Principal struct {
-	SID           string
-	Administrator bool
+	ConsoleSession uint32
+	SID            string
+	Administrator  bool
 }
 
 // AuthInfo carries the principal checked by the local OS transport.

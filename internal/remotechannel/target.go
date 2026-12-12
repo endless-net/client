@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	api "github.com/endless-net/client/api/client/v0"
 	peer "github.com/endless-net/client/api/remote/v1"
 	rpc "github.com/endless-net/client/api/remote/v1/remotev1connect"
 	"github.com/endless-net/client/internal/connectivity"
@@ -37,7 +38,7 @@ type targetFrames interface {
 // ServeTarget owns exactly one connection accepted by the active overlay.
 // Resolve the source identity from its applied overlay address assignment.
 // No application payload or target address is taken from the handshake.
-func ServeTarget(ctx context.Context, raw net.Conn, p state.Profile, paths connectivity.RemotePaths, clock connectivity.Clock, current func() bool, authority DeviceAuthority) error {
+func ServeTarget(ctx context.Context, raw net.Conn, p state.Profile, paths connectivity.RemotePaths, clock connectivity.Clock, current func() bool, authority DeviceAuthority, assist Assistance) error {
 	if raw == nil {
 		return errChannel
 	}
@@ -68,7 +69,7 @@ func ServeTarget(ctx context.Context, raw net.Conn, p state.Profile, paths conne
 	if !current() {
 		return errChannel
 	}
-	h := &targetEndpoint{profile: p, authority: authority, clock: clock, current: current, physical: raw, bindTCP: path.BindTCP,
+	h := &targetEndpoint{assist: assist, profile: p, authority: authority, clock: clock, current: current, physical: raw, bindTCP: path.BindTCP,
 		bind: func(a *peer.RemoteAccessAttachment) (*wire.RemoteAccessChannelBinding, error) {
 			binding, err := boundChannel(cs, a.SessionId, a.StreamId, path.Node, true)
 			if err != nil || !attachmentDeadline.Stop() {
@@ -140,7 +141,10 @@ func (l *peerListener) Accept() (net.Conn, error) {
 	return l.conn, nil
 }
 
+type Assistance func(context.Context, string, *wire.RemoteAccessLease) (net.Conn, <-chan bool, error)
+
 type targetEndpoint struct {
+	assist    Assistance
 	used      atomic.Bool
 	profile   state.Profile
 	authority DeviceAuthority
@@ -244,14 +248,18 @@ func (h *targetEndpoint) exchange(parent context.Context, stream targetFrames) (
 		if lease != nil {
 			t := lease.Target
 			if t == nil || h.profile.Attempt == nil || t.TargetNodeId != h.profile.Attempt.NodeID || lease.SourceNodeId != ch.PeerNodeId ||
-				t.AccountId != h.profile.Attempt.AccountID || t.NetworkId != h.profile.Attempt.NetworkID || t.TargetPort == 0 || t.TargetPort > 65535 || lease.TargetServerName == "" ||
-				(t.Protocol != wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP && t.Protocol != wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_SSH) {
+				t.AccountId != h.profile.Attempt.AccountID || t.NetworkId != h.profile.Attempt.NetworkID || lease.TargetServerName == "" ||
+				!state.ValidRemoteEndpoint(api.RemoteAccessProtocol(t.Protocol), t.TargetPort) {
 				return errChannel
 			}
 			if h.bindTCP == nil {
 				return errChannel
 			}
-			pinned, allowed := h.bindTCP(uint16(t.TargetPort))
+			port := uint16(t.TargetPort)
+			if port == 0 {
+				port = connectivity.RemoteCarrierPort
+			}
+			pinned, allowed := h.bindTCP(port)
 			if !allowed || pinned == nil {
 				reason = wire.RemoteAccessStopReason_REMOTE_ACCESS_STOP_REASON_ACCESS_DENIED
 				return errChannel
@@ -269,15 +277,28 @@ func (h *targetEndpoint) exchange(parent context.Context, stream targetFrames) (
 		case <-time.After(min(time.Second, remaining())):
 		}
 	}
-	dialCtx, done := context.WithTimeout(ctx, remaining())
-	if dialCtx.Err() != nil {
+	var consent <-chan bool
+	if approved.Target.TargetPort == 0 {
+		if h.assist == nil {
+			return errChannel
+		}
+		target, consent, err = h.assist(ctx, h.profile.ID, approved)
+		if consent == nil {
+			return errChannel
+		}
+	} else {
+		dialCtx, done := context.WithTimeout(ctx, remaining())
+		if dialCtx.Err() != nil {
+			done()
+			return errChannel
+		}
+		target, err = h.dial(dialCtx, approved.Target.TargetPort)
+		if err == nil {
+			err = dialCtx.Err()
+		}
 		done()
-		return errChannel
 	}
-	target, err = h.dial(dialCtx, approved.Target.TargetPort)
-	dialCancelled := dialCtx.Err() != nil
-	done()
-	if err != nil || dialCancelled || target == nil {
+	if err != nil || target == nil {
 		reason = wire.RemoteAccessStopReason_REMOTE_ACCESS_STOP_REASON_SERVICE_UNAVAILABLE
 		return errChannel
 	}
@@ -294,6 +315,39 @@ func (h *targetEndpoint) exchange(parent context.Context, stream targetFrames) (
 	}
 	if err = applyDeadline(); err != nil {
 		return err
+	}
+	renew := func() error {
+		lease, w, err := check()
+		if err != nil {
+			reason = checkStopReason(err)
+			return err
+		}
+		if lease == nil || !proto.Equal(approved.Target, lease.Target) || lease.SourceNodeId != approved.SourceNodeId ||
+			lease.TargetServerName != approved.TargetServerName || lease.OperatorUserId != approved.OperatorUserId ||
+			!proto.Equal(lease.AccessUntil, approved.AccessUntil) || !guard.renew(w) {
+			return errChannel
+		}
+		return applyDeadline()
+	}
+	for consent != nil {
+		left := remaining()
+		if left <= 0 {
+			return errChannel
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case accepted := <-consent:
+			if !accepted {
+				reason = wire.RemoteAccessStopReason_REMOTE_ACCESS_STOP_REASON_ACCESS_DENIED
+				return errChannel
+			}
+			consent = nil
+		case <-time.After(renewalDelay(left)):
+		}
+		if err = renew(); err != nil {
+			return err
+		}
 	}
 	if err = stream.Send(&peer.ExchangeRemoteAccessResponse{Frame: &peer.ExchangeRemoteAccessResponse_Ready{Ready: a}}); err != nil {
 		return err
@@ -322,18 +376,7 @@ func (h *targetEndpoint) exchange(parent context.Context, stream targetFrames) (
 			return err
 		case <-time.After(renewalDelay(left)):
 		}
-		lease, w, err := check()
-		if err != nil {
-			reason = checkStopReason(err)
-			return err
-		}
-		if lease == nil || !proto.Equal(approved.Target, lease.Target) || lease.SourceNodeId != approved.SourceNodeId || lease.TargetServerName != approved.TargetServerName {
-			return errChannel
-		}
-		if !guard.renew(w) {
-			return errChannel
-		}
-		if err = applyDeadline(); err != nil {
+		if err = renew(); err != nil {
 			return err
 		}
 	}

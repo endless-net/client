@@ -184,7 +184,7 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 				return run(ctx)
 			}, sessionLogin.Run)
 			if err == nil {
-				r.workers.remoteTarget = (remoteTargetServer{store: r.state.Store(), routes: r.connection, authority: remoteAccess, clock: clock, interval: c.PollInterval, capacity: c.MaxConnections}).run
+				r.workers.remoteTarget = (remoteTargetServer{assist: r.controller.OfferAssistance, store: r.state.Store(), routes: r.connection, authority: remoteAccess, clock: clock, interval: c.PollInterval, capacity: c.MaxConnections}).run
 				r.workers.fileReceipts = receipts.run
 				r.workers.fileTransfers = transfers.Run
 			}

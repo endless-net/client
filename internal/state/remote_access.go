@@ -29,11 +29,22 @@ func (v RemoteView) RetainUntil() time.Time {
 	return v.PreparedAt.Add(limits.StepUpLifetime + limits.SessionLifetime)
 }
 
+// ValidRemoteEndpoint prevents assistance from dialing a TCP service.
+func ValidRemoteEndpoint(protocol api.RemoteAccessProtocol, port uint32) bool {
+	switch protocol {
+	case api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_SSH, api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP:
+		return port > 0 && port <= 65535
+	case api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_VIEW, api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_CONTROL:
+		return port == 0
+	default:
+		return false
+	}
+}
+
 func (v RemoteView) valid() bool {
 	return validID(v.Runtime) && v.User != "" && v.Session != "" && v.Registration != "" && v.Source != "" &&
 		v.Account != "" && v.Network != "" && v.Target != "" && v.Target != v.Source && v.SecretHash != ([32]byte{}) &&
-		(v.Protocol == api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_SSH || v.Protocol == api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP) &&
-		v.Port > 0 && v.Port <= 65535 && !v.PreparedAt.IsZero() && (v.RequestedUntil.IsZero() || v.PreparedAt.Before(v.RequestedUntil))
+		ValidRemoteEndpoint(v.Protocol, v.Port) && !v.PreparedAt.IsZero() && (v.RequestedUntil.IsZero() || v.PreparedAt.Before(v.RequestedUntil))
 }
 
 func validRemoteViews(p Profile) bool {

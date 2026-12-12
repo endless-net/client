@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	api "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/state"
 	device "github.com/endless-net/coordinator/api/enrollment"
@@ -257,9 +258,9 @@ func validateRemoteCheck(p state.Profile, req *wire.CheckRemoteAccessChannelRequ
 	}
 	t := l.GetTarget()
 	if t == nil || t.AccountId != p.Attempt.AccountID || t.NetworkId != p.Attempt.NetworkID ||
-		t.TargetPort == 0 || t.TargetPort > 65535 || t.TargetNodeId == "" || l.SourceNodeId == "" ||
+		t.TargetNodeId == "" || l.SourceNodeId == "" ||
 		l.SourceNodeId == t.TargetNodeId || l.TargetServerName == "" ||
-		(t.Protocol != wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_SSH && t.Protocol != wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP) {
+		!state.ValidRemoteEndpoint(api.RemoteAccessProtocol(t.Protocol), t.TargetPort) {
 		return ErrTargetProtocol
 	}
 	switch p.Attempt.NodeID {

@@ -171,6 +171,9 @@ func (c *Controller) openRemoteStream(stream grpc.BidiStreamingServer[api.OpenRe
 		return remoteDenied()
 	}
 	port := uint16(b.Port) // protected view validated the TCP range at prepare
+	if port == 0 {
+		port = connectivity.RemoteCarrierPort
+	}
 	permit, ok := path.BindTCP(port)
 	if !ok || permit == nil {
 		return remoteDenied()

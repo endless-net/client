@@ -78,6 +78,7 @@ type Config struct {
 }
 
 type Controller struct {
+	assistance    *assistanceWatch
 	remoteMu      sync.Mutex
 	remoteStreams map[string]localRemoteStream
 	clientv0.UnimplementedClientServiceServer

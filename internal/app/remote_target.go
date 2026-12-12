@@ -38,6 +38,7 @@ func targetKey(p state.Profile, v connectivity.Observation, now time.Time) (remo
 }
 
 type remoteTargetServer struct {
+	assist    remotechannel.Assistance
 	store     *state.Store
 	routes    *ConnectionWorker
 	authority remotechannel.DeviceAuthority
@@ -138,6 +139,6 @@ func (s remoteTargetServer) serve(ctx context.Context, key remoteTargetKey, conn
 	}
 	got, eligible := targetKey(p, s.routes.ConnectionSnapshot(), time.Now())
 	if eligible && got == key && current() {
-		_ = remotechannel.ServeTarget(ctx, conn, p, s.routes, s.clock, current, s.authority)
+		_ = remotechannel.ServeTarget(ctx, conn, p, s.routes, s.clock, current, s.authority, s.assist)
 	}
 }

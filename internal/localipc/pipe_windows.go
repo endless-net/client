@@ -267,5 +267,9 @@ func pipePrincipal(handle windows.Handle, files *fileCallerToken) (principal Pri
 			return Principal{}, errPipe
 		}
 	}
-	return Principal{SID: user.User.Sid.String(), Administrator: admin}, nil
+	var session uint32
+	if windows.GetTokenInformation(token, windows.TokenSessionId, (*byte)(unsafe.Pointer(&session)), 4, &size) != nil || size != 4 {
+		return Principal{}, errPipe
+	}
+	return Principal{SID: user.User.Sid.String(), Administrator: admin, ConsoleSession: session}, nil
 }

@@ -53,8 +53,7 @@ func knownRemote(m proto.Message) bool {
 	return m != nil && m.ProtoReflect().IsValid() && len(m.ProtoReflect().GetUnknown()) == 0
 }
 func validRemoteTarget(t *api.RemoteAccessTarget) bool {
-	return knownRemote(t) && t.AccountId != "" && t.NetworkId != "" && t.NodeId != "" && t.Port > 0 && t.Port <= 65535 &&
-		(t.Protocol == api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_SSH || t.Protocol == api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP)
+	return knownRemote(t) && t.AccountId != "" && t.NetworkId != "" && t.NodeId != "" && state.ValidRemoteEndpoint(t.Protocol, t.Port)
 }
 func remoteTarget(t *wire.RemoteAccessTarget) *api.RemoteAccessTarget {
 	return &api.RemoteAccessTarget{AccountId: t.GetAccountId(), NetworkId: t.GetNetworkId(), NodeId: t.GetTargetNodeId(), Protocol: api.RemoteAccessProtocol(t.GetProtocol()), Port: t.GetTargetPort()}

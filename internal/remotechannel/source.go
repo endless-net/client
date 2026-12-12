@@ -176,6 +176,11 @@ func (s SourceSession) run(parent context.Context, p *SourcePeer, v SourceView, 
 		local.Phase = phase
 		return send(&api.OpenRemoteAccessStreamResponse{Frame: &api.OpenRemoteAccessStreamResponse_State{State: local}})
 	}
+	if m.Target.GetTargetPort() == 0 {
+		if err := phase(api.RemoteAccessPhase_REMOTE_ACCESS_PHASE_AWAITING_CONSENT); err != nil {
+			return lost, err
+		}
+	}
 	if err := probe(); err != nil {
 		return lost, err
 	}
@@ -341,7 +346,12 @@ func (s SourceSession) run(parent context.Context, p *SourcePeer, v SourceView, 
 		}
 		if authorized && ready && !login {
 			login = true
-			if err := phase(api.RemoteAccessPhase_REMOTE_ACCESS_PHASE_TARGET_LOGIN); err != nil {
+			nextPhase := api.RemoteAccessPhase_REMOTE_ACCESS_PHASE_TARGET_LOGIN
+			if m.Target.GetTargetPort() == 0 {
+				active = true
+				nextPhase = api.RemoteAccessPhase_REMOTE_ACCESS_PHASE_ACTIVE
+			}
+			if err := phase(nextPhase); err != nil {
 				return lost, err
 			}
 		}
