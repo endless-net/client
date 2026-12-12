@@ -431,6 +431,7 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 	}()
 	receivedMap := false
 	var candidateBase Map
+	var opening mapTimeAuthority
 	for first := true; ; first = false {
 		if ctx.Err() != nil {
 			return streamContextError(ctx)
@@ -540,12 +541,13 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 		detail.EventRevision = event.To.Network
 		var m Map
 		if first {
-			m, err = v.verifyStreamEvent(ctx, event, cursor, full, &challenge, true)
+			m, err = v.verifyStreamEvent(ctx, event, cursor, full, &challenge, true, mapTimeAuthority{})
+			opening = m.timeProof
 		} else {
-			if err = t.waitSnapshotIssuedAt(ctx, v, event); err != nil {
+			if err = t.waitSnapshotIssuedAt(ctx, v, event, opening); err != nil {
 				return err
 			}
-			m, err = v.verifyEvent(ctx, event, cursor, full, nil)
+			m, err = v.verifyStreamEvent(ctx, event, cursor, full, nil, false, opening)
 		}
 		if ctx.Err() != nil {
 			return streamContextError(ctx)
@@ -657,17 +659,24 @@ func mapFrameKind(msg *wire.WatchMapsResponse) string {
 	}
 }
 
-// A server clock can be slightly ahead without granting authority yet. Wait
-// within the existing call budget, then run the unchanged verifier against the
-// actual clock. Untrusted timestamps never reach receive or extend a deadline.
-func (t *Transport) waitSnapshotIssuedAt(ctx context.Context, v *Verifier, event coordinator.MapStreamEvent) error {
+// Wait only for delivery uncertainty relative to the signed opening.
+// The verifier independently checks the lower bound and every signature.
+func (t *Transport) waitSnapshotIssuedAt(ctx context.Context, v *Verifier, event coordinator.MapStreamEvent, opening mapTimeAuthority) error {
 	if event.TimeProof != nil {
 		return ErrMapTimeProof
 	}
 	if event.Type != "snapshot" && event.Type != "resync" || event.Snapshot == nil || event.Snapshot.MapSignature == nil {
 		return nil // The verifier owns malformed records and other event types.
 	}
-	delay := event.Snapshot.MapSignature.IssuedAt.Sub(v.config.Now())
+	sample, err := v.config.Clock.Sample()
+	if err != nil {
+		return ErrClock
+	}
+	lower, err := opening.lower(sample)
+	if err != nil {
+		return err
+	}
+	delay := event.Snapshot.MapSignature.IssuedAt.Sub(lower)
 	if delay <= 0 {
 		return nil
 	}

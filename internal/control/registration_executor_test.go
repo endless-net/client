@@ -84,7 +84,10 @@ func TestRegistrationExecutorLostHTTPReplyAndRestartReusesOriginal(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.now = due
+	f.now = due.Add(3 * time.Minute)
+	if !f.now.Before(recovery) {
+		t.Fatal("registration recovery stopped at local UI timeout")
+	}
 	due, err = e.Reconcile(context.Background(), f.p.ID, loginAttempt)
 	p = f.persisted(t)
 	if err != nil || !due.IsZero() || p.Attempt.Phase != enrollment.Registered || p.Attempt.Uncertain || p.RemoteInFlight || p.Secrets.RegistrationRequest != original || !p.Attempt.RecoveryUntil.Equal(recovery) || calls != 2 {
@@ -208,6 +211,7 @@ func TestRegistrationOriginalRequestAndSessionCannotChangeAfterSend(t *testing.T
 
 func TestRegistrationExecutorRecoveryExpiresWithoutAnotherSend(t *testing.T) {
 	f := newRegistrationFixture(t)
+	f.p.Secrets.SessionExpiresAt = f.now.Add(4 * time.Minute)
 	calls := 0
 	e := f.executor(t, func(req *http.Request) (*http.Response, error) {
 		calls++
@@ -222,6 +226,9 @@ func TestRegistrationExecutorRecoveryExpiresWithoutAnotherSend(t *testing.T) {
 	p := f.persisted(t)
 	original := p.Secrets.RegistrationRequest
 	recovery := p.Attempt.RecoveryUntil
+	if !recovery.Equal(f.p.Secrets.SessionExpiresAt) {
+		t.Fatal("recovery outlived session")
+	}
 	f.now = recovery
 	due, err := e.Reconcile(context.Background(), f.p.ID, loginAttempt)
 	p = f.persisted(t)

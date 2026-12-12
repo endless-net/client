@@ -62,6 +62,9 @@ func (e *RegistrationExecutor) Reconcile(ctx context.Context, id, attempt string
 	a := *p.Attempt
 	if p.RemoteInFlight && !a.Uncertain {
 		a, err = a.RecoverLostCall(p.InFlightAt, now)
+		if err == nil {
+			a, err = boundRegistrationRecovery(p, a, now)
+		}
 	} else {
 		a, err = a.Observe(now)
 	}
@@ -76,6 +79,10 @@ func (e *RegistrationExecutor) Reconcile(ctx context.Context, id, attempt string
 		s.Revision++
 	}
 	if a.Phase != enrollment.Registering || p.Trust.KeyID == "" || enrollmentFailureStopsCalls(p.Registration.BlockedReason) {
+		return time.Time{}, nil
+	}
+	if p.JoinTokenDigest == "" && !now.Before(p.Secrets.SessionExpiresAt) {
+		// A retry never refreshes the authority of the original request.
 		return time.Time{}, nil
 	}
 	if now.Before(p.Registration.NextCallAt) {
@@ -134,6 +141,16 @@ func (e *RegistrationExecutor) Reconcile(ctx context.Context, id, attempt string
 	return time.Time{}, state.ErrStale
 }
 
+// Only shorten a newly opened window. A persisted recovery deadline is immutable.
+func boundRegistrationRecovery(p state.Profile, a enrollment.Attempt, now time.Time) (enrollment.Attempt, error) {
+	end := p.Secrets.SessionExpiresAt
+	if p.JoinTokenDigest == "" && p.Attempt.RecoveryUntil.IsZero() && a.Phase == enrollment.Registering && a.Uncertain && end.After(a.CreatedAt) && end.Before(a.RecoveryUntil) {
+		a.RecoveryUntil = end
+		return a.Observe(now)
+	}
+	return a, nil
+}
+
 func (e *RegistrationExecutor) apply(p state.Profile, result RegisteredResult, callErr error) (state.Profile, error) {
 	now := e.config.Now()
 	a, err := p.Attempt.Observe(now)
@@ -166,6 +183,9 @@ func (e *RegistrationExecutor) apply(p state.Profile, result RegisteredResult, c
 		} else {
 			if a.Phase == enrollment.Registering {
 				a, err = a.MarkUncertain(now)
+				if err == nil {
+					a, err = boundRegistrationRecovery(p, a, now)
+				}
 			} else {
 				a, err = a.RecoverLostCall(p.InFlightAt, now)
 			}
@@ -182,7 +202,11 @@ func (e *RegistrationExecutor) apply(p state.Profile, result RegisteredResult, c
 			p.Registration.BlockedReason = ""
 		}
 		p.Attempt = &a
-		p.Registration.NextCallAt = registrationNextCall(a, now.Add(e.config.RetryInterval))
+		interval := e.config.RetryInterval
+		if a.Uncertain && !p.InFlightAt.IsZero() && now.Sub(p.InFlightAt) >= enrollment.RecoveryTTL {
+			interval = max(interval, 30*time.Second)
+		}
+		p.Registration.NextCallAt = registrationNextCall(a, now.Add(interval))
 		return p, nil
 	}
 	if result.AccountID != a.AccountID || result.NetworkID != a.NetworkID || result.NodeID == "" || result.response == nil || result.response.MapSignature == nil {

@@ -49,6 +49,12 @@ var (
 	ErrCredentialInvalid = errors.New("node credential verification failed")
 )
 
+const (
+	DefaultMaxPeers    = 501
+	DefaultMaxRules    = 65536
+	DefaultMaxMapBytes = 1 << 20
+)
+
 type VerifierConfig struct {
 	ManagedSettings, MobileManagedSettings bool
 	// OnStreamResponse observes liveness only after receipt of a verified control record.
@@ -317,10 +323,10 @@ func (v *Verifier) verify(parent context.Context, raw []byte, previous *state.Ma
 }
 
 func (v *Verifier) verifyEvent(parent context.Context, event coordinator.MapStreamEvent, previous *state.MapCursor, full bool, challenge *mapTimeChallenge) (Map, error) {
-	return v.verifyStreamEvent(parent, event, previous, full, challenge, false)
+	return v.verifyStreamEvent(parent, event, previous, full, challenge, false, mapTimeAuthority{})
 }
 
-func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.MapStreamEvent, previous *state.MapCursor, full bool, challenge *mapTimeChallenge, retainReplay bool) (Map, error) {
+func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.MapStreamEvent, previous *state.MapCursor, full bool, challenge *mapTimeChallenge, retainReplay bool, opening mapTimeAuthority) (Map, error) {
 	var empty Map
 	var replay bool
 	if parent.Err() != nil {
@@ -376,7 +382,20 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 		return empty, ErrMapSigningKey
 	}
 	start, end := now, now
-	var timeProof mapTimeAuthority
+	timeProof := opening
+	if !opening.serverTime.IsZero() {
+		if challenge != nil {
+			return empty, ErrMapTimeProof
+		}
+		start, err = opening.lower(sample)
+		if err != nil {
+			return empty, err
+		}
+		end, err = opening.upper(sample)
+		if err != nil {
+			return empty, err
+		}
+	}
 	if challenge != nil {
 		if coordinator.VerifyMapTimeProof(*event.TimeProof, *sig, challenge.nonce, publicKey) != nil {
 			return empty, ErrMapTimeProof
@@ -427,7 +446,7 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 	if v.profile(*value, end, denied) != nil {
 		return empty, ErrMapProfile
 	}
-	if challenge != nil {
+	if !timeProof.serverTime.IsZero() {
 		if trust.announcement.Validate(end) != nil {
 			return empty, ErrTrust
 		}
@@ -436,6 +455,9 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 			return empty, ErrClock
 		}
 		sample = verified
+		if challenge != nil {
+			timeProof.received = verified
+		}
 		end, err = timeProof.upper(sample)
 		if err != nil {
 			return empty, err

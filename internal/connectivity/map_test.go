@@ -608,3 +608,46 @@ func TestDeviceLoginAfterFortyHoursDiscardsCachedControlAndRelay(t *testing.T) {
 	}
 
 }
+
+func TestLargeSignedMapBounds(t *testing.T) {
+	f := newMapFixture(t)
+	for i := 3; i <= 180; i++ {
+		p := f.value.Peers[0]
+		seed := sha256.Sum256([]byte(fmt.Sprint(i)))
+		key, err := ecdh.X25519().NewPrivateKey(seed[:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.PublicKey = base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
+		p.ID = fmt.Sprintf("peer-%03d", i)
+		p.AllowedIPs = []string{fmt.Sprintf("100.70.0.%d/32", i)}
+		p.ACLGrants = []coordinator.ACLGrant{{DestinationCIDRs: p.AllowedIPs, AllowedPorts: p.ACLGrants[0].AllowedPorts}}
+		f.value.Peers = append(f.value.Peers, p)
+	}
+	raw := f.sign(t, nil, f.now)
+	if len(raw) <= 65536 {
+		t.Fatal("small fixture")
+	}
+	for _, tc := range []struct {
+		name               string
+		peers, rules, size int
+	}{
+		{"default", DefaultMaxPeers, DefaultMaxRules, DefaultMaxMapBytes},
+		{"bytes", DefaultMaxPeers, DefaultMaxRules, 65536},
+		{"peers", len(f.value.Peers) - 1, DefaultMaxRules, DefaultMaxMapBytes},
+		{"rules", DefaultMaxPeers, 32, DefaultMaxMapBytes},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := f.config
+			cfg.MaxPeers, cfg.MaxRules, cfg.MaxBytes = tc.peers, tc.rules, tc.size
+			v, err := NewVerifier(f.profile, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = v.Verify(t.Context(), raw, nil)
+			if (err == nil) != (tc.name == "default") {
+				t.Fatal("unexpected admission", err)
+			}
+		})
+	}
+}

@@ -140,3 +140,26 @@ func TestResolverFailureCanRestartOnlyBeforeRegistration(t *testing.T) {
 		t.Fatal("unsafe login replacement")
 	}
 }
+
+func TestConfirmedLoginCancellationAllowsExplicitRetry(t *testing.T) {
+	c, _, _, _ := fixture(t)
+	ctx := t.Context()
+	owner := localipc.Principal{SID: "S-1-5-21-11"}
+	first, err := c.begin(ctx, owner, request(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancelled, err := c.cancelAttempt(ctx, owner, &clientv0.CancelEnrollmentAttemptRequest{Mutation: &clientv0.MutationContext{ExpectedInstanceId: runtimeID, ExpectedRevision: first.Attempt.Metadata.Revision}, AttemptId: first.Attempt.AttemptId})
+	if err != nil || cancelled.GetAttempt().GetRestriction().GetReasonKey() != "client.enrollment.login_retry_available" {
+		t.Fatal("retry not offered", err)
+	}
+	next := request(cancelled.Attempt.Metadata.Revision)
+	next.RequestId = "b6479406-2965-41df-8378-6c0a4ea9e12c"
+	if _, err = c.begin(ctx, owner, next); err != nil {
+		t.Fatal(err)
+	}
+	old, err := c.get(ctx, owner, getRequest())
+	if err != nil || old.Attempt.Phase != clientv0.EnrollmentPhase_ENROLLMENT_PHASE_CANCELLED || old.Attempt.AttemptId != first.Attempt.AttemptId {
+		t.Fatal("cancellation lost", err)
+	}
+}

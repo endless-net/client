@@ -36,7 +36,7 @@ func (p Profile) CanRetryLogin() bool {
 	if p.ExpiredBeforeRegistration() {
 		return !a.Uncertain && !p.RemoteInFlight
 	}
-	return a != nil && a.Phase == enrollment.Expired && !a.Uncertain &&
+	return a != nil && (a.Phase == enrollment.Expired || a.Phase == enrollment.Cancelled) && !a.Uncertain &&
 		!p.RemoteInFlight && a.AccountID == "" && a.NetworkID == "" && a.NodeID == "" &&
 		!a.BrowserApproval && p.Approval == nil && p.DefaultTarget == nil &&
 		p.JoinTokenDigest == "" && p.JoinReceipt == nil && p.ActiveSession == nil &&
@@ -54,7 +54,7 @@ func validateFinishedLogins(p Profile, owner string) error {
 		a := r.Attempt
 		fingerprint, err := p.Keys.Fingerprint()
 		if err != nil || p.Attempt == nil || request != a.RequestID || request == p.Attempt.RequestID ||
-			a.Validate() != nil || a.Phase != enrollment.Expired || a.Uncertain || a.BrowserApproval ||
+			a.Validate() != nil || (a.Phase != enrollment.Expired && a.Phase != enrollment.Cancelled) || a.Uncertain || a.BrowserApproval ||
 			a.ProfileID != p.ID || a.Owner != owner || a.ControlOrigin != p.ControlOrigin ||
 			a.DeviceKeyHash != fingerprint || a.AccountID != "" || a.NetworkID != "" || a.NodeID != "" ||
 			r.Mode < 1 || r.Mode > 3 || r.Hostname == "" {

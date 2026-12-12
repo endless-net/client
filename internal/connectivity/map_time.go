@@ -11,12 +11,23 @@ type mapTimeChallenge struct {
 	sent  ClockSample
 }
 
-// mapTimeAuthority is local to one verified map and one process. The signed
+// mapTimeAuthority is local to one authenticated stream and one process. The signed
 // reading is a lower bound at receipt. The server may have sampled as early
 // as send, so the entire suspend-inclusive exchange advances the upper bound.
 type mapTimeAuthority struct {
 	serverTime time.Time
 	sent       ClockSample
+	received   ClockSample
+}
+
+// Only elapsed uptime after the verified opening can establish a lower
+// bound for later signatures. Never use the delivery RTT to advance it.
+func (a mapTimeAuthority) lower(now ClockSample) (time.Time, error) {
+	if a.serverTime.IsZero() || !a.received.valid() || !now.valid() ||
+		now.Epoch != a.received.Epoch || now.Uptime < a.received.UpperUptime || now.Wall.Before(a.received.Wall) {
+		return time.Time{}, ErrClock
+	}
+	return a.serverTime.Add(now.Uptime - a.received.UpperUptime), nil
 }
 
 func (a mapTimeAuthority) upper(now ClockSample) (time.Time, error) {

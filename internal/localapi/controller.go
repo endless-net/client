@@ -597,6 +597,12 @@ func (c *Controller) project(s *state.State, p state.Profile, a enrollment.Attem
 	case enrollment.Expired:
 		r.Restriction = &clientv0.Restriction{Availability: clientv0.Availability_AVAILABILITY_TEMPORARILY_UNAVAILABLE, ReasonKey: "client.enrollment.expired", ActionOwner: clientv0.ActionOwner_ACTION_OWNER_USER}
 	}
+	if a.Phase == enrollment.Cancelled && !a.Uncertain {
+		p.Attempt = &a
+		if p.CanRetryLogin() {
+			r.Restriction.ReasonKey = "client.enrollment.login_retry_available"
+		}
+	}
 	if p.ExpiredBeforeRegistration() && !a.Uncertain {
 		r.Restriction.ReasonKey = p.DefaultTarget.BlockedReason
 	}

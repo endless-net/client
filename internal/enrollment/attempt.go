@@ -180,6 +180,15 @@ func (a Attempt) Observe(now time.Time) (Attempt, error) {
 	return a, nil
 }
 
+// A frozen RegisterNode can only be replayed with its original identity.
+// Keep the original outer deadline, even when a reply was lost for minutes.
+func (a Attempt) recoveryDeadline(sent time.Time) time.Time {
+	if a.Phase == Registering && !a.BrowserApproval {
+		return a.Deadline
+	}
+	return earlier(sent.Add(RecoveryTTL), a.Deadline)
+}
+
 // MarkUncertain starts one finite recovery window. More timeouts, restarts, or
 // observations cannot reset it. Local expiry does not prove remote rollback.
 func (a Attempt) MarkUncertain(now time.Time) (Attempt, error) {
@@ -193,7 +202,7 @@ func (a Attempt) MarkUncertain(now time.Time) (Attempt, error) {
 		return a, nil
 	}
 	if a.RecoveryUntil.IsZero() {
-		a.RecoveryUntil = earlier(now.Add(RecoveryTTL), a.Deadline)
+		a.RecoveryUntil = a.recoveryDeadline(now)
 	}
 	a.Uncertain = true
 	a.Revision++
@@ -210,7 +219,7 @@ func (a Attempt) RecoverLostCall(sentAt, now time.Time) (Attempt, error) {
 		return a, nil
 	}
 	if a.RecoveryUntil.IsZero() {
-		a.RecoveryUntil = earlier(sentAt.Add(RecoveryTTL), a.Deadline)
+		a.RecoveryUntil = a.recoveryDeadline(sentAt)
 	}
 	a.Uncertain = true
 	a.Revision++

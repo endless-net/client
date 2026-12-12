@@ -20,13 +20,13 @@ type ConnectionConfig struct {
 
 	MTU                    int           `env:"MTU" envDefault:"1420"`
 	RouteMetric            uint32        `env:"ROUTE_METRIC" envDefault:"7"`
-	MaxPeers               int           `env:"MAX_PEERS" envDefault:"16"`
-	MaxRules               int           `env:"MAX_RULES" envDefault:"32"`
+	MaxPeers               int           `env:"MAX_PEERS" envDefault:"501"`
+	MaxRules               int           `env:"MAX_RULES" envDefault:"65536"`
 	MaxProtected           int           `env:"MAX_PROTECTED" envDefault:"32"`
 	MaxInventoryRows       int           `env:"MAX_INVENTORY_ROWS" envDefault:"1024"`
 	MaxInterfaces          int           `env:"MAX_INTERFACES" envDefault:"256"`
 	MaxQueuedMaps          int           `env:"MAX_QUEUED_MAPS" envDefault:"8"`
-	MaxMapBytes            int           `env:"MAX_MAP_BYTES" envDefault:"65536"`
+	MaxMapBytes            int           `env:"MAX_MAP_BYTES" envDefault:"1048576"`
 	MaxStreamRecords       int           `env:"MAX_STREAM_RECORDS" envDefault:"128"`
 	MaxCalls               int           `env:"MAX_CALLS" envDefault:"2"`
 	MaxStreams             int           `env:"MAX_STREAMS" envDefault:"1"`
@@ -46,7 +46,7 @@ type ConnectionConfig struct {
 
 func (c Config) connectionHTTP() connectivity.HTTPConfig {
 	d := c.ConnectionConfig
-	return connectivity.HTTPConfig{CallTimeout: c.CallTimeout, ReadIdleTimeout: d.ReadIdleTimeout, MaxRequestBytes: c.MaxRequestBytes, MaxResponseBytes: d.MaxMapBytes, MaxRecords: d.MaxStreamRecords, MaxCalls: d.MaxCalls, MaxStreams: d.MaxStreams}
+	return connectivity.HTTPConfig{CallTimeout: c.CallTimeout, ReadIdleTimeout: d.ReadIdleTimeout, MaxRequestBytes: c.MaxRequestBytes, MaxResponseBytes: c.MaxResponseBytes, MaxRecords: d.MaxStreamRecords, MaxCalls: d.MaxCalls, MaxStreams: d.MaxStreams}
 }
 
 func (c Config) connectionDriver(clock connectivity.Clock, announcements control.Announcements) WindowsConnectionConfig {
@@ -66,7 +66,7 @@ func (c Config) validateConnection() error {
 		return ErrConfig
 	}
 	driver := c.connectionDriver(nil, nil)
-	if c.connectionHTTP().Validate() != nil || driver.validateSettings() != nil || driver.Endpoint.String() != d.Endpoint || d.PollInterval < time.Millisecond || d.PollInterval > 10*time.Second {
+	if d.MaxMapBytes > connectivity.DefaultMaxMapBytes || c.connectionHTTP().Validate() != nil || driver.validateSettings() != nil || driver.Endpoint.String() != d.Endpoint || d.PollInterval < time.Millisecond || d.PollInterval > 10*time.Second {
 		return ErrConfig
 	}
 	return nil

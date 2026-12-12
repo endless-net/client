@@ -132,7 +132,7 @@ func TestTransportStreamsMapsWithoutPromotingReplayAndPreservesRevocation(t *tes
 	}
 	first := f.sign(t, nil, f.now)
 	cursor := state.MapCursor{Revision: f.value.Revision, PayloadHash: f.value.MapSignature.PayloadHash, IssuedAt: f.now}
-	f.now = f.now.Add(time.Second)
+	// A new revision may revoke access within the same clock tick.
 	f.value.Revision.Network++
 	f.value.Network.Revision = f.value.Revision.Network
 	f.value.Node.Status = "revoked"
@@ -866,23 +866,28 @@ func TestOpeningMapLeaseCountsRoundTripSleepAndRestart(t *testing.T) {
 	}
 }
 
-func TestOpeningTimeProofCannotAuthorizeLaterStreamRecords(t *testing.T) {
+func TestStreamClockUsesOpeningWithoutReusingProof(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		replay bool
-	}{{"later issued time", false}, {"repeated proof", true}} {
+		offset time.Duration
+	}{{"later issued time", false, 0}, {"repeated proof", true, 0}, {"slow clock", false, -2 * time.Minute}, {"fast clock", false, 2 * time.Minute}, {"future", false, 0}, {"epoch", false, 0}, {"rollback", false, 0}} {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f := newMapFixture(t)
 				started := time.Now()
-				f.config.Now = func() time.Time { return f.now.Add(time.Since(started)) }
+				epoch := "fixture-runtime"
+				f.config.Now = func() time.Time { return f.now.Add(test.offset).Add(time.Since(started)) }
 				f.config.Clock = clockFunc(func() (ClockSample, error) {
 					uptime := time.Hour + time.Since(started)
-					return ClockSample{Wall: f.config.Now(), Uptime: uptime, UpperUptime: uptime, Epoch: "fixture-runtime"}, nil
+					return ClockSample{Wall: f.config.Now(), Uptime: uptime, UpperUptime: uptime, Epoch: epoch}, nil
 				})
 				first := f.sign(t, nil, f.now)
 				cursor := state.MapCursor{Revision: f.value.Revision, PayloadHash: f.value.MapSignature.PayloadHash, IssuedAt: f.now}
 				issued := f.now.Add(50 * time.Millisecond)
+				if test.name == "future" {
+					issued = f.now.Add(31 * time.Second)
+				}
 				later := f.sign(t, &cursor, issued)
 				v, err := NewVerifier(f.profile, f.config)
 				if err != nil {
@@ -900,8 +905,14 @@ func TestOpeningTimeProofCannotAuthorizeLaterStreamRecords(t *testing.T) {
 				finished := errors.New("received later record")
 				err = transport.Stream(t.Context(), v, nil, func(context.Context, Map) error {
 					received++
+					if test.name == "epoch" {
+						epoch = "next"
+					}
+					if test.name == "rollback" {
+						test.offset = -time.Second
+					}
 					if received == 2 {
-						if f.config.Now().Before(issued) {
+						if time.Since(started) < 50*time.Millisecond || time.Since(started) > time.Second {
 							t.Fatal("unattested map applied before issued_at")
 						}
 						return finished
@@ -909,6 +920,12 @@ func TestOpeningTimeProofCannotAuthorizeLaterStreamRecords(t *testing.T) {
 					return nil
 				})
 				want, wantReceived := finished, 2
+				if test.name == "future" {
+					want, wantReceived = ErrMapNotYetValid, 1
+				}
+				if test.name == "epoch" || test.name == "rollback" {
+					want, wantReceived = ErrClock, 1
+				}
 				if test.replay {
 					want, wantReceived = ErrMap, 1
 				}

@@ -270,13 +270,13 @@ func connectAndroid(ctx context.Context, store *state.Store, h *http.Client, boo
 	if err != nil {
 		return err
 	}
-	const maxPeers = 16
+	const maxPeers = connectivity.DefaultMaxPeers
 	resources, err := dataplane.NewTransportResources(maxPeers, nil)
 	if err != nil {
 		return err
 	}
 	vc := connectivity.VerifierConfig{ManagedSettings: managed, MobileManagedSettings: true, IndependentGrantExpiry: true, Announcements: boot, Clock: clock, Now: time.Now, CallTimeout: 15 * time.Second,
-		MaxBytes: 65536, MaxPeers: maxPeers, MaxRules: 32, MaxCredentialBytes: 16384}
+		MaxBytes: connectivity.DefaultMaxMapBytes, MaxPeers: maxPeers, MaxRules: connectivity.DefaultMaxRules, MaxCredentialBytes: 16384}
 	rc := dataplane.AndroidRelayConfig{Observations: observations, Managed: gate, MTU: 1280, Clock: clock, ProbeInterval: time.Second, RetryInterval: time.Second,
 		Relay: dataplane.RelayConfig{DialTimeout: 3 * time.Second, IOTimeout: 5 * time.Second, HeartbeatInterval: time.Second, Now: time.Now}}
 	return app.RunAndroidVPN(ctx, store, tr, vc, rc, resources, credentials, func(call context.Context, routes app.AndroidVPNRoutes) (*androidvpn.Tunnel, *androidvpn.Bridge, error) {
