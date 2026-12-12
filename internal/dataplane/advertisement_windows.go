@@ -128,3 +128,27 @@ func lanAdvertisement(generation uint64, listeners []preparedListener, addresses
 	}
 	return ad, nil
 }
+
+// UnderlayChanged retains the adapter, filters, routes, DNS assignment and
+// lease. A gateway can change even when LAN addresses remain identical.
+func (s *WindowsSession) UnderlayChanged() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.started || s.stopped {
+		return
+	}
+	if s.dns != nil && s.dns.proxy != nil {
+		if r := s.dns.proxy.routes.Load(); r != nil {
+			r.ResetServerHealth()
+		}
+	}
+	if g := s.supervisor; g != nil {
+		if socket := g.config.sessionUDP; socket != nil {
+			socket.mu.Lock()
+			socket.clearMappings("network_changed")
+			socket.mu.Unlock()
+		}
+		g.moved.Store(true)
+		g.notify()
+	}
+}

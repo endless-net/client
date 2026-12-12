@@ -65,6 +65,7 @@ const (
 type ConnectionObservation = connectivity.Observation
 
 type connectionTarget struct {
+	underlayChanged   bool
 	attempt           uint64
 	profile           string
 	loginRequest      string
@@ -132,6 +133,9 @@ func NewConnectionWorker(store *state.Store, factory ConnectionFactory, c Connec
 // Recover is a volatile, generation-bound hint, never a new desired intent.
 // The run loop rechecks durable state before admitting any native owner.
 func (w *ConnectionWorker) Recover(profile string, generation uint64) {
+	w.recoveryHint(profile, generation, false)
+}
+func (w *ConnectionWorker) recoveryHint(profile string, generation uint64, underlayChanged bool) {
 	w.mu.Lock()
 	attempt, phase := w.attempt, w.view.Phase
 	w.mu.Unlock()
@@ -139,7 +143,7 @@ func (w *ConnectionWorker) Recover(profile string, generation uint64) {
 		return
 	}
 	select {
-	case w.recovery <- connectionTarget{profile: profile, generation: generation, attempt: attempt}:
+	case w.recovery <- connectionTarget{underlayChanged: underlayChanged, profile: profile, generation: generation, attempt: attempt}:
 	default:
 	}
 }
@@ -887,6 +891,14 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 				(view.Phase == ConnectionConnected || view.Phase == ConnectionFailed && reconnectAfterFailure(view.Failure)) &&
 				latest.intent == state.IntentConnected && sameConnectionTarget(*latest, hint) &&
 				sameConnectionTarget(*latest, *desired) && hint.attempt == desired.attempt && !operationOpen {
+				if hint.underlayChanged && current != nil && view.Phase == ConnectionConnected {
+					w.mu.Lock()
+					driver, ok := w.observer.(interface{ requestRedial() bool })
+					w.mu.Unlock()
+					if ok && driver.requestRedial() {
+						continue
+					}
+				}
 				beginRecovery()
 			}
 			load = true

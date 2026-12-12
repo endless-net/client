@@ -571,3 +571,34 @@ func TestRelayDeviceProofUsesSocketBinding(t *testing.T) {
 		t.Fatal("device proof was not bound to this socket")
 	}
 }
+
+func TestRelayDisconnectAfterReadyBeforeMuxAdoption(t *testing.T) {
+	tr, socket, _ := relayTransportFixture(t)
+	if err := tr.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// The remote side is gone, but the manager has not started reading yet.
+	if err := socket.Close(); err != nil {
+		t.Fatal(err)
+	}
+	mux, err := newRelayMux(t.Context(), tr, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-mux.done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("early disconnect was lost")
+	}
+	select {
+	case <-tr.done:
+	default:
+		t.Fatal("transport still active")
+	}
+	if tr.Ready() {
+		t.Fatal("dead transport reported ready")
+	}
+	if _, err = newRelayMux(t.Context(), tr, 1); err == nil {
+		t.Fatal("dead transport adopted twice")
+	}
+}

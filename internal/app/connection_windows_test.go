@@ -69,7 +69,10 @@ func (b *connectionStreamBody) Read(p []byte) (int, error) {
 }
 func (b *connectionStreamBody) Close() error { b.once.Do(func() { close(b.closed) }); return nil }
 
+func (n *connectionNativeFixture) UnderlayChanged() { n.moves.Add(1) }
+
 type connectionNativeFixture struct {
+	moves                         atomic.Uint64
 	store                         *state.Store
 	started, bound, revoked       atomic.Bool
 	starts, stops, checks, epochs atomic.Uint64
@@ -1371,5 +1374,37 @@ func TestWindowsDriverRestoresRegisteredDeviceAfterFortyHours(t *testing.T) {
 	p := current.Profiles[workerProfile]
 	if p.Connection.MapCursor == nil || p.Connection.EndpointRequest == nil || p.Connection.EndpointRequest.Receipt == nil || !p.Connection.EndpointRequest.Receipt.ExpiresAt.After(time.Now()) || f.native.starts.Load() != 1 {
 		t.Fatal("registered device did not restore endpoint and signed map independently of its old credential")
+	}
+}
+
+func TestWindowsUnderlayChangeRetainsNativeOwnerAndRefreshesMap(t *testing.T) {
+	f := newConnectionBackendFixture(t)
+	var missing atomic.Bool
+	f.factory.endpoint = func() (netip.AddrPort, error) {
+		if missing.Load() {
+			return netip.AddrPort{}, connectivity.FailurePath
+		}
+		return f.factory.config.Endpoint, nil
+	}
+	w := testConnectionWorker(t, f.store, &workerHarness{})
+	w.factory = f.factory.newOwner
+	startConnectionWorker(t, w)
+	view := awaitWorkerView(t, w, func(v ConnectionObservation) bool { return v.Phase == ConnectionConnected })
+	w.mu.Lock()
+	d, ok := w.observer.(*connectionDriver)
+	w.mu.Unlock()
+	if !ok {
+		t.Fatal("worker does not own active driver")
+	}
+	ctx := workerCallContext(t)
+	for move := uint64(1); move <= 2; move++ {
+		missing.Store(move == 1)
+		w.recoveryHint(view.Profile, view.Generation, true)
+		for (f.native.refreshes.Load() < move || d.endpointUnconfirmed.Load() != missing.Load()) && ctx.Err() == nil {
+			time.Sleep(time.Millisecond)
+		}
+		if ctx.Err() != nil || f.native.moves.Load() != move || f.native.starts.Load() != 1 || f.native.stops.Load() != 0 || f.native.revoked.Load() || f.native.offlines.Load() != 0 {
+			t.Fatalf("move %d lost session or fresh map: %v", move, ctx.Err())
+		}
 	}
 }

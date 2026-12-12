@@ -96,6 +96,7 @@ func configureLinuxPeerDevice(ctx context.Context, cfg directCipherConfig) (_ *l
 	if err != nil {
 		return nil, err
 	}
+	growProxyBuffers(device.wire)
 	conn, err := genetlink.Dial(nil)
 	if err != nil {
 		return nil, err
@@ -234,4 +235,22 @@ func createLinuxKernelLink(ctx context.Context, name, engine, owner string) erro
 	// A crash before the alias is set leaves only an unconfigured, down
 	// interface. The atomic group and name identify that intermediate state.
 	return exec.CommandContext(ctx, linuxIP, "link", "set", "dev", name, "alias", "endlessnet:peer:"+owner).Run()
+}
+
+// Linux reports twice the requested size for socket accounting. Keep larger
+// defaults and respect the host's limits without changing system sysctls.
+func growProxyBuffers(c *net.UDPConn) {
+	raw, err := c.SyscallConn()
+	if err != nil {
+		return
+	}
+	_ = raw.Control(func(fd uintptr) {
+		const target = 7 << 20
+		for _, option := range []int{unix.SO_RCVBUF, unix.SO_SNDBUF} {
+			size, err := unix.GetsockoptInt(int(fd), unix.SOL_SOCKET, option)
+			if err == nil && size < 2*target {
+				_ = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, option, target)
+			}
+		}
+	})
 }

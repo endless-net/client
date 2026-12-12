@@ -1159,3 +1159,38 @@ func TestAccountClosureStopsIssuedDirectTrafficOnlyInItsAccount(t *testing.T) {
 	}
 	deliver(neighbor, adjacentPayload)
 }
+
+func TestIPv4SwitchRejectsIPv6AndFragmentExtensionBeforeRouting(t *testing.T) {
+	var s packetSwitch
+	for _, next := range []byte{6, 17, 44} {
+		v6 := make([]byte, 64)
+		v6[0], v6[6], v6[7] = 0x60, next, 64
+		binary.BigEndian.PutUint16(v6[4:], 24)
+		if !errors.Is(s.send(v6), ErrPacketIO) || !errors.Is(s.ingress(packetBinding{}, v6), ErrNoAuthority) {
+			t.Fatal("IPv6 passed IPv4 boundary", next)
+		}
+	}
+}
+
+func TestTCPFragmentCannotCrossPeerOrDirection(t *testing.T) {
+	first := make([]byte, 44)
+	first[0], first[9], first[32] = 0x45, 6, 0x50
+	binary.BigEndian.PutUint16(first[2:], 44)
+	binary.BigEndian.PutUint16(first[6:], 0x2000)
+	binary.BigEndian.PutUint16(first[20:], 12000)
+	binary.BigEndian.PutUint16(first[22:], 443)
+	g := windowsForPeer(coordinator.Peer{ACLGrants: []coordinator.ACLGrant{{AllowedPorts: []coordinator.ACLPort{{Protocol: "tcp", Port: 443}}}}})
+	var fragments tcpFragments
+	key := tcpFragmentKey{peer: "a", outbound: true}
+	now := time.Now()
+	if _, ok := fragments.window(key, 1, g, first, now); !ok {
+		t.Fatal("control fragment denied")
+	}
+	later := bytes.Clone(first)
+	binary.BigEndian.PutUint16(later[6:], 3)
+	for _, other := range []tcpFragmentKey{{peer: "b", outbound: true}, {peer: "a"}} {
+		if _, ok := fragments.window(other, 1, g, later, now); ok {
+			t.Fatal("fragment crossed authorization boundary")
+		}
+	}
+}

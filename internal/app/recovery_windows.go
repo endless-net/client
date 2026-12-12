@@ -97,9 +97,12 @@ func underlayEndpoint(configured netip.AddrPort, maxRows, maxInterfaces int) (ne
 	if err != nil || len(addresses) > maxRows {
 		return netip.AddrPort{}, ErrConnectionWorker
 	}
-	if _, ok := addresses[configured.Addr()]; ok {
-		return configured, nil
-	}
+	return endpointOnDefaultInterface(configured, addresses, indices)
+}
+
+// A previous interface may remain up for LAN traffic after the default
+// route moves. Prefer addresses on the new underlay for registration.
+func endpointOnDefaultInterface(configured netip.AddrPort, addresses map[netip.Addr]uint32, indices map[uint32]bool) (netip.AddrPort, error) {
 	var candidates, connected []netip.Addr
 	for address, index := range addresses {
 		connected = append(connected, address)
@@ -187,7 +190,7 @@ func (w *ConnectionWorker) RunWindows(ctx context.Context, maxRows, maxInterface
 				previous = current
 				v := w.Observe()
 				if v.Intent == state.IntentConnected {
-					w.Recover(v.Profile, v.Generation)
+					w.recoveryHint(v.Profile, v.Generation, true)
 				}
 			}
 		}

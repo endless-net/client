@@ -21,6 +21,7 @@ var (
 // DNSRoutes contains the upstreams for each routing domain. The empty domain
 // is the default route only when the assignment overrides the system resolver.
 type DNSRoutes struct {
+	health   *dnsHealth
 	services map[string][]serviceAddress
 	current  func(time.Time) bool
 	zones    map[string][]netip.Addr
@@ -81,7 +82,7 @@ func CompileDNSRoutes(d *coordinator.DNSConfig) (DNSRoutes, error) {
 			return empty, ErrDNSAssignment
 		}
 	}
-	routes := DNSRoutes{zones: make(map[string][]netip.Addr)}
+	routes := DNSRoutes{health: &dnsHealth{}, zones: make(map[string][]netip.Addr)}
 	servers := slices.Clone(d.Nameservers)
 	slices.SortFunc(servers, func(a, b coordinator.DNSNameserver) int {
 		return cmp.Or(cmp.Compare(a.Priority, b.Priority), cmp.Compare(a.ID, b.ID))

@@ -94,6 +94,9 @@ type connectionDriver struct {
 	apiLastReply       time.Time
 	apiReplyWindow     time.Duration
 	apiStreamConfirmed bool
+	redial             chan struct{}
+	interrupt          context.CancelCauseFunc
+	retryNow           chan struct{}
 
 	streamStart         connectivity.ClockSample
 	recovering          atomic.Bool
@@ -171,7 +174,7 @@ func (f *connectionFactory) newOwner(lifetime context.Context, profile string, g
 		return nil, ErrConnectionWorker
 	}
 	ctx, cancel := context.WithCancel(f.diagnostics.Context(lifetime))
-	return &connectionDriver{factory: f, dnsReports: connectivity.NewDNSReportQueue(f.config.MaxQueuedMaps, f.config.Verifier.Now), verifier: f.config.Verifier, profile: profile, generation: generation, lifetime: ctx, cancel: cancel, frames: make(chan connectionFrame, f.config.MaxQueuedMaps), fatal: make(chan error, 1), applied: make(chan struct{}, 1)}, nil
+	return &connectionDriver{redial: make(chan struct{}, 1), retryNow: make(chan struct{}, 1), factory: f, dnsReports: connectivity.NewDNSReportQueue(f.config.MaxQueuedMaps, f.config.Verifier.Now), verifier: f.config.Verifier, profile: profile, generation: generation, lifetime: ctx, cancel: cancel, frames: make(chan connectionFrame, f.config.MaxQueuedMaps), fatal: make(chan error, 1), applied: make(chan struct{}, 1)}, nil
 }
 
 func (d *connectionDriver) profileAt(ctx context.Context) (state.State, state.Profile, error) {
@@ -386,6 +389,33 @@ func (d *connectionDriver) enqueue(native nativeConnectionSession, frame connect
 	return nil
 }
 
+// Only the apply loop touches native state. Wakeups coalesce while a map
+// or a previous underlay transition is being applied.
+func (d *connectionDriver) requestRedial() bool {
+	if d.redial == nil || d.lifetime.Err() != nil {
+		return false
+	}
+	select {
+	case d.redial <- struct{}{}:
+	default:
+	}
+	return true
+}
+
+func (d *connectionDriver) redialControl() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.apiStreamConfirmed = false
+	if d.interrupt != nil {
+		d.interrupt(connectivity.ErrStreamInterrupted)
+	} else {
+		select {
+		case d.retryNow <- struct{}{}:
+		default:
+		}
+	}
+}
+
 func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 	var retryBase time.Duration
 	var flows *connectivity.FlowMonitor
@@ -401,6 +431,13 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 			return
 		}
 		streamContext, streamCancel := context.WithCancelCause(d.lifetime)
+		d.mu.Lock()
+		select {
+		case <-d.retryNow:
+		default:
+		}
+		d.interrupt = streamCancel
+		d.mu.Unlock()
 		read, cancel := context.WithTimeout(streamContext, d.factory.config.WriteBudget)
 		value, p, err := d.profileAt(read)
 		var verifier *connectivity.Verifier
@@ -504,7 +541,14 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 			d.failSource(native, connectivity.ErrRevoked)
 		}
 
+		d.mu.Lock()
+		d.interrupt = nil
+		moved := errors.Is(context.Cause(streamContext), connectivity.ErrStreamInterrupted)
+		d.mu.Unlock()
 		rotating := errors.Is(err, connectivity.ErrMapStreamRotation)
+		if moved && (errors.Is(err, context.Canceled) || errors.Is(err, connectivity.ErrStreamInterrupted) || transientMapError(err)) {
+			rotating = true
+		}
 		if !rotating {
 			d.mu.Lock()
 			d.apiStreamConfirmed = false
@@ -521,8 +565,13 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 			cancelFlows()
 			<-flowDone
 		}
+		if moved && d.factory.transport != nil {
+			d.factory.transport.CloseIdleConnections()
+		}
 		if rotating {
-			resumeCursor = true
+			// Ask for a complete signed snapshot after a move. A queued frame from
+			// the old stream may have been cancelled before application.
+			resumeCursor = !moved
 			continue
 		}
 		resumeCursor = false
@@ -555,6 +604,8 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 		case <-d.lifetime.Done():
 			timer.Stop()
 			return
+		case <-d.retryNow:
+			timer.Stop()
 		case <-timer.C:
 		}
 	}
@@ -639,6 +690,7 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 	defer probe.Stop()
 	// Only one announcement owns the frozen request at a time. While it is
 	// in flight the ticker and advertisement signal retain pending work.
+	var refreshAgain bool
 	var refreshDone chan error
 	var cancelRefresh context.CancelFunc
 	startRefresh := func(mode endpointAnnouncementMode) {
@@ -810,6 +862,21 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 				appliedDNSMap = frame.value
 				dnsPathLost = false
 			}
+		case <-d.redial:
+			if started && waitingForReady == nil {
+				if mover, ok := native.(interface{ UnderlayChanged() }); ok {
+					mover.UnderlayChanged()
+				}
+				d.redialControl()
+				// Do not interrupt an in-flight signed announcement. Its frozen
+				// request must resolve before publishing the latest endpoint.
+				renew.Reset(d.factory.config.RenewalInterval)
+				if refreshDone == nil {
+					startRefresh(renewEndpoint)
+				} else {
+					refreshAgain = true
+				}
+			}
 		case <-renewal:
 			startRefresh(renewEndpoint)
 		case <-advertisements:
@@ -819,6 +886,10 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 			refreshDone = nil
 			if err != nil {
 				return err
+			}
+			if refreshAgain {
+				refreshAgain = false
+				startRefresh(renewEndpoint)
 			}
 		case <-probe.C:
 			if started && waitingForReady == nil {
@@ -859,7 +930,7 @@ func (d *connectionDriver) refreshEndpoint(ctx context.Context, native nativeCon
 	switch {
 	case err == nil:
 		d.endpointUnconfirmed.Store(false)
-	case errors.Is(err, dataplane.ErrTransportCapacity), errors.Is(err, context.DeadlineExceeded), errors.Is(err, connectivity.ErrEndpointUncertain), errors.Is(err, connectivity.ErrUnavailable):
+	case errors.Is(err, errUnderlayPending), errors.Is(err, dataplane.ErrTransportCapacity), errors.Is(err, context.DeadlineExceeded), errors.Is(err, connectivity.ErrEndpointUncertain), errors.Is(err, connectivity.ErrUnavailable):
 		d.endpointUnconfirmed.Store(true)
 		d.reportNativeFailure("endpoint_refresh", err)
 	default:
@@ -867,6 +938,10 @@ func (d *connectionDriver) refreshEndpoint(ctx context.Context, native nativeCon
 	}
 	return nil
 }
+
+// Between the old route disappearing and DHCP completing, there may be
+// no local address. Retain protection and retry only the announcement.
+var errUnderlayPending = errors.New("underlay address unavailable")
 
 type endpointAnnouncementMode uint8
 
@@ -889,7 +964,7 @@ func (d *connectionDriver) announce(ctx context.Context, mode endpointAnnounceme
 		var err error
 		endpoint, err = d.factory.endpoint()
 		if err != nil {
-			return connectivity.FailurePath
+			return errors.Join(connectivity.FailurePath, errUnderlayPending)
 		}
 	}
 	var sources state.EndpointSources

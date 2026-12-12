@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/endless-net/client/api/transport"
@@ -64,6 +65,7 @@ type supervisedRelay struct {
 // Updates coalesce without resurrecting an old lease/map. One actor owns all
 // ciphers; its public snapshot contains output choices, never credentials/keys.
 type transportSupervisor struct {
+	moved              atomic.Bool
 	lazy               bool
 	directCursor       string
 	mu                 sync.Mutex
@@ -108,6 +110,7 @@ type transportSupervisor struct {
 type relayOpener func(context.Context, connectivity.Map, string) (*RelayTransport, error)
 
 type supervisorDial struct {
+	stale  bool
 	cancel context.CancelFunc
 	done   chan supervisorDialResult
 	result *supervisorDialResult
@@ -305,6 +308,14 @@ func (g *transportSupervisor) ensureMux(now connectivity.ClockSample) {
 			}
 		}
 		result := g.dial.result
+		if g.dial.stale {
+			if result.transport != nil {
+				result.transport.Close()
+			}
+			g.dial = nil
+			g.notify()
+			return
+		}
 		if result.err != nil && !errors.Is(result.err, ErrNoAuthority) && g.mapAvailable(g.current) {
 			g.selectedRelay = ""
 		}
@@ -633,8 +644,28 @@ func (g *transportSupervisor) pendingSignals(first *transport.Control) []transpo
 	return pending
 }
 
+func (g *transportSupervisor) resetUnderlay() {
+	if g.dial != nil {
+		g.dial.stale = true
+		g.dial.cancel()
+	}
+	if g.mux != nil {
+		g.mux.Close()
+		g.mux = nil
+	}
+	g.lastDial = connectivity.ClockSample{}
+	g.selectedRelay = ""
+	for id, p := range g.peers {
+		g.retire(id)
+		// Re-probe direct paths on the existing UDP port.
+		p.lastDirect = connectivity.ClockSample{}
+	}
+}
 func (g *transportSupervisor) step(first *transport.Control) {
 	g.applyDesired()
+	if g.moved.Swap(false) {
+		g.resetUnderlay()
+	}
 	g.discoverSTUN()
 	now, err := g.clock.Sample()
 	if err != nil {

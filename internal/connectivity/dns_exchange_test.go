@@ -92,6 +92,31 @@ func TestDNSExchangeConfinesRetriesAndTCPToSelectedZone(t *testing.T) {
 	truncated := pack(dnsmessage.Header{ID: 734, Response: true, Truncated: true})
 	nx := pack(dnsmessage.Header{ID: 734, Response: true, RCode: dnsmessage.RCodeNameError})
 	first, second, stream := "udp/192.0.2.2:53", "udp/192.0.2.3:53", "tcp/192.0.2.3:53"
+	t.Run("failed server is last until retry or move", func(t *testing.T) {
+		r := routes
+		r.health = &dnsHealth{}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		dial := &dnsTestDialer{endpoints: map[string]string{second: udp(nx)}}
+		if _, err := r.Exchange(ctx, query, dial); err != nil || !slices.Equal(dial.calls, []string{first, second}) {
+			t.Fatal(err, dial.calls)
+		}
+		dial.calls = nil
+		dial.endpoints[second] = udp(nx)
+		if _, err := r.Exchange(ctx, query, dial); err != nil || !slices.Equal(dial.calls, []string{second}) {
+			t.Fatal(err, dial.calls)
+		}
+		zone := "corp.example"
+		list := r.zones[zone]
+		if got, _ := r.serverOrder(zone, list, time.Now().Add(time.Minute)); !slices.Equal(got, list) {
+			t.Fatal("server never retried")
+		}
+		r.ResetServerHealth()
+		r.health.failed(0, zone, private, time.Now())
+		if got, _ := r.serverOrder(zone, list, time.Now()); !slices.Equal(got, list) || got[0] != private {
+			t.Fatal("old network affected new order")
+		}
+	})
 	t.Run("retry and tcp", func(t *testing.T) {
 		dial := &dnsTestDialer{endpoints: map[string]string{first: udp(failed), second: udp(truncated), stream: tcp(nx)}}
 		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)

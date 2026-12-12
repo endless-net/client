@@ -7,6 +7,8 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/endless-net/client/internal/diagnostics"
@@ -73,6 +75,7 @@ func (r DNSRoutes) Exchange(ctx context.Context, packet []byte, dialer dnsDialer
 	if !ok || dialer == nil {
 		return nil, ErrConfig
 	}
+	servers, epoch := r.serverOrder(route, servers, time.Now())
 	for i, ip := range servers {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -92,6 +95,9 @@ func (r DNSRoutes) Exchange(ctx context.Context, packet []byte, dialer dnsDialer
 		}
 		if err == nil {
 			return response, nil
+		}
+		if len(servers) > 1 && r.health != nil {
+			r.health.failed(epoch, route, ip, time.Now())
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -154,4 +160,61 @@ func dnsExchange(ctx context.Context, dialer dnsDialer, ip netip.Addr, network s
 		return nil, diagnostics.Code("dns_refused")
 	}
 	return reply, nil
+}
+
+// Health only reorders an assignment's own servers. A retry of the
+// preferred server happens on demand, without background DNS traffic.
+type dnsHealth struct {
+	mu    sync.Mutex
+	epoch uint64
+	retry map[dnsServer]time.Time
+}
+type dnsServer struct {
+	zone string
+	ip   netip.Addr
+}
+
+func (r DNSRoutes) ResetServerHealth() {
+	if h := r.health; h != nil {
+		h.mu.Lock()
+		h.epoch++
+		h.retry = nil
+		h.mu.Unlock()
+	}
+}
+
+func (h *dnsHealth) failed(epoch uint64, zone string, ip netip.Addr, now time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if epoch != h.epoch {
+		return
+	}
+	if h.retry == nil {
+		h.retry = make(map[dnsServer]time.Time)
+	}
+	h.retry[dnsServer{zone, ip}] = now.Add(30 * time.Second)
+}
+
+func (r DNSRoutes) serverOrder(zone string, servers []netip.Addr, now time.Time) ([]netip.Addr, uint64) {
+	h := r.health
+	if h == nil || len(servers) < 2 {
+		return servers, 0
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.retry) == 0 {
+		return servers, h.epoch
+	}
+	// Expired penalties must not change the configured order.
+	for _, ip := range servers {
+		key := dnsServer{zone, ip}
+		if until, ok := h.retry[key]; ok && !now.Before(until) {
+			delete(h.retry, key)
+		}
+	}
+	ordered := slices.Clone(servers)
+	slices.SortStableFunc(ordered, func(a, b netip.Addr) int {
+		return h.retry[dnsServer{zone, a}].Compare(h.retry[dnsServer{zone, b}])
+	})
+	return ordered, h.epoch
 }

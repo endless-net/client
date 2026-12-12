@@ -52,3 +52,17 @@ func TestRecoveryAdvertisesChangedLocalAddressWithoutInventingNATMapping(t *test
 		t.Fatal("explicit available address changed")
 	}
 }
+
+func TestUnderlayChangePrefersNewDefaultOverConnectedLAN(t *testing.T) {
+	old := netip.MustParseAddrPort("192.0.2.1:51820")
+	moved := netip.MustParseAddr("198.51.100.1")
+	addresses := map[netip.Addr]uint32{old.Addr(): 1, moved: 2}
+	got, err := endpointOnDefaultInterface(old, addresses, map[uint32]bool{2: true})
+	if err != nil || got != netip.AddrPortFrom(moved, old.Port()) {
+		t.Fatal(got, err)
+	}
+	got, err = endpointOnDefaultInterface(old, addresses, nil)
+	if err != nil || got != old {
+		t.Fatal("LAN-only registration changed", got, err)
+	}
+}

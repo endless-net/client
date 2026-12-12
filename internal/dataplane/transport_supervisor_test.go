@@ -564,3 +564,16 @@ func TestCompiledAdvertisementReturnsIndependentProducerValidatedMetadata(t *tes
 		t.Fatal("caller changed compiled capabilities or a fictitious listener was advertised")
 	}
 }
+
+func TestUnderlayChangeDiscardsCompletedDialFromPreviousNetwork(t *testing.T) {
+	connection, f, _, _ := relayPipeFixture(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	g := &transportSupervisor{ctx: t.Context(), lease: f.lease, current: f.verified, selectedRelay: "old", dial: &supervisorDial{cancel: cancel, result: &supervisorDialResult{transport: connection}}}
+	g.resetUnderlay()
+	now, _ := f.clock.Sample()
+	g.ensureMux(now)
+	if ctx.Err() == nil || g.mux != nil || g.dial != nil || connection.connected() || g.selectedRelay != "" {
+		t.Fatal("stale dial survived network switch")
+	}
+}

@@ -834,6 +834,9 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 		if len(status) != 1 || status[0].SelectedPath != clientv0.PathKind_PATH_KIND_DIRECT || status[0].Engine != engine || status[0].ProtocolVersion != version || status[0].TransportProfileId != profile || status[0].CheckedAt == nil {
 			t.Fatal("actual selected profile was not publicly observed", status)
 		}
+		if setupRoute == nil && (status[0].RequestedCryptoSuite != transport.HybridSuite || status[0].EstablishedCryptoSuite != transport.HybridSuite) {
+			t.Fatal("Direct lacks confirmed hybrid session", status)
+		}
 		status[0].Engine = "mutated by reader"
 		if g.transportStatuses(value)[0].Engine != engine {
 			t.Fatal("status reader mutated actor state")
@@ -967,6 +970,27 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 			t.Fatal("native route owner did not finish retirement after Direct loss")
 		}
 		hostRoute.verifyFallback(nativeApp)
+	}
+	if setupRoute == nil {
+		for i, g := range []*transportSupervisor{ga, gb} {
+			value := a.verified
+			if i == 1 {
+				value = b.verified
+			}
+			deadline := time.Now().Add(time.Second)
+			for {
+				status := g.transportStatuses(value)
+				if len(status) == 1 && status[0].SelectedPath == clientv0.PathKind_PATH_KIND_RELAY &&
+					status[0].RequestedCryptoSuite == transport.HybridSuite && status[0].EstablishedCryptoSuite == transport.HybridSuite {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("Relay lacks fresh hybrid session after Direct loss", status)
+				}
+				g.notify()
+				time.Sleep(time.Millisecond)
+			}
+		}
 	}
 	forwardRelay := cipherIPv4("100.70.0.1", "100.70.0.2", 21)
 	reverseRelay := cipherIPv4("100.70.0.2", "100.70.0.1", 22)
