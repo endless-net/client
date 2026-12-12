@@ -50,11 +50,14 @@ func (a *Approval) Create(ctx context.Context, p state.Profile, original []byte,
 	if previous != nil && a.validatePrevious(q, p, *previous) != nil {
 		return approvalmodel.Snapshot{}, approvalmodel.ErrProtocol
 	}
+	var stamp approvalClock
 	var message *wire.CreateNodeEnrollmentRequestResponse
 	err = a.call(ctx, &p, nil, previous, func(ctx context.Context, client publicqueryv1connect.EnrollmentServiceClient) error {
+		stamp.sent = time.Now()
 		response, err := client.CreateNodeEnrollmentRequest(ctx, connect.NewRequest(&wire.CreateNodeEnrollmentRequestRequest{Proof: registrationProof(q)}))
 		if err == nil {
 			message = response.Msg
+			stamp.header = response.Header()
 		}
 		return err
 	})
@@ -67,13 +70,14 @@ func (a *Approval) Create(ctx context.Context, p state.Profile, original []byte,
 	request, err := enrollmentView(message.Request)
 	v := coordinator.CreateNodeEnrollmentRequestResponse{Request: request, PollToken: message.PollToken, PollAfterSeconds: int(message.PollAfterSeconds)}
 	now := a.registration.config.Now()
-	if err != nil || !approvalToken(v.PollToken) || a.validate(q, p, v.Request, v.PollAfterSeconds, now, true) != nil {
+	snapshot := approvalmodel.Snapshot{Request: v.Request, PollToken: v.PollToken, PollAfterSeconds: v.PollAfterSeconds, ObservedAt: now}
+	if err != nil || v.PollAfterSeconds <= 0 || !stamp.bind(&snapshot) || snapshot.Validate(q, a.base, p.Attempt.CreatedAt) != nil {
 		return approvalmodel.Snapshot{}, approvalmodel.ErrProtocol
 	}
 	if previous != nil && (now.Before(previous.ObservedAt) || previous.PollToken != v.PollToken || !approvalSuccessor(previous.Request, v.Request)) {
 		return approvalmodel.Snapshot{}, approvalmodel.ErrProtocol
 	}
-	return approvalmodel.Snapshot{Request: v.Request, PollToken: v.PollToken, PollAfterSeconds: v.PollAfterSeconds, ObservedAt: now}, nil
+	return snapshot, nil
 }
 
 // Poll uses only the saved poll bearer and ID. It never retries, creates a new
@@ -86,11 +90,14 @@ func (a *Approval) Poll(ctx context.Context, p state.Profile, original []byte, p
 	if previous.Request.Status == "pending" && a.registration.config.Now().Before(previous.ObservedAt.Add(time.Duration(previous.PollAfterSeconds)*time.Second)) {
 		return approvalmodel.Snapshot{}, ErrApprovalNotDue
 	}
+	var stamp approvalClock
 	var message *wire.GetNodeEnrollmentRequestResponse
 	err = a.call(ctx, &p, nil, &previous, func(ctx context.Context, client publicqueryv1connect.EnrollmentServiceClient) error {
+		stamp.sent = time.Now()
 		response, err := client.GetNodeEnrollmentRequest(ctx, bearer(&wire.GetNodeEnrollmentRequestRequest{RequestId: previous.Request.ID}, previous.PollToken))
 		if err == nil {
 			message = response.Msg
+			stamp.header = response.Header()
 		}
 		return err
 	})
@@ -103,17 +110,18 @@ func (a *Approval) Poll(ctx context.Context, p state.Profile, original []byte, p
 	request, err := enrollmentView(message.Request)
 	v := coordinator.NodeEnrollmentRequestStatusResponse{Request: request, PollAfterSeconds: int(message.PollAfterSeconds)}
 	now := a.registration.config.Now()
-	if err != nil || now.Before(previous.ObservedAt) || a.validate(q, p, v.Request, v.PollAfterSeconds, now, false) != nil || !approvalSuccessor(previous.Request, v.Request) {
+	snapshot := approvalmodel.Snapshot{Request: v.Request, PollToken: previous.PollToken, PollAfterSeconds: v.PollAfterSeconds, ObservedAt: now}
+	if err != nil || now.Before(previous.ObservedAt) || (v.Request.Status != "pending" && v.PollAfterSeconds != 0) || !stamp.bind(&snapshot) || snapshot.Validate(q, a.base, p.Attempt.CreatedAt) != nil || !approvalSuccessor(previous.Request, v.Request) {
 		return approvalmodel.Snapshot{}, approvalmodel.ErrProtocol
 	}
-	return approvalmodel.Snapshot{Request: v.Request, PollToken: previous.PollToken, PollAfterSeconds: v.PollAfterSeconds, ObservedAt: now}, nil
+	return snapshot, nil
 }
 
 func (a *Approval) validatePrevious(q coordinator.CreateNodeEnrollmentRequest, p state.Profile, previous approvalmodel.Snapshot) error {
-	if !approvalToken(previous.PollToken) || previous.ObservedAt.IsZero() || previous.ObservedAt.After(a.registration.config.Now()) || previous.ObservedAt.Before(previous.Request.CreatedAt) {
+	if previous.ObservedAt.After(a.registration.config.Now()) {
 		return approvalmodel.ErrProtocol
 	}
-	return a.validate(q, p, previous.Request, previous.PollAfterSeconds, previous.ObservedAt, previous.PollAfterSeconds > 0)
+	return previous.Validate(q, a.base, p.Attempt.CreatedAt)
 }
 
 func (a *Approval) input(p state.Profile, original []byte) (coordinator.CreateNodeEnrollmentRequest, error) {
@@ -150,7 +158,7 @@ func approvalExpiry(s *approvalmodel.Snapshot) time.Time {
 	if s == nil {
 		return time.Time{}
 	}
-	return s.Request.ExpiresAt
+	return s.LocalExpiry()
 }
 
 func (a *Approval) call(ctx context.Context, p *state.Profile, proof *Announcement, previous *approvalmodel.Snapshot, send func(context.Context, publicqueryv1connect.EnrollmentServiceClient) error) error {
@@ -193,10 +201,28 @@ func (a *Approval) call(ctx context.Context, p *state.Profile, proof *Announceme
 	return nil
 }
 
-func approvalToken(token string) bool { return approvalmodel.ValidToken(token) }
-func (a *Approval) validate(q coordinator.CreateNodeEnrollmentRequest, p state.Profile, v coordinator.NodeEnrollmentRequest, hint int, now time.Time, create bool) error {
-	return approvalmodel.ValidateView(q, v, a.base, p.Attempt.CreatedAt, hint, now, create)
+type approvalClock struct {
+	sent   time.Time
+	header http.Header
 }
+
+func (c approvalClock) bind(s *approvalmodel.Snapshot) bool {
+	dates := c.header.Values("Date")
+	if len(dates) == 0 {
+		return true
+	}
+	if len(dates) != 1 {
+		return false
+	}
+	stamp, err := http.ParseTime(dates[0])
+	if err != nil || stamp.IsZero() {
+		return false
+	}
+	s.ServerDate = stamp
+	s.Transit = time.Since(c.sent)
+	return true
+}
+
 func approvalSuccessor(old, next coordinator.NodeEnrollmentRequest) bool {
 	return approvalmodel.Successor(old, next)
 }

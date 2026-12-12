@@ -26,6 +26,10 @@ type Snapshot struct {
 	PollToken        string
 	PollAfterSeconds int
 	ObservedAt       time.Time
+	// ServerDate is the HTTPS response date. Transit bounds the duration
+	// between sending the request and receiving its body on the local clock.
+	ServerDate time.Time
+	Transit    time.Duration
 }
 
 func (Snapshot) String() string   { return "[private approval snapshot]" }
@@ -159,9 +163,33 @@ func validTextID(value string) bool {
 	return value != "" && len(value) <= 256 && strings.TrimSpace(value) == value && strings.IndexFunc(value, unicode.IsControl) < 0
 }
 
+// ServerNow advances the upper bound without changing local observation times.
+func (s Snapshot) ServerNow(local time.Time) time.Time {
+	if s.ServerDate.IsZero() {
+		return local
+	}
+	return s.ServerDate.Add(time.Second + s.Transit).Add(local.Sub(s.ObservedAt))
+}
+
+func (s Snapshot) LocalExpiry() time.Time {
+	return s.ObservedAt.Add(s.Request.ExpiresAt.Sub(s.ServerNow(s.ObservedAt)))
+}
+
 func (s Snapshot) Validate(q coordinator.CreateNodeEnrollmentRequest, base string, created time.Time) error {
-	if !ValidToken(s.PollToken) || s.ObservedAt.IsZero() || s.ObservedAt.Before(s.Request.CreatedAt) {
+	if !ValidToken(s.PollToken) || s.ObservedAt.IsZero() || s.ObservedAt.Before(created) || s.Transit < 0 || s.Transit > 30*time.Second {
 		return ErrProtocol
 	}
-	return ValidateView(q, s.Request, base, created, s.PollAfterSeconds, s.ObservedAt, s.PollAfterSeconds > 0)
+	now := s.ObservedAt
+	if !s.ServerDate.IsZero() {
+		// Date has one-second precision. Bound the earliest possible start of
+		// this attempt on the server timeline, including the RPC round trip.
+		created = s.ServerDate.Add(created.Sub(s.ObservedAt)).Add(-s.Transit)
+		now = s.ServerDate.Add(time.Second - time.Nanosecond)
+		if (s.Request.Status == "pending" || s.Request.Status == "approved") && !s.ObservedAt.Before(s.LocalExpiry()) {
+			return ErrProtocol
+		}
+	} else if s.Transit != 0 {
+		return ErrProtocol
+	}
+	return ValidateView(q, s.Request, base, created, s.PollAfterSeconds, now, s.PollAfterSeconds > 0)
 }

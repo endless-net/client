@@ -30,6 +30,55 @@ func (f *approvalFixture) enrolled(t *testing.T) {
 	f.sign(t, keyID, f.now.Add(-time.Second))
 }
 
+func TestApprovalUsesServerTimelineWithoutSkewThreshold(t *testing.T) {
+	for _, offset := range []time.Duration{-5 * time.Minute, 5 * time.Minute} {
+		t.Run(offset.String(), func(t *testing.T) {
+			f := newApprovalFixture(t, false)
+			f.view.CreatedAt = f.now.Add(offset)
+			f.view.ExpiresAt = f.view.CreatedAt.Add(enrollment.ApprovalTTL)
+			a := f.approval(t, func(req *http.Request) (*http.Response, error) {
+				var payload any
+				switch req.URL.Path {
+				case publicqueryv1connect.EnrollmentServiceCreateNodeEnrollmentRequestProcedure:
+					payload = coordinator.CreateNodeEnrollmentRequestResponse{Request: f.view, PollToken: f.token, PollAfterSeconds: 2}
+				case publicqueryv1connect.EnrollmentServiceGetNodeEnrollmentRequestProcedure:
+					payload = coordinator.NodeEnrollmentRequestStatusResponse{Request: f.view}
+				default:
+					payload = coordinator.CompleteNodeEnrollmentRequestResponse{Request: f.view, Registration: &f.result}
+				}
+				res := approvalResponse(t, req, payload)
+				res.Header.Set("Date", f.now.Add(offset).UTC().Format(http.TimeFormat))
+				return res, nil
+			})
+			saved, err := a.Create(t.Context(), f.p, f.original, nil)
+			if err != nil || saved.LocalExpiry().After(f.now.Add(enrollment.ApprovalTTL)) {
+				t.Fatal("approval window", err)
+			}
+			f.now = f.now.Add(2 * time.Second)
+			f.approve()
+			stamp := f.now.Add(offset)
+			f.view.ApprovedAt = &stamp
+			approved, err := a.Poll(t.Context(), f.p, f.original, saved)
+			if err != nil {
+				t.Fatal("poll", err)
+			}
+			f.now = f.now.Add(time.Second)
+			f.enrolled(t)
+			completed := f.now.Add(offset)
+			f.view.CompletedAt = &completed
+			f.sign(t, f.result.MapSignature.KeyID, completed)
+			got, err := a.Complete(t.Context(), f.p, f.original, approved)
+			if err != nil || got.Registered == nil || got.Registered.NodeID != "node" {
+				t.Fatal("registration", err)
+			}
+			f.sign(t, f.result.MapSignature.KeyID, completed.Add(time.Minute))
+			if _, err = a.Complete(t.Context(), f.p, f.original, approved); err == nil {
+				t.Fatal("signature ahead of server accepted")
+			}
+		})
+	}
+}
+
 func TestApprovalCompleteVerifiesOriginalDeviceReceiptAndPurposeCredential(t *testing.T) {
 	for _, assigned := range []bool{false, true} {
 		f := newApprovalFixture(t, assigned)
@@ -113,7 +162,7 @@ func TestApprovalCompleteRejectsUnboundUnsignedOrPartialRegistration(t *testing.
 				}
 				f.sign(t, bundles.RelayTrustBundle.ActiveKeyID, f.now.Add(-time.Second))
 			case "future-issue":
-				f.sign(t, keyID, f.now.Add(maxEnrollmentServerLead+time.Second))
+				f.sign(t, keyID, f.now.Add(time.Minute))
 			case "owner":
 				f.view.ApprovedByUserID = "other-owner"
 			case "receipt":

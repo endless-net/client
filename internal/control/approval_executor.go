@@ -47,7 +47,7 @@ func approvalDue(p state.Profile, due time.Time) time.Time {
 	} else {
 		ends = append(ends, a.ApprovalUntil)
 		if p.Approval.Snapshot != nil {
-			ends = append(ends, p.Approval.Snapshot.Request.ExpiresAt)
+			ends = append(ends, p.Approval.Snapshot.LocalExpiry())
 		}
 	}
 	for _, end := range ends {
@@ -237,7 +237,7 @@ func (e *ApprovalExecutor) apply(p state.Profile, result ApprovalCompletion, cal
 			if r.request == nil || r.response == nil {
 				return p, approvalmodel.ErrProtocol
 			}
-			_, err := e.remote.registration.verifyResult(verificationProfile, *r.request, *r.response, now)
+			_, err := e.remote.registration.verifyResult(verificationProfile, *r.request, *r.response, snapshot.ServerNow(now))
 			if errors.Is(err, errEnrollmentTrustAfterCall) {
 				return p, ErrBootstrap
 			}

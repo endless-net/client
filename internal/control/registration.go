@@ -367,13 +367,7 @@ func (r *Registration) verifyResult(p state.Profile, request coordinator.Registe
 		return RegisteredResult{}, err
 	}
 
-	// Browser approval has a separate exchange without a RegisterNode response.
-	checkTime := now
-	issued := result.MapSignature.IssuedAt
-	if p.Attempt.BrowserApproval && issued.After(now) && issued.Sub(now) <= maxEnrollmentServerLead {
-		checkTime = issued
-	}
-	err = coordinator.VerifyRegistrationResult(request, result, public, checkTime)
+	err = coordinator.VerifyRegistrationResult(request, result, public, now)
 	if err != nil || !targetID(result.Node.ID) {
 		return RegisteredResult{}, ErrRegistrationProtocol
 	}

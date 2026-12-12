@@ -67,8 +67,6 @@ func PrepareDefaultTarget(p state.Profile) ([]byte, error) {
 	return json.Marshal(r)
 }
 
-const maxEnrollmentServerLead = enrollment.MaxServerLead
-
 // Only for receipts already checked against their own HTTPS response.
 // Rechecking a stored binding cannot move the local expiry backwards.
 func defaultTargetCheckTime(request coordinator.EnsureDefaultEnrollmentTargetRequest, receipt coordinator.DefaultEnrollmentTarget, now time.Time) time.Time {

@@ -2,6 +2,7 @@ package control
 
 import (
 	"context"
+	"time"
 
 	approvalmodel "github.com/endless-net/client/internal/approval"
 	"github.com/endless-net/client/internal/state"
@@ -39,11 +40,14 @@ func (a *Approval) Complete(ctx context.Context, p state.Profile, original []byt
 	ctx, cancel := context.WithTimeout(ctx, remaining)
 	defer cancel()
 	var proof Announcement
+	var stamp approvalClock
 	var message *wire.CompleteNodeEnrollmentRequestResponse
 	err = a.call(ctx, &p, &proof, &previous, func(ctx context.Context, client publicqueryv1connect.EnrollmentServiceClient) error {
+		stamp.sent = time.Now()
 		response, err := client.CompleteNodeEnrollmentRequest(ctx, bearer(&wire.CompleteNodeEnrollmentRequestRequest{RequestId: previous.Request.ID}, previous.PollToken))
 		if err == nil {
 			message = response.Msg
+			stamp.header = response.Header()
 		}
 		return err
 	})
@@ -63,16 +67,20 @@ func (a *Approval) Complete(ctx context.Context, p state.Profile, original []byt
 		v.Registration = &result
 	}
 	now := a.registration.config.Now()
-	if err != nil || now.Before(previous.ObservedAt) || a.validate(q, p, v.Request, 0, now, false) != nil || !approvalSuccessor(previous.Request, v.Request) {
+	snapshot := approvalmodel.Snapshot{Request: v.Request, PollToken: previous.PollToken, ObservedAt: now}
+	if err != nil || now.Before(previous.ObservedAt) || !stamp.bind(&snapshot) || snapshot.Validate(q, a.base, p.Attempt.CreatedAt) != nil || !approvalSuccessor(previous.Request, v.Request) {
 		return ApprovalCompletion{}, approvalmodel.ErrProtocol
 	}
-	completion := ApprovalCompletion{trust: proof, Snapshot: approvalmodel.Snapshot{Request: v.Request, PollToken: previous.PollToken, ObservedAt: now}}
+	completion := ApprovalCompletion{trust: proof, Snapshot: snapshot}
 	if v.Request.Status == "enrolled" {
 		result := v.Registration
 		if result == nil || result.Network.AccountID != v.Request.AccountID || result.Network.ID != v.Request.NetworkID || result.Node.ID != v.Request.NodeID || result.Node.Hostname != q.Hostname {
 			return ApprovalCompletion{}, approvalmodel.ErrProtocol
 		}
-		registered, err := a.registration.verifyResult(p, q, *result, now)
+		if result.MapSignature == nil || !snapshot.ServerDate.IsZero() && !result.MapSignature.IssuedAt.Before(snapshot.ServerDate.Add(time.Second)) {
+			return ApprovalCompletion{}, approvalmodel.ErrProtocol
+		}
+		registered, err := a.registration.verifyResult(p, q, *result, snapshot.ServerNow(now))
 		if err != nil {
 			return ApprovalCompletion{}, err
 		}

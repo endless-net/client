@@ -199,7 +199,7 @@ func TestDirectRegistrationRejectsForeignOrInvalidCredential(t *testing.T) {
 				f.sign(t, bundle.RelayTrustBundle.ActiveKeyID, f.now.Add(-time.Second))
 			case "future-issue":
 
-				f.sign(t, f.result.MapSignature.KeyID, f.now.Add(maxEnrollmentServerLead+time.Second))
+				f.sign(t, f.result.MapSignature.KeyID, f.now.Add(time.Minute))
 			}
 			r := f.adapter(t, func(req *http.Request) (*http.Response, error) {
 				response := registrationMessage(f.result)
