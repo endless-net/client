@@ -292,6 +292,16 @@ func validID(id string) bool {
 	return uuid.MatchString(id) && id != "00000000-0000-0000-0000-000000000000"
 }
 
+// readSlotData bounds the read after each platform has checked file ownership.
+func readSlotData(r io.Reader, limit int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil || int64(len(data)) > limit {
+		clear(data)
+		return nil, ErrCorrupt
+	}
+	return data, nil
+}
+
 // Protector is implemented by per-service-user DPAPI on Windows. Test codecs
 // exist only in tests; there is no production plaintext or machine-wide fallback.
 type Protector interface {

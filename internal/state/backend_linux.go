@@ -6,7 +6,6 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -171,8 +170,9 @@ func (s linuxSlot) read(name string, limit int64) ([]byte, error) {
 	if unix.Fstat(fd, &info) != nil || info.Uid != 0 || info.Mode&unix.S_IFMT != unix.S_IFREG || info.Mode&07777 != 0600 || info.Nlink != 1 || info.Size <= 0 || info.Size > limit {
 		return nil, ErrCorrupt
 	}
-	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	data, err := readSlotData(f, limit)
 	if err != nil || int64(len(data)) != info.Size {
+		clear(data)
 		return nil, ErrCorrupt
 	}
 	return data, nil

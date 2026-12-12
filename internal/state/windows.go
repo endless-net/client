@@ -294,11 +294,7 @@ func (s windowsSlot) Read(limit int64) ([]byte, error) {
 	if s.backend.check(f, false) != nil {
 		return nil, ErrCorrupt
 	}
-	data, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil || int64(len(data)) > limit {
-		return nil, ErrCorrupt
-	}
-	return data, nil
+	return readSlotData(f, limit)
 }
 func (s windowsSlot) writeFailure(stage string, cause, result error) error {
 	if logger := s.backend.WriteLogger; logger != nil {

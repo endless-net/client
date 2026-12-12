@@ -251,3 +251,15 @@ func TestConcurrentInitialClaimCAS(t *testing.T) {
 		t.Fatal("initial state claim not atomic")
 	}
 }
+
+func TestReadSlotDataLimit(t *testing.T) {
+	input := []byte("state")
+	data, err := readSlotData(bytes.NewReader(input), int64(len(input)))
+	if err != nil || !bytes.Equal(data, input) {
+		t.Fatal("exact limit rejected")
+	}
+	data, err = readSlotData(bytes.NewReader(input), int64(len(input)-1))
+	if !errors.Is(err, ErrCorrupt) || data != nil {
+		t.Fatal("oversized slot returned data")
+	}
+}
