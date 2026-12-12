@@ -13,7 +13,7 @@ func TestRemoteAccessRequiresEstablishedOwner(t *testing.T) {
 	local := clientv0.File_client_v0_service_proto.Services().ByName("ClientService")
 	for _, name := range []protoreflect.Name{
 		"ListRemoteAccessOptions", "PrepareRemoteAccess", "SubmitRemoteAccessCode",
-		"ActivateRemoteAccess", "GetRemoteAccessState", "OpenRemoteAccessStream", "CloseRemoteAccess",
+		"ActivateRemoteAccess", "GetRemoteAccessState", "OpenRemoteAccessStream", "CloseRemoteAccess", "WatchRemoteAssistance",
 	} {
 		method := local.Methods().ByName(name)
 		if method == nil || proto.GetExtension(method.Options(), clientv0.E_Access) != clientv0.Access_ACCESS_OWNER ||

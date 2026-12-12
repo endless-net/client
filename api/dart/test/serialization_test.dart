@@ -4,6 +4,25 @@ import 'package:protobuf/protobuf.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('assistance decisions preserve the exact session and mode', () {
+    for (final mode in [
+      RemoteAccessProtocol.REMOTE_ACCESS_PROTOCOL_VNC_VIEW,
+      RemoteAccessProtocol.REMOTE_ACCESS_PROTOCOL_VNC_CONTROL,
+    ]) {
+      final decision = RemoteAssistanceDecision(
+        sessionId: 'session',
+        challenge: List.filled(32, 1),
+        acceptedProtocol: mode,
+      );
+      final frame = WatchRemoteAssistanceRequest(decision: decision);
+      final copy = WatchRemoteAssistanceRequest.fromBuffer(
+        frame.writeToBuffer(),
+      );
+      expect(copy.decision, decision);
+      expect(copy.hasData(), isFalse);
+    }
+  });
+
   test(
     'peer Direct evidence round trips independently of the selected path',
     () {

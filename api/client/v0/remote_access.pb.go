@@ -29,6 +29,9 @@ const (
 	RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_UNSPECIFIED RemoteAccessProtocol = 0
 	RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_SSH         RemoteAccessProtocol = 1
 	RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP         RemoteAccessProtocol = 2
+	// Embedded assistance only. Port must be zero. Modes are not interchangeable.
+	RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_VIEW    RemoteAccessProtocol = 3
+	RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_CONTROL RemoteAccessProtocol = 4
 )
 
 // Enum value maps for RemoteAccessProtocol.
@@ -37,11 +40,15 @@ var (
 		0: "REMOTE_ACCESS_PROTOCOL_UNSPECIFIED",
 		1: "REMOTE_ACCESS_PROTOCOL_SSH",
 		2: "REMOTE_ACCESS_PROTOCOL_RDP",
+		3: "REMOTE_ACCESS_PROTOCOL_VNC_VIEW",
+		4: "REMOTE_ACCESS_PROTOCOL_VNC_CONTROL",
 	}
 	RemoteAccessProtocol_value = map[string]int32{
 		"REMOTE_ACCESS_PROTOCOL_UNSPECIFIED": 0,
 		"REMOTE_ACCESS_PROTOCOL_SSH":         1,
 		"REMOTE_ACCESS_PROTOCOL_RDP":         2,
+		"REMOTE_ACCESS_PROTOCOL_VNC_VIEW":    3,
+		"REMOTE_ACCESS_PROTOCOL_VNC_CONTROL": 4,
 	}
 )
 
@@ -83,6 +90,7 @@ const (
 	RemoteAccessPhase_REMOTE_ACCESS_PHASE_CLOSING          RemoteAccessPhase = 5
 	RemoteAccessPhase_REMOTE_ACCESS_PHASE_STOPPED          RemoteAccessPhase = 6
 	RemoteAccessPhase_REMOTE_ACCESS_PHASE_DENIED           RemoteAccessPhase = 7
+	RemoteAccessPhase_REMOTE_ACCESS_PHASE_AWAITING_CONSENT RemoteAccessPhase = 8
 )
 
 // Enum value maps for RemoteAccessPhase.
@@ -96,6 +104,7 @@ var (
 		5: "REMOTE_ACCESS_PHASE_CLOSING",
 		6: "REMOTE_ACCESS_PHASE_STOPPED",
 		7: "REMOTE_ACCESS_PHASE_DENIED",
+		8: "REMOTE_ACCESS_PHASE_AWAITING_CONSENT",
 	}
 	RemoteAccessPhase_value = map[string]int32{
 		"REMOTE_ACCESS_PHASE_UNSPECIFIED":      0,
@@ -106,6 +115,7 @@ var (
 		"REMOTE_ACCESS_PHASE_CLOSING":          5,
 		"REMOTE_ACCESS_PHASE_STOPPED":          6,
 		"REMOTE_ACCESS_PHASE_DENIED":           7,
+		"REMOTE_ACCESS_PHASE_AWAITING_CONSENT": 8,
 	}
 )
 
@@ -1199,7 +1209,7 @@ type OpenRemoteAccessStreamRequest_Attach struct {
 }
 
 type OpenRemoteAccessStreamRequest_Data struct {
-	// Ordered bytes from the SSH/RDP engine. Each frame is 1..65536 bytes.
+	// Ordered bytes from the SSH/RDP/RFB engine. Each frame is 1..65536 bytes.
 	Data []byte `protobuf:"bytes,2,opt,name=data,proto3,oneof"`
 }
 
@@ -1321,6 +1331,400 @@ func (*OpenRemoteAccessStreamResponse_Data) isOpenRemoteAccessStreamResponse_Fra
 
 func (*OpenRemoteAccessStreamResponse_PresenceProbe) isOpenRemoteAccessStreamResponse_Frame() {}
 
+// One target-side IPC stream per invitation. Bind to the unlocked console SID.
+// Loss of this stream terminates assistance. Never log frames or challenge.
+type WatchRemoteAssistanceRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Frame:
+	//
+	//	*WatchRemoteAssistanceRequest_Attach
+	//	*WatchRemoteAssistanceRequest_Decision
+	//	*WatchRemoteAssistanceRequest_Stop
+	//	*WatchRemoteAssistanceRequest_Data
+	//	*WatchRemoteAssistanceRequest_PresenceReply
+	Frame         isWatchRemoteAssistanceRequest_Frame `protobuf_oneof:"frame"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WatchRemoteAssistanceRequest) Reset() {
+	*x = WatchRemoteAssistanceRequest{}
+	mi := &file_client_v0_remote_access_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchRemoteAssistanceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchRemoteAssistanceRequest) ProtoMessage() {}
+
+func (x *WatchRemoteAssistanceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_client_v0_remote_access_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchRemoteAssistanceRequest.ProtoReflect.Descriptor instead.
+func (*WatchRemoteAssistanceRequest) Descriptor() ([]byte, []int) {
+	return file_client_v0_remote_access_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *WatchRemoteAssistanceRequest) GetFrame() isWatchRemoteAssistanceRequest_Frame {
+	if x != nil {
+		return x.Frame
+	}
+	return nil
+}
+
+func (x *WatchRemoteAssistanceRequest) GetAttach() *ProfileRef {
+	if x != nil {
+		if x, ok := x.Frame.(*WatchRemoteAssistanceRequest_Attach); ok {
+			return x.Attach
+		}
+	}
+	return nil
+}
+
+func (x *WatchRemoteAssistanceRequest) GetDecision() *RemoteAssistanceDecision {
+	if x != nil {
+		if x, ok := x.Frame.(*WatchRemoteAssistanceRequest_Decision); ok {
+			return x.Decision
+		}
+	}
+	return nil
+}
+
+func (x *WatchRemoteAssistanceRequest) GetStop() bool {
+	if x != nil {
+		if x, ok := x.Frame.(*WatchRemoteAssistanceRequest_Stop); ok {
+			return x.Stop
+		}
+	}
+	return false
+}
+
+func (x *WatchRemoteAssistanceRequest) GetData() []byte {
+	if x != nil {
+		if x, ok := x.Frame.(*WatchRemoteAssistanceRequest_Data); ok {
+			return x.Data
+		}
+	}
+	return nil
+}
+
+func (x *WatchRemoteAssistanceRequest) GetPresenceReply() []byte {
+	if x != nil {
+		if x, ok := x.Frame.(*WatchRemoteAssistanceRequest_PresenceReply); ok {
+			return x.PresenceReply
+		}
+	}
+	return nil
+}
+
+type isWatchRemoteAssistanceRequest_Frame interface {
+	isWatchRemoteAssistanceRequest_Frame()
+}
+
+type WatchRemoteAssistanceRequest_Attach struct {
+	Attach *ProfileRef `protobuf:"bytes,1,opt,name=attach,proto3,oneof"`
+}
+
+type WatchRemoteAssistanceRequest_Decision struct {
+	Decision *RemoteAssistanceDecision `protobuf:"bytes,2,opt,name=decision,proto3,oneof"`
+}
+
+type WatchRemoteAssistanceRequest_Stop struct {
+	Stop bool `protobuf:"varint,3,opt,name=stop,proto3,oneof"`
+}
+
+type WatchRemoteAssistanceRequest_Data struct {
+	// RFB server bytes from the interactive desktop, 1..65536 bytes.
+	Data []byte `protobuf:"bytes,4,opt,name=data,proto3,oneof"`
+}
+
+type WatchRemoteAssistanceRequest_PresenceReply struct {
+	PresenceReply []byte `protobuf:"bytes,5,opt,name=presence_reply,json=presenceReply,proto3,oneof"`
+}
+
+func (*WatchRemoteAssistanceRequest_Attach) isWatchRemoteAssistanceRequest_Frame() {}
+
+func (*WatchRemoteAssistanceRequest_Decision) isWatchRemoteAssistanceRequest_Frame() {}
+
+func (*WatchRemoteAssistanceRequest_Stop) isWatchRemoteAssistanceRequest_Frame() {}
+
+func (*WatchRemoteAssistanceRequest_Data) isWatchRemoteAssistanceRequest_Frame() {}
+
+func (*WatchRemoteAssistanceRequest_PresenceReply) isWatchRemoteAssistanceRequest_Frame() {}
+
+type RemoteAssistanceInvitation struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SessionId      string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	OperatorUserId string                 `protobuf:"bytes,2,opt,name=operator_user_id,json=operatorUserId,proto3" json:"operator_user_id,omitempty"`
+	SourceNodeId   string                 `protobuf:"bytes,3,opt,name=source_node_id,json=sourceNodeId,proto3" json:"source_node_id,omitempty"`
+	Protocol       RemoteAccessProtocol   `protobuf:"varint,4,opt,name=protocol,proto3,enum=client.v0.RemoteAccessProtocol" json:"protocol,omitempty"`
+	AccessUntil    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=access_until,json=accessUntil,proto3" json:"access_until,omitempty"`
+	Challenge      []byte                 `protobuf:"bytes,6,opt,name=challenge,proto3" json:"challenge,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RemoteAssistanceInvitation) Reset() {
+	*x = RemoteAssistanceInvitation{}
+	mi := &file_client_v0_remote_access_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoteAssistanceInvitation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoteAssistanceInvitation) ProtoMessage() {}
+
+func (x *RemoteAssistanceInvitation) ProtoReflect() protoreflect.Message {
+	mi := &file_client_v0_remote_access_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoteAssistanceInvitation.ProtoReflect.Descriptor instead.
+func (*RemoteAssistanceInvitation) Descriptor() ([]byte, []int) {
+	return file_client_v0_remote_access_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *RemoteAssistanceInvitation) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *RemoteAssistanceInvitation) GetOperatorUserId() string {
+	if x != nil {
+		return x.OperatorUserId
+	}
+	return ""
+}
+
+func (x *RemoteAssistanceInvitation) GetSourceNodeId() string {
+	if x != nil {
+		return x.SourceNodeId
+	}
+	return ""
+}
+
+func (x *RemoteAssistanceInvitation) GetProtocol() RemoteAccessProtocol {
+	if x != nil {
+		return x.Protocol
+	}
+	return RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_UNSPECIFIED
+}
+
+func (x *RemoteAssistanceInvitation) GetAccessUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AccessUntil
+	}
+	return nil
+}
+
+func (x *RemoteAssistanceInvitation) GetChallenge() []byte {
+	if x != nil {
+		return x.Challenge
+	}
+	return nil
+}
+
+type RemoteAssistanceDecision struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Challenge []byte                 `protobuf:"bytes,2,opt,name=challenge,proto3" json:"challenge,omitempty"`
+	// Must match the invitation exactly. Unspecified means deny.
+	AcceptedProtocol RemoteAccessProtocol `protobuf:"varint,3,opt,name=accepted_protocol,json=acceptedProtocol,proto3,enum=client.v0.RemoteAccessProtocol" json:"accepted_protocol,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *RemoteAssistanceDecision) Reset() {
+	*x = RemoteAssistanceDecision{}
+	mi := &file_client_v0_remote_access_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoteAssistanceDecision) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoteAssistanceDecision) ProtoMessage() {}
+
+func (x *RemoteAssistanceDecision) ProtoReflect() protoreflect.Message {
+	mi := &file_client_v0_remote_access_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoteAssistanceDecision.ProtoReflect.Descriptor instead.
+func (*RemoteAssistanceDecision) Descriptor() ([]byte, []int) {
+	return file_client_v0_remote_access_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *RemoteAssistanceDecision) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *RemoteAssistanceDecision) GetChallenge() []byte {
+	if x != nil {
+		return x.Challenge
+	}
+	return nil
+}
+
+func (x *RemoteAssistanceDecision) GetAcceptedProtocol() RemoteAccessProtocol {
+	if x != nil {
+		return x.AcceptedProtocol
+	}
+	return RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_UNSPECIFIED
+}
+
+type WatchRemoteAssistanceResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Frame:
+	//
+	//	*WatchRemoteAssistanceResponse_Invitation
+	//	*WatchRemoteAssistanceResponse_Active
+	//	*WatchRemoteAssistanceResponse_Data
+	//	*WatchRemoteAssistanceResponse_PresenceProbe
+	Frame         isWatchRemoteAssistanceResponse_Frame `protobuf_oneof:"frame"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WatchRemoteAssistanceResponse) Reset() {
+	*x = WatchRemoteAssistanceResponse{}
+	mi := &file_client_v0_remote_access_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchRemoteAssistanceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchRemoteAssistanceResponse) ProtoMessage() {}
+
+func (x *WatchRemoteAssistanceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_client_v0_remote_access_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchRemoteAssistanceResponse.ProtoReflect.Descriptor instead.
+func (*WatchRemoteAssistanceResponse) Descriptor() ([]byte, []int) {
+	return file_client_v0_remote_access_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *WatchRemoteAssistanceResponse) GetFrame() isWatchRemoteAssistanceResponse_Frame {
+	if x != nil {
+		return x.Frame
+	}
+	return nil
+}
+
+func (x *WatchRemoteAssistanceResponse) GetInvitation() *RemoteAssistanceInvitation {
+	if x != nil {
+		if x, ok := x.Frame.(*WatchRemoteAssistanceResponse_Invitation); ok {
+			return x.Invitation
+		}
+	}
+	return nil
+}
+
+func (x *WatchRemoteAssistanceResponse) GetActive() bool {
+	if x != nil {
+		if x, ok := x.Frame.(*WatchRemoteAssistanceResponse_Active); ok {
+			return x.Active
+		}
+	}
+	return false
+}
+
+func (x *WatchRemoteAssistanceResponse) GetData() []byte {
+	if x != nil {
+		if x, ok := x.Frame.(*WatchRemoteAssistanceResponse_Data); ok {
+			return x.Data
+		}
+	}
+	return nil
+}
+
+func (x *WatchRemoteAssistanceResponse) GetPresenceProbe() []byte {
+	if x != nil {
+		if x, ok := x.Frame.(*WatchRemoteAssistanceResponse_PresenceProbe); ok {
+			return x.PresenceProbe
+		}
+	}
+	return nil
+}
+
+type isWatchRemoteAssistanceResponse_Frame interface {
+	isWatchRemoteAssistanceResponse_Frame()
+}
+
+type WatchRemoteAssistanceResponse_Invitation struct {
+	Invitation *RemoteAssistanceInvitation `protobuf:"bytes,1,opt,name=invitation,proto3,oneof"`
+}
+
+type WatchRemoteAssistanceResponse_Active struct {
+	// First true starts the visible indicator and permits RFB. False ends it.
+	Active bool `protobuf:"varint,2,opt,name=active,proto3,oneof"`
+}
+
+type WatchRemoteAssistanceResponse_Data struct {
+	// RFB client bytes, 1..65536 bytes. Enforce input rights at the target.
+	Data []byte `protobuf:"bytes,3,opt,name=data,proto3,oneof"`
+}
+
+type WatchRemoteAssistanceResponse_PresenceProbe struct {
+	PresenceProbe []byte `protobuf:"bytes,4,opt,name=presence_probe,json=presenceProbe,proto3,oneof"`
+}
+
+func (*WatchRemoteAssistanceResponse_Invitation) isWatchRemoteAssistanceResponse_Frame() {}
+
+func (*WatchRemoteAssistanceResponse_Active) isWatchRemoteAssistanceResponse_Frame() {}
+
+func (*WatchRemoteAssistanceResponse_Data) isWatchRemoteAssistanceResponse_Frame() {}
+
+func (*WatchRemoteAssistanceResponse_PresenceProbe) isWatchRemoteAssistanceResponse_Frame() {}
+
 var File_client_v0_remote_access_proto protoreflect.FileDescriptor
 
 const file_client_v0_remote_access_proto_rawDesc = "" +
@@ -1395,11 +1799,41 @@ const file_client_v0_remote_access_proto_rawDesc = "" +
 	"\x05state\x18\x01 \x01(\v2\x1f.client.v0.RemoteAccessSnapshotH\x00R\x05state\x12\x14\n" +
 	"\x04data\x18\x02 \x01(\fH\x00R\x04data\x12'\n" +
 	"\x0epresence_probe\x18\x03 \x01(\fH\x00R\rpresenceProbeB\a\n" +
-	"\x05frame*~\n" +
+	"\x05frame\"\xf0\x01\n" +
+	"\x1cWatchRemoteAssistanceRequest\x12/\n" +
+	"\x06attach\x18\x01 \x01(\v2\x15.client.v0.ProfileRefH\x00R\x06attach\x12A\n" +
+	"\bdecision\x18\x02 \x01(\v2#.client.v0.RemoteAssistanceDecisionH\x00R\bdecision\x12\x14\n" +
+	"\x04stop\x18\x03 \x01(\bH\x00R\x04stop\x12\x14\n" +
+	"\x04data\x18\x04 \x01(\fH\x00R\x04data\x12'\n" +
+	"\x0epresence_reply\x18\x05 \x01(\fH\x00R\rpresenceReplyB\a\n" +
+	"\x05frame\"\xa5\x02\n" +
+	"\x1aRemoteAssistanceInvitation\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12(\n" +
+	"\x10operator_user_id\x18\x02 \x01(\tR\x0eoperatorUserId\x12$\n" +
+	"\x0esource_node_id\x18\x03 \x01(\tR\fsourceNodeId\x12;\n" +
+	"\bprotocol\x18\x04 \x01(\x0e2\x1f.client.v0.RemoteAccessProtocolR\bprotocol\x12=\n" +
+	"\faccess_until\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\vaccessUntil\x12\x1c\n" +
+	"\tchallenge\x18\x06 \x01(\fR\tchallenge\"\xa5\x01\n" +
+	"\x18RemoteAssistanceDecision\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1c\n" +
+	"\tchallenge\x18\x02 \x01(\fR\tchallenge\x12L\n" +
+	"\x11accepted_protocol\x18\x03 \x01(\x0e2\x1f.client.v0.RemoteAccessProtocolR\x10acceptedProtocol\"\xca\x01\n" +
+	"\x1dWatchRemoteAssistanceResponse\x12G\n" +
+	"\n" +
+	"invitation\x18\x01 \x01(\v2%.client.v0.RemoteAssistanceInvitationH\x00R\n" +
+	"invitation\x12\x18\n" +
+	"\x06active\x18\x02 \x01(\bH\x00R\x06active\x12\x14\n" +
+	"\x04data\x18\x03 \x01(\fH\x00R\x04data\x12'\n" +
+	"\x0epresence_probe\x18\x04 \x01(\fH\x00R\rpresenceProbeB\a\n" +
+	"\x05frame*\xcb\x01\n" +
 	"\x14RemoteAccessProtocol\x12&\n" +
 	"\"REMOTE_ACCESS_PROTOCOL_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aREMOTE_ACCESS_PROTOCOL_SSH\x10\x01\x12\x1e\n" +
-	"\x1aREMOTE_ACCESS_PROTOCOL_RDP\x10\x02*\xae\x02\n" +
+	"\x1aREMOTE_ACCESS_PROTOCOL_RDP\x10\x02\x12#\n" +
+	"\x1fREMOTE_ACCESS_PROTOCOL_VNC_VIEW\x10\x03\x12&\n" +
+	"\"REMOTE_ACCESS_PROTOCOL_VNC_CONTROL\x10\x04*\xd8\x02\n" +
 	"\x11RemoteAccessPhase\x12#\n" +
 	"\x1fREMOTE_ACCESS_PHASE_UNSPECIFIED\x10\x00\x12(\n" +
 	"$REMOTE_ACCESS_PHASE_AWAITING_STEP_UP\x10\x01\x12\"\n" +
@@ -1408,7 +1842,8 @@ const file_client_v0_remote_access_proto_rawDesc = "" +
 	"\x1aREMOTE_ACCESS_PHASE_ACTIVE\x10\x04\x12\x1f\n" +
 	"\x1bREMOTE_ACCESS_PHASE_CLOSING\x10\x05\x12\x1f\n" +
 	"\x1bREMOTE_ACCESS_PHASE_STOPPED\x10\x06\x12\x1e\n" +
-	"\x1aREMOTE_ACCESS_PHASE_DENIED\x10\a*\xa9\x04\n" +
+	"\x1aREMOTE_ACCESS_PHASE_DENIED\x10\a\x12(\n" +
+	"$REMOTE_ACCESS_PHASE_AWAITING_CONSENT\x10\b*\xa9\x04\n" +
 	"\x12RemoteAccessReason\x12$\n" +
 	" REMOTE_ACCESS_REASON_UNSPECIFIED\x10\x00\x12(\n" +
 	"$REMOTE_ACCESS_REASON_OPERATOR_CLOSED\x10\x01\x12 \n" +
@@ -1444,7 +1879,7 @@ func file_client_v0_remote_access_proto_rawDescGZIP() []byte {
 }
 
 var file_client_v0_remote_access_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_client_v0_remote_access_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_client_v0_remote_access_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_client_v0_remote_access_proto_goTypes = []any{
 	(RemoteAccessProtocol)(0),               // 0: client.v0.RemoteAccessProtocol
 	(RemoteAccessPhase)(0),                  // 1: client.v0.RemoteAccessPhase
@@ -1467,26 +1902,30 @@ var file_client_v0_remote_access_proto_goTypes = []any{
 	(*CloseRemoteAccessResponse)(nil),       // 18: client.v0.CloseRemoteAccessResponse
 	(*OpenRemoteAccessStreamRequest)(nil),   // 19: client.v0.OpenRemoteAccessStreamRequest
 	(*OpenRemoteAccessStreamResponse)(nil),  // 20: client.v0.OpenRemoteAccessStreamResponse
-	(*ProfileRef)(nil),                      // 21: client.v0.ProfileRef
-	(*timestamppb.Timestamp)(nil),           // 22: google.protobuf.Timestamp
-	(*MutationContext)(nil),                 // 23: client.v0.MutationContext
+	(*WatchRemoteAssistanceRequest)(nil),    // 21: client.v0.WatchRemoteAssistanceRequest
+	(*RemoteAssistanceInvitation)(nil),      // 22: client.v0.RemoteAssistanceInvitation
+	(*RemoteAssistanceDecision)(nil),        // 23: client.v0.RemoteAssistanceDecision
+	(*WatchRemoteAssistanceResponse)(nil),   // 24: client.v0.WatchRemoteAssistanceResponse
+	(*ProfileRef)(nil),                      // 25: client.v0.ProfileRef
+	(*timestamppb.Timestamp)(nil),           // 26: google.protobuf.Timestamp
+	(*MutationContext)(nil),                 // 27: client.v0.MutationContext
 }
 var file_client_v0_remote_access_proto_depIdxs = []int32{
 	0,  // 0: client.v0.RemoteAccessTarget.protocol:type_name -> client.v0.RemoteAccessProtocol
-	21, // 1: client.v0.RemoteAccessView.profile:type_name -> client.v0.ProfileRef
+	25, // 1: client.v0.RemoteAccessView.profile:type_name -> client.v0.ProfileRef
 	4,  // 2: client.v0.RemoteAccessSnapshot.target:type_name -> client.v0.RemoteAccessTarget
 	1,  // 3: client.v0.RemoteAccessSnapshot.phase:type_name -> client.v0.RemoteAccessPhase
 	2,  // 4: client.v0.RemoteAccessSnapshot.reason:type_name -> client.v0.RemoteAccessReason
-	22, // 5: client.v0.RemoteAccessSnapshot.challenge_expires_at:type_name -> google.protobuf.Timestamp
-	22, // 6: client.v0.RemoteAccessSnapshot.access_until:type_name -> google.protobuf.Timestamp
-	22, // 7: client.v0.RemoteAccessSnapshot.close_accepted_at:type_name -> google.protobuf.Timestamp
-	22, // 8: client.v0.RemoteAccessSnapshot.stop_confirmed_at:type_name -> google.protobuf.Timestamp
-	21, // 9: client.v0.ListRemoteAccessOptionsRequest.profile:type_name -> client.v0.ProfileRef
+	26, // 5: client.v0.RemoteAccessSnapshot.challenge_expires_at:type_name -> google.protobuf.Timestamp
+	26, // 6: client.v0.RemoteAccessSnapshot.access_until:type_name -> google.protobuf.Timestamp
+	26, // 7: client.v0.RemoteAccessSnapshot.close_accepted_at:type_name -> google.protobuf.Timestamp
+	26, // 8: client.v0.RemoteAccessSnapshot.stop_confirmed_at:type_name -> google.protobuf.Timestamp
+	25, // 9: client.v0.ListRemoteAccessOptionsRequest.profile:type_name -> client.v0.ProfileRef
 	4,  // 10: client.v0.ListRemoteAccessOptionsResponse.options:type_name -> client.v0.RemoteAccessTarget
 	5,  // 11: client.v0.PrepareRemoteAccessRequest.view:type_name -> client.v0.RemoteAccessView
-	23, // 12: client.v0.PrepareRemoteAccessRequest.mutation:type_name -> client.v0.MutationContext
+	27, // 12: client.v0.PrepareRemoteAccessRequest.mutation:type_name -> client.v0.MutationContext
 	4,  // 13: client.v0.PrepareRemoteAccessRequest.target:type_name -> client.v0.RemoteAccessTarget
-	22, // 14: client.v0.PrepareRemoteAccessRequest.requested_access_until:type_name -> google.protobuf.Timestamp
+	26, // 14: client.v0.PrepareRemoteAccessRequest.requested_access_until:type_name -> google.protobuf.Timestamp
 	6,  // 15: client.v0.PrepareRemoteAccessResponse.attempt:type_name -> client.v0.RemoteAccessSnapshot
 	5,  // 16: client.v0.SubmitRemoteAccessCodeRequest.view:type_name -> client.v0.RemoteAccessView
 	5,  // 17: client.v0.ActivateRemoteAccessRequest.view:type_name -> client.v0.RemoteAccessView
@@ -1498,11 +1937,17 @@ var file_client_v0_remote_access_proto_depIdxs = []int32{
 	5,  // 23: client.v0.OpenRemoteAccessStreamRequest.attach:type_name -> client.v0.RemoteAccessView
 	3,  // 24: client.v0.OpenRemoteAccessStreamRequest.login_result:type_name -> client.v0.RemoteAccessLoginResult
 	6,  // 25: client.v0.OpenRemoteAccessStreamResponse.state:type_name -> client.v0.RemoteAccessSnapshot
-	26, // [26:26] is the sub-list for method output_type
-	26, // [26:26] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	25, // 26: client.v0.WatchRemoteAssistanceRequest.attach:type_name -> client.v0.ProfileRef
+	23, // 27: client.v0.WatchRemoteAssistanceRequest.decision:type_name -> client.v0.RemoteAssistanceDecision
+	0,  // 28: client.v0.RemoteAssistanceInvitation.protocol:type_name -> client.v0.RemoteAccessProtocol
+	26, // 29: client.v0.RemoteAssistanceInvitation.access_until:type_name -> google.protobuf.Timestamp
+	0,  // 30: client.v0.RemoteAssistanceDecision.accepted_protocol:type_name -> client.v0.RemoteAccessProtocol
+	22, // 31: client.v0.WatchRemoteAssistanceResponse.invitation:type_name -> client.v0.RemoteAssistanceInvitation
+	32, // [32:32] is the sub-list for method output_type
+	32, // [32:32] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_client_v0_remote_access_proto_init() }
@@ -1522,13 +1967,26 @@ func file_client_v0_remote_access_proto_init() {
 		(*OpenRemoteAccessStreamResponse_Data)(nil),
 		(*OpenRemoteAccessStreamResponse_PresenceProbe)(nil),
 	}
+	file_client_v0_remote_access_proto_msgTypes[17].OneofWrappers = []any{
+		(*WatchRemoteAssistanceRequest_Attach)(nil),
+		(*WatchRemoteAssistanceRequest_Decision)(nil),
+		(*WatchRemoteAssistanceRequest_Stop)(nil),
+		(*WatchRemoteAssistanceRequest_Data)(nil),
+		(*WatchRemoteAssistanceRequest_PresenceReply)(nil),
+	}
+	file_client_v0_remote_access_proto_msgTypes[20].OneofWrappers = []any{
+		(*WatchRemoteAssistanceResponse_Invitation)(nil),
+		(*WatchRemoteAssistanceResponse_Active)(nil),
+		(*WatchRemoteAssistanceResponse_Data)(nil),
+		(*WatchRemoteAssistanceResponse_PresenceProbe)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_client_v0_remote_access_proto_rawDesc), len(file_client_v0_remote_access_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   17,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

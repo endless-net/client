@@ -25,14 +25,24 @@ class RemoteAccessProtocol extends $pb.ProtobufEnum {
       RemoteAccessProtocol._(
           2, _omitEnumNames ? '' : 'REMOTE_ACCESS_PROTOCOL_RDP');
 
+  /// Embedded assistance only. Port must be zero. Modes are not interchangeable.
+  static const RemoteAccessProtocol REMOTE_ACCESS_PROTOCOL_VNC_VIEW =
+      RemoteAccessProtocol._(
+          3, _omitEnumNames ? '' : 'REMOTE_ACCESS_PROTOCOL_VNC_VIEW');
+  static const RemoteAccessProtocol REMOTE_ACCESS_PROTOCOL_VNC_CONTROL =
+      RemoteAccessProtocol._(
+          4, _omitEnumNames ? '' : 'REMOTE_ACCESS_PROTOCOL_VNC_CONTROL');
+
   static const $core.List<RemoteAccessProtocol> values = <RemoteAccessProtocol>[
     REMOTE_ACCESS_PROTOCOL_UNSPECIFIED,
     REMOTE_ACCESS_PROTOCOL_SSH,
     REMOTE_ACCESS_PROTOCOL_RDP,
+    REMOTE_ACCESS_PROTOCOL_VNC_VIEW,
+    REMOTE_ACCESS_PROTOCOL_VNC_CONTROL,
   ];
 
   static final $core.List<RemoteAccessProtocol?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 2);
+      $pb.ProtobufEnum.$_initByValueList(values, 4);
   static RemoteAccessProtocol? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -64,6 +74,9 @@ class RemoteAccessPhase extends $pb.ProtobufEnum {
   static const RemoteAccessPhase REMOTE_ACCESS_PHASE_DENIED =
       RemoteAccessPhase._(
           7, _omitEnumNames ? '' : 'REMOTE_ACCESS_PHASE_DENIED');
+  static const RemoteAccessPhase REMOTE_ACCESS_PHASE_AWAITING_CONSENT =
+      RemoteAccessPhase._(
+          8, _omitEnumNames ? '' : 'REMOTE_ACCESS_PHASE_AWAITING_CONSENT');
 
   static const $core.List<RemoteAccessPhase> values = <RemoteAccessPhase>[
     REMOTE_ACCESS_PHASE_UNSPECIFIED,
@@ -74,10 +87,11 @@ class RemoteAccessPhase extends $pb.ProtobufEnum {
     REMOTE_ACCESS_PHASE_CLOSING,
     REMOTE_ACCESS_PHASE_STOPPED,
     REMOTE_ACCESS_PHASE_DENIED,
+    REMOTE_ACCESS_PHASE_AWAITING_CONSENT,
   ];
 
   static final $core.List<RemoteAccessPhase?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 7);
+      $pb.ProtobufEnum.$_initByValueList(values, 8);
   static RemoteAccessPhase? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

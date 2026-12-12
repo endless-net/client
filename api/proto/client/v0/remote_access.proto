@@ -11,6 +11,9 @@ enum RemoteAccessProtocol {
   REMOTE_ACCESS_PROTOCOL_UNSPECIFIED = 0;
   REMOTE_ACCESS_PROTOCOL_SSH = 1;
   REMOTE_ACCESS_PROTOCOL_RDP = 2;
+  // Embedded assistance only. Port must be zero. Modes are not interchangeable.
+  REMOTE_ACCESS_PROTOCOL_VNC_VIEW = 3;
+  REMOTE_ACCESS_PROTOCOL_VNC_CONTROL = 4;
 }
 
 message RemoteAccessTarget {
@@ -38,6 +41,7 @@ enum RemoteAccessPhase {
   REMOTE_ACCESS_PHASE_CLOSING = 5;
   REMOTE_ACCESS_PHASE_STOPPED = 6;
   REMOTE_ACCESS_PHASE_DENIED = 7;
+  REMOTE_ACCESS_PHASE_AWAITING_CONSENT = 8;
 }
 
 enum RemoteAccessReason {
@@ -136,7 +140,7 @@ message OpenRemoteAccessStreamRequest {
   // Attach once; the dedicated view and OS principal cannot be replaced.
   oneof frame {
     RemoteAccessView attach = 1;
-    // Ordered bytes from the SSH/RDP engine. Each frame is 1..65536 bytes.
+    // Ordered bytes from the SSH/RDP/RFB engine. Each frame is 1..65536 bytes.
     bytes data = 2;
     // Echo the outstanding probe on a new heartbeat of this live widget.
     bytes presence_reply = 3;
@@ -152,5 +156,45 @@ message OpenRemoteAccessStreamResponse {
     RemoteAccessSnapshot state = 1;
     bytes data = 2;
     bytes presence_probe = 3;
+  }
+}
+
+// One target-side IPC stream per invitation. Bind to the unlocked console SID.
+// Loss of this stream terminates assistance. Never log frames or challenge.
+message WatchRemoteAssistanceRequest {
+  oneof frame {
+    ProfileRef attach = 1;
+    RemoteAssistanceDecision decision = 2;
+    bool stop = 3;
+    // RFB server bytes from the interactive desktop, 1..65536 bytes.
+    bytes data = 4;
+    bytes presence_reply = 5;
+  }
+}
+
+message RemoteAssistanceInvitation {
+  string session_id = 1;
+  string operator_user_id = 2;
+  string source_node_id = 3;
+  RemoteAccessProtocol protocol = 4;
+  google.protobuf.Timestamp access_until = 5;
+  bytes challenge = 6;
+}
+
+message RemoteAssistanceDecision {
+  string session_id = 1;
+  bytes challenge = 2;
+  // Must match the invitation exactly. Unspecified means deny.
+  RemoteAccessProtocol accepted_protocol = 3;
+}
+
+message WatchRemoteAssistanceResponse {
+  oneof frame {
+    RemoteAssistanceInvitation invitation = 1;
+    // First true starts the visible indicator and permits RFB. False ends it.
+    bool active = 2;
+    // RFB client bytes, 1..65536 bytes. Enforce input rights at the target.
+    bytes data = 3;
+    bytes presence_probe = 4;
   }
 }

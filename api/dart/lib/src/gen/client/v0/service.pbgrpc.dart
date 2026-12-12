@@ -74,6 +74,14 @@ class ClientServiceClient extends $grpc.Client {
     return $createUnaryCall(_$getRemoteAccessState, request, options: options);
   }
 
+  $grpc.ResponseStream<$0.WatchRemoteAssistanceResponse> watchRemoteAssistance(
+    $async.Stream<$0.WatchRemoteAssistanceRequest> request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createStreamingCall(_$watchRemoteAssistance, request,
+        options: options);
+  }
+
   $grpc.ResponseStream<$0.OpenRemoteAccessStreamResponse>
       openRemoteAccessStream(
     $async.Stream<$0.OpenRemoteAccessStreamRequest> request, {
@@ -600,6 +608,11 @@ class ClientServiceClient extends $grpc.Client {
       '/client.v0.ClientService/GetRemoteAccessState',
       ($0.GetRemoteAccessStateRequest value) => value.writeToBuffer(),
       $0.GetRemoteAccessStateResponse.fromBuffer);
+  static final _$watchRemoteAssistance = $grpc.ClientMethod<
+          $0.WatchRemoteAssistanceRequest, $0.WatchRemoteAssistanceResponse>(
+      '/client.v0.ClientService/WatchRemoteAssistance',
+      ($0.WatchRemoteAssistanceRequest value) => value.writeToBuffer(),
+      $0.WatchRemoteAssistanceResponse.fromBuffer);
   static final _$openRemoteAccessStream = $grpc.ClientMethod<
           $0.OpenRemoteAccessStreamRequest, $0.OpenRemoteAccessStreamResponse>(
       '/client.v0.ClientService/OpenRemoteAccessStream',
@@ -963,6 +976,15 @@ abstract class ClientServiceBase extends $grpc.Service {
         ($core.List<$core.int> value) =>
             $0.GetRemoteAccessStateRequest.fromBuffer(value),
         ($0.GetRemoteAccessStateResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.WatchRemoteAssistanceRequest,
+            $0.WatchRemoteAssistanceResponse>(
+        'WatchRemoteAssistance',
+        watchRemoteAssistance,
+        true,
+        true,
+        ($core.List<$core.int> value) =>
+            $0.WatchRemoteAssistanceRequest.fromBuffer(value),
+        ($0.WatchRemoteAssistanceResponse value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$0.OpenRemoteAccessStreamRequest,
             $0.OpenRemoteAccessStreamResponse>(
         'OpenRemoteAccessStream',
@@ -1544,6 +1566,10 @@ abstract class ClientServiceBase extends $grpc.Service {
 
   $async.Future<$0.GetRemoteAccessStateResponse> getRemoteAccessState(
       $grpc.ServiceCall call, $0.GetRemoteAccessStateRequest request);
+
+  $async.Stream<$0.WatchRemoteAssistanceResponse> watchRemoteAssistance(
+      $grpc.ServiceCall call,
+      $async.Stream<$0.WatchRemoteAssistanceRequest> request);
 
   $async.Stream<$0.OpenRemoteAccessStreamResponse> openRemoteAccessStream(
       $grpc.ServiceCall call,

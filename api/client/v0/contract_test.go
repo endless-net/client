@@ -12,7 +12,7 @@ import (
 
 func TestDescriptorAccessAndInitialClaim(t *testing.T) {
 	service := clientv0.File_client_v0_service_proto.Services().ByName("ClientService")
-	if service.Methods().Len() != 66 {
+	if service.Methods().Len() != 67 {
 		t.Fatalf("unexpected RPC inventory: %d", service.Methods().Len())
 	}
 	claims := map[string]bool{"CreateProfile": true, "Enroll": true}
@@ -29,7 +29,7 @@ func TestDescriptorAccessAndInitialClaim(t *testing.T) {
 		if initial != claims[string(method.Name())] {
 			t.Fatalf("%s initial claim=%v", method.Name(), initial)
 		}
-		bidi := method.Name() == "OpenRemoteAccessStream"
+		bidi := method.Name() == "OpenRemoteAccessStream" || method.Name() == "WatchRemoteAssistance"
 		if method.IsStreamingClient() != bidi || method.IsStreamingServer() != (bidi || method.Name() == "WatchEvents") {
 			t.Fatalf("%s changed streaming shape", method.Name())
 		}

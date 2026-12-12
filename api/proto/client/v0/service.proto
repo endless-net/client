@@ -29,6 +29,9 @@ service ClientService {
   rpc GetRemoteAccessState(GetRemoteAccessStateRequest) returns (GetRemoteAccessStateResponse) {
     option (access) = ACCESS_OWNER;
   }
+  rpc WatchRemoteAssistance(stream WatchRemoteAssistanceRequest) returns (stream WatchRemoteAssistanceResponse) {
+    option (access) = ACCESS_OWNER;
+  }
   rpc OpenRemoteAccessStream(stream OpenRemoteAccessStreamRequest) returns (stream OpenRemoteAccessStreamResponse) {
     option (access) = ACCESS_OWNER;
   }

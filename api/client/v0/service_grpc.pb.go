@@ -27,6 +27,7 @@ const (
 	ClientService_SubmitRemoteAccessCode_FullMethodName    = "/client.v0.ClientService/SubmitRemoteAccessCode"
 	ClientService_ActivateRemoteAccess_FullMethodName      = "/client.v0.ClientService/ActivateRemoteAccess"
 	ClientService_GetRemoteAccessState_FullMethodName      = "/client.v0.ClientService/GetRemoteAccessState"
+	ClientService_WatchRemoteAssistance_FullMethodName     = "/client.v0.ClientService/WatchRemoteAssistance"
 	ClientService_OpenRemoteAccessStream_FullMethodName    = "/client.v0.ClientService/OpenRemoteAccessStream"
 	ClientService_CloseRemoteAccess_FullMethodName         = "/client.v0.ClientService/CloseRemoteAccess"
 	ClientService_StartFileTransfer_FullMethodName         = "/client.v0.ClientService/StartFileTransfer"
@@ -99,6 +100,7 @@ type ClientServiceClient interface {
 	SubmitRemoteAccessCode(ctx context.Context, in *SubmitRemoteAccessCodeRequest, opts ...grpc.CallOption) (*SubmitRemoteAccessCodeResponse, error)
 	ActivateRemoteAccess(ctx context.Context, in *ActivateRemoteAccessRequest, opts ...grpc.CallOption) (*ActivateRemoteAccessResponse, error)
 	GetRemoteAccessState(ctx context.Context, in *GetRemoteAccessStateRequest, opts ...grpc.CallOption) (*GetRemoteAccessStateResponse, error)
+	WatchRemoteAssistance(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse], error)
 	OpenRemoteAccessStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[OpenRemoteAccessStreamRequest, OpenRemoteAccessStreamResponse], error)
 	CloseRemoteAccess(ctx context.Context, in *CloseRemoteAccessRequest, opts ...grpc.CallOption) (*CloseRemoteAccessResponse, error)
 	// File operations are always bound to the local OS owner and current profile.
@@ -271,9 +273,22 @@ func (c *clientServiceClient) GetRemoteAccessState(ctx context.Context, in *GetR
 	return out, nil
 }
 
+func (c *clientServiceClient) WatchRemoteAssistance(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &ClientService_ServiceDesc.Streams[0], ClientService_WatchRemoteAssistance_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ClientService_WatchRemoteAssistanceClient = grpc.BidiStreamingClient[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse]
+
 func (c *clientServiceClient) OpenRemoteAccessStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[OpenRemoteAccessStreamRequest, OpenRemoteAccessStreamResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &ClientService_ServiceDesc.Streams[0], ClientService_OpenRemoteAccessStream_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &ClientService_ServiceDesc.Streams[1], ClientService_OpenRemoteAccessStream_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -456,7 +471,7 @@ func (c *clientServiceClient) GetStatus(ctx context.Context, in *GetStatusReques
 
 func (c *clientServiceClient) WatchEvents(ctx context.Context, in *WatchEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchEventsResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &ClientService_ServiceDesc.Streams[1], ClientService_WatchEvents_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &ClientService_ServiceDesc.Streams[2], ClientService_WatchEvents_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -902,6 +917,7 @@ type ClientServiceServer interface {
 	SubmitRemoteAccessCode(context.Context, *SubmitRemoteAccessCodeRequest) (*SubmitRemoteAccessCodeResponse, error)
 	ActivateRemoteAccess(context.Context, *ActivateRemoteAccessRequest) (*ActivateRemoteAccessResponse, error)
 	GetRemoteAccessState(context.Context, *GetRemoteAccessStateRequest) (*GetRemoteAccessStateResponse, error)
+	WatchRemoteAssistance(grpc.BidiStreamingServer[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse]) error
 	OpenRemoteAccessStream(grpc.BidiStreamingServer[OpenRemoteAccessStreamRequest, OpenRemoteAccessStreamResponse]) error
 	CloseRemoteAccess(context.Context, *CloseRemoteAccessRequest) (*CloseRemoteAccessResponse, error)
 	// File operations are always bound to the local OS owner and current profile.
@@ -1038,6 +1054,9 @@ func (UnimplementedClientServiceServer) ActivateRemoteAccess(context.Context, *A
 }
 func (UnimplementedClientServiceServer) GetRemoteAccessState(context.Context, *GetRemoteAccessStateRequest) (*GetRemoteAccessStateResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetRemoteAccessState not implemented")
+}
+func (UnimplementedClientServiceServer) WatchRemoteAssistance(grpc.BidiStreamingServer[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse]) error {
+	return status.Errorf(codes.Unimplemented, "method WatchRemoteAssistance not implemented")
 }
 func (UnimplementedClientServiceServer) OpenRemoteAccessStream(grpc.BidiStreamingServer[OpenRemoteAccessStreamRequest, OpenRemoteAccessStreamResponse]) error {
 	return status.Errorf(codes.Unimplemented, "method OpenRemoteAccessStream not implemented")
@@ -1332,6 +1351,13 @@ func _ClientService_GetRemoteAccessState_Handler(srv interface{}, ctx context.Co
 	}
 	return interceptor(ctx, in, info, handler)
 }
+
+func _ClientService_WatchRemoteAssistance_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(ClientServiceServer).WatchRemoteAssistance(&grpc.GenericServerStream[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ClientService_WatchRemoteAssistanceServer = grpc.BidiStreamingServer[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse]
 
 func _ClientService_OpenRemoteAccessStream_Handler(srv interface{}, stream grpc.ServerStream) error {
 	return srv.(ClientServiceServer).OpenRemoteAccessStream(&grpc.GenericServerStream[OpenRemoteAccessStreamRequest, OpenRemoteAccessStreamResponse]{ServerStream: stream})
@@ -2678,6 +2704,12 @@ var ClientService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "WatchRemoteAssistance",
+			Handler:       _ClientService_WatchRemoteAssistance_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
+		},
 		{
 			StreamName:    "OpenRemoteAccessStream",
 			Handler:       _ClientService_OpenRemoteAccessStream_Handler,

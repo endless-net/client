@@ -51,6 +51,9 @@ const (
 	// ClientServiceGetRemoteAccessStateProcedure is the fully-qualified name of the ClientService's
 	// GetRemoteAccessState RPC.
 	ClientServiceGetRemoteAccessStateProcedure = "/client.v0.ClientService/GetRemoteAccessState"
+	// ClientServiceWatchRemoteAssistanceProcedure is the fully-qualified name of the ClientService's
+	// WatchRemoteAssistance RPC.
+	ClientServiceWatchRemoteAssistanceProcedure = "/client.v0.ClientService/WatchRemoteAssistance"
 	// ClientServiceOpenRemoteAccessStreamProcedure is the fully-qualified name of the ClientService's
 	// OpenRemoteAccessStream RPC.
 	ClientServiceOpenRemoteAccessStreamProcedure = "/client.v0.ClientService/OpenRemoteAccessStream"
@@ -238,6 +241,7 @@ type ClientServiceClient interface {
 	SubmitRemoteAccessCode(context.Context, *connect.Request[v0.SubmitRemoteAccessCodeRequest]) (*connect.Response[v0.SubmitRemoteAccessCodeResponse], error)
 	ActivateRemoteAccess(context.Context, *connect.Request[v0.ActivateRemoteAccessRequest]) (*connect.Response[v0.ActivateRemoteAccessResponse], error)
 	GetRemoteAccessState(context.Context, *connect.Request[v0.GetRemoteAccessStateRequest]) (*connect.Response[v0.GetRemoteAccessStateResponse], error)
+	WatchRemoteAssistance(context.Context) *connect.BidiStreamForClient[v0.WatchRemoteAssistanceRequest, v0.WatchRemoteAssistanceResponse]
 	OpenRemoteAccessStream(context.Context) *connect.BidiStreamForClient[v0.OpenRemoteAccessStreamRequest, v0.OpenRemoteAccessStreamResponse]
 	CloseRemoteAccess(context.Context, *connect.Request[v0.CloseRemoteAccessRequest]) (*connect.Response[v0.CloseRemoteAccessResponse], error)
 	// File operations are always bound to the local OS owner and current profile.
@@ -391,6 +395,12 @@ func NewClientServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+ClientServiceGetRemoteAccessStateProcedure,
 			connect.WithSchema(clientServiceMethods.ByName("GetRemoteAccessState")),
+			connect.WithClientOptions(opts...),
+		),
+		watchRemoteAssistance: connect.NewClient[v0.WatchRemoteAssistanceRequest, v0.WatchRemoteAssistanceResponse](
+			httpClient,
+			baseURL+ClientServiceWatchRemoteAssistanceProcedure,
+			connect.WithSchema(clientServiceMethods.ByName("WatchRemoteAssistance")),
 			connect.WithClientOptions(opts...),
 		),
 		openRemoteAccessStream: connect.NewClient[v0.OpenRemoteAccessStreamRequest, v0.OpenRemoteAccessStreamResponse](
@@ -769,6 +779,7 @@ type clientServiceClient struct {
 	submitRemoteAccessCode    *connect.Client[v0.SubmitRemoteAccessCodeRequest, v0.SubmitRemoteAccessCodeResponse]
 	activateRemoteAccess      *connect.Client[v0.ActivateRemoteAccessRequest, v0.ActivateRemoteAccessResponse]
 	getRemoteAccessState      *connect.Client[v0.GetRemoteAccessStateRequest, v0.GetRemoteAccessStateResponse]
+	watchRemoteAssistance     *connect.Client[v0.WatchRemoteAssistanceRequest, v0.WatchRemoteAssistanceResponse]
 	openRemoteAccessStream    *connect.Client[v0.OpenRemoteAccessStreamRequest, v0.OpenRemoteAccessStreamResponse]
 	closeRemoteAccess         *connect.Client[v0.CloseRemoteAccessRequest, v0.CloseRemoteAccessResponse]
 	startFileTransfer         *connect.Client[v0.StartFileTransferRequest, v0.StartFileTransferResponse]
@@ -855,6 +866,11 @@ func (c *clientServiceClient) ActivateRemoteAccess(ctx context.Context, req *con
 // GetRemoteAccessState calls client.v0.ClientService.GetRemoteAccessState.
 func (c *clientServiceClient) GetRemoteAccessState(ctx context.Context, req *connect.Request[v0.GetRemoteAccessStateRequest]) (*connect.Response[v0.GetRemoteAccessStateResponse], error) {
 	return c.getRemoteAccessState.CallUnary(ctx, req)
+}
+
+// WatchRemoteAssistance calls client.v0.ClientService.WatchRemoteAssistance.
+func (c *clientServiceClient) WatchRemoteAssistance(ctx context.Context) *connect.BidiStreamForClient[v0.WatchRemoteAssistanceRequest, v0.WatchRemoteAssistanceResponse] {
+	return c.watchRemoteAssistance.CallBidiStream(ctx)
 }
 
 // OpenRemoteAccessStream calls client.v0.ClientService.OpenRemoteAccessStream.
@@ -1169,6 +1185,7 @@ type ClientServiceHandler interface {
 	SubmitRemoteAccessCode(context.Context, *connect.Request[v0.SubmitRemoteAccessCodeRequest]) (*connect.Response[v0.SubmitRemoteAccessCodeResponse], error)
 	ActivateRemoteAccess(context.Context, *connect.Request[v0.ActivateRemoteAccessRequest]) (*connect.Response[v0.ActivateRemoteAccessResponse], error)
 	GetRemoteAccessState(context.Context, *connect.Request[v0.GetRemoteAccessStateRequest]) (*connect.Response[v0.GetRemoteAccessStateResponse], error)
+	WatchRemoteAssistance(context.Context, *connect.BidiStream[v0.WatchRemoteAssistanceRequest, v0.WatchRemoteAssistanceResponse]) error
 	OpenRemoteAccessStream(context.Context, *connect.BidiStream[v0.OpenRemoteAccessStreamRequest, v0.OpenRemoteAccessStreamResponse]) error
 	CloseRemoteAccess(context.Context, *connect.Request[v0.CloseRemoteAccessRequest]) (*connect.Response[v0.CloseRemoteAccessResponse], error)
 	// File operations are always bound to the local OS owner and current profile.
@@ -1318,6 +1335,12 @@ func NewClientServiceHandler(svc ClientServiceHandler, opts ...connect.HandlerOp
 		ClientServiceGetRemoteAccessStateProcedure,
 		svc.GetRemoteAccessState,
 		connect.WithSchema(clientServiceMethods.ByName("GetRemoteAccessState")),
+		connect.WithHandlerOptions(opts...),
+	)
+	clientServiceWatchRemoteAssistanceHandler := connect.NewBidiStreamHandler(
+		ClientServiceWatchRemoteAssistanceProcedure,
+		svc.WatchRemoteAssistance,
+		connect.WithSchema(clientServiceMethods.ByName("WatchRemoteAssistance")),
 		connect.WithHandlerOptions(opts...),
 	)
 	clientServiceOpenRemoteAccessStreamHandler := connect.NewBidiStreamHandler(
@@ -1698,6 +1721,8 @@ func NewClientServiceHandler(svc ClientServiceHandler, opts ...connect.HandlerOp
 			clientServiceActivateRemoteAccessHandler.ServeHTTP(w, r)
 		case ClientServiceGetRemoteAccessStateProcedure:
 			clientServiceGetRemoteAccessStateHandler.ServeHTTP(w, r)
+		case ClientServiceWatchRemoteAssistanceProcedure:
+			clientServiceWatchRemoteAssistanceHandler.ServeHTTP(w, r)
 		case ClientServiceOpenRemoteAccessStreamProcedure:
 			clientServiceOpenRemoteAccessStreamHandler.ServeHTTP(w, r)
 		case ClientServiceCloseRemoteAccessProcedure:
@@ -1847,6 +1872,10 @@ func (UnimplementedClientServiceHandler) ActivateRemoteAccess(context.Context, *
 
 func (UnimplementedClientServiceHandler) GetRemoteAccessState(context.Context, *connect.Request[v0.GetRemoteAccessStateRequest]) (*connect.Response[v0.GetRemoteAccessStateResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.GetRemoteAccessState is not implemented"))
+}
+
+func (UnimplementedClientServiceHandler) WatchRemoteAssistance(context.Context, *connect.BidiStream[v0.WatchRemoteAssistanceRequest, v0.WatchRemoteAssistanceResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.WatchRemoteAssistance is not implemented"))
 }
 
 func (UnimplementedClientServiceHandler) OpenRemoteAccessStream(context.Context, *connect.BidiStream[v0.OpenRemoteAccessStreamRequest, v0.OpenRemoteAccessStreamResponse]) error {

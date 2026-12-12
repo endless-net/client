@@ -1,6 +1,6 @@
 package remotev1
 
-// MaxDataBytes is the maximum SSH or RDP payload in one local or peer frame.
+// MaxDataBytes is the maximum SSH, RDP or embedded RFB payload in one local or peer frame.
 const MaxDataBytes = 64 * 1024
 
 // Matches checks a peer header against the session and stream in the caller's
