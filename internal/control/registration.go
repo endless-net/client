@@ -271,6 +271,7 @@ func (r *Registration) registerBefore(ctx context.Context, p state.Profile, orig
 		}}
 		requestRPC = bearer(message, p.Secrets.Access)
 	}
+	sent := time.Now()
 	response, err := r.rpc(p.ControlOrigin).RegisterNode(ctx, requestRPC)
 	if err != nil || ctx.Err() != nil {
 		if request.JoinToken != "" && connect.IsWireError(err) && coordinator.IsDeviceQuotaExhausted(err) {
@@ -288,7 +289,14 @@ func (r *Registration) registerBefore(ctx context.Context, p state.Profile, orig
 	if !a.MatchesProfile(p, r.config.Now()) {
 		return RegisteredResult{}, errEnrollmentTrustAfterCall
 	}
-	verified, err := r.verify(p, request, result)
+	if result.MapSignature == nil {
+		return RegisteredResult{}, ErrRegistrationProtocol
+	}
+	checked, valid := enrollmentResponseTime(response.Header(), result.MapSignature.IssuedAt, r.config.Now(), time.Since(sent))
+	if !valid {
+		return RegisteredResult{}, ErrRegistrationProtocol
+	}
+	verified, err := r.verify(p, request, result, checked)
 	if ctx.Err() != nil {
 		return RegisteredResult{}, ctx.Err()
 	}
@@ -309,8 +317,7 @@ func registrationCallError(ctx context.Context, err error) error {
 	return ErrRegistrationUnavailable
 }
 
-func (r *Registration) verify(p state.Profile, request coordinator.RegisterNodeRequest, result coordinator.RegisterNodeResponse) (RegisteredResult, error) {
-	now := r.config.Now()
+func (r *Registration) verify(p state.Profile, request coordinator.RegisterNodeRequest, result coordinator.RegisterNodeResponse, now time.Time) (RegisteredResult, error) {
 	if !now.Before(p.Attempt.Deadline) || request.JoinToken == "" && !now.Before(p.Secrets.SessionExpiresAt) || p.Attempt.Uncertain && !now.Before(p.Attempt.RecoveryUntil) {
 		return RegisteredResult{}, context.DeadlineExceeded
 	}
@@ -360,11 +367,10 @@ func (r *Registration) verifyResult(p state.Profile, request coordinator.Registe
 		return RegisteredResult{}, err
 	}
 
-	// The server may sign just ahead of the device clock. Verify at the
-	// signed issuance time only within the enrollment clock tolerance.
+	// Browser approval has a separate exchange without a RegisterNode response.
 	checkTime := now
 	issued := result.MapSignature.IssuedAt
-	if issued.After(now) && issued.Sub(now) <= maxEnrollmentServerLead {
+	if p.Attempt.BrowserApproval && issued.After(now) && issued.Sub(now) <= maxEnrollmentServerLead {
 		checkTime = issued
 	}
 	err = coordinator.VerifyRegistrationResult(request, result, public, checkTime)

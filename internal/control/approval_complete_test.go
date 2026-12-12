@@ -222,7 +222,7 @@ func TestDirectRegistrationRetainsNativeSessionGateAfterSharedCredentialVerifica
 			if got, err := r.Register(context.Background(), f.p, f.original); !errors.Is(err, context.DeadlineExceeded) || got != (RegisteredResult{}) {
 				t.Fatal("native dispatch accepted missing/expired session", err)
 			}
-			if got, err := r.verify(f.p, f.request, f.result); !errors.Is(err, context.DeadlineExceeded) || got != (RegisteredResult{}) {
+			if got, err := r.verify(f.p, f.request, f.result, f.now); !errors.Is(err, context.DeadlineExceeded) || got != (RegisteredResult{}) {
 				t.Fatal("native result acceptance lost session gate", err)
 			}
 		})

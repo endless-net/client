@@ -542,9 +542,6 @@ func (s *Store) update(ctx context.Context, expected *uint64, change func(*State
 					return ErrCorrupt
 				}
 			}
-			if defaultTargetUpdate(p, next) != nil {
-				return ErrCorrupt
-			}
 			if connectionUpdate(p.Connection, next.Connection) != nil || !connectionRequestRevision(p.Connection, next.Connection, before.Revision) {
 				return ErrCorrupt
 			}
@@ -557,6 +554,9 @@ func (s *Store) update(ctx context.Context, expected *uint64, change func(*State
 				return err
 			} else if replaced {
 				continue
+			}
+			if defaultTargetUpdate(p, next) != nil {
+				return ErrCorrupt
 			}
 			if p.CanRetryQuotaDenial() && next.Attempt != nil && next.Attempt.Phase == enrollment.Registering && next.JoinTokenDigest != "" && next.Attempt.RequestID != p.Attempt.RequestID && next.Attempt.AttemptID != p.Attempt.AttemptID && len(next.DeniedJoins) == len(p.DeniedJoins)+1 && next.DeniedJoins[p.Attempt.RequestID] == p.DeniedJoinReceipt() {
 				if !bytes.Equal(p.Keys.IdentityPrivate, next.Keys.IdentityPrivate) || !bytes.Equal(p.Keys.WireGuardPrivate, next.Keys.WireGuardPrivate) || next.Attempt.Uncertain || next.RemoteInFlight || next.Registration != (RegistrationProgress{}) || next.Secrets.RegistrationID == p.Secrets.RegistrationID {

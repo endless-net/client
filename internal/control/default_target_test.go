@@ -27,6 +27,7 @@ type defaultFixture struct {
 	original      []byte
 	result        coordinator.DefaultEnrollmentTarget
 	beforeSend    func(*http.Request)
+	serverDate    string
 	afterResponse func()
 }
 
@@ -94,11 +95,15 @@ func defaultTargetFixture(t *testing.T) *defaultFixture {
 		if f.afterResponse != nil {
 			f.afterResponse()
 		}
-		return rpcResponse(t, req, &wire.EnsureDefaultEnrollmentTargetResponse{
+		response := rpcResponse(t, req, &wire.EnsureDefaultEnrollmentTargetResponse{
 			RequestId: f.result.RequestID, RequestSha256: f.result.RequestSHA256, AccountId: f.result.AccountID,
 			NetworkId: f.result.NetworkID, Revision: f.result.Revision, ResolvedAt: timestamppb.New(f.result.ResolvedAt),
 			ExpiresAt: timestamppb.New(f.result.ExpiresAt),
-		}), nil
+		})
+		if f.serverDate != "" {
+			response.Header.Set("Date", f.serverDate)
+		}
+		return response, nil
 	})}, login.native.announcements, RegistrationConfig{MaxRequestBytes: 16384, MaxResponseBytes: 65536, Now: func() time.Time { return *clock }})
 	if err != nil {
 		t.Fatal(err)
@@ -351,15 +356,73 @@ func TestDefaultTargetBootstrapOutageIsVisibleBeforeDispatch(t *testing.T) {
 }
 
 func TestDefaultResolverServerClockLead(t *testing.T) {
-	for _, lead := range []time.Duration{2 * time.Second, 10 * time.Second, 10*time.Second + time.Nanosecond} {
+	for _, lead := range []time.Duration{2 * time.Second, 16 * time.Second, 17 * time.Second} {
 		t.Run(lead.String(), func(t *testing.T) {
 			f := defaultTargetFixture(t)
+			f.serverDate = f.clock.Add(16 * time.Second).UTC().Format(http.TimeFormat)
 			f.beforeSend = func(*http.Request) { f.result.ResolvedAt = f.clock.Add(lead) }
 			_, err := f.e.Reconcile(t.Context(), loginProfile, loginAttempt)
 			progressed := f.profile(t).Attempt.Phase == enrollment.Registering
-			if err != nil || progressed != (lead <= 10*time.Second) {
+			if err != nil || progressed != (lead <= 16*time.Second) {
 				t.Fatalf("lead %v: registration=%v, err=%v", lead, progressed, err)
 			}
 		})
+	}
+}
+
+func TestDefaultTargetFastClientAndFrozenReplay(t *testing.T) {
+	f := defaultTargetFixture(t)
+	p := f.profile(t)
+	server := f.clock.Add(-16 * time.Second)
+	p.Login.CreatedAt = server
+	raw, err := PrepareDefaultTarget(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest(raw, len(raw))
+	if err != nil || r.ValidateAt(server) != nil || r.ExpiresAt.After(server.Add(enrollment.AttemptTTL)) {
+		t.Fatal("future or extended resolver window", err)
+	}
+	p.DefaultTarget = &state.DefaultTargetProgress{Request: string(raw)}
+	p.RemoteInFlight = true
+	replay, err := PrepareDefaultTarget(p)
+	if err != nil || !bytes.Equal(raw, replay) {
+		t.Fatal("changed signed replay", err)
+	}
+}
+
+func TestEnrollmentResponseTimeBounds(t *testing.T) {
+	local := time.Date(2026, 12, 12, 19, 23, 7, 0, time.UTC)
+	issued := local.Add(16 * time.Second)
+	h := http.Header{}
+	if _, ok := enrollmentResponseTime(h, issued, local, 0); ok {
+		t.Fatal("unconfirmed future timestamp")
+	}
+	h.Set("Date", issued.Format(http.TimeFormat))
+	checked, ok := enrollmentResponseTime(h, issued, local, 2*time.Second)
+	if !ok || !checked.Equal(issued.Add(3*time.Second)) {
+		t.Fatal("lost response delay")
+	}
+	fast := issued.Add(16 * time.Second)
+	if checked, ok = enrollmentResponseTime(h, issued, fast, 0); !ok || !checked.Equal(fast) {
+		t.Fatal("moved expiry backwards")
+	}
+	h.Add("Date", local.Format(http.TimeFormat))
+	if _, ok = enrollmentResponseTime(h, issued, local, 0); ok {
+		t.Fatal("ambiguous time")
+	}
+}
+
+func TestResolverRejectsExpiredServerReceiptEvenWhenLocalClockIsBehind(t *testing.T) {
+	f := defaultTargetFixture(t)
+	f.beforeSend = func(*http.Request) {
+		f.result.ResolvedAt = f.clock.Add(16 * time.Second)
+		f.result.ExpiresAt = f.clock.Add(17 * time.Second)
+		f.serverDate = f.result.ExpiresAt.UTC().Format(http.TimeFormat)
+	}
+	_, err := f.e.Reconcile(t.Context(), loginProfile, loginAttempt)
+	p := f.profile(t)
+	if err != nil || p.DefaultTarget.Receipt != "" || p.Secrets.RegistrationID != "" || p.DefaultTarget.BlockedReason != "client.default_target.invalid_response" {
+		t.Fatal("expired server receipt accepted", err)
 	}
 }

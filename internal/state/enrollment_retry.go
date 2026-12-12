@@ -14,10 +14,28 @@ type FinishedLogin struct {
 	Hostname string
 }
 
+// A resolver can create a network, but cannot register a node. A rejected
+// response stops its worker. Only the durable pre-registration state proves
+// that the device registration itself has no outstanding side effect.
+func (p Profile) ExpiredBeforeRegistration() bool {
+	a := p.Attempt
+	return a != nil && a.Phase == enrollment.Expired &&
+		!a.RecoveryUntil.IsZero() && !a.ObservedAt.Before(a.RecoveryUntil) &&
+		p.DefaultTarget != nil && p.DefaultTarget.Request != "" && p.DefaultTarget.Receipt == "" &&
+		p.DefaultTarget.BlockedReason == "client.default_target.invalid_response" &&
+		!a.BrowserApproval && a.AccountID == "" && a.NetworkID == "" && a.NodeID == "" &&
+		p.Approval == nil && p.JoinTokenDigest == "" && p.JoinReceipt == nil && p.ActiveSession == nil &&
+		p.Registration == (RegistrationProgress{}) && p.Secrets.RegistrationID == "" &&
+		p.Secrets.RegistrationProof == "" && p.Secrets.RegistrationRequest == ""
+}
+
 // A new command is safe only when the old login is conclusively over and no
 // registration could have been sent. A local timeout of remote work is not proof.
 func (p Profile) CanRetryLogin() bool {
 	a := p.Attempt
+	if p.ExpiredBeforeRegistration() {
+		return !a.Uncertain && !p.RemoteInFlight
+	}
 	return a != nil && a.Phase == enrollment.Expired && !a.Uncertain &&
 		!p.RemoteInFlight && a.AccountID == "" && a.NetworkID == "" && a.NodeID == "" &&
 		!a.BrowserApproval && p.Approval == nil && p.DefaultTarget == nil &&
@@ -67,10 +85,11 @@ func loginRetryUpdate(before, after Profile) (bool, error) {
 		!bytes.Equal(before.Keys.WireGuardPrivate, after.Keys.WireGuardPrivate) {
 		return false, ErrCorrupt
 	}
-	// This transition changes only attempt/correlation, login progress and proof.
+	// A fresh login also clears the failed resolver and its session grants.
 	expected := before
 	expected.FinishedLogins = after.FinishedLogins
 	expected.Attempt, expected.Mode, expected.Hostname = after.Attempt, after.Mode, after.Hostname
+	expected.DefaultTarget = nil
 	expected.Secrets, expected.Login = after.Secrets, LoginProgress{}
 	if !reflect.DeepEqual(expected, after) {
 		return false, ErrCorrupt

@@ -435,6 +435,7 @@ func (c *Controller) begin(ctx context.Context, p localipc.Principal, req *clien
 			profile.Attempt = nil
 			profile.Secrets = state.RemoteSecrets{}
 			profile.Login = state.LoginProgress{}
+			profile.DefaultTarget = nil
 		}
 		if denial, found := profile.DeniedJoins[req.RequestId]; found {
 			if target == nil || denial.KeyDigest != keyDigest || denial.Attempt.AccountID != target.AccountId || denial.Attempt.NetworkID != target.NetworkId || denial.Mode != int32(req.Mode) || denial.Hostname != req.Hostname {
@@ -596,9 +597,17 @@ func (c *Controller) project(s *state.State, p state.Profile, a enrollment.Attem
 	case enrollment.Expired:
 		r.Restriction = &clientv0.Restriction{Availability: clientv0.Availability_AVAILABILITY_TEMPORARILY_UNAVAILABLE, ReasonKey: "client.enrollment.expired", ActionOwner: clientv0.ActionOwner_ACTION_OWNER_USER}
 	}
+	if p.ExpiredBeforeRegistration() && !a.Uncertain {
+		r.Restriction.ReasonKey = p.DefaultTarget.BlockedReason
+	}
 	if a.Uncertain {
 		r.Certainty = clientv0.EnrollmentCertainty_ENROLLMENT_CERTAINTY_UNCERTAIN
 		r.Restriction = &clientv0.Restriction{Availability: clientv0.Availability_AVAILABILITY_TEMPORARILY_UNAVAILABLE, ReasonKey: "client.enrollment.outcome_unknown", ActionOwner: clientv0.ActionOwner_ACTION_OWNER_SUPPORT}
+		if p.DefaultTarget != nil && p.DefaultTarget.BlockedReason == "client.default_target.invalid_response" {
+			r.Restriction.ReasonKey = p.DefaultTarget.BlockedReason
+		} else if p.Registration.BlockedReason == "client.registration.invalid_response" {
+			r.Restriction.ReasonKey = p.Registration.BlockedReason
+		}
 	}
 	return r
 }

@@ -31,11 +31,8 @@ func PrepareDefaultTarget(p state.Profile) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	expires := p.Attempt.Deadline
-	if p.Secrets.SessionExpiresAt.Before(expires) {
-		expires = p.Secrets.SessionExpiresAt
-	}
-	r := coordinator.EnsureDefaultEnrollmentTargetRequest{SchemaVersion: 1, RequestID: p.Attempt.RequestID, AttemptBindingSHA256: hex.EncodeToString(binding[:]), SessionTokenBinding: coordinator.RegistrationSessionTokenBinding(p.Secrets.Access), CreatedAt: p.Attempt.CreatedAt, ExpiresAt: expires}
+	created, expires := p.DefaultTargetWindow()
+	r := coordinator.EnsureDefaultEnrollmentTargetRequest{SchemaVersion: 1, RequestID: p.Attempt.RequestID, AttemptBindingSHA256: hex.EncodeToString(binding[:]), SessionTokenBinding: coordinator.RegistrationSessionTokenBinding(p.Secrets.Access), CreatedAt: created, ExpiresAt: expires}
 	identity, err := p.Keys.IdentitySigningKey()
 	if err != nil {
 		return nil, ErrDefaultTargetProtocol
@@ -46,6 +43,13 @@ func PrepareDefaultTarget(p state.Profile) ([]byte, error) {
 		original, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest(raw, coordinator.DefaultTargetRequestMaxBytes)
 		if err != nil || coordinator.VerifyDefaultTargetIdentityProof(original) != nil {
 			return nil, ErrDefaultTargetProtocol
+		}
+		// The store has validated the frozen time bounds. Never re-sign a replay.
+		if original.CreatedAt.Equal(p.Attempt.CreatedAt) {
+			r.CreatedAt, r.ExpiresAt = p.Attempt.CreatedAt, p.Attempt.Deadline
+			if p.Secrets.SessionExpiresAt.Before(r.ExpiresAt) {
+				r.ExpiresAt = p.Secrets.SessionExpiresAt
+			}
 		}
 		actual, err := coordinator.DefaultTargetProofPayload(original)
 		expected, expectedErr := coordinator.DefaultTargetProofPayload(r)
@@ -65,10 +69,10 @@ func PrepareDefaultTarget(p state.Profile) ([]byte, error) {
 
 const maxEnrollmentServerLead = enrollment.MaxServerLead
 
-// Allow a small server lead when checking the resolver receipt. Never extend its
-// expiration or admit a request that is not yet valid on the client clock.
+// Only for receipts already checked against their own HTTPS response.
+// Rechecking a stored binding cannot move the local expiry backwards.
 func defaultTargetCheckTime(request coordinator.EnsureDefaultEnrollmentTargetRequest, receipt coordinator.DefaultEnrollmentTarget, now time.Time) time.Time {
-	if receipt.ResolvedAt.After(now) && receipt.ResolvedAt.Sub(now) <= maxEnrollmentServerLead && request.ValidateAt(now) == nil {
+	if receipt.ResolvedAt.After(now) && request.ValidateAt(now) == nil {
 		return receipt.ResolvedAt
 	}
 	return now
@@ -123,6 +127,7 @@ func (d *DefaultTarget) Resolve(ctx context.Context, p state.Profile, original [
 	client := publicqueryv1connect.NewEnrollmentServiceClient(d.registration.http, p.ControlOrigin,
 		RPCDiagnostics(d.registration.http), connect.WithSendMaxBytes(min(coordinator.DefaultTargetRequestMaxBytes, d.registration.config.MaxRequestBytes)),
 		connect.WithReadMaxBytes(min(coordinator.DefaultTargetMaxBytes, d.registration.config.MaxResponseBytes)))
+	sent := time.Now()
 	response, err := client.EnsureDefaultEnrollmentTarget(ctx, req)
 	if err != nil {
 		return zero, registrationCallError(ctx, err)
@@ -135,7 +140,8 @@ func (d *DefaultTarget) Resolve(ctx context.Context, p state.Profile, original [
 		SchemaVersion: 1, RequestID: m.RequestId, RequestSHA256: m.RequestSha256, AccountID: m.AccountId,
 		NetworkID: m.NetworkId, Revision: m.Revision, ResolvedAt: m.ResolvedAt.AsTime(), ExpiresAt: m.ExpiresAt.AsTime(),
 	}
-	if result.Match(r, defaultTargetCheckTime(r, result, d.registration.config.Now())) != nil {
+	checked, valid := enrollmentResponseTime(response.Header(), result.ResolvedAt, d.registration.config.Now(), time.Since(sent))
+	if !valid || result.Match(r, checked) != nil {
 		return zero, ErrDefaultTargetProtocol
 	}
 	if ctx.Err() != nil {

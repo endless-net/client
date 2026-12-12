@@ -142,7 +142,7 @@ func TestDirectRegistrationOriginalRequestAndVerifiedDisconnectedResult(t *testi
 }
 
 func TestDirectRegistrationServerClockLead(t *testing.T) {
-	for _, lead := range []time.Duration{2 * time.Second, maxEnrollmentServerLead, maxEnrollmentServerLead + time.Nanosecond} {
+	for _, lead := range []time.Duration{-16 * time.Second, 2 * time.Second, 16 * time.Second, 17 * time.Second} {
 		t.Run(lead.String(), func(t *testing.T) {
 			f := newRegistrationFixture(t)
 			clientTime := f.now
@@ -150,10 +150,16 @@ func TestDirectRegistrationServerClockLead(t *testing.T) {
 			f.sign(t, f.result.MapSignature.KeyID, f.now.Add(-time.Second))
 			f.now = clientTime
 			r := f.adapter(t, func(req *http.Request) (*http.Response, error) {
-				return rpcResponse(t, req, registrationMessage(f.result)), nil
+				response := rpcResponse(t, req, registrationMessage(f.result))
+				server := clientTime.Add(16 * time.Second)
+				if lead < 0 {
+					server = clientTime.Add(lead)
+				}
+				response.Header.Set("Date", server.UTC().Format(http.TimeFormat))
+				return response, nil
 			})
 			got, err := r.Register(t.Context(), f.p, f.original)
-			if lead <= maxEnrollmentServerLead {
+			if lead <= 16*time.Second {
 				if err != nil || got.NodeID != f.result.Node.ID {
 					t.Fatalf("valid registration rejected: %v", err)
 				}

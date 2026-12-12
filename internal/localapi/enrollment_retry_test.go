@@ -2,11 +2,15 @@ package localapi
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"time"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
+	"github.com/endless-net/client/internal/control"
+	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/localipc"
+	"github.com/endless-net/client/internal/state"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -71,5 +75,68 @@ func TestExpiredLoginExplicitRetryPreservesIdentityAndOriginalReceipt(t *testing
 	changed.Hostname = "different"
 	if _, err = c.begin(ctx, caller, changed); err == nil {
 		t.Fatal("old changed inputs accepted")
+	}
+}
+
+func TestResolverFailureCanRestartOnlyBeforeRegistration(t *testing.T) {
+	c, _, _, now := fixture(t)
+	ctx := t.Context()
+	caller := localipc.Principal{SID: "S-1-5-21-11"}
+	first, err := c.begin(ctx, caller, request(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = c.store.Update(ctx, first.Attempt.Metadata.Revision, func(s *state.State) error {
+		p := s.Profiles[s.ActiveProfileID]
+		a, err := p.Attempt.LoginSucceeded(*now)
+		if err != nil {
+			return err
+		}
+		p.Attempt = &a
+		p.Secrets.Access = strings.Repeat("a", 43)
+		p.Secrets.SessionExpiresAt = now.Add(time.Hour)
+		raw, err := control.PrepareDefaultTarget(p)
+		if err != nil {
+			return err
+		}
+		p.DefaultTarget = &state.DefaultTargetProgress{Request: string(raw), BlockedReason: "client.default_target.invalid_response"}
+		p.RemoteInFlight, p.InFlightAt = true, *now
+		a, err = a.MarkUncertain(*now)
+		s.Profiles[s.ActiveProfileID] = p
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending, err := c.getCurrent(ctx, caller, getRequest())
+	if err != nil || pending.Attempt.GetCertainty() != clientv0.EnrollmentCertainty_ENROLLMENT_CERTAINTY_UNCERTAIN || pending.Attempt.GetRestriction().GetReasonKey() != "client.default_target.invalid_response" {
+		t.Fatal("missing resolver diagnostic", err, pending.GetAttempt().GetPhase(), pending.GetAttempt().GetCertainty(), pending.GetAttempt().GetRestriction().GetReasonKey())
+	}
+	*now = now.Add(enrollment.RecoveryTTL)
+	expired, err := c.get(ctx, caller, getRequest())
+	if err != nil || expired.Attempt.GetPhase() != clientv0.EnrollmentPhase_ENROLLMENT_PHASE_EXPIRED || expired.Attempt.GetCertainty() != clientv0.EnrollmentCertainty_ENROLLMENT_CERTAINTY_KNOWN {
+		t.Fatal("resolver never released attempt", err)
+	}
+	snapshot, err := c.store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := snapshot.Profiles[snapshot.ActiveProfileID]
+	p.Secrets.RegistrationID = first.Attempt.RequestId
+	if p.CanRetryLogin() {
+		t.Fatal("possible registration allowed retry")
+	}
+	next := request(expired.Attempt.Metadata.Revision)
+	next.RequestId = "b6479406-2965-41df-8378-6c0a4ea9e12c"
+	if _, err = c.begin(ctx, caller, next); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err = c.store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := snapshot.Profiles[snapshot.ActiveProfileID]
+	if updated.DefaultTarget != nil || updated.Secrets.Access != "" || updated.Attempt.RequestID != next.RequestId || updated.FinishedLogins[first.Attempt.RequestId].Attempt.Phase != enrollment.Expired || !bytes.Equal(updated.Keys.IdentityPrivate, p.Keys.IdentityPrivate) {
+		t.Fatal("unsafe login replacement")
 	}
 }

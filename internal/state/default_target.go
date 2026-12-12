@@ -13,6 +13,20 @@ type DefaultTargetProgress struct {
 	BlockedReason    string
 }
 
+// DefaultTargetWindow never starts after the authenticated native login.
+// The earlier start also moves the end earlier, preserving the original TTL.
+func (p Profile) DefaultTargetWindow() (time.Time, time.Time) {
+	start := p.Attempt.CreatedAt
+	if created := p.Login.CreatedAt; !created.IsZero() && created.Before(start) {
+		start = created
+	}
+	end := start.Add(p.Attempt.Deadline.Sub(p.Attempt.CreatedAt))
+	if p.Secrets.SessionExpiresAt.Before(end) {
+		end = p.Secrets.SessionExpiresAt
+	}
+	return start, end
+}
+
 func validateDefaultTarget(p Profile) error {
 	d := p.DefaultTarget
 	if d == nil {
@@ -26,7 +40,12 @@ func validateDefaultTarget(p Profile) error {
 		return ErrCorrupt
 	}
 	r, err := coordinator.DecodeEnsureDefaultEnrollmentTargetRequest([]byte(d.Request), coordinator.DefaultTargetRequestMaxBytes)
-	if err != nil || coordinator.VerifyDefaultTargetIdentityProof(r) != nil || r.RequestID != p.Attempt.RequestID || !r.CreatedAt.Equal(p.Attempt.CreatedAt) || r.ExpiresAt.After(p.Attempt.Deadline) || r.ExpiresAt.After(p.Secrets.SessionExpiresAt) || r.SessionTokenBinding != coordinator.RegistrationSessionTokenBinding(p.Secrets.Access) || r.IdentityPublicKey != public {
+	start, end := p.DefaultTargetWindow()
+	// Frozen requests may have been signed before observing the server offset.
+	if r.CreatedAt.Equal(p.Attempt.CreatedAt) {
+		start, end = p.Attempt.CreatedAt, p.Attempt.Deadline
+	}
+	if err != nil || coordinator.VerifyDefaultTargetIdentityProof(r) != nil || r.RequestID != p.Attempt.RequestID || !r.CreatedAt.Equal(start) || r.ExpiresAt.After(end) || r.ExpiresAt.After(p.Secrets.SessionExpiresAt) || r.SessionTokenBinding != coordinator.RegistrationSessionTokenBinding(p.Secrets.Access) || r.IdentityPublicKey != public {
 		return ErrCorrupt
 	}
 	if d.Receipt != "" {

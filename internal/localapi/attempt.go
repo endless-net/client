@@ -106,8 +106,16 @@ func (c *Controller) getObserved(ctx context.Context, p localipc.Principal, req 
 	if err != nil {
 		return nil, rpcError(err)
 	}
+	previous := *profile.Attempt
+	profile.Attempt = &a
+	if a.Uncertain && profile.ExpiredBeforeRegistration() {
+		a.Uncertain = false
+		a.Revision++
+		profile.RemoteInFlight = false
+		profile.InFlightAt = time.Time{}
+	}
 	result := c.project(&s, profile, a)
-	if a != *profile.Attempt {
+	if a != previous {
 		err = c.store.Update(ctx, s.Revision, func(current *state.State) error {
 			if err := owner(current, p, false); err != nil {
 				return err
