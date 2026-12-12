@@ -469,7 +469,9 @@ func (t *Transport) stream(parent context.Context, v *Verifier, previous *state.
 				detail.RPCCode = "eof"
 			}
 			err := connectivityCallError(rpcErr, false)
-			if errors.Is(err, ErrMap) && connect.CodeOf(rpcErr) == connect.CodeInvalidArgument && !connect.IsWireError(rpcErr) {
+			if !connect.IsWireError(rpcErr) && errors.Is(rpcErr, io.ErrUnexpectedEOF) {
+				err = ErrMapStreamRead
+			} else if errors.Is(err, ErrMap) && connect.CodeOf(rpcErr) == connect.CodeInvalidArgument && !connect.IsWireError(rpcErr) {
 				err = ErrMapFrame
 				if detail.BodyReadOutcome != "" {
 					err = ErrMapStreamRead
