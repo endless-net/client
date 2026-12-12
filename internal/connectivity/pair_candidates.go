@@ -7,6 +7,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"time"
 
 	"github.com/endless-net/client/internal/control"
 	api "github.com/endless-net/coordinator/api/enrollment"
@@ -18,6 +19,15 @@ type candidatePlan struct {
 	sequence uint64
 	plan     *api.PeerTransportPlan
 }
+
+// PairCandidatesExpired is a verified update whose original signed plan no
+// longer authorizes a path. Only a fresh full map can replace its authority.
+type PairCandidatesExpired struct {
+	ExpiresAt, LocalTime, ServerTimeUpper time.Time
+}
+
+func (*PairCandidatesExpired) Error() string { return "signed pair candidate plan expired" }
+func (*PairCandidatesExpired) Unwrap() error { return ErrResync }
 
 func (m Map) CandidateSerial() uint64 { return m.candidateSerial }
 
@@ -119,12 +129,15 @@ func (v *Verifier) pairUpdate(ctx context.Context, base Map, frame *wire.SignedP
 		if peer.ID != p.PeerNodeID {
 			continue
 		}
-		if peer.Transport == nil || !sameCandidateBasis(*peer.Transport, *p) || !upper.Before(p.ExpiresAt) || !now.Wall.Before(p.ExpiresAt) ||
+		if peer.Transport == nil || !sameCandidateBasis(*peer.Transport, *p) ||
 			api.ValidatePeerTransportPlan(*p, s.Network, nodeForPair(s.Node, p), peer, s.Revision, s.MapSignature.IssuedAt) != nil {
 			return empty, ErrMapEvent
 		}
 		if update.Sequence <= base.candidates[peer.ID].sequence {
 			return base, ErrReplay
+		}
+		if !upper.Before(p.ExpiresAt) || !now.Wall.Before(p.ExpiresAt) {
+			return empty, &PairCandidatesExpired{ExpiresAt: p.ExpiresAt, LocalTime: now.Wall, ServerTimeUpper: upper}
 		}
 		next := maps.Clone(base.candidates)
 		if next == nil {

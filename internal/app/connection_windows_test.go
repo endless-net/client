@@ -707,8 +707,29 @@ func TestWindowsConnectionDriverRenewalReplaysLostACKWithoutNewGeneration(t *tes
 }
 
 func TestWindowsConnectionDriverReconnectsAfterPartialFrameWithoutResettingCursor(t *testing.T) {
+	testWindowsConnectionDriverRefreshesFullMap(t, nil)
+}
+
+func TestWindowsConnectionDriverReconnectsAfterExpiredPairCandidates(t *testing.T) {
+	testWindowsConnectionDriverRefreshesFullMap(t, &connectivity.PairCandidatesExpired{})
+}
+
+func testWindowsConnectionDriverRefreshesFullMap(t *testing.T, expired *connectivity.PairCandidatesExpired) {
+	t.Helper()
 	f := newConnectionBackendFixture(t)
 	f.trailer = make(chan []byte, 1)
+	if expired != nil {
+		stream := f.factory.stream
+		f.factory.stream = func(ctx context.Context, v *connectivity.Verifier, cursor *state.MapCursor, receive func(context.Context, connectivity.Map) error) error {
+			err := stream(ctx, v, cursor, receive)
+			if errors.Is(err, connectivity.ErrMapStreamRead) {
+				// The separate signed-frame test exercises the verifier. Inject
+				// its failure here at the driver's stream boundary.
+				return expired
+			}
+			return err
+		}
+	}
 	owner, err := f.factory.newOwner(context.Background(), workerProfile, 1)
 	if err != nil {
 		t.Fatal(err)

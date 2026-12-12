@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/dataplane"
@@ -86,5 +87,28 @@ func TestWindowsNetworkFailureLogsStageWithoutRawError(t *testing.T) {
 	}
 	if record.Message != "client.connection.native_failure" || record.Operation != "cleanup_wfp_remove" || record.ErrorCode != "permission_denied" || record.Generation != 141 || record.WindowsCode != uint32(windows.ERROR_ACCESS_DENIED) || strings.Contains(logs.String(), "synthetic-secret") {
 		t.Fatal("missing or unsafe network failure event", record)
+	}
+}
+
+func TestWindowsExpiredPairCandidatesLogsReasonAndTimeBounds(t *testing.T) {
+	signals, _, logs, _ := requestSignals(t)
+	expires := time.Date(2026, 12, 7, 8, 32, 19, 0, time.UTC)
+	failure := &connectivity.PairCandidatesExpired{
+		ExpiresAt: expires, LocalTime: expires.Add(-time.Second), ServerTimeUpper: expires.Add(time.Second),
+	}
+	detail := &connectivity.MapStreamFailure{Step: "verify_pair_candidates", FrameKind: "pair_candidates"}
+	signals.windowsNetworkFailure(194, "map_stream_ended", errors.Join(detail, failure))
+	var record map[string]any
+	if err := json.Unmarshal(logs.Bytes(), &record); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]string{
+		"error_code": "pair_candidates_expired", "map_step": "verify_pair_candidates", "map_frame_kind": "pair_candidates",
+		"pair_plan_expires_at": expires.Format(time.RFC3339), "pair_plan_local_time": failure.LocalTime.Format(time.RFC3339),
+		"pair_plan_server_time_upper": failure.ServerTimeUpper.Format(time.RFC3339),
+	} {
+		if got := record[key]; got != want {
+			t.Errorf("%s = %v, want %s", key, got, want)
+		}
 	}
 }

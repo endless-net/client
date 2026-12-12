@@ -26,8 +26,6 @@ func (s *Signals) windowsNetworkFailure(generation uint64, stage string, err err
 		class = "no_authority"
 	case errors.Is(err, connectivity.ErrSourceChanged):
 		class = "source_changed"
-	case errors.Is(err, connectivity.ErrResync):
-		class = "resync_required"
 	case errors.Is(err, dataplane.ErrClosed):
 		class = "closed"
 	case errors.Is(err, connectivity.ErrConfig), errors.Is(err, dataplane.ErrConfiguration):

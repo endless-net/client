@@ -76,7 +76,12 @@ func nativeConnectionFailure(err error, fallback connectivity.FailureKind) error
 
 // connectionFailureCode returns an allowlisted diagnostic code shared by both runtimes.
 func connectionFailureCode(err error) string {
+	var expiredCandidates *connectivity.PairCandidatesExpired
 	switch {
+	case errors.As(err, &expiredCandidates):
+		return "pair_candidates_expired"
+	case errors.Is(err, connectivity.ErrResync):
+		return "resync_required"
 	case errors.Is(err, connectivity.ErrExpired):
 		return "authority_expired"
 	case errors.Is(err, connectivity.ErrDenied):
@@ -163,6 +168,13 @@ func mapFailureFields(fields []any, err error) []any {
 			fields = append(fields, "rpc_code", endpoint.RPCCode)
 		}
 		return fields
+	}
+	var expiredCandidates *connectivity.PairCandidatesExpired
+	if errors.As(err, &expiredCandidates) {
+		fields = append(fields,
+			"pair_plan_expires_at", expiredCandidates.ExpiresAt.UTC(),
+			"pair_plan_local_time", expiredCandidates.LocalTime.UTC(),
+			"pair_plan_server_time_upper", expiredCandidates.ServerTimeUpper.UTC())
 	}
 	var d *connectivity.MapStreamFailure
 	if !errors.As(err, &d) {

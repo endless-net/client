@@ -130,16 +130,36 @@ func TestWatchPairCandidatesKeepMapAuthority(t *testing.T) {
 	}
 }
 
-func TestExpiredPlanRejectsSignedPairCandidates(t *testing.T) {
+func TestExpiredSignedPairCandidatesRequireFullMap(t *testing.T) {
 	f := newCandidateFixture(t)
+	expires := f.snapshot.Peers[0].Transport.ExpiresAt
+	elapsed := expires.Sub(f.snapshot.MapSignature.IssuedAt)
 	received := 0
 	err := streamCandidateChanges(t, f, "192.0.2.20:47994", func(_ context.Context, m connectivity.Map) error {
+		received++
+		// The local wall time still precedes the deadline, but the
+		// suspend-inclusive upper bound has already reached it.
+		f.clock.advance(elapsed-time.Second, elapsed)
+		return nil
+	})
+	var expired *connectivity.PairCandidatesExpired
+	if received != 1 || !errors.Is(err, connectivity.ErrResync) || errors.Is(err, connectivity.ErrMapEvent) ||
+		!errors.As(err, &expired) || !expired.ExpiresAt.Equal(expires) ||
+		!expired.LocalTime.Before(expires) || !expired.ServerTimeUpper.Equal(expires) {
+		t.Fatalf("received %d callbacks, error %v", received, err)
+	}
+}
+
+func TestExpiredInvalidPairCandidatesRemainTerminal(t *testing.T) {
+	f := newCandidateFixture(t)
+	received := 0
+	err := streamCandidateChanges(t, f, "invalid-endpoint", func(_ context.Context, m connectivity.Map) error {
 		received++
 		elapsed := f.snapshot.Peers[0].Transport.ExpiresAt.Sub(f.snapshot.MapSignature.IssuedAt)
 		f.clock.advance(elapsed, elapsed)
 		return nil
 	})
-	if received != 1 || !errors.Is(err, connectivity.ErrMapEvent) {
+	if received != 1 || errors.Is(err, connectivity.ErrResync) || !errors.Is(err, connectivity.ErrMap) {
 		t.Fatalf("received %d callbacks, error %v", received, err)
 	}
 }
