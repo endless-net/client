@@ -9,6 +9,7 @@ import (
 
 	"github.com/endless-net/client/internal/androidvpn"
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/dataplane"
 	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/state"
@@ -30,8 +31,8 @@ type OpenAndroidTunnel func(context.Context, AndroidVPNRoutes) (*androidvpn.Tunn
 // rollback floor and carries no authority to open the VPN.
 func RunAndroidVPN(ctx context.Context, store *state.Store, transport *connectivity.Transport,
 	verifierConfig connectivity.VerifierConfig, relayConfig dataplane.AndroidRelayConfig,
-	resources *dataplane.TransportResources, open OpenAndroidTunnel) error {
-	if ctx == nil || store == nil || transport == nil || resources == nil || open == nil {
+	resources *dataplane.TransportResources, credentials *control.Credentials, open OpenAndroidTunnel) error {
+	if ctx == nil || store == nil || transport == nil || resources == nil || credentials == nil || open == nil {
 		return connectivity.ErrConfig
 	}
 	initial, err := store.Load(ctx)
@@ -39,6 +40,11 @@ func RunAndroidVPN(ctx context.Context, store *state.Store, transport *connectiv
 		return err
 	}
 	relayConfig.Preferences = store
+	if relayConfig.Observations == nil {
+		return connectivity.ErrConfig
+	}
+	clearView := func() { relayConfig.Observations.Publish("", connectivity.Map{}, nil) }
+	defer clearView()
 	defer clearConnectionKeys(initial)
 	profile := initial.Profiles[initial.ActiveProfileID]
 	if profile.Attempt == nil || profile.Attempt.Phase != enrollment.Registered ||
@@ -54,16 +60,40 @@ func RunAndroidVPN(ctx context.Context, store *state.Store, transport *connectiv
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	go watchAndroidIntent(ctx, store, profile.ID, generation, cancel)
+	sample, err := relayConfig.Clock.Sample()
+	if err != nil {
+		return err
+	}
+	maintenance := ConnectionWorker{store: store, config: ConnectionWorkerConfig{Clock: relayConfig.Clock, RuntimeID: sample.Epoch, ReadTimeout: time.Second, PollInterval: time.Second, SessionRetryInterval: time.Second, RefreshSession: credentials.RefreshSession}}
+	go func() {
+		_ = maintenance.maintainSession(ctx, connectionTarget{profile: profile.ID, generation: generation})
+	}()
 	cursor := profile.Connection.MapCursor
 	var active *dataplane.AndroidRelay
 	var currentRoutes AndroidVPNRoutes
-	var renewedAt time.Time
+	changed := make(chan struct{}, 1)
+	relayConfig.Advertise = func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	}
+	var stopPublisher func()
+	closeSession := func() {
+		if stopPublisher != nil {
+			stopPublisher()
+			stopPublisher = nil
+		}
+		_ = active.Close()
+		active = nil
+	}
 	defer func() {
 		if active != nil {
-			_ = active.Close()
+			closeSession()
 		}
 	}()
 
+	var backoff time.Duration
 	apply := func(call context.Context, value connectivity.Map) error {
 		if value.CandidateSerial() != 0 {
 			if active != nil && cursor != nil && *cursor == value.Cursor() {
@@ -72,10 +102,10 @@ func RunAndroidVPN(ctx context.Context, store *state.Store, transport *connectiv
 			return nil
 		}
 
+		clearView()
 		if value.Denied() {
 			if active != nil {
-				_ = active.Close()
-				active = nil
+				closeSession()
 			}
 			return connectivity.ErrRevoked
 		}
@@ -103,6 +133,10 @@ func RunAndroidVPN(ctx context.Context, store *state.Store, transport *connectiv
 			}
 		} else {
 			if active != nil {
+				if stopPublisher != nil {
+					stopPublisher()
+					stopPublisher = nil
+				}
 				err := active.Close()
 				active = nil
 				if err != nil {
@@ -118,26 +152,80 @@ func RunAndroidVPN(ctx context.Context, store *state.Store, transport *connectiv
 				return err
 			}
 			currentRoutes = routes
-			renewedAt = time.Time{}
-		}
-		if time.Since(renewedAt) >= 30*time.Second {
-			_, err := announceAndroidEndpoint(call, store, transport, verifierConfig, owned, active)
-			if err != nil {
-				return err
-			}
-			renewedAt = time.Now()
+			publisher, stop := context.WithCancel(ctx)
+			done := make(chan struct{})
+			stopPublisher = func() { stop(); <-done }
+			go func(session *dataplane.AndroidRelay) {
+				defer close(done)
+				timer := time.NewTimer(0)
+				defer timer.Stop()
+				for {
+					select {
+					case <-publisher.Done():
+						return
+					case <-changed:
+					case <-timer.C:
+					}
+					current, err := store.Load(publisher)
+					if publisher.Err() != nil {
+						clearConnectionKeys(current)
+						return
+					}
+					if err != nil {
+						cancel(err)
+						return
+					}
+					owner := current.Profiles[profile.ID]
+					if current.ActiveProfileID != profile.ID || owner.Connection == nil || owner.Connection.Generation != generation || owner.Connection.Intent != state.IntentConnected {
+						clearConnectionKeys(current)
+						cancel(state.ErrStale)
+						return
+					}
+					_, err = announceAndroidEndpoint(publisher, store, transport, verifierConfig, owner, session)
+					clearConnectionKeys(current)
+					if publisher.Err() != nil {
+						return
+					}
+					if errors.Is(err, state.ErrStale) || transientMapError(err) {
+						timer.Reset(relayConfig.RetryInterval)
+						continue
+					}
+					if err != nil {
+						cancel(err)
+						return
+					}
+					timer.Reset(30 * time.Second)
+				}
+			}(active)
 		}
 
 		if err := connectivity.RecordAppliedMap(call, store, generation, value); err != nil {
 			return err
 		}
+		backoff = 0
+		relayConfig.Observations.Publish(profile.ID, value, active)
 		next := value.Cursor()
 		cursor = &next
 		return nil
 	}
 	err = transport.StreamSnapshot(ctx, verifier, cursor, apply)
-	for errors.Is(err, connectivity.ErrMapStreamRotation) {
-		err = transport.Stream(ctx, verifier, cursor, apply)
+	for ctx.Err() == nil {
+		if errors.Is(err, connectivity.ErrMapStreamRotation) {
+			err = transport.Stream(ctx, verifier, cursor, apply)
+			continue
+		}
+		if !transientMapError(err) {
+			break
+		}
+		clearView()
+		var delay time.Duration
+		backoff, delay = retryBackoff(backoff, relayConfig.RetryInterval)
+		select {
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		case <-time.After(delay):
+		}
+		err = transport.StreamSnapshot(ctx, verifier, cursor, apply)
 	}
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
@@ -153,7 +241,7 @@ func announceAndroidEndpoint(ctx context.Context, store *state.Store, transport 
 	if pending := conn.EndpointRequest; pending != nil && pending.IntentGeneration == intent && pending.Receipt == nil {
 		return connectivity.SendEndpoint(ctx, writeBudget, store, transport, config, profile.ID, intent, conn.EndpointGeneration)
 	}
-	endpoint, ad, err := active.Endpoint(ctx, intent)
+	endpoint, ad, sources, err := active.Endpoint(ctx, intent)
 	if err != nil {
 		return coordinator.UpdateNodeEndpointResponse{}, err
 	}
@@ -164,7 +252,7 @@ func announceAndroidEndpoint(ctx context.Context, store *state.Store, transport 
 	request := coordinator.UpdateNodeEndpointRequest{
 		Endpoint: endpoint.String(), Generation: generation, Status: "online", TTL: "2m0s", Transport: &ad,
 	}
-	sources := state.EndpointSources{Interface: []string{endpoint.Addr().String()}}
+
 	if err := connectivity.PrepareEndpoint(ctx, store, profile.ID, intent, request, sources); err != nil {
 		return coordinator.UpdateNodeEndpointResponse{}, err
 	}

@@ -19,7 +19,7 @@ import (
 
 func (c *Controller) remoteDevice() (remotechannel.DeviceAuthority, bool) {
 	a, ok := c.config.RemoteAccess.(remotechannel.DeviceAuthority)
-	return a, ok && c.config.RemotePeerDial != nil && c.config.RemotePaths != nil && c.config.ConnectionClock != nil && c.config.Build.GetPlatform() == api.Platform_PLATFORM_WINDOWS
+	return a, ok && c.config.RemotePeerDial != nil && c.config.RemotePaths != nil && c.config.ConnectionClock != nil && (c.config.Build.GetPlatform() == api.Platform_PLATFORM_WINDOWS || c.config.Build.GetPlatform() == api.Platform_PLATFORM_ANDROID)
 }
 
 // Check the OS owner and live native session before and after a device check.

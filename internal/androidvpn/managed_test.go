@@ -79,3 +79,38 @@ func TestDetachedFilterRetainsRestrictionUntilObservation(t *testing.T) {
 		t.Fatal("detached filter lost the previous restriction", err)
 	}
 }
+
+func TestTCPGrantAndReplyScope(t *testing.T) {
+	local, remote := netip.MustParseAddr("100.64.0.1"), netip.MustParseAddr("100.64.0.2")
+	now := time.Now()
+	expiry := now.Add(time.Second)
+	grant := coordinator.ACLGrant{DestinationCIDRs: []string{"100.64.0.2/32"}, AllowedPorts: []coordinator.ACLPort{{Protocol: "tcp", Port: 443}}, ValidUntil: &expiry}
+	f := DatagramFilter{accountBlocksInbound: true, local: local, lease: currentLease{}, peers: map[netip.Addr]peerGrants{remote: {id: "peer", egress: []coordinator.ACLGrant{grant}}}, replies: map[datagram]time.Time{}}
+	p := make([]byte, 40)
+	p[0], p[3], p[9], p[32], p[33] = 0x45, 40, 6, 0x50, 2
+	copy(p[12:], local.AsSlice())
+	copy(p[16:], remote.AsSlice())
+	binary.BigEndian.PutUint16(p[20:], 40000)
+	binary.BigEndian.PutUint16(p[22:], 443)
+	q := append([]byte(nil), p...)
+	copy(q[12:], p[16:20])
+	copy(q[16:], p[12:16])
+	copy(q[20:], p[22:24])
+	copy(q[22:], p[20:22])
+	q[33] = 18
+	if f.Allow(q, false, now) || !f.Allow(p, true, now) || !f.Allow(q, false, now) {
+		t.Fatal("TCP reply scope")
+	}
+	q[33] = 2
+	if f.Allow(q, false, now) {
+		t.Fatal("reverse SYN")
+	}
+	q[33] = 16
+	if f.Allow(q, false, expiry) {
+		t.Fatal("expired ACL")
+	}
+	p[32] = 0xf0
+	if f.Allow(p, true, now) {
+		t.Fatal("truncated TCP header")
+	}
+}

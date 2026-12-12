@@ -280,6 +280,9 @@ func (c *Controller) runtimeInfo(ctx context.Context, p localipc.Principal) (*cl
 			restriction = &clientv0.Restriction{Availability: clientv0.Availability_AVAILABILITY_PERMISSION_REQUIRED, ReasonKey: "client.owner.required", ActionOwner: clientv0.ActionOwner_ACTION_OWNER_USER}
 		}
 		for _, capability := range []clientv0.Capability{clientv0.Capability_CAPABILITY_REMOTE_SSH, clientv0.Capability_CAPABILITY_REMOTE_RDP} {
+			if c.config.Build.Platform == clientv0.Platform_PLATFORM_ANDROID && capability != clientv0.Capability_CAPABILITY_REMOTE_RDP {
+				continue
+			}
 			capabilities = append(capabilities, &clientv0.CapabilityStatus{Capability: capability, Restriction: restriction, Platform: c.config.Build.Platform})
 		}
 	}

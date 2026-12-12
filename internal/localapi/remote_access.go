@@ -112,6 +112,9 @@ func (c *Controller) ListRemoteAccessOptions(ctx context.Context, req *api.ListR
 		if !validRemoteTarget(target) || target.AccountId != p.Attempt.AccountID || target.NetworkId != p.Attempt.NetworkID || target.NodeId != req.TargetNodeId || target.NodeId == p.Attempt.NodeID {
 			return nil, remoteRPCError(control.ErrTargetProtocol)
 		}
+		if c.config.Build.Platform == api.Platform_PLATFORM_ANDROID && target.Protocol != api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP {
+			continue
+		}
 		out.Options = append(out.Options, target)
 	}
 	current, err := c.store.Load(ctx)
@@ -242,6 +245,9 @@ func (c *Controller) PrepareRemoteAccess(ctx context.Context, req *api.PrepareRe
 	os, err := localipc.Caller(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if c.config.Build.Platform == api.Platform_PLATFORM_ANDROID && req.GetTarget().GetProtocol() != api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP {
+		return nil, remoteDenied()
 	}
 	if err = c.reserveRemoteView(ctx, os, req); err != nil {
 		return nil, err

@@ -15,6 +15,7 @@ import (
 // networkBind owns the session's sole external IPv4 socket. Loopback links
 // to kernel engines remain private to their adapters.
 type networkBind struct {
+	openUDP func(uint16) (*net.UDPConn, error)
 	mu      sync.RWMutex
 	sendMu  sync.Mutex
 	socket  *net.UDPConn
@@ -43,7 +44,11 @@ func (b *networkBind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
 	if b.socket != nil {
 		return nil, 0, conn.ErrBindAlreadyOpen
 	}
-	c, err := openNetworkUDP(port)
+	open := b.openUDP
+	if open == nil {
+		open = openNetworkUDP
+	}
+	c, err := open(port)
 	if err != nil {
 		return nil, 0, err
 	}

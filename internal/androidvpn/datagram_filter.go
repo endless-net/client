@@ -82,6 +82,9 @@ func (f *DatagramFilter) Allow(packet []byte, outbound bool, now time.Time) bool
 	if local != f.local || !known || !f.lease.AllowsPeerPath(f.value, peer.id) {
 		return false
 	}
+	if d.protocol == 6 {
+		return f.allowTCP(d, packet[33], peer, outbound, permission.NewFlows, now)
+	}
 	if ends, exists := f.replies[d]; exists && now.Before(ends) && f.lease.GrantDeadlineCurrent(f.value, ends) {
 		if d.protocol == 1 {
 			delete(f.replies, d)
@@ -125,6 +128,60 @@ func (f *DatagramFilter) Allow(packet []byte, outbound bool, now time.Time) bool
 	return false
 }
 
+// Track the reverse tuple only after a granted SYN. Revalidate the initiating
+// direction on every segment so an expired ACL cannot be extended by traffic.
+func (f *DatagramFilter) allowTCP(d datagram, flags byte, peer peerGrants, outbound, newFlows bool, now time.Time) bool {
+	const syn, ack, rst = 2, 16, 4
+	opening := flags&syn != 0 && flags&ack == 0
+	if !opening && flags&(ack|rst) == 0 {
+		return false
+	}
+	if !opening && now.Before(f.replies[d]) {
+		d = d.reply()
+		outbound = !outbound
+	}
+	reply := d.reply()
+	if opening {
+		if !newFlows || !outbound && (f.accountBlocksInbound || f.managed != nil && f.managed.blocked.Load()) {
+			return false
+		}
+		for k, until := range f.replies {
+			if !now.Before(until) {
+				delete(f.replies, k)
+			}
+		}
+		if _, ok := f.replies[reply]; !ok && len(f.replies) >= maxDatagramFlows {
+			return false
+		}
+	} else if !now.Before(f.replies[reply]) {
+		return false
+	}
+	grants := peer.ingress
+	if outbound {
+		grants = peer.egress
+	}
+	for _, grant := range grants {
+		carrier := outbound && d.destPort == connectivity.RemoteCarrierPort && carrierAllowed(grant, d.destination)
+		if !allowsDatagram(grant, d) && !carrier {
+			continue
+		}
+		ends := now.Add(datagramFlowLifetime)
+		if grant.ValidUntil != nil && grant.ValidUntil.Before(ends) {
+			ends = *grant.ValidUntil
+		}
+		if !now.Before(ends) || !f.lease.GrantDeadlineCurrent(f.value, ends) {
+			continue
+		}
+		if flags&rst != 0 {
+			delete(f.replies, reply)
+		} else {
+			f.replies[reply] = ends
+		}
+		return true
+	}
+	return false
+}
+
 func allowsDatagram(grant coordinator.ACLGrant, packet datagram) bool {
 	destination := netip.PrefixFrom(packet.destination, 32).String()
 	for _, cidr := range grant.DestinationCIDRs {
@@ -133,9 +190,21 @@ func allowsDatagram(grant coordinator.ACLGrant, packet datagram) bool {
 		}
 		for _, port := range grant.AllowedPorts {
 			if port == (coordinator.ACLPort{Protocol: coordinator.ProtocolAll}) ||
+				packet.protocol == 6 && port == (coordinator.ACLPort{Protocol: "tcp", Port: int(packet.destPort)}) ||
 				packet.protocol == 17 && port == (coordinator.ACLPort{Protocol: "udp", Port: int(packet.destPort)}) {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// The authenticated carrier multiplexes TCP services. The stream authority
+// and packet switch verify the exact target service through BindTCP.
+func carrierAllowed(g coordinator.ACLGrant, peer netip.Addr) bool {
+	for _, port := range g.AllowedPorts {
+		if port.Protocol == "tcp" && port.Port > 0 && port.Port <= 65535 && allowsDatagram(g, datagram{destination: peer, protocol: 6, destPort: uint16(port.Port)}) {
+			return true
 		}
 	}
 	return false

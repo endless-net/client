@@ -26,6 +26,16 @@ func parseDatagram(packet []byte) (datagram, bool) {
 		protocol:    packet[9],
 	}
 	switch d.protocol {
+	case 6:
+		if len(packet) < 40 || packet[32]>>4 < 5 || 20+4*int(packet[32]>>4) > len(packet) ||
+			packet[33]&2 != 0 && packet[33]&5 != 0 {
+			return datagram{}, false
+		}
+		d.sourcePort = binary.BigEndian.Uint16(packet[20:22])
+		d.destPort = binary.BigEndian.Uint16(packet[22:24])
+		if d.sourcePort == 0 || d.destPort == 0 {
+			return datagram{}, false
+		}
 	case 17:
 		if int(binary.BigEndian.Uint16(packet[24:26])) != len(packet)-20 {
 			return datagram{}, false

@@ -76,6 +76,84 @@ func serveSettings(ctx context.Context, c *localapi.Controller, managed bool) {
 
 func androidSettingRPC(ctx context.Context, c *localapi.Controller, call settingsCall) (proto.Message, error) {
 	switch call.Method {
+	case "getFile":
+		var req api.GetFileTransferRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.GetFileTransfer(ctx, &req)
+	case "listFileTransfers":
+		var req api.ListFileTransfersRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.ListFileTransfers(ctx, &req)
+	case "sendFile":
+		var req api.StartFileTransferRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.StartFileTransfer(ctx, &req)
+	case "acceptFile":
+		var req api.AcceptFileTransferRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.AcceptFileTransfer(ctx, &req)
+	case "cancelFile":
+		var req api.CancelFileTransferRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.CancelFileTransfer(ctx, &req)
+	case "operateOnFile":
+		var req api.StartSharedFileOperationRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.StartSharedFileOperation(ctx, &req)
+	case "sharedFileResult":
+		var req api.GetSharedFileResultRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.GetSharedFileResult(ctx, &req)
+	case "browseFolder":
+		var req api.ListSharedFolderEntriesRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.ListSharedFolderEntries(ctx, &req)
+	case "listFolders":
+		var req api.ListSharedFolderGrantsRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.ListSharedFolderGrants(ctx, &req)
+	case "setFolder":
+		var req api.SetSharedFolderGrantRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.SetSharedFolderGrant(ctx, &req)
+	case "revokeFolder":
+		var req api.RevokeSharedFolderGrantRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.RevokeSharedFolderGrant(ctx, &req)
+	case "status":
+		var req api.GetStatusRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.GetStatus(ctx, &req)
+	case "peers":
+		var req api.ListPeersRequest
+		if err := proto.Unmarshal(call.Data, &req); err != nil {
+			return nil, err
+		}
+		return c.ListPeers(ctx, &req)
 	case "list":
 		var req api.ListManagedSettingsRequest
 		if err := proto.Unmarshal(call.Data, &req); err != nil {

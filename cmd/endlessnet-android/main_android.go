@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -28,6 +29,7 @@ import (
 	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/localapi"
 	"github.com/endless-net/client/internal/localipc"
+	"github.com/endless-net/client/internal/remotechannel"
 	"github.com/endless-net/client/internal/state"
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
@@ -128,7 +130,34 @@ func run() error {
 	copy(digest[:], raw)
 	gate := &androidvpn.InboundPolicy{}
 	managed := androidPolicyBackend(dir, gate)
-	c, e := localapi.New(store, worker, localapi.Config{Managed: managed, WatchInterval: 100 * time.Millisecond, Announcements: boot, RuntimeID: uuid.NewString(), DefaultControlOrigin: "https://api.endlessnet.ru", DefaultProfileDisplayName: "EndlessNet", ContractDigest: digest, Build: &v.BuildIdentity{Version: version, Commit: commit, Platform: v.Platform_PLATFORM_ANDROID, Architecture: runtime.GOARCH}, MaxRegistrationBytes: 65536, MaxDisplayNameBytes: 128, MaxHostnameBytes: 128, Now: time.Now})
+	observations := new(dataplane.AndroidObservations)
+	var pageKey [32]byte
+	if _, err := rand.Read(pageKey[:]); err != nil {
+		return err
+	}
+	config := localapi.Config{LogPageKey: pageKey, ConnectionObservations: observations, Managed: managed, WatchInterval: 100 * time.Millisecond, Announcements: boot, RuntimeID: uuid.NewString(), DefaultControlOrigin: "https://api.endlessnet.ru", DefaultProfileDisplayName: "EndlessNet", ContractDigest: digest, Build: &v.BuildIdentity{Version: version, Commit: commit, Platform: v.Platform_PLATFORM_ANDROID, Architecture: runtime.GOARCH}, MaxRegistrationBytes: 65536, MaxDisplayNameBytes: 128, MaxHostnameBytes: 128, Now: time.Now}
+	if mode == "connect" {
+		config.RemoteAccess, e = control.NewRemoteAccess(h, boot, 65536, time.Now)
+		if e != nil {
+			return e
+		}
+		config.RemotePaths = observations
+		config.RemotePeerDial = remotechannel.DialCarrier
+		config.ConnectionClock, e = connectivity.NewLinuxClock(config.RuntimeID)
+		if e != nil {
+			return e
+		}
+		files, err := app.AndroidFiles(&config, store, h, boot, observations, filepath.Join(filepath.Dir(dir), "exchange"))
+		if err != nil {
+			return err
+		}
+		go func() {
+			if err := files(ctx); err != nil && ctx.Err() == nil {
+				stop()
+			}
+		}()
+	}
+	c, e := localapi.New(store, worker, config)
 	if e != nil {
 		return e
 	}
@@ -155,7 +184,16 @@ func run() error {
 	}
 	go serveSettings(ctx, c, managed != nil)
 	if mode == "connect" {
-		return connectAndroid(ctx, store, h, boot, dir, worker, digest, gate, managed != nil)
+		shutdown, err := serveRemote(dir, store, c)
+		if err != nil {
+			return err
+		}
+		defer shutdown()
+		credentials, err := control.NewCredentials(store, h, boot, rc, ex)
+		if err != nil {
+			return err
+		}
+		return connectAndroid(ctx, store, h, boot, dir, worker, digest, gate, managed != nil, observations, credentials)
 	}
 	go func() {
 		if err := worker.Run(ctx); err != nil {
@@ -169,7 +207,7 @@ func run() error {
 	current := s.GetStatus()
 	query := &v.GetEnrollmentAttemptRequest{Selector: &v.GetEnrollmentAttemptRequest_Current{Current: true}}
 	if current.ActiveProfileId == "" {
-		_, e = c.Enroll(ctx, &v.EnrollRequest{Mutation: &v.MutationContext{ExpectedInstanceId: current.Metadata.InstanceId, ExpectedRevision: current.Metadata.Revision}, RequestId: uuid.NewString(), Hostname: "EndlessNet-Android-Emulator", Mode: v.EnrollmentMode_ENROLLMENT_MODE_WORKSTATION})
+		_, e = c.Enroll(ctx, &v.EnrollRequest{Mutation: &v.MutationContext{ExpectedInstanceId: current.Metadata.InstanceId, ExpectedRevision: current.Metadata.Revision}, RequestId: uuid.NewString(), Hostname: os.Getenv("ENDLESSNET_ANDROID_HOSTNAME"), Mode: v.EnrollmentMode_ENROLLMENT_MODE_WORKSTATION})
 		if e != nil {
 			return e
 		}
@@ -205,7 +243,7 @@ func run() error {
 		}
 	}
 }
-func connectAndroid(ctx context.Context, store *state.Store, h *http.Client, boot *control.Bootstrap, dir string, worker *control.LoginWorker, digest [32]byte, gate *androidvpn.InboundPolicy, managed bool) error {
+func connectAndroid(ctx context.Context, store *state.Store, h *http.Client, boot *control.Bootstrap, dir string, worker *control.LoginWorker, digest [32]byte, gate *androidvpn.InboundPolicy, managed bool, observations *dataplane.AndroidObservations, credentials *control.Credentials) error {
 	snapshot, err := store.Load(ctx)
 	if err != nil {
 		return err
@@ -239,9 +277,9 @@ func connectAndroid(ctx context.Context, store *state.Store, h *http.Client, boo
 	}
 	vc := connectivity.VerifierConfig{ManagedSettings: managed, MobileManagedSettings: true, IndependentGrantExpiry: true, Announcements: boot, Clock: clock, Now: time.Now, CallTimeout: 15 * time.Second,
 		MaxBytes: 65536, MaxPeers: maxPeers, MaxRules: 32, MaxCredentialBytes: 16384}
-	rc := dataplane.AndroidRelayConfig{Managed: gate, MTU: 1280, Clock: clock, ProbeInterval: time.Second, RetryInterval: time.Second,
+	rc := dataplane.AndroidRelayConfig{Observations: observations, Managed: gate, MTU: 1280, Clock: clock, ProbeInterval: time.Second, RetryInterval: time.Second,
 		Relay: dataplane.RelayConfig{DialTimeout: 3 * time.Second, IOTimeout: 5 * time.Second, HeartbeatInterval: time.Second, Now: time.Now}}
-	return app.RunAndroidVPN(ctx, store, tr, vc, rc, resources, func(call context.Context, routes app.AndroidVPNRoutes) (*androidvpn.Tunnel, *androidvpn.Bridge, error) {
+	return app.RunAndroidVPN(ctx, store, tr, vc, rc, resources, credentials, func(call context.Context, routes app.AndroidVPNRoutes) (*androidvpn.Tunnel, *androidvpn.Bridge, error) {
 		path := filepath.Join(dir, "v-"+uuid.NewString()[:8]+".sock")
 		socket, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 		if err != nil {

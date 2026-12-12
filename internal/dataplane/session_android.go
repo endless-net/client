@@ -5,20 +5,22 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"strconv"
 	"sync"
 	"time"
 
-	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/androidvpn"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
+	"golang.org/x/net/ipv4"
 )
 
-// AndroidRelayConfig connects the Android VPN descriptor to the existing Relay
-// actor. The caller must own the OS VPN and the active local connection intent.
+// AndroidRelayConfig connects the Android VPN descriptor to the transport supervisor. The caller must own the OS VPN and the active local connection intent.
 type AndroidRelayConfig struct {
+	Observations  *AndroidObservations
+	Advertise     func()
 	Preferences   *state.Store
 	Managed       *androidvpn.InboundPolicy
 	MTU           int
@@ -28,9 +30,44 @@ type AndroidRelayConfig struct {
 	RetryInterval time.Duration
 }
 
+// AndroidObservations exposes only the map confirmed by RecordAppliedMap.
+type AndroidObservations struct {
+	mu      sync.RWMutex
+	value   connectivity.Map
+	session *AndroidRelay
+	profile string
+}
+
+func (o *AndroidObservations) Publish(profile string, value connectivity.Map, session *AndroidRelay) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.profile, o.value, o.session = profile, value, session
+}
+
+func (o *AndroidObservations) ConnectionSnapshot() connectivity.Observation {
+	o.mu.RLock()
+	defer o.mu.RUnlock()
+	s := o.session
+	if s == nil || !s.lease.MatchesMap(o.value) {
+		return connectivity.Observation{}
+	}
+	return connectivity.Observation{Profile: o.profile, Generation: o.value.IntentGeneration(), Intent: state.IntentConnected, Phase: connectivity.PhaseConnected,
+		Local: transportObservation(o.value, s.lease, s.primary, s.packet, s.supervisor, s.lease.Permissions().NewFlows)}
+}
+
+func (o *AndroidObservations) RemotePeer(p state.Profile, ref connectivity.RemotePeerSelector) (connectivity.RemotePeerPath, bool) {
+	o.mu.RLock()
+	defer o.mu.RUnlock()
+	if o.session == nil || o.profile != p.ID || ref.TargetNode == "" || !o.session.lease.MatchesMap(o.value) {
+		return connectivity.RemotePeerPath{}, false
+	}
+	return (&appliedView{packets: o.session.packet}).remotePeer(p, ref)
+}
+
 // AndroidRelay owns the packet path and its lease for one applied map. A map
 // change requiring different OS routes must replace this session.
 type AndroidRelay struct {
+	source     netip.Addr
 	stop       context.CancelFunc
 	lease      *connectivity.Lease
 	packet     *packetSwitch
@@ -109,9 +146,25 @@ func OpenAndroidRelay(
 		return fail(err)
 	}
 
-	// Keep the primary engine without peers. Application traffic only leaves
-	// through Relay routes admitted by the transport supervisor.
-	session.primary, err = NewEngine(wireGuardPort{session.packet.primary}, bridge.WireGuardBind(), maxPeers, 0, session.lease)
+	// One protected socket carries STUN and all authenticated Direct channels.
+	socket := &sessionUDP{Bind: &networkBind{openUDP: func(port uint16) (*net.UDPConn, error) {
+		cfg := bridge.ListenConfig()
+		pc, err := cfg.ListenPacket(ctx, "udp4", ":"+strconv.Itoa(int(port)))
+		if err != nil {
+			return nil, err
+		}
+		c, ok := pc.(*net.UDPConn)
+		if !ok {
+			_ = pc.Close()
+			return nil, ErrConfiguration
+		}
+		if err := ipv4.NewPacketConn(c).SetControlMessage(ipv4.FlagDst|ipv4.FlagInterface, true); err != nil {
+			_ = c.Close()
+			return nil, err
+		}
+		return c, nil
+	}}}
+	session.primary, err = NewEngine(wireGuardPort{session.packet.primary}, socket, maxPeers, 0, session.lease)
 	if err != nil {
 		return fail(err)
 	}
@@ -123,7 +176,7 @@ func OpenAndroidRelay(
 	config.Relay.UnderlayDialer = bridge.Dialer
 	session.supervisor, err = newTransportSupervisor(ctx, value, session.lease, config.Clock, profile.ID,
 		generation, profile.Keys.WireGuardPrivate, resources.budget, session.packet, session.primary,
-		supervisorConfig{relay: config.Relay, probeInterval: config.ProbeInterval, retry: config.RetryInterval,
+		supervisorConfig{sessionUDP: socket, advertise: config.Advertise, relay: config.Relay, probeInterval: config.ProbeInterval, retry: config.RetryInterval,
 			mtu: config.MTU, maxPeers: maxPeers}, nil)
 	if err != nil {
 		return fail(err)
@@ -132,41 +185,43 @@ func OpenAndroidRelay(
 	return session, nil
 }
 
-// Endpoint reports a real owned UDP socket. The advertisement proposes only
-// the WireGuard profile and contributes no Direct candidates.
-func (s *AndroidRelay) Endpoint(ctx context.Context, generation uint64) (netip.AddrPort, coordinator.TransportAdvertisement, error) {
-	ad := coordinator.TransportAdvertisement{
-		IntentGeneration: generation,
-		Capabilities: transport.Capabilities{Version: transport.Version, Engines: []transport.Capability{
-			{Engine: transport.WireGuard, ProtocolVersion: "1", ProfileVersion: transport.Version, CryptoSuite: transport.HybridSuite},
-		}},
-		Endpoints: []coordinator.TransportEndpoint{},
-		ProposedProfiles: []transport.Profile{
-			{Version: transport.Version, ID: transport.WireGuard, Revision: 1, Engine: transport.WireGuard, ProtocolVersion: "1", Prelude: []transport.Datagram{}, CryptoSuite: transport.HybridSuite},
-		},
-	}
-	if err := coordinator.ValidateTransportAdvertisement(ad); err != nil {
-		return netip.AddrPort{}, ad, err
-	}
+// Endpoint is called serially by the session publisher.
+func (s *AndroidRelay) Endpoint(ctx context.Context, generation uint64) (netip.AddrPort, coordinator.TransportAdvertisement, state.EndpointSources, error) {
+	var ad coordinator.TransportAdvertisement
+	var sources state.EndpointSources
 	port, err := s.primary.BoundPort()
 	if err != nil {
-		return netip.AddrPort{}, ad, err
+		return netip.AddrPort{}, ad, sources, err
 	}
 	// UDP connect determines the underlay source without sending a datagram.
 	probe, err := s.bridge.Dialer(2*time.Second).DialContext(ctx, "udp4", "192.0.2.1:9")
 	if err != nil {
-		return netip.AddrPort{}, ad, err
+		return netip.AddrPort{}, ad, sources, err
 	}
 	defer probe.Close()
 	address, ok := probe.LocalAddr().(*net.UDPAddr)
 	if !ok {
-		return netip.AddrPort{}, ad, ErrConfiguration
+		return netip.AddrPort{}, ad, sources, ErrConfiguration
 	}
 	source := address.AddrPort().Addr().Unmap()
 	if !source.Is4() || !source.IsGlobalUnicast() {
-		return netip.AddrPort{}, ad, ErrConfiguration
+		return netip.AddrPort{}, ad, sources, ErrConfiguration
 	}
-	return netip.AddrPortFrom(source, port), ad, nil
+	if s.source.IsValid() && source != s.source {
+		s.supervisor.config.sessionUDP.networkChanged(s.source, source)
+		s.supervisor.notify()
+	}
+	s.source = source
+	listeners := s.supervisor.advertisedListeners()
+	ad = listenerAdvertisement(generation, listeners, source)
+	if !announcementFits(ad) {
+		return netip.AddrPort{}, ad, sources, ErrConfiguration
+	}
+	if err := coordinator.ValidateTransportAdvertisement(ad); err != nil {
+		return netip.AddrPort{}, ad, sources, err
+	}
+	sources = listenerSources(listeners, []netip.Addr{source})
+	return netip.AddrPortFrom(source, port), ad, sources, nil
 }
 
 func (s *AndroidRelay) Refresh(value connectivity.Map) error {
