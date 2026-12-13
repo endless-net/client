@@ -66,6 +66,7 @@ type VerifierConfig struct {
 	IPv4ResourceForwarding                           bool
 	IPv4ExitRouting                                  bool
 	ResolverDNS                                      bool
+	PeerDirectoryOnly                                bool
 	Announcements                                    control.Announcements
 	Now                                              func() time.Time
 	MaxBytes, MaxPeers, MaxRules, MaxCredentialBytes int
@@ -482,7 +483,8 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 		peerZone := d.MagicDNSEnabled && d.Suffix != "" && slices.ContainsFunc(d.Zones, func(zone coordinator.DNSZone) bool {
 			return strings.EqualFold(strings.TrimSuffix(zone.Name, "."), strings.TrimSuffix(d.Suffix, "."))
 		})
-		if !v.config.ResolverDNS || d.HTTPSCertsEnabled || (d.MagicDNSEnabled || d.Suffix != "") && !peerZone {
+		supported := v.config.ResolverDNS || v.config.PeerDirectoryOnly && peerZone && peerDirectoryOnly(*value, d)
+		if !supported || d.HTTPSCertsEnabled || (d.MagicDNSEnabled || d.Suffix != "") && !peerZone {
 			return empty, &UnsupportedDNS{
 				Resolver: v.config.ResolverDNS, Magic: d.MagicDNSEnabled, PeerZone: peerZone,
 				Override: d.OverrideLocalDNS, Certificates: d.HTTPSCertsEnabled, Filter: d.PublicFilter != nil,

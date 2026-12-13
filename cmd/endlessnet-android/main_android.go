@@ -159,6 +159,8 @@ func run() error {
 	}
 	config := localapi.Config{LogPageKey: pageKey, ConnectionObservations: observations, Managed: managed, WatchInterval: 100 * time.Millisecond, Announcements: boot, RuntimeID: uuid.NewString(), DefaultControlOrigin: "https://api.endlessnet.ru", DefaultProfileDisplayName: "EndlessNet", ContractDigest: digest, Build: &v.BuildIdentity{Version: version, Commit: commit, Platform: v.Platform_PLATFORM_ANDROID, Architecture: runtime.GOARCH}, MaxRegistrationBytes: 65536, MaxDisplayNameBytes: 128, MaxHostnameBytes: 128, Now: time.Now}
 	if mode == "connect" {
+		// ListPeers shares the bounded local response budget even without a log reader.
+		config.LogResponseBytes = 32 << 10
 		config.RemoteAccess, e = control.NewRemoteAccess(h, boot, 65536, time.Now)
 		if e != nil {
 			logStep("remote_access", e)
@@ -316,7 +318,7 @@ func connectAndroid(ctx context.Context, store *state.Store, h *http.Client, boo
 		logStep("vpn_resources", err)
 		return err
 	}
-	vc := connectivity.VerifierConfig{ManagedSettings: managed, MobileManagedSettings: true, IndependentGrantExpiry: true, Announcements: boot, Clock: clock, Now: time.Now, CallTimeout: 15 * time.Second,
+	vc := connectivity.VerifierConfig{ManagedSettings: managed, MobileManagedSettings: true, PeerDirectoryOnly: true, IndependentGrantExpiry: true, Announcements: boot, Clock: clock, Now: time.Now, CallTimeout: 15 * time.Second,
 		MaxBytes: connectivity.DefaultMaxMapBytes, MaxPeers: maxPeers, MaxRules: connectivity.DefaultMaxRules, MaxCredentialBytes: 16384}
 	rc := dataplane.AndroidRelayConfig{Observations: observations, Managed: gate, MTU: 1280, Clock: clock, ProbeInterval: time.Second, RetryInterval: time.Second,
 		Relay: dataplane.RelayConfig{DialTimeout: 3 * time.Second, IOTimeout: 5 * time.Second, HeartbeatInterval: time.Second, Now: time.Now}}

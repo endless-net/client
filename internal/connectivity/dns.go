@@ -28,6 +28,33 @@ type UnsupportedDNS struct {
 func (*UnsupportedDNS) Error() string { return ErrDNSUnsupported.Error() }
 func (*UnsupportedDNS) Unwrap() error { return ErrDNSUnsupported }
 
+// peerDirectoryOnly recognizes the generated node labels in an already
+// validated, signed peer zone. An IP-only client may consume this directory
+// without claiming OS DNS support or accepting an upstream or filter policy.
+func peerDirectoryOnly(m coordinator.NetworkMapSnapshot, d *coordinator.DNSConfig) bool {
+	if d.OverrideLocalDNS || d.PublicFilter != nil || len(d.Nameservers) != 0 ||
+		len(d.Zones) != 1 || d.Zones[0].Version != 1 || len(d.SearchDomains) != 1 ||
+		!strings.EqualFold(strings.TrimSuffix(d.SearchDomains[0], "."), strings.TrimSuffix(d.Suffix, ".")) ||
+		HasMapDNSDirectory(m) {
+		return false
+	}
+	allowed := map[string]bool{m.Node.AssignedIP: true}
+	for _, p := range m.Peers {
+		if p.Status != "offline" && len(p.ACLGrants) > 0 && len(p.AllowedIPs) == 1 {
+			allowed[strings.TrimSuffix(p.AllowedIPs[0], "/32")] = true
+		}
+	}
+	for _, r := range d.Zones[0].Records {
+		_, suffix, ok := strings.Cut(strings.TrimSuffix(r.Name, "."), ".")
+		if !ok || !strings.EqualFold(suffix, strings.TrimSuffix(d.Suffix, ".")) ||
+			r.Type != "A" || r.TTL != 0 || !allowed[r.Value] {
+			return false
+		}
+		delete(allowed, r.Value)
+	}
+	return true
+}
+
 // DNSRoutes contains the upstreams for each routing domain. The empty domain
 // is the default route only when the assignment overrides the system resolver.
 type DNSRoutes struct {
