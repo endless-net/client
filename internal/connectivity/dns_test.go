@@ -100,7 +100,9 @@ func TestVerifierAcceptsManagedPeerNamesOnlyWithSignedResolverZone(t *testing.T)
 		_, err := v.Verify(t.Context(), f.sign(t, nil, f.now), nil)
 		return err
 	}
-	if err := verify(); !errors.Is(err, ErrDNSUnsupported) {
+	var detail *UnsupportedDNS
+	if err := verify(); !errors.Is(err, ErrDNSUnsupported) || !errors.As(err, &detail) ||
+		!detail.Magic || !detail.Resolver || detail.PeerZone || detail.SearchDomains != 1 {
 		t.Fatal("missing signed zone", err)
 	}
 	d.Zones = []coordinator.DNSZone{{Name: "lab.example.", Version: 1, Records: []coordinator.DNSRecord{{Name: "desk-0-2.lab.example.", Type: "A", Value: "10.0.0.2"}}}}

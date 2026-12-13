@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/dataplane"
@@ -45,6 +46,15 @@ func (s *Signals) windowsNetworkFailure(generation uint64, stage string, err err
 	// addresses or identifiers, so the diagnostic records only a bounded class
 	// and a typed Windows code if the backend preserved one.
 	fields := []any{"component", "connection", "generation", generation, "operation", stage, "outcome", "failure", "error_code", class}
+	var dns interface{ DNSStep() string }
+	if errors.As(err, &dns) {
+		// Record types only. JSON and OS errors can include resolver data.
+		var types []string
+		for cause := err; cause != nil && len(types) < 8; cause = errors.Unwrap(cause) {
+			types = append(types, fmt.Sprintf("%T", cause))
+		}
+		fields = append(fields, "dns_step", dns.DNSStep(), "error_types", types)
+	}
 	var revisions interface{ MapRevisions() (uint64, uint64) }
 	if errors.As(err, &revisions) {
 		prev, target := revisions.MapRevisions()

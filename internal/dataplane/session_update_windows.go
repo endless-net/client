@@ -323,7 +323,7 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 			if !m.Restrictions().DeclineDNS && snapshot.Network.DNSConfig != nil && snapshot.Network.DNSConfig.PublicFilter != nil && dnsFilterPlatform() {
 				if err := s.effectiveDNS(ctx, nil, s.dns); err != nil {
 					s.finishDNS(s.beginDNS(snapshot), false, err)
-					return err
+					return dnsStepFailure{err, "effective_dns"}
 				}
 			}
 			s.dns.proxy.unconfirmed.Store(false)

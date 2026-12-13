@@ -483,7 +483,12 @@ func (v *Verifier) verifyStreamEvent(parent context.Context, event coordinator.M
 			return strings.EqualFold(strings.TrimSuffix(zone.Name, "."), strings.TrimSuffix(d.Suffix, "."))
 		})
 		if !v.config.ResolverDNS || d.HTTPSCertsEnabled || (d.MagicDNSEnabled || d.Suffix != "") && !peerZone {
-			return empty, ErrDNSUnsupported
+			return empty, &UnsupportedDNS{
+				Resolver: v.config.ResolverDNS, Magic: d.MagicDNSEnabled, PeerZone: peerZone,
+				Override: d.OverrideLocalDNS, Certificates: d.HTTPSCertsEnabled, Filter: d.PublicFilter != nil,
+				Zones: len(d.Zones), SearchDomains: len(d.SearchDomains), Nameservers: len(d.Nameservers),
+				Services: len(value.Network.Services),
+			}
 		}
 	}
 	var servicePeers map[coordinator.ServiceHost]servicePeerAuthority

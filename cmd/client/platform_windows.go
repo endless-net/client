@@ -50,7 +50,7 @@ func runPlatform(logger *slog.Logger, mode string, digest [32]byte) bool {
 		logger.Info("client configuration valid")
 		return true
 	}
-	app, err := app.NewWindows(c, &clientv0.BuildIdentity{Version: version, Commit: commit, BuildDate: buildDate, Platform: clientv0.Platform_PLATFORM_WINDOWS, Architecture: runtime.GOARCH}, digest, os.Stderr)
+	app, err := app.NewWindows(c, &clientv0.BuildIdentity{Version: version, Commit: commit, BuildDate: buildDate, Platform: clientv0.Platform_PLATFORM_WINDOWS, Architecture: runtime.GOARCH}, digest, commandOutput(mode))
 	if err != nil {
 		logger.Error("client application rejected")
 		return false

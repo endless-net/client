@@ -187,9 +187,23 @@ func (s *WindowsSession) DNSFilterCurrent(m connectivity.Map, end time.Time) boo
 	return dnsFilterPlatform() && s.lease.MatchesMap(m) && s.lease.GrantDeadlineCurrent(m, end)
 }
 
+type dnsStepFailure struct {
+	error
+	step string
+}
+
+func (e dnsStepFailure) Unwrap() error   { return e.error }
+func (e dnsStepFailure) DNSStep() string { return e.step }
+
 // applyDNS runs while the lease is paused. A listener belongs to one signed
 // map, so resuming a newer lease cannot authorize replies from the old one.
 func (s *WindowsSession) applyDNS(ctx context.Context, m connectivity.Map) (err error) {
+	step := "prepare"
+	defer func() {
+		if err != nil {
+			err = dnsStepFailure{err, step}
+		}
+	}()
 	snapshot, err := m.Snapshot()
 	if err != nil {
 		return err
@@ -226,12 +240,15 @@ func (s *WindowsSession) applyDNS(ctx context.Context, m connectivity.Map) (err 
 	// Remove obsolete short-name expansion before withdrawing its routing
 	// rules. Introduce new suffixes only after their routes are effective.
 	if changed && len(oldSearch) > 0 {
+		step = "remove_search"
 		err = s.changeSearch(ctx, oldSearch, nil)
 	}
 	if err == nil {
+		step = "replace_dns_rule"
 		err = s.replaceDNSRule(ctx, m, server, namespaces)
 	}
 	if err == nil {
+		step = "effective_dns"
 		err = s.effectiveDNS(ctx, s.dns, next)
 	}
 	if err == nil && len(newSearch) > 0 {
@@ -239,9 +256,11 @@ func (s *WindowsSession) applyDNS(ctx context.Context, m connectivity.Map) (err 
 		if changed {
 			expected = nil
 		}
+		step = "apply_search"
 		err = s.changeSearch(ctx, expected, newSearch)
 	}
 	if err == nil {
+		step = "activation_fence"
 		err = s.activationFence(ctx, m)
 	}
 	if err != nil {

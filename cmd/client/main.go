@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/hex"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"regexp"
@@ -18,16 +19,20 @@ const clientContractSHA256 = "2a2d290be162a55906bee3b31cf1083381ba38917e91433946
 var version, commit, buildDate string
 var defaultMode string
 
+func commandLogger(output io.Writer) *slog.Logger {
+	return slog.New(slog.NewJSONHandler(output, nil)).With("service", "client", "component", "app", "client_api_revision", clientAPIRevision)
+}
+
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "print-contract" {
 		_, _ = fmt.Fprintln(os.Stdout, clientContractSHA256)
 		return
 	}
-	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil)).With("service", "client", "component", "app", "client_api_revision", clientAPIRevision)
 	mode := defaultMode
 	if len(os.Args) == 2 {
 		mode = os.Args[1]
 	}
+	logger := commandLogger(commandOutput(mode))
 	assistance := runtime.GOOS == "windows" && (mode == "assist-view" || mode == "assist-control")
 	if len(os.Args) > 2 || (len(os.Args) == 2 && !assistance && mode != "init-state" && mode != "installed-init" && mode != "installed-run" && mode != "validate-config" && (runtime.GOOS != "linux" || mode != "publication-proxy")) {
 		logger.Error("client command rejected")

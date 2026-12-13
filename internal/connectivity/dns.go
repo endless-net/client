@@ -18,6 +18,16 @@ var (
 	dnsHostLabel      = regexp.MustCompile("^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 )
 
+// UnsupportedDNS reports capabilities and counts without retaining the signed
+// map, resolver addresses, search suffixes or service names.
+type UnsupportedDNS struct {
+	Resolver, Magic, PeerZone, Override, Certificates, Filter bool
+	Zones, SearchDomains, Nameservers, Services               int
+}
+
+func (*UnsupportedDNS) Error() string { return ErrDNSUnsupported.Error() }
+func (*UnsupportedDNS) Unwrap() error { return ErrDNSUnsupported }
+
 // DNSRoutes contains the upstreams for each routing domain. The empty domain
 // is the default route only when the assignment overrides the system resolver.
 type DNSRoutes struct {

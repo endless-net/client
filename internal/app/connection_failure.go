@@ -182,6 +182,12 @@ func connectionFailureCode(err error) string {
 var errEndpointReceiptNotCurrent = fmt.Errorf("%w: receipt does not match current announcement after recovery", connectivity.ErrEndpointUncertain)
 
 func mapFailureFields(fields []any, err error) []any {
+	var dns *connectivity.UnsupportedDNS
+	if errors.As(err, &dns) {
+		fields = append(fields, "dns_resolver", dns.Resolver, "dns_magic", dns.Magic, "dns_peer_zone", dns.PeerZone,
+			"dns_zones", dns.Zones, "dns_search_domains", dns.SearchDomains, "dns_nameservers", dns.Nameservers,
+			"dns_override", dns.Override, "dns_certificates", dns.Certificates, "dns_filter", dns.Filter, "services", dns.Services)
+	}
 	var login *connectivity.DeviceLoginFailure
 	if errors.As(err, &login) {
 		fields = append(fields, "rpc", login.RPC, "device_login_step", login.Step)

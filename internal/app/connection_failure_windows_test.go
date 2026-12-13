@@ -71,6 +71,23 @@ func TestWindowsMapFailureLogsSafeCorrelation(t *testing.T) {
 	}
 }
 
+type testDNSFailure struct{ error }
+
+func (e testDNSFailure) Unwrap() error { return e.error }
+func (testDNSFailure) DNSStep() string { return "effective_dns" }
+
+func TestWindowsDNSFailureKeepsTypeWithoutResolverData(t *testing.T) {
+	signals, _, logs, _ := requestSignals(t)
+	signals.windowsNetworkFailure(1, "apply_dns", testDNSFailure{&json.UnmarshalTypeError{Value: "synthetic-secret"}})
+	var record struct {
+		Step  string   `json:"dns_step"`
+		Types []string `json:"error_types"`
+	}
+	if err := json.Unmarshal(logs.Bytes(), &record); err != nil || record.Step != "effective_dns" || len(record.Types) != 2 || record.Types[1] != "*json.UnmarshalTypeError" || strings.Contains(logs.String(), "synthetic-secret") {
+		t.Fatal("missing or unsafe DNS diagnostic", record, err)
+	}
+}
+
 func TestWindowsNetworkFailureLogsStageWithoutRawError(t *testing.T) {
 	signals, _, logs, _ := requestSignals(t)
 	signals.windowsNetworkFailure(141, "cleanup_wfp_remove", errors.Join(dataplane.ErrPolicyPermission, windows.ERROR_ACCESS_DENIED, errors.New("synthetic-secret")))
