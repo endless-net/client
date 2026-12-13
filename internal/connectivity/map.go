@@ -248,7 +248,7 @@ func (m Map) FreshSince(sample ClockSample) bool {
 func (m Map) OfflinePeers(lease *Lease, now time.Time) []DirectoryPeer {
 	var peers []DirectoryPeer
 	for _, peer := range m.offlinePeers {
-		if peer.ValidUntil.IsZero() || lease.WindowCurrent(m, time.Time{}, peer.ValidUntil, now) {
+		if peer.ValidUntil.IsZero() || lease.ExpiryCurrent(m, peer.ValidUntil, now) {
 			peers = append(peers, peer)
 		}
 	}

@@ -831,16 +831,16 @@ func TestOpeningMapLeaseCountsRoundTripSleepAndRestart(t *testing.T) {
 		t.Fatal("opening map was not applied", err)
 	}
 	nestedEnd := issued.Add(5 * time.Second)
-	if !lease.WindowCurrent(accepted, issued, nestedEnd, f.now) || !lease.Permit(false) {
-		t.Fatal("signed interval start was not accepted")
+	if !lease.ExpiryCurrent(accepted, nestedEnd, f.now) || !lease.Permit(false) {
+		t.Fatal("unexpired deadline rejected")
 	}
 	clock.advance(0, 3*time.Second)
-	if lease.WindowCurrent(accepted, issued, nestedEnd, f.now) || !lease.Permit(true) {
+	if lease.ExpiryCurrent(accepted, nestedEnd, f.now) || !lease.Permit(true) {
 		t.Fatal("shorter interval did not expire independently of map")
 	}
 	lease.Unavailable()
 	clock.advance(0, 25*time.Second)
-	if !lease.Permit(true) || lease.WindowCurrent(accepted, issued, nestedEnd, f.now) {
+	if !lease.Permit(true) || lease.ExpiryCurrent(accepted, nestedEnd, f.now) {
 		t.Fatal("offline peer policy or explicit credential deadline lost")
 	}
 	// A later map can restore the lease while the original Relay credential
@@ -903,7 +903,14 @@ func TestStreamClockUsesOpeningWithoutReusingProof(t *testing.T) {
 				})
 				received := 0
 				finished := errors.New("received later record")
-				err = transport.Stream(t.Context(), v, nil, func(context.Context, Map) error {
+				lease, err := NewLease(t.Context(), f.config.Clock, f.profile.ID, f.profile.Connection.Generation)
+				if err != nil {
+					t.Fatal(err)
+				}
+				err = transport.Stream(t.Context(), v, nil, func(_ context.Context, m Map) error {
+					if err := lease.Confirm(m); err != nil {
+						t.Fatal(err)
+					}
 					received++
 					if test.name == "epoch" {
 						epoch = "next"
@@ -914,6 +921,15 @@ func TestStreamClockUsesOpeningWithoutReusingProof(t *testing.T) {
 					if received == 2 {
 						if time.Since(started) < 50*time.Millisecond || time.Since(started) > time.Second {
 							t.Fatal("unattested map applied before issued_at")
+						}
+						// Direct plans carry the issue time of their own signed snapshot.
+						now := f.config.Now()
+						end := issued.Add(5 * time.Minute)
+						if !lease.ExpiryCurrent(m, end, now) {
+							t.Fatal("Direct plan from verified later snapshot rejected")
+						}
+						if lease.ExpiryCurrent(m, issued, now) {
+							t.Fatal("expired Direct plan accepted")
 						}
 						return finished
 					}

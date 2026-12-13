@@ -166,7 +166,7 @@ func TestEndpointRenewalKeepsEstablishedPathUntilOriginalDeadline(t *testing.T) 
 		t.Fatal("path continuity lost or stale map became current")
 	}
 	clock.advance(30*time.Second, 30*time.Second)
-	if lease.WindowCurrent(old, time.Time{}, *old.snapshot.Peers[0].EndpointExpiresAt, clock.sample.Wall) || !lease.Permit(true) {
+	if lease.ExpiryCurrent(old, *old.snapshot.Peers[0].EndpointExpiresAt, clock.sample.Wall) || !lease.Permit(true) {
 		t.Fatal("old and new path deadlines conflated")
 	}
 	peer := next.snapshot.Peers[0].ID

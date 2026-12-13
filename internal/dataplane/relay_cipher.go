@@ -142,7 +142,7 @@ func (b *relayPeerBind) controlAllowed(value transport.Control, incoming bool) e
 		return ErrNoAuthority
 	}
 	now := b.mux.transport.config.Now()
-	if !b.lease.AllowsPeerPath(m, peer.ID) || !b.lease.WindowCurrent(m, peer.Transport.IssuedAt, peer.Transport.ExpiresAt, now) {
+	if !b.lease.AllowsPeerPath(m, peer.ID) || !b.lease.ExpiryCurrent(m, peer.Transport.ExpiresAt, now) {
 		return ErrNoAuthority
 	}
 	for _, offer := range peer.Transport.Profiles {

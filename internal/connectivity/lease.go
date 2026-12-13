@@ -355,19 +355,18 @@ func (l *Lease) matchesMap(m Map) bool {
 	return ok
 }
 
-// WindowCurrent checks an interval carried by the current map. The opening
-// proof can establish its start, while the monotonic upper bound and the wall
-// clock both limit its end. A zero issued time requests an expiry-only check.
-func (l *Lease) WindowCurrent(m Map, issued, expires, wall time.Time) bool {
+// ExpiryCurrent checks a deadline in a verified map. The verifier already
+// checked issuance. Both wall time and the server upper bound limit expiry.
+func (l *Lease) ExpiryCurrent(m Map, expires, wall time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if !l.matchesMap(m) {
 		return false
 	}
-	if *l.cursor != m.Cursor() && !l.windowCurrent(m.timeProof, issued, expires, wall) {
+	if *l.cursor != m.Cursor() && !l.expiryCurrent(m.timeProof, expires, wall) {
 		return false
 	}
-	return l.windowCurrent(l.current.timeProof, issued, expires, wall)
+	return l.expiryCurrent(l.current.timeProof, expires, wall)
 }
 
 // OriginalExpiryCurrent retains the time bound for an already-issued Relay
@@ -378,22 +377,22 @@ func (l *Lease) OriginalExpiryCurrent(m Map, expires, wall time.Time) bool {
 	if m.snapshot.MapSignature == nil || m.denied || l.profileID != m.profileID || l.generation != m.generation || l.last.Epoch != m.verified.Epoch {
 		return false
 	}
-	return l.windowCurrent(m.timeProof, time.Time{}, expires, wall)
+	return l.expiryCurrent(m.timeProof, expires, wall)
 }
 
-func (l *Lease) windowCurrent(proof mapTimeAuthority, issued, expires, wall time.Time) bool {
+func (l *Lease) expiryCurrent(proof mapTimeAuthority, expires, wall time.Time) bool {
 	if l.fault || l.revoked || l.ctx.Err() != nil || wall.IsZero() || !wall.Before(expires) {
 		return false
 	}
 	if proof.serverTime.IsZero() {
-		return !wall.Before(issued)
+		return true
 	}
 	sample, err := l.sample()
 	if err != nil {
 		return false
 	}
 	upper, err := proof.upper(sample)
-	return err == nil && !proof.serverTime.Before(issued) && upper.Before(expires) && sample.Wall.Before(expires)
+	return err == nil && upper.Before(expires) && sample.Wall.Before(expires)
 }
 
 // GrantDeadlineCurrent keeps a queued packet bound to the time proof under

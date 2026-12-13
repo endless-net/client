@@ -127,7 +127,7 @@ func (r *pairSweep) active() bool {
 	default:
 	}
 	sample, err := r.cycle.clock.Sample()
-	return err == nil && r.attempt.check() == nil && r.a.permission(sample.Wall, true) == nil && r.a.lease.WindowCurrent(r.a.mapValue, r.a.plan.IssuedAt, r.a.plan.ExpiresAt, sample.Wall)
+	return err == nil && r.attempt.check() == nil && r.a.permission(sample.Wall, true) == nil && r.a.lease.ExpiryCurrent(r.a.mapValue, r.a.plan.ExpiresAt, sample.Wall)
 }
 
 func (r *pairSweep) write(local, peer netip.AddrPort, raw []byte) error {

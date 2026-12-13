@@ -81,7 +81,7 @@ func transportObservation(value connectivity.Map, lease *connectivity.Lease, eng
 
 func observedPeerCandidates(value connectivity.Map, lease *connectivity.Lease, peer coordinator.Peer, now time.Time) []*clientv0.PathCandidate {
 	plan := peer.Transport
-	if plan == nil || !lease.AllowsPeerPath(value, peer.ID) || !lease.WindowCurrent(value, plan.IssuedAt, plan.ExpiresAt, now) {
+	if plan == nil || !lease.AllowsPeerPath(value, peer.ID) || !lease.ExpiryCurrent(value, plan.ExpiresAt, now) {
 		return nil
 	}
 	seen := make(map[string]bool)
