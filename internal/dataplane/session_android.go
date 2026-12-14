@@ -250,19 +250,7 @@ func (s *AndroidRelay) RefreshCandidates(value connectivity.Map) {
 
 func (s *AndroidRelay) watchLease(ctx context.Context, interval time.Duration) {
 	defer s.Close()
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			if !s.lease.Permissions().ExistingFlows {
-				return
-			}
-
-		}
-	}
+	waitAndroidLeaseEnd(ctx, s.lease, interval)
 }
 
 func (s *AndroidRelay) Close() error {
