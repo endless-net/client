@@ -49,7 +49,7 @@ func (l *Lease) observePeers(m Map) {
 		}
 		accessSince := path.accessSince
 		if !ok || path.config.Status != peer.Status || path.config.ACLRestricted != peer.ACLRestricted ||
-			!reflect.DeepEqual(path.config.ACLGrants, peer.ACLGrants) || !reflect.DeepEqual(path.config.IngressACLGrants, peer.IngressACLGrants) {
+			!reflect.DeepEqual(path.config.RemoteAccessEgressUntil, peer.RemoteAccessEgressUntil) || !reflect.DeepEqual(path.config.RemoteAccessIngressUntil, peer.RemoteAccessIngressUntil) || !reflect.DeepEqual(path.config.ACLGrants, peer.ACLGrants) || !reflect.DeepEqual(path.config.IngressACLGrants, peer.IngressACLGrants) {
 			accessSince = cursor
 		}
 		if !ok || !samePeerPath(path.config, peer) {

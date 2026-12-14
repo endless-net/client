@@ -73,7 +73,7 @@ func prepareLinuxFilter(snapshot coordinator.NetworkMapSnapshot, maxGrants, maxP
 		}
 		seen[remote.Addr()] = true
 		plan.protected = append(plan.protected, remote.Addr())
-		if end, ok := extraCarrierGrant(peer.IngressACLGrants); ok {
+		if end, ok := extraCarrierGrant(peer.IngressACLGrants, peer.RemoteAccessIngressUntil); ok {
 			plan.remoteIngress = append(plan.remoteIngress, linuxFlowGrant{source: remote.Addr(), destination: netip.PrefixFrom(local, 32), protocol: "tcp", port: int(connectivity.RemoteCarrierPort), validUntil: end})
 		}
 		for _, direction := range []struct {

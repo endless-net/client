@@ -522,7 +522,7 @@ func (m *Map) extractOfflinePeers() {
 			continue
 		}
 		row := DirectoryPeer{ID: p.ID, Hostname: p.Hostname, Address: strings.TrimSuffix(p.AllowedIPs[0], "/32")}
-		unbounded := false
+		unbounded := p.RemoteAccessTarget
 		for _, grants := range [][]coordinator.ACLGrant{p.ACLGrants, p.IngressACLGrants} {
 			for _, grant := range grants {
 				if grant.ValidUntil == nil {
@@ -610,8 +610,13 @@ func (v *Verifier) profile(value coordinator.NetworkMapSnapshot, now time.Time, 
 		if !ok || ips[peerAddress.String()] || peer.AllowedIPs[0] != peerAddress.String()+"/32" {
 			return ErrMap
 		}
+		for _, end := range []*time.Time{peer.RemoteAccessEgressUntil, peer.RemoteAccessIngressUntil} {
+			if end != nil && (peer.Status == "offline" || value.MapSignature == nil || !end.After(value.MapSignature.IssuedAt) || !v.config.IndependentGrantExpiry) {
+				return ErrMap
+			}
+		}
 		if peer.Status == "offline" {
-			if peer.Endpoint != "" || peer.EndpointGeneration != 0 || peer.EndpointExpiresAt != nil || peer.Transport != nil || len(peer.ACLGrants)+len(peer.IngressACLGrants) == 0 {
+			if peer.Endpoint != "" || peer.EndpointGeneration != 0 || peer.EndpointExpiresAt != nil || peer.Transport != nil || !peer.RemoteAccessTarget && len(peer.ACLGrants)+len(peer.IngressACLGrants) == 0 {
 				return ErrMap
 			}
 		} else if endpoint, err := netip.ParseAddrPort(peer.Endpoint); err != nil || !endpoint.Addr().Is4() || endpoint.Addr().IsUnspecified() || endpoint.Addr().IsLoopback() || endpoint.Addr().IsMulticast() || endpoint.Port() == 0 || endpoint.String() != peer.Endpoint || peer.EndpointGeneration == 0 || peer.EndpointExpiresAt == nil || peer.EndpointExpiresAt.IsZero() {

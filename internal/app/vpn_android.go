@@ -298,7 +298,7 @@ func androidVPNRoutes(value connectivity.Map, mtu int) (AndroidVPNRoutes, error)
 	}
 	routes := AndroidVPNRoutes{Local: netip.PrefixFrom(local, 32), MTU: mtu}
 	for _, peer := range value.WithOfflineRouteGuards(snapshot).Peers {
-		if peer.Status != "offline" && len(peer.ACLGrants) == 0 && len(peer.IngressACLGrants) == 0 {
+		if peer.Status != "offline" && peer.RemoteAccessEgressUntil == nil && len(peer.ACLGrants) == 0 && len(peer.IngressACLGrants) == 0 {
 			continue
 		}
 		if len(peer.AllowedIPs) != 1 {

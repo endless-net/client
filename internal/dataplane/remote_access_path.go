@@ -37,10 +37,10 @@ func (v *appliedView) remotePeer(p state.Profile, ref connectivity.RemotePeerSel
 		return connectivity.RemotePeerPath{}, false
 	}
 	cursor := s.mapValue.Cursor()
-	return connectivity.RemotePeerPath{Node: id, Local: b.local, Remote: b.peer, BindTCP: func(port uint16) (connectivity.RemoteTCPPermit, bool) {
+	bind := func(owner bool, port uint16) (connectivity.RemoteTCPPermit, bool) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		permit := &remoteTCPPermit{packets: s, binding: b, incoming: incoming, port: port}
+		permit := &remoteTCPPermit{packets: s, binding: b, incoming: incoming, port: port, owner: owner}
 		if port == 0 || !s.lease.PeerBindingCurrent(cursor, id) || permit.remainingLocked() <= 0 {
 			return nil, false
 		}
@@ -49,10 +49,12 @@ func (v *appliedView) remotePeer(p state.Profile, ref connectivity.RemotePeerSel
 		}
 		s.remotePermits[permit] = struct{}{}
 		return permit, true
-	}}, true
+	}
+	return connectivity.RemotePeerPath{Node: id, Local: b.local, Remote: b.peer, BindTCP: func(port uint16) (connectivity.RemoteTCPPermit, bool) { return bind(false, port) }, BindOwner: func(port uint16) (connectivity.RemoteTCPPermit, bool) { return bind(true, port) }}, true
 }
 
 type remoteTCPPermit struct {
+	owner    bool
 	packets  *packetSwitch
 	binding  packetBinding
 	incoming bool
@@ -63,6 +65,19 @@ func (p *remoteTCPPermit) grantRemaining(policy packetPolicy, value connectivity
 	id := p.binding.peerID
 	if policy.pairs[id] != p.binding || policy.byIP[p.binding.peer] != id {
 		return 0
+	}
+	if p.owner {
+		if p.port != 22 && p.port != 3389 {
+			return 0
+		}
+		end := policy.grants[id].ownerOut
+		if p.incoming {
+			end = policy.grants[id].ownerIn
+		}
+		if end == nil {
+			return 0
+		}
+		return p.packets.lease.GrantTimeRemaining(value, *end)
 	}
 	grants := policy.grants[id].egress
 	if p.incoming {
@@ -135,9 +150,10 @@ func remoteCarrierGrant(grants grantWindows) (time.Time, bool) {
 
 // An explicit grant that already covers the transport for this entire
 // interval needs no companion rule.
-func extraCarrierGrant(grants []coordinator.ACLGrant) (time.Time, bool) {
+func extraCarrierGrant(grants []coordinator.ACLGrant, owner *time.Time) (time.Time, bool) {
 	windows := directionWindows(grants)
-	end, ok := remoteCarrierGrant(windows)
+	c := carrierFor(windows, owner)
+	end, ok := c.until, c.allowed
 	existing, covered := windows.match(coordinator.ACLPort{Protocol: "tcp", Port: int(connectivity.RemoteCarrierPort)})
 	if covered && (existing.IsZero() || !end.IsZero() && !existing.Before(end)) {
 		return time.Time{}, false
@@ -150,8 +166,11 @@ type carrierWindow struct {
 	allowed bool
 }
 
-func carrierFor(grants grantWindows) carrierWindow {
+func carrierFor(grants grantWindows, owner *time.Time) carrierWindow {
 	end, ok := remoteCarrierGrant(grants)
+	if owner != nil && (!ok || !end.IsZero() && owner.After(end)) {
+		end, ok = *owner, true
+	}
 	return carrierWindow{until: end, allowed: ok}
 }
 

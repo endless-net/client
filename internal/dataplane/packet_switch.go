@@ -111,20 +111,26 @@ func (w grantWindows) match(port coordinator.ACLPort) (time.Time, bool) {
 }
 
 type packetGrants struct {
+	ownerOut, ownerIn             *time.Time
 	egress, ingress               grantWindows
 	egressCarrier, ingressCarrier carrierWindow
 	firstEnd                      time.Time
 }
 
 func windowsForPeer(peer coordinator.Peer) packetGrants {
-	g := packetGrants{egress: directionWindows(peer.ACLGrants), ingress: directionWindows(peer.IngressACLGrants)}
+	g := packetGrants{ownerOut: peer.RemoteAccessEgressUntil, ownerIn: peer.RemoteAccessIngressUntil, egress: directionWindows(peer.ACLGrants), ingress: directionWindows(peer.IngressACLGrants)}
 	// Only the two native OS filters with service-socket ownership checks
 	// grant this additional endpoint. Ubuntu implements the target role only.
-	if runtime.GOOS == "windows" {
-		g.egressCarrier = carrierFor(g.egress)
+	if runtime.GOOS == "windows" || runtime.GOOS == "android" {
+		g.egressCarrier = carrierFor(g.egress, g.ownerOut)
 	}
 	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
-		g.ingressCarrier = carrierFor(g.ingress)
+		g.ingressCarrier = carrierFor(g.ingress, g.ownerIn)
+	}
+	for _, end := range []*time.Time{g.ownerOut, g.ownerIn} {
+		if end != nil {
+			g.firstEnd = earlierDeadline(g.firstEnd, *end)
+		}
 	}
 	for _, direction := range []grantWindows{g.egress, g.ingress} {
 		for port := range direction {

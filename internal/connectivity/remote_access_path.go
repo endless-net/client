@@ -30,6 +30,7 @@ type RemotePaths interface {
 type RemotePeerPath struct {
 	Node          string
 	Local, Remote netip.Addr
+	BindOwner     func(port uint16) (RemoteTCPPermit, bool)
 	BindTCP       func(port uint16) (RemoteTCPPermit, bool)
 }
 

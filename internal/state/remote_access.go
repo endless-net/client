@@ -29,6 +29,10 @@ func (v RemoteView) RetainUntil() time.Time {
 	return v.PreparedAt.Add(limits.StepUpLifetime + limits.SessionLifetime)
 }
 
+func OwnerRemoteEndpoint(protocol api.RemoteAccessProtocol, port uint32) bool {
+	return protocol == api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_SSH && port == 22 || protocol == api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP && port == 3389
+}
+
 // ValidRemoteEndpoint prevents assistance from dialing a TCP service.
 func ValidRemoteEndpoint(protocol api.RemoteAccessProtocol, port uint32) bool {
 	switch protocol {

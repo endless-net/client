@@ -196,7 +196,7 @@ func (d *mapDecoder) peer(p *wire.MapPeer) coordinator.Peer {
 		EndpointGeneration: p.EndpointGeneration, EndpointCandidates: p.EndpointCandidates, EndpointExpiresAt: d.optionalTime(p.EndpointExpiresAt),
 		Status: p.Status, AllowedIPs: p.AllowedIps, AllowedPorts: decodeSlice(p.AllowedPorts, decodeACLPort), ACLRestricted: p.AclRestricted,
 		ACLGrants: decodeSlice(p.AclGrants, d.aclGrant), IngressACLGrants: decodeSlice(p.IngressAclGrants, d.aclGrant),
-		Tags: p.Tags, Transport: d.peerTransport(p.Transport),
+		RemoteAccessTarget: p.RemoteAccessTarget, RemoteAccessEgressUntil: d.optionalTime(p.RemoteAccessEgressUntil), RemoteAccessIngressUntil: d.optionalTime(p.RemoteAccessIngressUntil), Tags: p.Tags, Transport: d.peerTransport(p.Transport),
 	}
 }
 

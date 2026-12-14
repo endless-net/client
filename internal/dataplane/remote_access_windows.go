@@ -4,6 +4,7 @@ import (
 	"maps"
 	"net/netip"
 	"slices"
+	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
@@ -35,14 +36,15 @@ func (p FilterPlan) withRemoteTransport(app string, m coordinator.NetworkMapSnap
 			return FilterPlan{}, ErrConfiguration
 		}
 		for _, dir := range []struct {
+			owner  *time.Time
 			grants []coordinator.ACLGrant
 			layer  wf.LayerID
 			port   wf.FieldID
 		}{
-			{peer.ACLGrants, wf.LayerALEAuthConnectV4, wf.FieldIPRemotePort},
-			{peer.IngressACLGrants, wf.LayerALEAuthRecvAcceptV4, wf.FieldIPLocalPort},
+			{peer.RemoteAccessEgressUntil, peer.ACLGrants, wf.LayerALEAuthConnectV4, wf.FieldIPRemotePort},
+			{peer.RemoteAccessIngressUntil, peer.IngressACLGrants, wf.LayerALEAuthRecvAcceptV4, wf.FieldIPLocalPort},
 		} {
-			end, ok := extraCarrierGrant(dir.grants)
+			end, ok := extraCarrierGrant(dir.grants, dir.owner)
 			if !ok || (blockInbound && dir.layer == wf.LayerALEAuthRecvAcceptV4) {
 				continue
 			}

@@ -12,6 +12,7 @@ const maxDatagramFlows = 256
 const datagramFlowLifetime = 15 * time.Second
 
 type peerGrants struct {
+	ownerOut        *time.Time
 	id              string
 	ingress, egress []coordinator.ACLGrant
 }
@@ -60,7 +61,7 @@ func NewDatagramFilter(value connectivity.Map, lease *connectivity.Lease) (*Data
 		if _, exists := filter.peers[prefix.Addr()]; exists {
 			return nil, connectivity.ErrDenied
 		}
-		filter.peers[prefix.Addr()] = peerGrants{id: peer.ID, ingress: peer.IngressACLGrants, egress: peer.ACLGrants}
+		filter.peers[prefix.Addr()] = peerGrants{ownerOut: peer.RemoteAccessEgressUntil, id: peer.ID, ingress: peer.IngressACLGrants, egress: peer.ACLGrants}
 	}
 	return filter, nil
 }
@@ -159,6 +160,18 @@ func (f *DatagramFilter) allowTCP(d datagram, flags byte, peer peerGrants, outbo
 	grants := peer.ingress
 	if outbound {
 		grants = peer.egress
+	}
+	if end := peer.ownerOut; outbound && d.destPort == connectivity.RemoteCarrierPort && end != nil && now.Before(*end) && f.lease.GrantDeadlineCurrent(f.value, *end) {
+		if flags&rst != 0 {
+			delete(f.replies, reply)
+		} else {
+			until := now.Add(datagramFlowLifetime)
+			if end.Before(until) {
+				until = *end
+			}
+			f.replies[reply] = until
+		}
+		return true
 	}
 	for _, grant := range grants {
 		carrier := outbound && d.destPort == connectivity.RemoteCarrierPort && carrierAllowed(grant, d.destination)

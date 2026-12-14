@@ -109,6 +109,16 @@ func TestTCPGrantAndReplyScope(t *testing.T) {
 	if f.Allow(q, false, expiry) {
 		t.Fatal("expired ACL")
 	}
+	f.peers[remote] = peerGrants{id: "peer", ownerOut: &expiry}
+	binary.BigEndian.PutUint16(p[22:], 3389)
+	if f.Allow(p, true, now) {
+		t.Fatal("owner path exposed RDP port")
+	}
+	binary.BigEndian.PutUint16(p[22:], connectivity.RemoteCarrierPort)
+	binary.BigEndian.PutUint16(q[20:], connectivity.RemoteCarrierPort)
+	if !f.Allow(p, true, now) || !f.Allow(q, false, now) || f.Allow(p, true, expiry) || f.Allow(q, false, expiry) {
+		t.Fatal("owner carrier lifetime")
+	}
 	p[32] = 0xf0
 	if f.Allow(p, true, now) {
 		t.Fatal("truncated TCP header")

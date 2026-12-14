@@ -69,7 +69,7 @@ func ServeTarget(ctx context.Context, raw net.Conn, p state.Profile, paths conne
 	if !current() {
 		return errChannel
 	}
-	h := &targetEndpoint{assist: assist, profile: p, authority: authority, clock: clock, current: current, physical: raw, bindTCP: path.BindTCP,
+	h := &targetEndpoint{assist: assist, profile: p, authority: authority, clock: clock, current: current, physical: raw, bindTCP: path.BindTCP, bindOwner: path.BindOwner,
 		bind: func(a *peer.RemoteAccessAttachment) (*wire.RemoteAccessChannelBinding, error) {
 			binding, err := boundChannel(cs, a.SessionId, a.StreamId, path.Node, true)
 			if err != nil || !attachmentDeadline.Stop() {
@@ -150,6 +150,7 @@ type targetEndpoint struct {
 	authority DeviceAuthority
 	clock     connectivity.Clock
 	current   func() bool
+	bindOwner func(uint16) (connectivity.RemoteTCPPermit, bool)
 	bindTCP   func(uint16) (connectivity.RemoteTCPPermit, bool)
 	physical  net.Conn
 	bind      func(*peer.RemoteAccessAttachment) (*wire.RemoteAccessChannelBinding, error)
@@ -252,14 +253,21 @@ func (h *targetEndpoint) exchange(parent context.Context, stream targetFrames) (
 				!state.ValidRemoteEndpoint(api.RemoteAccessProtocol(t.Protocol), t.TargetPort) {
 				return errChannel
 			}
-			if h.bindTCP == nil {
+			bind := h.bindTCP
+			if lease.AccountOwnerAccess {
+				if !state.OwnerRemoteEndpoint(api.RemoteAccessProtocol(t.Protocol), t.TargetPort) {
+					return errChannel
+				}
+				bind = h.bindOwner
+			}
+			if bind == nil {
 				return errChannel
 			}
 			port := uint16(t.TargetPort)
 			if port == 0 {
 				port = connectivity.RemoteCarrierPort
 			}
-			pinned, allowed := h.bindTCP(port)
+			pinned, allowed := bind(port)
 			if !allowed || pinned == nil {
 				reason = wire.RemoteAccessStopReason_REMOTE_ACCESS_STOP_REASON_ACCESS_DENIED
 				return errChannel
@@ -322,7 +330,7 @@ func (h *targetEndpoint) exchange(parent context.Context, stream targetFrames) (
 			reason = checkStopReason(err)
 			return err
 		}
-		if lease == nil || !proto.Equal(approved.Target, lease.Target) || lease.SourceNodeId != approved.SourceNodeId ||
+		if lease == nil || lease.AccountOwnerAccess != approved.AccountOwnerAccess || !proto.Equal(approved.Target, lease.Target) || lease.SourceNodeId != approved.SourceNodeId ||
 			lease.TargetServerName != approved.TargetServerName || lease.OperatorUserId != approved.OperatorUserId ||
 			!proto.Equal(lease.AccessUntil, approved.AccessUntil) || !guard.renew(w) {
 			return errChannel

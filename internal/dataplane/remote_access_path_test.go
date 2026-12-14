@@ -99,3 +99,49 @@ func TestRemoteAccessAppliedTCPGrant(t *testing.T) {
 		t.Fatal("accepted ingress at the signed deadline")
 	}
 }
+
+func TestRemoteOwnerCarrierIsolation(t *testing.T) {
+	f := newCandidateFixture(t)
+	f.independentGrantExpiry = true
+	s := &packetSwitch{ctx: t.Context(), lease: f.lease, maxPeers: 8, routes: make(map[string]*peerRoute)}
+	view := &appliedView{packets: s}
+	p := &f.snapshot.Peers[0]
+	p.ACLGrants = nil
+	p.IngressACLGrants = nil
+	end := f.clock.sample.Wall.Add(20 * time.Second)
+	p.RemoteAccessEgressUntil = &end
+	previous := f.verified.Cursor()
+	f.clock.advance(time.Millisecond, time.Millisecond)
+	f.snapshot.Revision.Network++
+	f.snapshot.Network.Revision = f.snapshot.Revision.Network
+	f.refresh(t, &previous)
+	if err := s.Update(f.verified); err != nil {
+		t.Fatal(err)
+	}
+	source, ok := view.remotePeer(f.profile, connectivity.RemotePeerSelector{TargetNode: p.ID})
+	if !ok {
+		t.Fatal("missing owner peer")
+	}
+	if _, ok := source.BindTCP(3389); ok {
+		t.Fatal("granted application ACL")
+	}
+	if _, ok := source.BindOwner(3390); ok {
+		t.Fatal("unexpected port")
+	}
+	dst, ok := view.remotePeer(f.profile, connectivity.RemotePeerSelector{SourceIP: source.Remote})
+	if !ok {
+		t.Fatal("missing peer")
+	}
+	if _, ok := dst.BindOwner(3389); ok {
+		t.Fatal("incorrect direction")
+	}
+	permit, ok := source.BindOwner(3389)
+	if !ok || permit.Remaining() <= 0 {
+		t.Fatal("no owner carrier")
+	}
+	defer permit.Close()
+	f.clock.advance(20*time.Second, 20*time.Second)
+	if permit.Remaining() != 0 {
+		t.Fatal("expired owner carrier")
+	}
+}

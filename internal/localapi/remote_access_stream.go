@@ -120,6 +120,30 @@ func (c *Controller) OpenRemoteAccessStream(stream grpc.BidiStreamingServer[api.
 	return c.openRemoteStream(stream, os)
 }
 
+// Activation and the signed map arrive on independent streams. Wait only
+// for the exact owner carrier, never substitute an application ACL.
+func (c *Controller) awaitRemotePath(ctx context.Context, p state.Profile, target string, port uint16, owner bool) (connectivity.RemotePeerPath, connectivity.RemoteTCPPermit) {
+	for ctx.Err() == nil {
+		path, ok := c.config.RemotePaths.RemotePeer(p, connectivity.RemotePeerSelector{TargetNode: target})
+		if owner {
+			path.BindTCP = path.BindOwner
+		}
+		if ok && path.Node == target && path.BindTCP != nil {
+			if permit, allowed := path.BindTCP(port); allowed && permit != nil {
+				return path, permit
+			}
+		}
+		if !owner {
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return connectivity.RemotePeerPath{}, nil
+}
+
 func (c *Controller) openRemoteStream(stream grpc.BidiStreamingServer[api.OpenRemoteAccessStreamRequest, api.OpenRemoteAccessStreamResponse], os localipc.Principal) error {
 	a, ok := c.remoteDevice()
 	if !ok {
@@ -166,16 +190,17 @@ func (c *Controller) openRemoteStream(stream grpc.BidiStreamingServer[api.OpenRe
 	if !c.config.Now().Before(local.AccessUntil.AsTime()) {
 		return remoteDenied()
 	}
-	path, ok := c.config.RemotePaths.RemotePeer(p, connectivity.RemotePeerSelector{TargetNode: b.Target})
-	if !ok || path.Node != b.Target || path.BindTCP == nil {
-		return remoteDenied()
-	}
-	port := uint16(b.Port) // protected view validated the TCP range at prepare
+	port := uint16(b.Port)
 	if port == 0 {
 		port = connectivity.RemoteCarrierPort
 	}
-	permit, ok := path.BindTCP(port)
-	if !ok || permit == nil {
+	if m.AccountOwnerAccess && !state.OwnerRemoteEndpoint(b.Protocol, b.Port) {
+		return remoteDenied()
+	}
+	wait, stopWait := context.WithTimeout(ctx, min(limits.PresenceLifetime, local.AccessUntil.AsTime().Sub(c.config.Now())))
+	path, permit := c.awaitRemotePath(wait, p, b.Target, port, m.AccountOwnerAccess)
+	stopWait()
+	if permit == nil {
 		return remoteDenied()
 	}
 	defer permit.Close()

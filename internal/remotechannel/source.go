@@ -256,7 +256,7 @@ func (s SourceSession) run(parent context.Context, p *SourcePeer, v SourceView, 
 			}
 			l := r.result.Lease
 			if l != nil {
-				if ui.witnessed.lifetime == 0 || !proto.Equal(m.Target, l.Target) || l.SourceNodeId != m.SourceNodeId || l.TargetServerName != m.TargetServerName {
+				if ui.witnessed.lifetime == 0 || m.AccountOwnerAccess != l.AccountOwnerAccess || !proto.Equal(m.Target, l.Target) || l.SourceNodeId != m.SourceNodeId || l.TargetServerName != m.TargetServerName {
 					return denied, errChannel
 				}
 				w, err := leaseWindow(r.start, now, p.binding, l)

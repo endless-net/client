@@ -96,6 +96,9 @@ func offeredAssignment(m connectivity.Map, lease *connectivity.Lease, node coord
 }
 
 func pairGranted(peer coordinator.Peer) bool {
+	if peer.RemoteAccessEgressUntil != nil || peer.RemoteAccessIngressUntil != nil {
+		return true
+	}
 	for _, grants := range [][]coordinator.ACLGrant{peer.ACLGrants, peer.IngressACLGrants} {
 		for _, grant := range grants {
 			if len(grant.DestinationCIDRs) > 0 && len(grant.AllowedPorts) > 0 {
@@ -133,7 +136,7 @@ func (a candidateAssignment) sameChannel(b candidateAssignment) bool {
 // Global revisions do not change this path's authority. The bind revalidates
 // the current signed assignment; original nonces and deadlines never move.
 func (a candidateAssignment) sameProbe(b candidateAssignment) bool {
-	return a.lease == b.lease && a.sameChannel(b) && a.localEndpoint == b.localEndpoint && a.peerEndpoint == b.peerEndpoint && a.local.Status == b.local.Status && a.local.ApprovalState == b.local.ApprovalState && a.peer.Status == b.peer.Status && a.peer.ACLRestricted == b.peer.ACLRestricted && reflect.DeepEqual(a.peer.ACLGrants, b.peer.ACLGrants) && reflect.DeepEqual(a.peer.IngressACLGrants, b.peer.IngressACLGrants)
+	return a.lease == b.lease && a.sameChannel(b) && a.localEndpoint == b.localEndpoint && a.peerEndpoint == b.peerEndpoint && a.local.Status == b.local.Status && a.local.ApprovalState == b.local.ApprovalState && a.peer.Status == b.peer.Status && a.peer.ACLRestricted == b.peer.ACLRestricted && reflect.DeepEqual(a.peer.RemoteAccessEgressUntil, b.peer.RemoteAccessEgressUntil) && reflect.DeepEqual(a.peer.RemoteAccessIngressUntil, b.peer.RemoteAccessIngressUntil) && reflect.DeepEqual(a.peer.ACLGrants, b.peer.ACLGrants) && reflect.DeepEqual(a.peer.IngressACLGrants, b.peer.IngressACLGrants)
 }
 
 func hasEndpointPair(offer coordinator.TransportProfileOffer) bool {
