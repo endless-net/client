@@ -1005,6 +1005,29 @@ func TestTCPHandshakeUsesInitiatorsGrant(t *testing.T) {
 	}
 }
 
+func testTCPSegment(from, to string, src, dst uint16, flags byte, seq, ack uint32, data string) []byte {
+	raw := make([]byte, 40+len(data))
+	raw[0], raw[8] = 0x45, 64
+	srcIP, dstIP := netip.MustParseAddr(from).As4(), netip.MustParseAddr(to).As4()
+	copy(raw[12:16], srcIP[:])
+	copy(raw[16:20], dstIP[:])
+	raw[9], raw[32], raw[33] = 6, 0x50, flags
+	binary.BigEndian.PutUint16(raw[2:4], uint16(len(raw)))
+	binary.BigEndian.PutUint16(raw[20:22], src)
+	binary.BigEndian.PutUint16(raw[22:24], dst)
+	binary.BigEndian.PutUint32(raw[24:28], seq)
+	binary.BigEndian.PutUint32(raw[28:32], ack)
+	binary.BigEndian.PutUint16(raw[34:36], 4096)
+	copy(raw[40:], data)
+	binary.BigEndian.PutUint16(raw[10:12], packetChecksum(raw[:20], 0))
+	pseudo := uint32(6 + len(raw) - 20)
+	for i := 12; i < 20; i += 2 {
+		pseudo += uint32(binary.BigEndian.Uint16(raw[i : i+2]))
+	}
+	binary.BigEndian.PutUint16(raw[36:38], packetChecksum(raw[20:], pseudo))
+	return raw
+}
+
 func TestTwoClientsEnforceOneWayTCPRuleAcrossMapRevisions(t *testing.T) {
 	a := newCandidateFixture(t)
 	b := reverseSearchFixture(t, a)
@@ -1030,28 +1053,7 @@ func TestTwoClientsEnforceOneWayTCPRuleAcrossMapRevisions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	packet := func(from, to string, src, dst uint16, flags byte, seq, ack uint32, data string) []byte {
-		raw := make([]byte, 40+len(data))
-		raw[0], raw[8] = 0x45, 64
-		srcIP, dstIP := netip.MustParseAddr(from).As4(), netip.MustParseAddr(to).As4()
-		copy(raw[12:16], srcIP[:])
-		copy(raw[16:20], dstIP[:])
-		raw[9], raw[32], raw[33] = 6, 0x50, flags
-		binary.BigEndian.PutUint16(raw[2:4], uint16(len(raw)))
-		binary.BigEndian.PutUint16(raw[20:22], src)
-		binary.BigEndian.PutUint16(raw[22:24], dst)
-		binary.BigEndian.PutUint32(raw[24:28], seq)
-		binary.BigEndian.PutUint32(raw[28:32], ack)
-		binary.BigEndian.PutUint16(raw[34:36], 4096)
-		copy(raw[40:], data)
-		binary.BigEndian.PutUint16(raw[10:12], packetChecksum(raw[:20], 0))
-		pseudo := uint32(6 + len(raw) - 20)
-		for i := 12; i < 20; i += 2 {
-			pseudo += uint32(binary.BigEndian.Uint16(raw[i : i+2]))
-		}
-		binary.BigEndian.PutUint16(raw[36:38], packetChecksum(raw[20:], pseudo))
-		return raw
-	}
+	packet := testTCPSegment
 	deliver := func(sender *packetSwitch, receive func([]byte) error, target *switchTUN, raw []byte) {
 		t.Helper()
 		if err := sender.send(raw); err != nil {

@@ -161,7 +161,7 @@ func (a *candidateAssignment) selectPair(index uint32) {
 	}
 }
 
-// Prefer public endpoints and try both opening orders for each pair before
+// After LAN discovery, try public fallbacks in both opening orders before
 // moving on. The responder still interprets the ordinal against the signed lists.
 func preferredPairOrdinal(offer coordinator.TransportProfileOffer, cursor uint32) uint32 {
 	local, peer := offer.LocalEndpoints, offer.PeerEndpoints

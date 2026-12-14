@@ -23,6 +23,8 @@ import (
 )
 
 type directSearch struct {
+	mixedLAN          bool
+	improving         bool
 	sweeps            []*pairSweep
 	swept             bool
 	nominated         bool
@@ -121,7 +123,8 @@ func (g *transportSupervisor) startSearch(p *supervisedRelay) error {
 	if err := p.route.CanImprove(); err != nil {
 		return err
 	}
-	if p.directCycle != nil {
+	improving := p.route.Current() == peerRouteDirect
+	if !improving && p.directCycle != nil {
 		p.directCycle.cancel()
 		p.directHealth, p.directCycle = nil, nil
 	}
@@ -136,6 +139,8 @@ func (g *transportSupervisor) startSearch(p *supervisedRelay) error {
 	parent.budget = g.budget
 	parent.wire.logger = g.budget.logger
 	s := &directSearch{parent: parent, tried: make(map[string]bool), seen: make(map[string]bool), traffic: make(map[string]*probeWireBudget)}
+	s.improving = improving
+	s.mixedLAN = g.config.sessionUDP != nil && mixedLANOffers(g.offers(p))
 	s.order = g.profileOrder(p)
 	if p.resumeProfile != "" {
 		s.resumeFirst = true
@@ -221,6 +226,7 @@ func (g *transportSupervisor) refreshProfileSet(p *supervisedRelay) {
 	p.cooldown, p.failures, p.resumeProfile = nil, 0, ""
 	if s := p.search; s != nil && !s.finished {
 		s.order = g.profileOrder(p)
+		s.mixedLAN = g.config.sessionUDP != nil && mixedLANOffers(g.offers(p))
 		s.stopSweeps()
 		for id, profile := range next {
 			if previous[id] != profile {
@@ -307,11 +313,14 @@ func (g *transportSupervisor) finishSearch(p *supervisedRelay, failed bool, reas
 		return
 	}
 	g.endDirectAttempt(p, reason)
-	if failed && s.candidate != nil {
+	if s.improving && failed {
+		p.lanBackoff = true
+	}
+	if failed && !s.improving && s.candidate != nil {
 		p.resumeProfile = s.candidate.profileID
 		g.forgetCandidateHint(s, s.candidate)
 	}
-	if failed && s.candidate == nil {
+	if failed && !s.improving && s.candidate == nil {
 		for _, id := range s.order {
 			if !s.tried[id] {
 				p.resumeProfile = id
@@ -765,7 +774,12 @@ func (g *transportSupervisor) collectNegotiation(p *supervisedRelay) {
 			return
 		}
 	}
+	p.lanBackoff = false
 	if p.direct != nil && p.direct != c {
+		if p.directCycle != nil {
+			p.directCycle.cancel()
+			p.directHealth, p.directCycle = nil, nil
+		}
 		p.direct.Close()
 	}
 	if p.spare != nil && p.spare != c {
@@ -817,7 +831,7 @@ func (g *transportSupervisor) tickSearch(p *supervisedRelay) {
 		g.checkPairSweeps(p)
 	}
 	if s.candidate == nil {
-		if p.scope.localID > p.scope.peerID {
+		if p.scope.localID > p.scope.peerID || s.improving || s.waitForLAN() {
 			return
 		}
 		for _, id := range s.order {
@@ -940,6 +954,9 @@ func (g *transportSupervisor) tickDirect(now connectivity.ClockSample) {
 		// Negotiation uses the Coordinator stream while Relay opens independently.
 		// Both ends of a multi-pair round open their signed UDP paths.
 		selected := p.route.Current()
+		if selected != peerRouteDirect {
+			g.stopLANImprovement(p)
+		}
 		if selected == peerRouteNone {
 			g.wakeDirectInitiator(p, time.Now())
 		}
@@ -949,7 +966,7 @@ func (g *transportSupervisor) tickDirect(now connectivity.ClockSample) {
 			g.finishSearch(p, false, "")
 		}
 		parallel := g.config.sessionUDP != nil && multipleEndpointPairs(g.offers(p))
-		if (p.scope.localID < p.scope.peerID || parallel) && p.search == nil && g.signalPath() != nil && selected != peerRouteDirect {
+		if (p.scope.localID < p.scope.peerID || parallel) && p.search == nil && g.signalPath() != nil && (selected != peerRouteDirect || g.canSeekLAN(p)) {
 			_ = g.startSearch(p)
 		}
 		hadCandidate := p.search != nil && p.search.candidate != nil
@@ -1010,7 +1027,7 @@ func (g *transportSupervisor) healthDirect(p *supervisedRelay, now connectivity.
 	}
 	// After activation the search retains its transcript for duplicate Commit
 	// replies. That retention must not suspend health checks on the live path.
-	if p.direct == nil || (p.search != nil && !p.search.finished) || p.route.Current() != peerRouteDirect || p.directHealth != nil || !negotiationDue(now, p.lastDirect, g.config.probeInterval) {
+	if p.direct == nil || (p.search != nil && !p.search.finished && !p.search.improving) || p.route.Current() != peerRouteDirect || p.directHealth != nil || !negotiationDue(now, p.lastDirect, g.config.probeInterval) {
 		return
 	}
 	if err := p.direct.serviceReady(); err != nil {

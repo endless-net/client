@@ -236,10 +236,18 @@ const (
 	directTestLostCommitted
 	directTestLazyResponder
 	directTestLazyInitiator
+	directTestHairpin
+	directTestLateLAN
 )
 
 func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInterval time.Duration, firstBackend, secondBackend searchTestBackend, rejectRoute bool, setupRoute func(*testing.T, *candidateFixture, *supervisorConfig) searchRouteFixture, multipleLAN bool, nat *fi2TestNAT, scenario directTestScenario) {
 	t.Helper()
+	hairpin := scenario == directTestHairpin || scenario == directTestLateLAN
+	var lanOpen atomic.Bool
+	lanOpen.Store(scenario != directTestLateLAN)
+	public := func(addr netip.AddrPort) netip.AddrPort {
+		return netip.AddrPortFrom(netip.MustParseAddr("192.0.2.1"), addr.Port())
+	}
 	followerStarts := scenario == directTestLazyResponder
 	lazy := followerStarts || scenario == directTestLazyInitiator
 	relayOffline := scenario == directTestRelayUnavailable || scenario == directTestLostCommitted || lazy
@@ -259,7 +267,7 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 	a.snapshot.Peers[0].Transport.PeerAdvertisement.Endpoints = []coordinator.TransportEndpoint{}
 	profiles := []transport.Profile{cipherProfile(transport.WireGuard), cipherProfile(transport.AmneziaWG)}
 	profiles[0].ID, profiles[1].ID = "plain", "obfuscated"
-	if multipleLAN || nat != nil {
+	if multipleLAN || nat != nil || hairpin {
 		profiles = profiles[:1]
 	}
 	var offers []coordinator.TransportProfileOffer
@@ -279,13 +287,24 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 	a.snapshot.Network.Revision++
 	a.refresh(t, &previous)
 	b := reverseSearchFixture(t, a)
+	if hairpin {
+		b.snapshot.Peers[0].IngressACLGrants = a.snapshot.Peers[0].ACLGrants
+		a.snapshot.Peers[0].IngressACLGrants = b.snapshot.Peers[0].ACLGrants
+	}
 	// Relay remains authorized throughout initial qualification, Direct recovery
 	// and fallback. Credential expiry is a separate failure mode.
-	const transportPlanTTL = 2 * time.Minute
-	const discoveryTTL = transportPlanTTL + time.Minute
+	transportPlanTTL := 2 * time.Minute
+	if hairpin {
+		transportPlanTTL = 5 * time.Minute
+	}
+	stunServer := netip.MustParseAddrPort("192.0.2.77:3478")
+	discoveryTTL := transportPlanTTL + time.Minute
 	for _, f := range []*candidateFixture{a, b} {
 		if lazy {
 			f.snapshot.Network.ClientSettings = &coordinator.MapClientSettings{SourceRevision: 2, LazyConnectionsEnabled: true}
+		}
+		if hairpin {
+			f.snapshot.STUNEndpoints = []coordinator.STUNEndpoint{{ID: "test", Addr: stunServer.String()}}
 		}
 		f.planTTL = transportPlanTTL
 		sample, _ := f.clock.Sample()
@@ -335,7 +354,7 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 	contextDigest := strings.Repeat("9", 64)
 	windowsAddr := netip.MustParseAddrPort("192.0.2.10:20001")
 	serverAddr := netip.MustParseAddrPort("192.0.2.20:21001")
-	if multipleLAN {
+	if multipleLAN || hairpin {
 		windowsAddr = netip.MustParseAddrPort("10.1.0.10:20001")
 		serverAddr = netip.MustParseAddrPort("10.1.0.20:21001")
 	}
@@ -414,7 +433,7 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 	start := func(f *candidateFixture, connection *RelayTransport, backend searchTestBackend) (*transportSupervisor, *packetSwitch, *switchTUN) {
 		store, _ := hintStoreFixture(t, f)
 		stores[f.snapshot.Node.ID] = store
-		if preferAWG || filterWG {
+		if preferAWG || filterWG || hairpin {
 			sample, _ := f.clock.Sample()
 			keys, _, err := hintKeys(f.verified, f.profile.ID, contextDigest, sample.Wall)
 			if err != nil {
@@ -427,12 +446,15 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 			defer clearHintStoreKeys(v)
 			if err := store.Update(t.Context(), v.Revision, func(next *state.State) error {
 				for _, key := range keys {
-					if preferAWG && key.Engine == transport.AmneziaWG || filterWG && key.Engine == transport.WireGuard {
+					if hairpin || preferAWG && key.Engine == transport.AmneziaWG || filterWG && key.Engine == transport.WireGuard {
 						h := state.TransportHint{Key: key, SucceededAt: sample.Wall, ExpiresAt: sample.Wall.Add(state.TransportHintTTL), StableSpan: 5 * time.Second, SuccessfulProbes: 3}
-						if preferAWG {
+						if preferAWG || hairpin {
 							local, peer := windowsAddr, serverAddr
 							if f == b {
 								local, peer = peer, local
+							}
+							if hairpin {
+								local, peer = public(local), public(peer)
 							}
 							h.Route = state.TransportHintRoute{Local: local, Peer: peer, ConfirmedPeer: peer}
 						}
@@ -461,7 +483,7 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 			port = 21001
 		}
 		shared := &sessionUDP{Bind: &inertBind{}}
-		if nat != nil || multipleLAN {
+		if nat != nil || multipleLAN || hairpin {
 			local, remote := windowsAddr, serverAddr
 			if f == b {
 				local, remote = remote, local
@@ -473,7 +495,13 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 					return
 				}
 				from, deliver := local, to == remote
-				if nat != nil {
+				if hairpin {
+					if to == public(remote) {
+						from, deliver = public(local), true
+					} else {
+						deliver = deliver && lanOpen.Load()
+					}
+				} else if nat != nil {
 					from, deliver = nat.route(local, to, windowsAddr, serverAddr)
 				} else if !deliver {
 					failedLANWrites++
@@ -506,6 +534,16 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 		if err := primary.Apply(t.Context(), f.verified, f.profile.Keys.WireGuardPrivate); err != nil {
 			t.Fatal(err)
 		}
+		if hairpin {
+			// Apply opens the shared socket. Seed STUN only after its initial reset.
+			local := windowsAddr
+			if f == b {
+				local = serverAddr
+			}
+			shared.mu.Lock()
+			shared.discoveries = map[netip.AddrPort]*stunObservation{stunServer: {requested: time.Now(), public: public(local), mappedSource: local.Addr(), observed: time.Now()}}
+			shared.mu.Unlock()
+		}
 		if multipleLAN {
 			// A usable primary route must keep serving while the pair qualifies
 			// the advertised profile on its other LAN address.
@@ -529,7 +567,7 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 		if scenario == directTestLostCommitted {
 			config.signals = testDropFirstCommitted{config.signals, &droppedCommitted}
 		}
-		if nat != nil {
+		if nat != nil || hairpin {
 			config.listenCandidate = nil
 		}
 		if setupRoute != nil && f == a {
@@ -911,6 +949,84 @@ func exerciseDirectSelection(t *testing.T, filterWG, preferAWG bool, revisionInt
 	}
 	selected := checkSelectedPeerEngine(t, pa, a.snapshot.Node.ID, b.snapshot.Node.ID, offer, firstBackend.expected)
 	remoteSelected := checkSelectedPeerEngine(t, pb, b.snapshot.Node.ID, a.snapshot.Node.ID, offer, secondBackend.expected)
+	if hairpin {
+		check := func(c *assignedCipher, want netip.AddrPort) {
+			t.Helper()
+			c.bind.mu.Lock()
+			defer c.bind.mu.Unlock()
+			wire := c.bind.reflexive.wire
+			if !wire.IsValid() {
+				wire = netip.MustParseAddrPort(c.bind.assignment.peerEndpoint)
+			}
+			if wire != want {
+				t.Fatalf("selected %s, want %s", wire, want)
+			}
+		}
+		if scenario == directTestHairpin {
+			check(selected, serverAddr)
+			check(remoteSelected, windowsAddr)
+			return
+		}
+		check(selected, public(serverAddr))
+		check(remoteSelected, public(windowsAddr))
+		const left, right = "100.70.0.1", "100.70.0.2"
+		segment := func(src, dst *switchTUN, raw []byte) {
+			t.Helper()
+			src.input <- raw
+			select {
+			case got := <-dst.output:
+				if !bytes.Equal(raw, got) {
+					t.Fatal("TCP segment changed across Direct paths")
+				}
+			case <-time.After(time.Second):
+				t.Fatalf("TCP segment dropped across Direct paths: flags=%x seq=%x", raw[33], raw[24:28])
+			}
+		}
+		// Establish the flow on hairpin NAT. Continue with the same sequence
+		// numbers and ports on LAN, without a second SYN.
+		segment(na, nb, testTCPSegment(left, right, 12000, 443, 0x02, 100, 0, ""))
+		segment(nb, na, testTCPSegment(right, left, 443, 12000, 0x12, 300, 101, ""))
+		segment(na, nb, testTCPSegment(left, right, 12000, 443, 0x10, 101, 301, ""))
+		segment(na, nb, testTCPSegment(left, right, 12000, 443, 0x18, 101, 301, "request"))
+		lanOpen.Store(true)
+		pa.mu.Lock()
+		ra := pa.routes["peer"]
+		pa.mu.Unlock()
+		pb.mu.Lock()
+		rb := pb.routes["node"]
+		pb.mu.Unlock()
+		replaced := func(r *peerRoute, prev *assignedCipher) bool {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			if r.kind != peerRouteDirect {
+				t.Fatal("lost working Direct during improvement")
+			}
+			return r.direct != prev
+		}
+		deadline := time.Now().Add(15 * time.Second)
+		for !replaced(ra, selected) || !replaced(rb, remoteSelected) {
+			if time.Now().After(deadline) {
+				t.Fatalf("LAN upgrade timeout %v %v", ga.transportStatuses(a.verified), gb.transportStatuses(b.verified))
+			}
+			a.clock.advance(250*time.Millisecond, 250*time.Millisecond)
+			time.Sleep(10 * time.Millisecond)
+		}
+		check(checkSelectedPeerEngine(t, pa, "node", "peer", offer, firstBackend.expected), serverAddr)
+		check(checkSelectedPeerEngine(t, pb, "peer", "node", offer, secondBackend.expected), windowsAddr)
+		segment(nb, na, testTCPSegment(right, left, 443, 12000, 0x18, 301, 108, "reply"))
+		segment(na, nb, testTCPSegment(left, right, 12000, 443, 0x10, 108, 306, ""))
+		raw := cipherIPv4("100.70.0.1", "100.70.0.2", 11)
+		na.input <- raw
+		select {
+		case got := <-nb.output:
+			if !bytes.Equal(raw, got) {
+				t.Fatal("changed payload after LAN upgrade")
+			}
+		case <-time.After(time.Second):
+			t.Fatal("no payload after LAN upgrade")
+		}
+		return
+	}
 	if relayOffline {
 		if !failedA.Load() || !failedB.Load() {
 			t.Fatal("expected parallel Relay dial attempts on both peers")

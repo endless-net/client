@@ -95,6 +95,10 @@ func candidateIDWithOrdinal(id string, ordinal uint32) string {
 // supply the context for recording a success in this search.
 func (g *transportSupervisor) waitForHintPriority(p *supervisedRelay) bool {
 	s := p.search
+	if s.mixedLAN || s.improving {
+		// Keep the lookup for recording a success, but never block LAN discovery.
+		s.hintPriorityDone = true
+	}
 	if g.hints != nil && s.hintEpoch != 0 && !s.hintReady {
 		if result, ready := g.hints.lookup(s.hintEpoch, g.current); ready {
 			if errors.Is(result.err, ErrNoAuthority) && g.mapAvailable(g.current) {
@@ -119,7 +123,7 @@ func (g *transportSupervisor) waitForHintPriority(p *supervisedRelay) bool {
 				}
 			}
 		}
-		if !s.hintReady && s.candidate == nil && p.scope.localID < p.scope.peerID && s.hintBudget != nil && s.hintBudget.check() == nil {
+		if !s.hintPriorityDone && !s.hintReady && s.candidate == nil && p.scope.localID < p.scope.peerID && s.hintBudget != nil && s.hintBudget.check() == nil {
 			return true
 		}
 	}

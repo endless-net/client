@@ -50,6 +50,7 @@ type supervisedRelay struct {
 	lastDirect                  connectivity.ClockSample
 	cooldown                    *connectivity.RetryDelay
 	retryBlocked                bool
+	lanBackoff                  bool
 	failures                    uint32
 	resumeProfile               string
 	nextPair                    map[string]uint32

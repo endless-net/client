@@ -24,6 +24,8 @@ import (
 // exact signed tuple and to a random secret for this round. A response only
 // schedules normal candidate negotiation; it cannot grant traffic authority.
 type pairSweep struct {
+	lanOnly               bool
+	retryLAN              bool
 	channel               sessionChannel
 	a                     candidateAssignment
 	cycle                 *probeCycle
@@ -142,9 +144,14 @@ func (r *pairSweep) write(local, peer netip.AddrPort, raw []byte) error {
 }
 
 // Send a whole pass without waiting for any network response.
-func (r *pairSweep) pass() {
+func (r *pairSweep) pass() { r.sendPairs(r.lanOnly) }
+
+func (r *pairSweep) sendPairs(lanOnly bool) {
 	sent, failed := 0, 0
 	for i, l := range r.a.offer.LocalEndpoints {
+		if lanOnly && !lanEndpoint(l) {
+			continue
+		}
 		local, err := netip.ParseAddrPort(l)
 		if err != nil || !r.channel.source(local).Is4() {
 			failed += len(r.a.offer.PeerEndpoints)
@@ -153,6 +160,9 @@ func (r *pairSweep) pass() {
 		for j, p := range r.a.offer.PeerEndpoints {
 			if !r.active() {
 				return
+			}
+			if lanOnly && !lanEndpoint(p) {
+				continue
 			}
 			peer, err := netip.ParseAddrPort(p)
 			if err != nil {
@@ -199,16 +209,28 @@ func (r *pairSweep) run() {
 			log.Info("client.transport.pair_sweep", "peer_node_id", r.a.peer.ID, "profile_id", r.a.offer.Profile.ID, "stage", "finished", "reachable_pairs", count, "elapsed_ms", time.Since(started).Milliseconds(), "reason", reason)
 		}
 	}()
+	// The peer may register its sweep just after the first datagram.
+	// Give LAN one more chance before opening public fallback.
+	var retry <-chan time.Time
+	if r.retryLAN {
+		timer := time.NewTimer(lanPriorityWindow / 2)
+		defer timer.Stop()
+		retry = timer.C
+	}
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
+	r.pass()
 	for r.active() {
-		r.pass()
 		select {
 		case <-r.attempt.ctx.Done():
 			return
 		case <-r.fence:
 			return
+		case <-retry:
+			retry = nil
+			r.sendPairs(true)
 		case <-ticker.C:
+			r.pass()
 		}
 	}
 }
@@ -421,6 +443,8 @@ func (g *transportSupervisor) checkPairSweeps(p *supervisedRelay) {
 				child.cancel()
 				continue
 			}
+			r.lanOnly = s.improving
+			r.retryLAN = s.mixedLAN && !s.improving
 			s.sweeps = append(s.sweeps, r)
 			g.waiters.Add(1)
 			go func() { defer g.waiters.Done(); r.run() }()
@@ -429,27 +453,33 @@ func (g *transportSupervisor) checkPairSweeps(p *supervisedRelay) {
 	if s.nominated || s.rx || p.scope.localID > p.scope.peerID || s.negotiation != nil && negotiationHasProof(s.negotiation) {
 		return
 	}
+	if s.mixedLAN || s.improving {
+		if g.nominateReadyPair(p, true) || s.improving || s.waitForLAN() {
+			return
+		}
+	}
+	g.nominateReadyPair(p, false)
+}
+
+func (g *transportSupervisor) nominateReadyPair(p *supervisedRelay, lanOnly bool) bool {
+	s := p.search
 	for _, r := range s.sweeps {
 		if !r.active() || p.spare != nil && p.spare.profileID != r.a.offer.Profile.ID {
 			continue
 		}
-		r.mu.Lock()
-		if len(r.ready) == 0 {
-			r.mu.Unlock()
+		index, ok := r.takeReady(lanOnly)
+		if !ok {
 			continue
 		}
-		index := r.ready[0]
-		r.ready = r.ready[1:]
-		r.mu.Unlock()
 		a := r.a
 		a.selectPair(index)
 		if s.negotiation != nil && s.candidate.profileID == a.offer.Profile.ID && s.negotiation.assignment.localEndpoint == a.localEndpoint && s.negotiation.assignment.peerEndpoint == a.peerEndpoint {
 			s.nominated = true
-			return
+			return true
 		}
 		id, err := randomCandidateID()
 		if err != nil {
-			return
+			return true
 		}
 		// Recompute the ordinal against the current signed ordering. A map
 		// refresh may reorder endpoints without changing the address set.
@@ -476,6 +506,7 @@ func (g *transportSupervisor) checkPairSweeps(p *supervisedRelay) {
 		if g.prepareCandidate(p, offer, id) == nil {
 			s.nominated = true
 		}
-		return
+		return true
 	}
+	return false
 }
