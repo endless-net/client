@@ -17,6 +17,7 @@ import (
 
 var (
 	ErrDNSUnmanaged = errors.New("no managed DNS route for this question")
+	ErrDNSPending   = errors.New("waiting for signed domain route")
 	ErrDNSQuery     = errors.New("invalid DNS question")
 	ErrDNSUpstream  = errors.New("assigned DNS servers unavailable")
 )
@@ -66,6 +67,20 @@ func (r DNSRoutes) Exchange(ctx context.Context, packet []byte, dialer dnsDialer
 		}
 		reply := dnsmessage.Message{Header: dnsmessage.Header{ID: h.ID, Response: true, RecursionDesired: h.RecursionDesired, RecursionAvailable: true, RCode: dnsmessage.RCodeRefused}, Questions: []dnsmessage.Question{q}}
 		return reply.Pack()
+	}
+	if name, ok := dnsDomain(q.Name.String()); ok {
+		if app := r.wildcard(name); app.ID != "" {
+			if q.Type != dnsmessage.TypeA && q.Type != dnsmessage.TypeALL {
+				return r.localReply(nil, h, q)
+			}
+			if r.requestDomain == nil || q.Class != dnsmessage.ClassINET {
+				return nil, ErrDNSUpstream
+			}
+			if err := r.requestDomain(ctx, app, name); err != nil {
+				return nil, err
+			}
+			return nil, ErrDNSPending
+		}
 	}
 	servers := r.zones[route]
 	if len(servers) == 0 {

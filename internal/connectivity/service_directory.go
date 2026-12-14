@@ -157,11 +157,31 @@ func CompileMapDNS(m contract.NetworkMapSnapshot, current func(time.Time) bool) 
 		}
 	}
 	overlay, _ := netip.ParsePrefix(m.Network.CIDR)
+	r.wildcards = make(map[string]contract.Application)
+	r.derived = make(map[string]bool)
 	for _, app := range m.Network.Applications {
-		if !recipientDomain(m, app) {
+		if !recipientDomain(m, app) || !strings.HasPrefix(app.Target, "*.") {
+			continue
+		}
+		target, ok := contract.ResourceDomain(app.Target)
+		suffix := strings.TrimPrefix(target, "*.")
+		if !ok || !validDiscoveryHash(app.PolicyHash) || app.WildcardID != "" || len(app.Routes) != 0 || r.wildcards[suffix].ID != "" {
+			return DNSRoutes{}, ErrDNSAssignment
+		}
+		r.wildcards[suffix] = app
+	}
+	for _, app := range m.Network.Applications {
+		if !recipientDomain(m, app) || strings.HasPrefix(app.Target, "*.") {
 			continue
 		}
 		name, ok := dnsDomain(app.Target)
+		if app.WildcardID != "" {
+			r.derived[name] = true
+			parent := r.wildcard(name)
+			if parent.ID != app.WildcardID || parent.PolicyHash != app.PolicyHash {
+				return DNSRoutes{}, ErrDNSAssignment
+			}
+		}
 		if !ok || r.services[name] != nil || len(r.local[r.match(name)][name]) != 0 {
 			return DNSRoutes{}, ErrDNSAssignment
 		}
@@ -174,15 +194,17 @@ func CompileMapDNS(m contract.NetworkMapSnapshot, current func(time.Time) bool) 
 		if err != nil {
 			return DNSRoutes{}, err
 		}
-		var latest time.Time
+		deadlines := make(map[string]time.Time)
 		for _, route := range app.Routes {
-			if route.ExpiresAt.After(latest) {
-				latest = route.ExpiresAt
+			for _, cidr := range route.CIDRs {
+				if route.ExpiresAt.After(deadlines[cidr]) {
+					deadlines[cidr] = route.ExpiresAt
+				}
 			}
 		}
 		for _, p := range prefixes {
 			rr := dnsmessage.Resource{Header: dnsmessage.ResourceHeader{Name: owner, Class: dnsmessage.ClassINET, Type: dnsmessage.TypeA}, Body: &dnsmessage.AResource{A: p.Addr().As4()}}
-			r.services[name] = append(r.services[name], serviceAddress{rr, latest})
+			r.services[name] = append(r.services[name], serviceAddress{rr, deadlines[p.String()]})
 		}
 	}
 	return r, nil
@@ -199,7 +221,12 @@ func (r DNSRoutes) serviceRecords(name string) ([]dnsmessage.Resource, bool) {
 }
 
 func (r DNSRoutes) hasService(name string) bool {
-	return r.services[foldDNSName(strings.TrimSuffix(name, "."))] != nil
+	name = foldDNSName(strings.TrimSuffix(name, "."))
+	if r.derived[name] {
+		_, current := r.serviceRecords(name)
+		return current
+	}
+	return r.services[name] != nil
 }
 
 // ExactServiceDomain identifies a resolver route that exists solely for one
@@ -207,4 +234,31 @@ func (r DNSRoutes) hasService(name string) bool {
 func (r DNSRoutes) ExactServiceDomain(name string) bool {
 	_, covered := r.zones[r.match(name)]
 	return !covered && r.services[name] != nil
+}
+
+func (r DNSRoutes) wildcard(name string) contract.Application {
+	for len(r.wildcards) != 0 {
+		_, suffix, found := strings.Cut(name, ".")
+		if !found {
+			break
+		}
+		if app, ok := r.wildcards[suffix]; ok {
+			return app
+		}
+		name = suffix
+	}
+	return contract.Application{}
+}
+
+func (r DNSRoutes) WildcardSuffix(name string) bool {
+	_, ok := r.wildcards[name]
+	_, zone := r.zones[name]
+	return ok && !zone
+}
+
+func (r DNSRoutes) HasWildcards() bool { return len(r.wildcards) != 0 }
+
+func (m Map) BindDomainRequests(r DNSRoutes) DNSRoutes {
+	r.requestDomain = m.requestDomain
+	return r
 }

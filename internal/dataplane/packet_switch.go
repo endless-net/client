@@ -502,7 +502,7 @@ func (s *packetSwitch) permissionLocked() connectivity.Permission {
 	return s.lease.Permissions()
 }
 
-// NetBird's default userspace peer inactivity interval. Control probes do
+// Only application traffic resets the peer idle timer. Control probes do
 // not prolong application demand.
 const peerIdleInterval = 15 * time.Minute
 

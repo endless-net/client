@@ -192,6 +192,7 @@ type DirectoryPeer struct {
 // Map is immutable verified input. Its cursor may be durably recorded before
 // application, but it is never restored as authority after a daemon restart.
 type Map struct {
+	requestDomain   domainRequest
 	offlinePeers    []DirectoryPeer
 	accountPolicy   state.AccountPolicySnapshot
 	restrictions    managedsettings.Restrictions

@@ -149,6 +149,7 @@ func decodeServiceHost(h *wire.MapServiceHost) coordinator.ServiceHost {
 
 func (d *mapDecoder) application(a *wire.MapApplication) coordinator.Application {
 	return coordinator.Application{ID: a.Id, Name: a.Name, Target: a.Target, TargetType: a.TargetType, DNSEnabled: a.DnsEnabled, PolicyHash: a.PolicyHash,
+		WildcardID: a.WildcardId,
 		AllowedPorts: decodeSlice(a.AllowedPorts, func(p *wire.MapServicePort) coordinator.ServicePort {
 			return coordinator.ServicePort{Port: p.Port, Protocol: p.Protocol}
 		}),

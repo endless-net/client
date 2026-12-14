@@ -314,7 +314,7 @@ flows при недоступном control plane. Revoke/cancel/небезоп�
 перед OS Write и перед UDP Send после шифрования. Dropped packets не ожидают
 нового права. Lifetime guard не определяет, какой поток был ранее разрешён.
 
-`internal/dataplane` подключает `tailscale/wireguard-go` к предоставленным TUN/UDP
+`internal/dataplane` подключает `github.com/endless-net/tunnel-go/wireguard/device` к предоставленным TUN/UDP
 bind. Peer refresh сохраняет engine sessions, удаляет исчезнувшие peers и не
 экспортирует UAPI/private key. Ошибка обновления закрывает движок. Windows adapter,
 routes, directed filters и Client lifecycle соединены через WindowsSession;

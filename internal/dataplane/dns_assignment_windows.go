@@ -92,6 +92,13 @@ func windowsResolverNamespaces(routes connectivity.DNSRoutes, search []string) (
 			namespaces = append(namespaces, ".")
 			continue
 		}
+		if routes.WildcardSuffix(suffix) {
+			namespaces = append(namespaces, "."+suffix)
+			if routes.ExactServiceDomain(suffix) {
+				namespaces = append(namespaces, suffix)
+			}
+			continue
+		}
 		if routes.ExactServiceDomain(suffix) {
 			namespaces = append(namespaces, suffix)
 			continue
@@ -214,6 +221,30 @@ func (s *WindowsSession) applyDNS(ctx context.Context, m connectivity.Map) (err 
 	}
 	pending := s.beginDNS(snapshot)
 	defer func() { s.finishDNS(pending, config == nil || m.Restrictions().DeclineDNS, err) }()
+	// Keep the socket receiving the original question alive across the
+	// signed answer update, without replacing an unchanged NRPT rule.
+	if s.dns != nil && config != nil && !m.Restrictions().DeclineDNS && s.dns.proxy.routes.Load().HasWildcards() {
+		routes, e := compileNativeDNS(snapshot, func(end time.Time) bool { return s.lease.GrantDeadlineCurrent(m, end) })
+		if e != nil {
+			return e
+		}
+		ns, search, e := windowsResolverNamespaces(routes, config.SearchDomains)
+		if e != nil {
+			return e
+		}
+		if routes.HasWildcards() && slices.Equal(ns, s.dns.namespaces) && slices.Equal(search, s.dns.search) {
+			if e := s.effectiveDNS(ctx, nil, s.dns); e != nil {
+				return e
+			}
+			if e := s.activationFence(ctx, m); e != nil {
+				return e
+			}
+			routes = m.BindDomainRequests(routes)
+			s.dns.proxy.routes.Store(&routes)
+			s.dns.authority.Store(&m)
+			return nil
+		}
+	}
 	authority := new(atomic.Pointer[connectivity.Map])
 	authority.Store(&m)
 	next, err := prepareRestrictedDNS(s.lifetime, snapshot, s.config.RelayIOTimeout, func() bool {
@@ -231,6 +262,8 @@ func (s *WindowsSession) applyDNS(ctx context.Context, m connectivity.Map) (err 
 	if next != nil {
 		newSearch = next.search
 		next.authority = authority
+		routes := m.BindDomainRequests(*next.proxy.routes.Load())
+		next.proxy.routes.Store(&routes)
 		next.proxy.reports.Store(s.reports.Load())
 		next.proxy.packets.Store(s.packets)
 		server = next.proxy.addr.Addr()

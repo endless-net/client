@@ -12,7 +12,7 @@ import (
 func TestResourceMapPreservesSignedPathFields(t *testing.T) {
 	host := contract.ServiceHost{NodeID: "router", PublicKey: "router-key"}
 	resource := contract.Application{
-		ID: "db", TargetType: "ip", Target: "10.20.0.7", Connectors: []contract.ServiceHost{host},
+		ID: "db", TargetType: "domain", WildcardID: "parent", Target: "db.corp.example", Connectors: []contract.ServiceHost{host},
 		AllowedPorts: []contract.ServicePort{{Protocol: "tcp", Port: 443}},
 		Routes:       []contract.ApplicationRoute{{Connector: host, CIDRs: []string{"10.20.0.7/32"}, ExpiresAt: time.Unix(100, 0).UTC(), Metric: 15, Masquerade: true}},
 	}

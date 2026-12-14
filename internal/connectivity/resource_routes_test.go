@@ -1,6 +1,7 @@
 package connectivity
 
 import (
+	"context"
 	"errors"
 	"net/netip"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 func TestSignedDomainDiscoveryBindsOnlyLocalRouter(t *testing.T) {
@@ -103,6 +105,79 @@ func TestUnavailableResourcePrefixes(t *testing.T) {
 		change(&n.Applications[0])
 		if _, err := UnavailableResourcePrefixes(coordinator.NetworkMapSnapshot{Network: n}, 1); err == nil {
 			t.Fatal("unexpected resource admitted", n.Applications[0])
+		}
+	}
+}
+
+func TestWildcardRecipientRequestsConcreteNameAndWaitsForVerifiedRoute(t *testing.T) {
+	f := newMapFixture(t)
+	f.config.ResolverDNS, f.config.UnavailableResourceGuards, f.config.IPv4ResourceRoutes = true, true, true
+	end := f.now.Add(time.Minute)
+	p := &f.value.Peers[0]
+	p.EndpointExpiresAt = &end
+	host := coordinator.ServiceHost{NodeID: p.ID, PublicKey: p.PublicKey}
+	parent := coordinator.Application{ID: "aws", TargetType: "domain", Target: "*.amazonaws.com", DNSEnabled: true, PolicyHash: strings.Repeat("ab", 32), AllowedPorts: []coordinator.ServicePort{{Protocol: "all"}}}
+	child := parent
+	child.ID, child.Target, child.WildcardID = "check", "checkip.amazonaws.com", parent.ID
+	child.Connectors = []coordinator.ServiceHost{host}
+	child.Routes = []coordinator.ApplicationRoute{{Connector: host, CIDRs: []string{"18.235.169.113/32"}, Metric: 1, Masquerade: true, ExpiresAt: end}}
+	query := func(name string) []byte {
+		m := dnsmessage.Message{Questions: []dnsmessage.Question{{Name: dnsmessage.MustNewName(name + "."), Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}}}
+		raw, err := m.Pack()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	for _, ready := range []bool{false, true} {
+		f.value.Network.Applications = []coordinator.Application{parent}
+		if ready {
+			f.value.Network.Applications = append(f.value.Network.Applications, child)
+		}
+		v, err := NewVerifier(f.profile, f.config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := v.Verify(t.Context(), f.sign(t, nil, f.now), nil)
+		if err != nil {
+			t.Fatal(ready, err)
+		}
+		snapshot, err := m.Snapshot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := CompileMapDNS(snapshot, func(exp time.Time) bool { return f.now.Before(exp) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.requestDomain = func(_ context.Context, a coordinator.Application, name string) error {
+			if a.ID != "aws" || name != "checkip.amazonaws.com" && name != "bucket.s3.amazonaws.com" {
+				t.Fatal(a, name)
+			}
+			return nil
+		}
+		for _, name := range []string{"amazonaws.com", "fakeamazonaws.com", "checkip.amazonaws.com.example"} {
+			if _, err := r.Exchange(t.Context(), query(name), nil); !errors.Is(err, ErrDNSUnmanaged) {
+				t.Fatal(name, err)
+			}
+		}
+		if _, err := r.Exchange(t.Context(), query("bucket.s3.amazonaws.com"), nil); !errors.Is(err, ErrDNSPending) {
+			t.Fatal(err)
+		}
+		raw, err := r.Exchange(t.Context(), query("CheckIP.amazonaws.com"), nil)
+		if !ready {
+			if !errors.Is(err, ErrDNSPending) || len(raw) != 0 {
+				t.Fatal(err, raw)
+			}
+			continue
+		}
+		var reply dnsmessage.Message
+		if err != nil || reply.Unpack(raw) != nil || len(reply.Answers) != 1 || reply.Answers[0].Body.(*dnsmessage.AResource).A != [4]byte{18, 235, 169, 113} {
+			t.Fatal(err, reply)
+		}
+		r.current = func(time.Time) bool { return false }
+		if _, err := r.Exchange(t.Context(), query(child.Target), nil); !errors.Is(err, ErrDNSPending) {
+			t.Fatal("expired answer must request discovery again", err)
 		}
 	}
 }

@@ -16,12 +16,27 @@ import (
 	"time"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
+	"github.com/endless-net/client/internal/connectivity"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	"github.com/google/uuid"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 )
+
+func TestWindowsWildcardRoutesDescendantsOnly(t *testing.T) {
+	m, _ := engineMap(t)
+	m.MapSignature = &coordinator.MapSignature{IssuedAt: time.Now()}
+	m.Network.Applications = []coordinator.Application{{ID: "aws", TargetType: "domain", Target: "*.amazonaws.com", DNSEnabled: true, PolicyHash: strings.Repeat("ab", 32)}}
+	routes, err := connectivity.CompileMapDNS(m, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ns, _, err := windowsResolverNamespaces(routes, nil)
+	if err != nil || !slices.Equal(ns, []string{".amazonaws.com"}) {
+		t.Fatal(ns, err)
+	}
+}
 
 func TestWindowsDNSRuleProjection(t *testing.T) {
 	if testing.Short() {

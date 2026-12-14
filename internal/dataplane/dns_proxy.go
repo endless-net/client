@@ -104,6 +104,27 @@ func (p *sessionDNSProxy) reply(packet []byte, write func([]byte) error, observe
 		ctx, cancel := context.WithTimeout(p.ctx, p.timeout)
 		routes := p.routes.Load()
 		response, err := routes.Exchange(ctx, packet, p)
+		if errors.Is(err, connectivity.ErrDNSPending) {
+			// Acknowledgement is not an answer. Wait only within the original
+			// DNS deadline for the newly applied map and active packet lease.
+			tick := time.NewTicker(10 * time.Millisecond)
+			defer tick.Stop()
+		wait:
+			for {
+				select {
+				case <-ctx.Done():
+					err = ctx.Err()
+					break wait
+				case <-tick.C:
+					next := p.routes.Load()
+					if next != routes && next.AnswersLocally(packet) && p.usable() {
+						routes = next
+						response, err = routes.Exchange(ctx, packet, p)
+						break wait
+					}
+				}
+			}
+		}
 		diagnostics.Report(p.ctx, "dns.exchange", err)
 		if err == nil && p.usable() && routes == p.routes.Load() {
 			if packets := p.packets.Load(); packets != nil && routes.AnswersLocally(packet) {

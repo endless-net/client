@@ -113,7 +113,7 @@ func physicalTestIPv4(t *testing.T) netip.Addr {
 	var address netip.Addr
 	for _, i := range interfaces {
 		name := strings.ToLower(i.Name)
-		if i.Flags&net.FlagUp == 0 || i.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 || strings.Contains(name, "endless") || strings.Contains(name, "wireguard") || strings.Contains(name, "wintun") || strings.Contains(name, "tailscale") {
+		if i.Flags&net.FlagUp == 0 || i.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 || strings.Contains(name, "endless") || strings.Contains(name, "wireguard") || strings.Contains(name, "wintun") {
 			continue
 		}
 		addrs, err := i.Addrs()

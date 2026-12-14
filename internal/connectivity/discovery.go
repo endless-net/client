@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -17,6 +18,36 @@ import (
 )
 
 type lookupDomain func(context.Context, string, string) ([]netip.Addr, error)
+
+type domainRequest func(context.Context, coordinator.Application, string) error
+
+// WithDomainDiscovery attaches the authenticated control path, never a DNS
+// result. Only a subsequent verified map can supply a routable answer.
+func (m Map) WithDomainDiscovery(t *Transport, v *Verifier, interval time.Duration) Map {
+	if t == nil || v == nil || interval <= 0 {
+		return m
+	}
+	m.requestDomain = func(ctx context.Context, app coordinator.Application, name string) error {
+		select {
+		case t.activeCalls <- struct{}{}:
+			defer func() { <-t.activeCalls }()
+		default:
+			return ErrUnavailable
+		}
+		call, cancel := context.WithTimeout(ctx, t.config.CallTimeout)
+		defer cancel()
+		session, err := t.deviceSession(call, v)
+		if err != nil {
+			return err
+		}
+		ttl := 2 * interval / time.Second
+		if ttl < 1 || ttl > 1<<32-1 {
+			return ErrConfig
+		}
+		return t.reportDomain(call, v, session, &wire.ReportApplicationDiscoveryRequest{NodeId: v.node, ApplicationId: app.ID, PolicyHash: app.PolicyHash, DomainName: name, RequestResolution: true, TtlSeconds: uint32(ttl)})
+	}
+	return m
+}
 
 // Discovery runs independently of map application. In particular the map
 // revision produced by a report must not immediately cause another report.
@@ -32,6 +63,7 @@ func (t *Transport) RunDomainDiscovery(ctx context.Context, v *Verifier, maps <-
 func (t *Transport) runDomainDiscovery(ctx context.Context, v *Verifier, maps <-chan Map, interval time.Duration, ticks <-chan time.Time, lookup lookupDomain) {
 	var latest Map
 	for {
+		var previous []coordinator.Application
 		select {
 		case <-ctx.Done():
 			return
@@ -39,11 +71,8 @@ func (t *Transport) runDomainDiscovery(ctx context.Context, v *Verifier, maps <-
 			if !ok {
 				return
 			}
-			first := latest.snapshot.MapSignature == nil
+			previous = latest.snapshot.Network.Applications
 			latest = m
-			if !first {
-				continue
-			}
 		case <-ticks:
 			// A replacement can arrive during DNS or RPC. Prefer it before
 			// starting the next round, including when a tick is already due.
@@ -65,7 +94,12 @@ func (t *Transport) runDomainDiscovery(ctx context.Context, v *Verifier, maps <-
 			if ctx.Err() != nil {
 				return
 			}
-			if app.TargetType != "domain" || !slices.Contains(app.Connectors, local) {
+			if app.TargetType != "domain" || strings.HasPrefix(app.Target, "*.") || !slices.Contains(app.Connectors, local) {
+				continue
+			}
+			if previous != nil && (app.WildcardID == "" || slices.ContainsFunc(previous, func(old coordinator.Application) bool {
+				return old.ID == app.ID && slices.Contains(old.Connectors, local)
+			})) {
 				continue
 			}
 			call, cancel := context.WithTimeout(ctx, t.config.CallTimeout)
@@ -147,9 +181,17 @@ func (t *Transport) discoverDomain(ctx context.Context, v *Verifier, m Map, app 
 	if ttl < 1 || ttl > 1<<32-1 {
 		return ErrMap
 	}
-	req := connect.NewRequest(&wire.ReportApplicationDiscoveryRequest{NodeId: v.node, ApplicationId: app.ID, PolicyHash: app.PolicyHash, Addresses: addresses, TtlSeconds: uint32(ttl)})
-	client := publicv1connect.NewConnectorServiceClient(t.calls, v.origin, control.RPCDiagnostics(t.calls), connect.WithReadMaxBytes(t.config.MaxResponseBytes), connect.WithSendMaxBytes(t.config.MaxRequestBytes))
+	message := &wire.ReportApplicationDiscoveryRequest{NodeId: v.node, ApplicationId: app.ID, PolicyHash: app.PolicyHash, Addresses: addresses, TtlSeconds: uint32(ttl)}
+	if app.WildcardID != "" {
+		message.ApplicationId, message.DomainName = app.WildcardID, name
+	}
 	operation = "discovery.report"
+	return t.reportDomain(ctx, v, session, message)
+}
+
+func (t *Transport) reportDomain(ctx context.Context, v *Verifier, session *deviceSession, message *wire.ReportApplicationDiscoveryRequest) error {
+	req := connect.NewRequest(message)
+	client := publicv1connect.NewConnectorServiceClient(t.calls, v.origin, control.RPCDiagnostics(t.calls), connect.WithReadMaxBytes(t.config.MaxResponseBytes), connect.WithSendMaxBytes(t.config.MaxRequestBytes))
 	if err := t.authorizeDeviceRequest(ctx, session, publicv1connect.ConnectorServiceReportApplicationDiscoveryProcedure, req.Msg, req.Header()); err != nil {
 		return err
 	}

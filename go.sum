@@ -44,6 +44,8 @@ github.com/endless-net/client/api v0.26.0 h1:wqQ22Yg7uN9FsrhUKx3OTcDwIpsOd88dEGh
 github.com/endless-net/client/api v0.26.0/go.mod h1:ZmHGpWqPbfWXUvVQYeDld9c5Bci0ubYsOu63YsVSUNU=
 github.com/endless-net/coordinator/api v0.81.0 h1:EgVwLjETpWCeFLDob3jWAV6Bc0vk0VBHHpvG1NG3kkU=
 github.com/endless-net/coordinator/api v0.81.0/go.mod h1:P80+dsDTt0PdPHOtrt+2BRgiyETWf7FNq9D7A8k2rpk=
+github.com/endless-net/coordinator/api v0.82.0 h1:/eSLV8Ha+zWVh08ZInaXoESHlwkxwys/rpTfhD+D7oc=
+github.com/endless-net/coordinator/api v0.82.0/go.mod h1:P80+dsDTt0PdPHOtrt+2BRgiyETWf7FNq9D7A8k2rpk=
 github.com/endless-net/identity/api v0.24.2 h1:rt5AeDnpo3lBmspT8v4x7dCBKWrKCt9o6zMJGNiEhCY=
 github.com/endless-net/identity/api v0.24.2/go.mod h1:8EwRPEpIc73IYRJfHA2mvQz1eZ3gseUfe5N3OnHCO3A=
 github.com/endless-net/management/api v0.55.0 h1:q3XKmDQI3VZelNk1EVPcGZc4N26K/zj7nmocPO7QRoI=

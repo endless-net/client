@@ -18,7 +18,7 @@ func LocalDomainDiscovery(app coordinator.Application, local coordinator.Service
 		len(app.PolicyHash) != sha256.Size*2 {
 		return false
 	}
-	if _, ok := dnsDomain(app.Target); !ok {
+	if _, ok := coordinator.ResourceDomain(app.Target); !ok {
 		return false
 	}
 	return validDiscoveryHash(app.PolicyHash)
@@ -85,7 +85,7 @@ func unavailableResourcePrefixes(snapshot coordinator.NetworkMapSnapshot, limit 
 			continue
 		}
 		if app.TargetType == "domain" && len(app.Connectors) == 0 && app.DNSEnabled && validDiscoveryHash(app.PolicyHash) {
-			if _, ok := dnsDomain(app.Target); ok {
+			if _, ok := coordinator.ResourceDomain(app.Target); ok {
 				continue
 			}
 		}

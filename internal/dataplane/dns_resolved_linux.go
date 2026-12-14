@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"net"
@@ -156,6 +157,7 @@ func checkResolvedDomains(ctx context.Context, index int, domains []string, filt
 }
 
 type linuxSessionDNS struct {
+	authority           *atomic.Pointer[connectivity.Map]
 	serviceDirectory    bool
 	retiring            *sessionDNSProxy
 	uncertain           bool
@@ -341,8 +343,16 @@ func (s *LinuxSession) applyDNS(ctx context.Context, m connectivity.Map, snapsho
 		if err := checkResolvedDomains(ctx, link.index, domains, &routes); err != nil {
 			return err
 		}
+		routes = m.BindDomainRequests(routes)
+		if d.proxy != nil && d.authority != nil && routes.HasWildcards() && d.proxy.routes.Load().HasWildcards() && reflect.DeepEqual(domains, d.domains) && reflect.DeepEqual(config, d.assignment) {
+			d.proxy.routes.Store(&routes)
+			d.authority.Store(&m)
+			return nil
+		}
+		authority := new(atomic.Pointer[connectivity.Map])
+		authority.Store(&m)
 		p, err := openSessionDNSProxy(s.ctx, netip.MustParseAddrPort("127.0.0.1:0"), net.ListenConfig{}, routes, s.config.Relay.IOTimeout, func() bool {
-			return s.lease.Permissions().NewFlows && (!services && (config.PublicFilter == nil || !dnsFilterPlatform()) || s.lease.MatchesMap(m))
+			return s.lease.Permissions().NewFlows && (!services && (config.PublicFilter == nil || !dnsFilterPlatform()) || s.lease.MatchesMap(*authority.Load()))
 		})
 		if err != nil {
 			return err
@@ -359,6 +369,7 @@ func (s *LinuxSession) applyDNS(ctx context.Context, m connectivity.Map, snapsho
 		}
 		retire()
 		d.proxy = p
+		d.authority = authority
 		expect = resolverState(p.addr, domains)
 		if err = set("default-route", "no"); err != nil {
 			return err

@@ -330,6 +330,7 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 			if m.Restrictions().DeclineDNS {
 				routes = routes.PrivateGuards(connectivity.MapDNSConfig(snapshot))
 			}
+			routes = m.BindDomainRequests(routes)
 			s.dns.proxy.routes.Store(&routes)
 			s.dns.authority.Store(&m)
 			s.finishDNS(s.beginDNS(snapshot), m.Restrictions().DeclineDNS, nil)

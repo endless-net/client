@@ -108,7 +108,8 @@ func wireServiceHost(h contract.ServiceHost) *wire.MapServiceHost {
 
 func wireApplication(a contract.Application) *wire.MapApplication {
 	return &wire.MapApplication{
-		Id: a.ID, Name: a.Name, Target: a.Target, TargetType: a.TargetType, DnsEnabled: a.DNSEnabled, PolicyHash: a.PolicyHash,
+		WildcardId: a.WildcardID,
+		Id:         a.ID, Name: a.Name, Target: a.Target, TargetType: a.TargetType, DnsEnabled: a.DNSEnabled, PolicyHash: a.PolicyHash,
 		AllowedPorts: mapWireSlice(a.AllowedPorts, func(p contract.ServicePort) *wire.MapServicePort {
 			return &wire.MapServicePort{Protocol: p.Protocol, Port: p.Port}
 		}),

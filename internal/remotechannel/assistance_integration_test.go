@@ -29,21 +29,43 @@ func (c testOverlay) RemotePeer(_ state.Profile, sel connectivity.RemotePeerSele
 	}}, true
 }
 
-type testScreen struct{}
+type testScreen struct{ input chan byte }
 
 func (testScreen) Row(_ context.Context, _, _ uint16, b []byte) error {
 	copy(b, []byte{1, 2, 3, 0})
 	return nil
 }
-func (testScreen) Key(context.Context, bool, uint32) error             { return errChannel }
-func (testScreen) Pointer(context.Context, byte, uint16, uint16) error { return errChannel }
+func (s testScreen) Key(_ context.Context, down bool, key uint32) error {
+	if !down || key != 65 {
+		return errChannel
+	}
+	s.input <- 'K'
+	return nil
+}
+
+func (s testScreen) Pointer(_ context.Context, mask byte, x, y uint16) error {
+	if mask != 1 || x != 0 || y != 0 {
+		return errChannel
+	}
+	s.input <- 'P'
+	return nil
+}
 
 // Both ends run the real TLS and HTTP/2 stack. Overlay addresses, lease
 // authority, local approval and one desktop pixel are deterministic fixtures.
 func TestAssistancePeerRFB(t *testing.T) {
+	for _, mode := range []wire.RemoteAccessProtocol{
+		wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_VIEW,
+		wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_CONTROL,
+	} {
+		t.Run(mode.String(), func(t *testing.T) { exercisePeerRFB(t, mode) })
+	}
+}
+
+func exercisePeerRFB(t *testing.T, mode wire.RemoteAccessProtocol) {
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
-	f := newTargetFixture(t, wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_VIEW)
+	f := newTargetFixture(t, mode)
 	f.authority.target.TargetPort = 0
 	until := timestamppb.New(time.Now().Add(time.Minute))
 	f.authority.fail = func(_ int32, r *wire.CheckRemoteAccessChannelResponse) error {
@@ -53,9 +75,14 @@ func TestAssistancePeerRFB(t *testing.T) {
 	}
 	f.h.profile.Keys.IdentityPrivate = bytes.Repeat([]byte{22}, 32)
 	approve := make(chan bool, 1)
-	assist := func(ctx context.Context, _ string, _ *wire.RemoteAccessLease) (net.Conn, <-chan bool, error) {
+	screen := testScreen{input: make(chan byte, 4)}
+	assist := func(ctx context.Context, _ string, lease *wire.RemoteAccessLease) (net.Conn, <-chan bool, error) {
+		if lease.GetTarget().GetProtocol() != mode || lease.GetOperatorUserId() != "operator" {
+			return nil, nil, errChannel
+		}
+		control := lease.Target.Protocol == wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_CONTROL
 		a, b := net.Pipe()
-		go func() { _ = rfb.Serve(ctx, b, testScreen{}, 1, 1, false) }()
+		go func() { _ = rfb.Serve(ctx, b, screen, 1, 1, control) }()
 		return a, approve, nil
 	}
 	a, b := net.Pipe()
@@ -110,9 +137,20 @@ func TestAssistancePeerRFB(t *testing.T) {
 		t.Fatal("dimensions")
 	}
 	read(int(header[23]))
+	// The following framebuffer response fences both input messages, even
+	// when the server must discard them for a view-only lease.
+	send([]byte{4, 1, 0, 0, 0, 0, 0, 65})
+	send([]byte{5, 1, 0, 0, 0, 0})
 	send([]byte{3, 0, 0, 0, 0, 0, 0, 1, 0, 1})
 	if !bytes.Equal(read(20)[16:], []byte{1, 2, 3, 0}) {
 		t.Fatal("pixel")
+	}
+	if mode == wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_CONTROL {
+		if len(screen.input) != 2 || <-screen.input != 'K' || <-screen.input != 'P' {
+			t.Fatal("control did not deliver keyboard and pointer in order")
+		}
+	} else if len(screen.input) != 0 {
+		t.Fatal("view-only lease delivered input")
 	}
 	p.Close()
 	select {

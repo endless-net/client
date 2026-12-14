@@ -58,13 +58,16 @@ func peerDirectoryOnly(m coordinator.NetworkMapSnapshot, d *coordinator.DNSConfi
 // DNSRoutes contains the upstreams for each routing domain. The empty domain
 // is the default route only when the assignment overrides the system resolver.
 type DNSRoutes struct {
-	health   *dnsHealth
-	services map[string][]serviceAddress
-	current  func(time.Time) bool
-	zones    map[string][]netip.Addr
-	local    map[string]localDNSZone
-	blocks   map[string]coordinator.DNSFilterRule
-	source   DNSFilterSource
+	derived       map[string]bool
+	wildcards     map[string]coordinator.Application
+	requestDomain domainRequest
+	health        *dnsHealth
+	services      map[string][]serviceAddress
+	current       func(time.Time) bool
+	zones         map[string][]netip.Addr
+	local         map[string]localDNSZone
+	blocks        map[string]coordinator.DNSFilterRule
+	source        DNSFilterSource
 }
 
 // PrivateGuards retains only protected names. Empty local zones answer
@@ -79,6 +82,9 @@ func (r DNSRoutes) PrivateGuards(config *coordinator.DNSConfig) DNSRoutes {
 	}
 	for zone := range r.zones {
 		guard(zone)
+	}
+	for suffix := range r.wildcards {
+		guard(suffix)
 	}
 	for _, name := range config.SearchDomains {
 		guard(name)
@@ -232,8 +238,14 @@ func (r DNSRoutes) ResolverDomains(search []string) ([]string, error) {
 			routes = append(routes, "~"+zone)
 		}
 	}
+	for suffix := range r.wildcards {
+		if _, covered := r.zones[suffix]; !covered && !seen[suffix] {
+			routes = append(routes, "~"+suffix)
+			seen[suffix] = true
+		}
+	}
 	for name := range r.services {
-		if _, covered := r.zones[r.match(name)]; !covered {
+		if _, covered := r.zones[r.match(name)]; !covered && !seen[name] && r.wildcard(name).ID == "" {
 			routes = append(routes, "~"+name)
 		}
 	}
