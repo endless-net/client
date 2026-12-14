@@ -241,7 +241,11 @@ func run() error {
 	}
 	current := s.GetStatus()
 	query := &v.GetEnrollmentAttemptRequest{Selector: &v.GetEnrollmentAttemptRequest_Current{Current: true}}
-	if current.ActiveProfileId == "" {
+	saved, err := store.Load(ctx)
+	if err != nil {
+		return err
+	}
+	if current.ActiveProfileId == "" || saved.Profiles[current.ActiveProfileId].CanRetryLogin() {
 		_, e = c.Enroll(ctx, &v.EnrollRequest{Mutation: &v.MutationContext{ExpectedInstanceId: current.Metadata.InstanceId, ExpectedRevision: current.Metadata.Revision}, RequestId: uuid.NewString(), Hostname: os.Getenv("ENDLESSNET_ANDROID_HOSTNAME"), Mode: v.EnrollmentMode_ENROLLMENT_MODE_WORKSTATION})
 		if e != nil {
 			logStep("enroll", e)
@@ -270,7 +274,11 @@ func run() error {
 			fmt.Println(msg)
 			last = msg
 		}
-		if attempt.Phase == v.EnrollmentPhase_ENROLLMENT_PHASE_REGISTERED {
+		switch attempt.Phase {
+		case v.EnrollmentPhase_ENROLLMENT_PHASE_REGISTERED,
+			v.EnrollmentPhase_ENROLLMENT_PHASE_DENIED,
+			v.EnrollmentPhase_ENROLLMENT_PHASE_CANCELLED,
+			v.EnrollmentPhase_ENROLLMENT_PHASE_EXPIRED:
 			return nil
 		}
 		select {

@@ -274,7 +274,7 @@ func (r *Registration) registerBefore(ctx context.Context, p state.Profile, orig
 	sent := time.Now()
 	response, err := r.rpc(p.ControlOrigin).RegisterNode(ctx, requestRPC)
 	if err != nil || ctx.Err() != nil {
-		if request.JoinToken != "" && connect.IsWireError(err) && coordinator.IsDeviceQuotaExhausted(err) {
+		if connect.IsWireError(err) && coordinator.IsDeviceQuotaExhausted(err) {
 			return RegisteredResult{}, coordinator.DeviceQuotaExhausted()
 		}
 		return RegisteredResult{}, registrationCallError(ctx, err)

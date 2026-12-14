@@ -141,6 +141,62 @@ func TestResolverFailureCanRestartOnlyBeforeRegistration(t *testing.T) {
 	}
 }
 
+func TestSessionQuotaDenialRetry(t *testing.T) {
+	c, _, _, now := fixture(t)
+	ctx := t.Context()
+	owner := localipc.Principal{SID: "S-1-5-21-11"}
+	first, err := c.begin(ctx, owner, request(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = c.store.Update(ctx, first.Attempt.Metadata.Revision, func(s *state.State) error {
+		p := s.Profiles[s.ActiveProfileID]
+		a, err := p.Attempt.LoginSucceeded(*now)
+		if err != nil {
+			return err
+		}
+		a, err = a.Select("account", "network", *now)
+		if err != nil {
+			return err
+		}
+		a, err = a.Reject(*now)
+		if err != nil {
+			return err
+		}
+		p.Attempt = &a
+		p.Secrets.RegistrationID = a.RequestID
+		p.Secrets.Access = strings.Repeat("a", 43)
+		p.Registration.BlockedReason = state.QuotaDeniedReason
+		s.Profiles[s.ActiveProfileID] = p
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	denied, err := c.get(ctx, owner, getRequest())
+	if err != nil || denied.GetAttempt().GetRestriction().GetReasonKey() != state.QuotaDeniedReason {
+		t.Fatal("missing quota denial", err)
+	}
+	next := request(denied.Attempt.Metadata.Revision)
+	next.RequestId = "b6479406-2965-41df-8378-6c0a4ea9e12c"
+	fresh, err := c.begin(ctx, owner, next)
+	if err != nil || fresh.GetAttempt().GetPhase() != clientv0.EnrollmentPhase_ENROLLMENT_PHASE_AWAITING_LOGIN || fresh.Attempt.GetRestriction().GetReasonKey() != first.Attempt.GetRestriction().GetReasonKey() || fresh.Attempt.AttemptId == first.Attempt.AttemptId {
+		t.Fatal("retry failed", err, fresh.GetAttempt().GetPhase(), fresh.GetAttempt().GetRestriction().GetReasonKey())
+	}
+	snapshot, err := c.store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := snapshot.Profiles[snapshot.ActiveProfileID]
+	if p.Secrets.Access != "" || p.Secrets.RegistrationID != "" || p.Registration != (state.RegistrationProgress{}) || p.Attempt.DeviceKeyHash != p.FinishedLogins[first.Attempt.RequestId].Attempt.DeviceKeyHash {
+		t.Fatal("retry retained credentials or replaced device identity")
+	}
+	old, err := c.get(ctx, owner, getRequest())
+	if err != nil || old.GetAttempt().GetRestriction().GetReasonKey() != state.QuotaDeniedReason || old.Attempt.AttemptId != first.Attempt.AttemptId {
+		t.Fatal("lost original refusal", err)
+	}
+}
+
 func TestConfirmedLoginCancellationAllowsExplicitRetry(t *testing.T) {
 	c, _, _, _ := fixture(t)
 	ctx := t.Context()

@@ -436,6 +436,7 @@ func (c *Controller) begin(ctx context.Context, p localipc.Principal, req *clien
 			profile.Attempt = nil
 			profile.Secrets = state.RemoteSecrets{}
 			profile.Login = state.LoginProgress{}
+			profile.Registration = state.RegistrationProgress{}
 			profile.DefaultTarget = nil
 		}
 		if denial, found := profile.DeniedJoins[req.RequestId]; found {
@@ -620,5 +621,9 @@ func (c *Controller) project(s *state.State, p state.Profile, a enrollment.Attem
 }
 
 func (c *Controller) projectFinishedLogin(s *state.State, id string, receipt state.FinishedLogin) *clientv0.EnrollmentAttempt {
-	return c.project(s, state.Profile{ID: id, Mode: receipt.Mode, Hostname: receipt.Hostname}, receipt.Attempt)
+	profile := state.Profile{ID: id, Mode: receipt.Mode, Hostname: receipt.Hostname}
+	if receipt.Attempt.Phase == enrollment.Denied {
+		profile.Registration.BlockedReason = state.QuotaDeniedReason
+	}
+	return c.project(s, profile, receipt.Attempt)
 }

@@ -584,7 +584,7 @@ func (s *Store) update(ctx context.Context, expected *uint64, change func(*State
 				if p.JoinTokenDigest != next.JoinTokenDigest || p.JoinReceipt != nil && (next.JoinReceipt == nil || *p.JoinReceipt != *next.JoinReceipt) {
 					return ErrCorrupt
 				}
-				clearedAfterQuotaDenial := p.JoinTokenDigest != "" && next.CanRetryQuotaDenial() && next.Secrets.RegistrationRequest == ""
+				clearedAfterQuotaDenial := (p.JoinTokenDigest != "" && next.CanRetryQuotaDenial() && next.Secrets.RegistrationRequest == "") || (a.Phase == enrollment.Registering && next.SessionQuotaDenied())
 				requestChanged := p.Secrets.RegistrationRequest != "" && p.Secrets.RegistrationRequest != next.Secrets.RegistrationRequest
 				receiptAdded := p.JoinReceipt == nil && next.JoinReceipt != nil
 				if (requestChanged || receiptAdded) && !validJoinCommit(p, next) && !clearedAfterQuotaDenial {

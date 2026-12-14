@@ -29,10 +29,21 @@ func (p Profile) ExpiredBeforeRegistration() bool {
 		p.Secrets.RegistrationProof == "" && p.Secrets.RegistrationRequest == ""
 }
 
-// A new command is safe only when the old login is conclusively over and no
-// registration could have been sent. A local timeout of remote work is not proof.
+// A bound quota refusal is definitive even after a lost registration reply.
+func (p Profile) SessionQuotaDenied() bool {
+	a := p.Attempt
+	return a != nil && a.Phase == enrollment.Denied && !a.BrowserApproval &&
+		!a.Uncertain && !p.RemoteInFlight && a.AccountID != "" && a.NetworkID != "" && a.NodeID == "" &&
+		p.JoinTokenDigest == "" && p.JoinReceipt == nil && p.ActiveSession == nil && p.Approval == nil &&
+		p.Registration.BlockedReason == QuotaDeniedReason && p.Secrets.RegistrationRequest == ""
+}
+
+// A local timeout of remote work is not proof of failure.
 func (p Profile) CanRetryLogin() bool {
 	a := p.Attempt
+	if p.SessionQuotaDenied() {
+		return true
+	}
 	if p.ExpiredBeforeRegistration() {
 		return !a.Uncertain && !p.RemoteInFlight
 	}
@@ -52,11 +63,13 @@ func (p Profile) FinishedLoginReceipt() FinishedLogin {
 func validateFinishedLogins(p Profile, owner string) error {
 	for request, r := range p.FinishedLogins {
 		a := r.Attempt
+		quota := a.Phase == enrollment.Denied && a.AccountID != "" && a.NetworkID != ""
+		ended := (a.Phase == enrollment.Expired || a.Phase == enrollment.Cancelled) && a.AccountID == "" && a.NetworkID == ""
 		fingerprint, err := p.Keys.Fingerprint()
 		if err != nil || p.Attempt == nil || request != a.RequestID || request == p.Attempt.RequestID ||
-			a.Validate() != nil || (a.Phase != enrollment.Expired && a.Phase != enrollment.Cancelled) || a.Uncertain || a.BrowserApproval ||
+			a.Validate() != nil || (!quota && !ended) || a.Uncertain || a.BrowserApproval ||
 			a.ProfileID != p.ID || a.Owner != owner || a.ControlOrigin != p.ControlOrigin ||
-			a.DeviceKeyHash != fingerprint || a.AccountID != "" || a.NetworkID != "" || a.NodeID != "" ||
+			a.DeviceKeyHash != fingerprint || a.NodeID != "" ||
 			r.Mode < 1 || r.Mode > 3 || r.Hostname == "" {
 			return ErrCorrupt
 		}
@@ -90,6 +103,7 @@ func loginRetryUpdate(before, after Profile) (bool, error) {
 	expected.FinishedLogins = after.FinishedLogins
 	expected.Attempt, expected.Mode, expected.Hostname = after.Attempt, after.Mode, after.Hostname
 	expected.DefaultTarget = nil
+	expected.Registration = RegistrationProgress{}
 	expected.Secrets, expected.Login = after.Secrets, LoginProgress{}
 	if !reflect.DeepEqual(expected, after) {
 		return false, ErrCorrupt

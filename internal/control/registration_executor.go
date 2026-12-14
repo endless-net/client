@@ -157,7 +157,7 @@ func (e *RegistrationExecutor) apply(p state.Profile, result RegisteredResult, c
 	if err != nil {
 		return p, err
 	}
-	if p.JoinTokenDigest != "" && coordinator.IsDeviceQuotaExhausted(callErr) {
+	if coordinator.IsDeviceQuotaExhausted(callErr) {
 		denied, err := a.Reject(now)
 		if err != nil {
 			return p, err

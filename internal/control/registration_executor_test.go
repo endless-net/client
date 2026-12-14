@@ -428,8 +428,17 @@ func (quotaDeniedEnrollmentService) RegisterNode(context.Context, *connect.Reque
 }
 
 func TestConfirmedQuotaDenialSettlesLostRegistration(t *testing.T) {
+	for _, join := range []bool{false, true} {
+		t.Run(map[bool]string{true: "join", false: "session"}[join], func(t *testing.T) {
+			testConfirmedQuotaDenial(t, join)
+		})
+	}
+}
+func testConfirmedQuotaDenial(t *testing.T, join bool) {
 	f := newRegistrationFixture(t)
-	f.useJoinKey(t)
+	if join {
+		f.useJoinKey(t)
+	}
 	_, handler := publicqueryv1connect.NewEnrollmentServiceHandler(quotaDeniedEnrollmentService{})
 	calls := 0
 	e := f.executor(t, func(req *http.Request) (*http.Response, error) {
