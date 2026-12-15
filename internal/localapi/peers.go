@@ -32,7 +32,7 @@ func (c *Controller) ListPeers(ctx context.Context, req *clientv0.ListPeersReque
 func (c *Controller) listPeers(ctx context.Context, caller localipc.Principal, req *clientv0.ListPeersRequest) (*clientv0.ListPeersResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	s, err := c.store.Load(ctx)
+	s, err := c.store.LoadListView(ctx)
 	if err != nil {
 		return nil, rpcError(err)
 	}

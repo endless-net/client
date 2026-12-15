@@ -5,7 +5,11 @@ package app
 import (
 	"net/netip"
 	"reflect"
+	"syscall"
 	"testing"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 )
@@ -64,5 +68,45 @@ func TestUnderlayChangePrefersNewDefaultOverConnectedLAN(t *testing.T) {
 	got, err = endpointOnDefaultInterface(old, addresses, nil)
 	if err != nil || got != old {
 		t.Fatal("LAN-only registration changed", got, err)
+	}
+}
+
+func TestUnderlayFingerprint(t *testing.T) {
+	raw := new(syscall.RawSockaddrAny)
+	v4 := (*windows.RawSockaddrInet4)(unsafe.Pointer(raw))
+	v4.Family = windows.AF_INET
+	v4.Addr = [4]byte{192, 0, 2, 1}
+	addr := &windows.IpAdapterUnicastAddress{Address: windows.SocketAddress{Sockaddr: raw, SockaddrLength: int32(unsafe.Sizeof(*v4))}, OnLinkPrefixLength: 24}
+	nic := &winipcfg.IPAdapterAddresses{IfIndex: 7, MTU: 1500, OperStatus: winipcfg.IfOperStatusUp, FirstUnicastAddress: addr}
+	other := &winipcfg.IPAdapterAddresses{IfIndex: 8}
+	overlay := &winipcfg.IPAdapterAddresses{IfIndex: 99}
+	indices := map[uint32]bool{7: true, 8: true}
+	read := func(adapters ...*winipcfg.IPAdapterAddresses) string {
+		s, err := underlayFingerprint(nil, indices, adapters, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	base := read(nic, other)
+	if read(other, overlay, nic) != base {
+		t.Fatal("order or overlay changed snapshot")
+	}
+	for _, change := range []func(){func() { v4.Addr[3]++ }, func() { addr.OnLinkPrefixLength++ }, func() { nic.MTU-- }, func() { nic.OperStatus = winipcfg.IfOperStatusDown }} {
+		change()
+		next := read(nic, other)
+		if next == base {
+			t.Fatal("underlay change missed")
+		}
+		base = next
+	}
+	for _, table := range [][]*winipcfg.IPAdapterAddresses{{nic}, {nic, nic, other}} {
+		if _, err := underlayFingerprint(nil, indices, table, 1); err == nil {
+			t.Fatal("ambiguous table accepted")
+		}
+	}
+	addr.Next = &windows.IpAdapterUnicastAddress{Address: addr.Address}
+	if _, err := underlayFingerprint(nil, indices, []*winipcfg.IPAdapterAddresses{nic, other}, 1); err == nil {
+		t.Fatal("address limit ignored")
 	}
 }

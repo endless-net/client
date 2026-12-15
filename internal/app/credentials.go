@@ -28,16 +28,7 @@ func (d *credentialDeadline) observe(key string, expires, now time.Time) time.Ti
 	return d.at
 }
 
-func (d *credentialDeadline) observeSession(p state.Profile, now time.Time) (at time.Time, due bool, err error) {
-	current, err := p.CurrentSession()
-	if err != nil {
-		return time.Time{}, false, err
-	}
-	expires := current.ExpiresAt
-	if current.RenewalExpiresAt.Before(expires) {
-		expires = current.RenewalExpiresAt
-	}
-	at = d.observe(current.SessionID, expires, now)
-	pending := p.SessionRefresh != nil && (p.ActiveSession == nil || p.ActiveSession.RequestID != p.SessionRefresh.RequestID)
-	return at, pending || !now.Before(at), nil
+func (d *credentialDeadline) observeSession(session state.SessionSchedule, now time.Time) (time.Time, bool) {
+	at := d.observe(session.ID, session.Expires, now)
+	return at, session.Pending || !now.Before(at)
 }

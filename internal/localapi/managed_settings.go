@@ -130,7 +130,7 @@ func (c *Controller) settingsResult(s state.State, account map[ms.Key]ms.Account
 }
 
 func (c *Controller) loadSettings(ctx context.Context, caller localipc.Principal, ref *api.ProfileRef) (state.State, error) {
-	s, err := c.store.Load(ctx)
+	s, err := c.store.LoadListView(ctx)
 	if err != nil {
 		return state.State{}, rpcError(err)
 	}

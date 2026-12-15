@@ -8,9 +8,12 @@ import (
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/localipc"
+	"github.com/endless-net/client/internal/state"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const eventCapacity = 64
@@ -91,6 +94,7 @@ func (c *Controller) watch(parent context.Context, caller localipc.Principal, se
 		event.Sequence, event.Metadata = sequence, proto.Clone(status.Metadata).(*clientv0.SnapshotMetadata)
 		return queue.push(event)
 	}
+	var cache watchCache
 	var previousStatus *clientv0.Status
 	var previousRuntime *clientv0.RuntimeInfo
 	tick := time.NewTicker(c.config.WatchInterval)
@@ -120,17 +124,12 @@ func (c *Controller) watch(parent context.Context, caller localipc.Principal, se
 				transition = &observation
 			}
 		}
-		current, err := c.snapshotWithObservation(ctx, caller, transition)
+		value, runtime, err := c.watchSnapshot(ctx, caller, transition, &cache)
 		if err != nil {
 			return err
 		}
-		runtime, err := c.runtimeInfo(ctx, caller)
-		if err != nil {
-			return err
-		}
-		value := current.Status
-		if previousRuntime == nil || !proto.Equal(previousRuntime, runtime.Runtime) {
-			err = push(&clientv0.WatchEventsResponse{Event: &clientv0.WatchEventsResponse_Snapshot{Snapshot: &clientv0.SnapshotEvent{Runtime: runtime.Runtime, Status: value}}}, value)
+		if previousRuntime == nil || !proto.Equal(previousRuntime, runtime) {
+			err = push(&clientv0.WatchEventsResponse{Event: &clientv0.WatchEventsResponse_Snapshot{Snapshot: &clientv0.SnapshotEvent{Runtime: runtime, Status: value}}}, value)
 		} else if !sameEventStatus(previousStatus, value) {
 			err = push(&clientv0.WatchEventsResponse{Event: &clientv0.WatchEventsResponse_StatusChanged{StatusChanged: value}}, value)
 		}
@@ -150,7 +149,7 @@ func (c *Controller) watch(parent context.Context, caller localipc.Principal, se
 				}
 			}
 		}
-		previousStatus, previousRuntime = value, runtime.Runtime
+		previousStatus, previousRuntime = value, runtime
 		if transitions != nil {
 			continue
 		}
@@ -173,4 +172,57 @@ func sameEventStatus(a, b *clientv0.Status) bool {
 	// observations between durable writes; wall time alone is not a state change.
 	left.Metadata.GeneratedAt, right.Metadata.GeneratedAt = nil, nil
 	return proto.Equal(left, right)
+}
+
+// Private to one stream. Only filtered API data and non-secret comparison
+// fields survive a sample. Reproject at session expiry and after clock rollback.
+type watchCache struct {
+	caller           localipc.Principal
+	version          *state.ObservationVersion
+	base             *clientv0.Status
+	runtime          *clientv0.RuntimeInfo
+	connection       connectionProjection
+	sampled, expires time.Time
+}
+
+func (cache *watchCache) timeChanged(now time.Time) bool {
+	return now.Before(cache.sampled) || (!cache.expires.IsZero() && !now.Before(cache.expires))
+}
+
+func (c *Controller) watchSnapshot(ctx context.Context, caller localipc.Principal, transition *connectivity.Observation, cache *watchCache) (*clientv0.Status, *clientv0.RuntimeInfo, error) {
+	if caller.SID == "" {
+		return nil, nil, status.Error(codes.Unauthenticated, "local OS caller required")
+	}
+	now := c.config.Now()
+	prior := cache.version
+	if caller != cache.caller || cache.timeChanged(now) {
+		prior = nil
+	}
+	s, version, err := c.store.LoadObservation(ctx, prior)
+	if err != nil {
+		return nil, nil, rpcError(err)
+	}
+	// Waiting for the file lock can straddle the expiry boundary.
+	if s == nil && cache.timeChanged(c.config.Now()) {
+		s, version, err = c.store.LoadObservation(ctx, nil)
+		if err != nil {
+			return nil, nil, rpcError(err)
+		}
+	}
+	if s != nil {
+		defer clearProfileKeys(*s)
+		base, connection := c.statusBase(*s, caller)
+		*cache = watchCache{caller: caller, version: version, base: base, connection: connection, runtime: c.projectRuntime(*s, caller)}
+		if base.Session != nil && base.Session.State == clientv0.SessionState_SESSION_STATE_ACTIVE {
+			cache.expires = base.Session.ExpiresAt.AsTime()
+		}
+		if p := s.Profiles[s.ActiveProfileID]; p.Attempt != nil && p.Attempt.Uncertain {
+			cache.version = nil
+		}
+	}
+	cache.sampled = now
+	value := proto.CloneOf(cache.base)
+	value.Metadata.GeneratedAt = timestamppb.New(c.config.Now())
+	value, _ = c.applyObservation(value, cache.connection, transition)
+	return value, cache.runtime, nil
 }

@@ -6,6 +6,7 @@ import (
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/state"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -181,10 +182,20 @@ func publicPeerTransport(v *clientv0.PeerTransportStatus, current bool, metadata
 	return out
 }
 
-func projectConnection(r *clientv0.Status, p state.Profile, v connectivity.Observation) {
+// Keep only the durable fields needed to overlay a fresh runtime sample.
+// The watch stream must never retain the store profile or endpoint request.
+type connectionProjection struct {
+	generation                               uint64
+	intent                                   state.DesiredIntent
+	registered, hasAttempt, journal, pending bool
+	network                                  string
+	target, last                             *state.MapCursor
+}
+
+func connectionBase(r *clientv0.Status, p state.Profile) connectionProjection {
 	connection := p.Connection
 	if connection == nil {
-		return
+		return connectionProjection{}
 	}
 	r.EndpointExchange = endpointExchange(connection)
 	desired := clientv0.DesiredState_DESIRED_STATE_DISCONNECTED
@@ -195,6 +206,24 @@ func projectConnection(r *clientv0.Status, p state.Profile, v connectivity.Obser
 	r.UserDisconnected = connection.Intent == state.IntentDisconnected
 	r.ServiceState = clientv0.ServiceState_SERVICE_STATE_RECOVERING
 	r.ConnectionPhase = clientv0.ConnectionPhase_CONNECTION_PHASE_UNSPECIFIED
+	view := connectionProjection{generation: connection.Generation, intent: connection.Intent, journal: connection.Journal != nil}
+	if p.Attempt != nil {
+		view.hasAttempt = true
+		view.network = p.Attempt.NetworkID
+		view.registered = p.Attempt.Phase == enrollment.Registered
+	}
+	if target := connection.MapCursor; target != nil {
+		view.target = &state.MapCursor{Revision: target.Revision, PayloadHash: target.PayloadHash}
+	}
+	if last := connection.LastAppliedMap; last != nil {
+		view.last = &state.MapCursor{Revision: last.Revision}
+	}
+	pending := connection.EndpointRequest
+	view.pending = pending != nil && pending.IntentGeneration == connection.Generation && pending.Receipt == nil
+	return view
+}
+
+func projectConnection(r *clientv0.Status, view connectionProjection, v connectivity.Observation) {
 	if v.Profile == "" {
 		return
 	}
@@ -218,10 +247,10 @@ func projectConnection(r *clientv0.Status, p state.Profile, v connectivity.Obser
 		r.Failures = append(r.Failures, connectionDetails(connectivity.FailurePermissionRevoked))
 		return
 	}
-	matchesTarget := observedMapMatchesTarget(v.Local, connection.MapCursor)
-	if (!v.Local.Known || !v.Local.Applied) && connection.MapCursor != nil && connection.Intent == state.IntentConnected && p.Attempt != nil {
-		r.Agent = &clientv0.AgentStatus{SnapshotState: clientv0.AgentSnapshotState_AGENT_SNAPSHOT_STATE_ABSENT, NodeId: r.NodeId, NetworkId: p.Attempt.NetworkID, TargetMapRevision: connection.MapCursor.Revision.Network}
-		if last := connection.LastAppliedMap; last != nil {
+	matchesTarget := observedMapMatchesTarget(v.Local, view.target)
+	if (!v.Local.Known || !v.Local.Applied) && view.target != nil && view.intent == state.IntentConnected && view.hasAttempt {
+		r.Agent = &clientv0.AgentStatus{SnapshotState: clientv0.AgentSnapshotState_AGENT_SNAPSHOT_STATE_ABSENT, NodeId: r.NodeId, NetworkId: view.network, TargetMapRevision: view.target.Revision.Network}
+		if last := view.last; last != nil {
 			r.Agent.SnapshotState = clientv0.AgentSnapshotState_AGENT_SNAPSHOT_STATE_PREVIOUS
 			r.Agent.MapRevision = last.Revision.Network
 		}
@@ -232,7 +261,7 @@ func projectConnection(r *clientv0.Status, p state.Profile, v connectivity.Obser
 		if local.Address != "" {
 			r.OverlayAddresses = []string{local.Address}
 		}
-		r.Agent = &clientv0.AgentStatus{SnapshotState: clientv0.AgentSnapshotState_AGENT_SNAPSHOT_STATE_PREVIOUS, MapRevision: local.MapRevision, ConnectionPaused: !local.Permission.NewFlows, NodeId: r.NodeId, NetworkId: p.Attempt.NetworkID, OverlayAddresses: append([]string(nil), r.OverlayAddresses...), PeerCount: local.PeerCount, GeneratedAt: timestamppb.New(local.GeneratedAt), DirectPathCount: local.DirectPaths}
+		r.Agent = &clientv0.AgentStatus{SnapshotState: clientv0.AgentSnapshotState_AGENT_SNAPSHOT_STATE_PREVIOUS, MapRevision: local.MapRevision, ConnectionPaused: !local.Permission.NewFlows, NodeId: r.NodeId, NetworkId: view.network, OverlayAddresses: append([]string(nil), r.OverlayAddresses...), PeerCount: local.PeerCount, GeneratedAt: timestamppb.New(local.GeneratedAt), DirectPathCount: local.DirectPaths}
 		r.Agent.RelayPathCount = local.RelayPaths
 		for _, transport := range local.PeerTransports {
 			if transport != nil {
@@ -243,8 +272,8 @@ func projectConnection(r *clientv0.Status, p state.Profile, v connectivity.Obser
 		if local.Permission.NewFlows && matchesTarget {
 			r.Agent.SnapshotState = clientv0.AgentSnapshotState_AGENT_SNAPSHOT_STATE_CURRENT
 		}
-		if connection.MapCursor != nil {
-			r.Agent.TargetMapRevision = connection.MapCursor.Revision.Network
+		if view.target != nil {
+			r.Agent.TargetMapRevision = view.target.Revision.Network
 		}
 	}
 	switch v.Phase {
@@ -253,10 +282,10 @@ func projectConnection(r *clientv0.Status, p state.Profile, v connectivity.Obser
 	case connectivity.PhaseDisconnecting:
 		r.ConnectionPhase = clientv0.ConnectionPhase_CONNECTION_PHASE_DISCONNECTING
 	case connectivity.PhaseDisconnected:
-		if !v.CleanupPending && connection.Journal == nil {
+		if !v.CleanupPending && !view.journal {
 			r.ServiceState = clientv0.ServiceState_SERVICE_STATE_DISCONNECTED
 			r.ConnectionPhase = clientv0.ConnectionPhase_CONNECTION_PHASE_DISCONNECTED
-			if pending := connection.EndpointRequest; pending != nil && pending.IntentGeneration == connection.Generation && pending.Receipt == nil {
+			if view.pending {
 				r.ControlState = clientv0.ControlState_CONTROL_STATE_DEGRADED
 				r.Failures = append(r.Failures, &clientv0.Failure{Code: clientv0.ErrorCode_ERROR_CODE_UNAVAILABLE, ReasonKey: "client.connection.discovery_unconfirmed", ActionOwner: clientv0.ActionOwner_ACTION_OWNER_SUPPORT})
 			}
@@ -299,7 +328,7 @@ func projectConnection(r *clientv0.Status, p state.Profile, v connectivity.Obser
 			})
 		}
 		r.ServiceState = clientv0.ServiceState_SERVICE_STATE_ERROR
-		if !v.CleanupPending && connection.Journal == nil {
+		if !v.CleanupPending && !view.journal {
 			r.ConnectionPhase = clientv0.ConnectionPhase_CONNECTION_PHASE_DISCONNECTED
 		}
 	}

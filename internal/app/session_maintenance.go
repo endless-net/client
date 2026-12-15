@@ -7,7 +7,6 @@ import (
 
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
-	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/state"
 )
 
@@ -81,27 +80,22 @@ func (w *ConnectionWorker) maintainSession(ctx context.Context, target connectio
 
 func (w *ConnectionWorker) maintainSessionOnce(ctx context.Context, target connectionTarget, schedule *credentialDeadline, rejected *string) (time.Duration, error) {
 	read, cancel := context.WithTimeout(ctx, w.config.ReadTimeout)
-	value, err := w.store.Load(read)
+	value, err := w.store.PollConnection(read)
 	cancel()
 	if err != nil {
 		return 0, err
 	}
-	defer clearConnectionStateKeys(value)
-	p := value.Profiles[target.profile]
-	if value.ActiveProfileID != target.profile || p.Attempt == nil || p.Attempt.Phase != enrollment.Registered || p.Connection == nil || p.Connection.Generation != target.generation || p.Connection.Intent != state.IntentConnected {
+	if value.Profile != target.profile || !value.Registered || value.Generation != target.generation || value.Intent != state.IntentConnected {
 		return 0, context.Canceled
 	}
 	sample, err := w.config.Clock.Sample()
 	if err != nil || sample.Epoch != w.config.RuntimeID {
 		return 0, connectivity.ErrClock
 	}
-	if p.JoinReceipt != nil {
+	if value.Joined {
 		return w.config.PollInterval, nil
 	}
-	at, due, err := schedule.observeSession(p, sample.Wall)
-	if err != nil {
-		return 0, err
-	}
+	at, due := schedule.observeSession(value.Renewal, sample.Wall)
 	if *rejected != "" && *rejected == schedule.key {
 		return w.config.PollInterval, nil
 	}

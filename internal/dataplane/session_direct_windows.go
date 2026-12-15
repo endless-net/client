@@ -367,7 +367,7 @@ func (s *WindowsSession) tunnelReadinessIssue() string {
 }
 
 func (s *WindowsSession) ProbePaths(parent context.Context) (retErr error) {
-	steps := diagnostics.Start(parent, "connection.probe", "preflight", "generation", s.generation)
+	steps := diagnostics.StartProbe(parent, "preflight", "generation", s.generation)
 	defer func() { steps.End(retErr) }()
 	ctx, finish, err := s.updateContext(parent)
 	if err != nil {

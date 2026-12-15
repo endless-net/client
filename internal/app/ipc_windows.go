@@ -9,7 +9,9 @@ import (
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/localipc"
+	"github.com/endless-net/client/internal/state"
 	"go.uber.org/fx"
+	"google.golang.org/grpc"
 )
 
 // NewIPC validates the transport without opening a pipe. Explicit allowed SIDs
@@ -18,7 +20,20 @@ func NewIPC(lifecycle fx.Lifecycle, signals *Signals, config localipc.PipeConfig
 	if !signals.valid() || len(allowed) == 0 {
 		return nil, ErrIPC
 	}
-	server, err := localipc.NewServer(config, owner, service, maxMessageBytes, maxConcurrent, localipc.Observation{Unary: signals.Unary, Stream: signals.Stream})
+	unary := func(ctx context.Context, request any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
+		if info != nil {
+			switch info.FullMethod {
+			case clientv0.ClientService_ListPeers_FullMethodName:
+				ctx = state.WithListRead(ctx)
+			case clientv0.ClientService_ListManagedSettings_FullMethodName:
+				if req, ok := request.(*clientv0.ListManagedSettingsRequest); ok && !req.GetRefresh() {
+					ctx = state.WithListRead(ctx)
+				}
+			}
+		}
+		return signals.Unary(ctx, request, info, next)
+	}
+	server, err := localipc.NewServer(config, owner, service, maxMessageBytes, maxConcurrent, localipc.Observation{Unary: unary, Stream: signals.Stream})
 	if err != nil {
 		return nil, ErrIPC
 	}

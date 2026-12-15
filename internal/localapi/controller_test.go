@@ -38,6 +38,7 @@ type memory struct {
 	mu      sync.Mutex
 	data    []byte
 	lostACK bool
+	reads   int
 }
 
 func (m *memory) Exclusive(ctx context.Context, fn func(state.Slot) error) error {
@@ -49,6 +50,7 @@ func (m *memory) Exclusive(ctx context.Context, fn func(state.Slot) error) error
 	return fn(m)
 }
 func (m *memory) Read(limit int64) ([]byte, error) {
+	m.reads++
 	if m.data == nil {
 		return nil, state.ErrMissing
 	}

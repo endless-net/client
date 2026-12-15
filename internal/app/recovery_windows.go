@@ -5,7 +5,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"net"
 	"net/netip"
 	"runtime"
 	"sort"
@@ -49,21 +48,57 @@ func underlaySnapshot(maxRows, maxInterfaces int) (string, error) {
 	if len(indices) > maxInterfaces {
 		return "", ErrConnectionWorker
 	}
-	for index := range indices {
-		nic, err := net.InterfaceByIndex(int(index))
-		if err != nil {
+	if len(indices) == 0 {
+		return "", nil
+	}
+	// InterfaceByIndex and Interface.Addrs each enumerate every adapter.
+	// Read one table per poll, retaining IPv6 and anycast for the row limit.
+	const flags = winipcfg.GAAFlagSkipMulticast | winipcfg.GAAFlagSkipDNSServer | winipcfg.GAAFlagSkipFriendlyName | winipcfg.GAAFlagSkipDNSInfo
+	adapters, err := winipcfg.GetAdaptersAddresses(windows.AF_UNSPEC, flags)
+	if err != nil {
+		return "", ErrConnectionWorker
+	}
+	return underlayFingerprint(parts, indices, adapters, maxRows)
+}
+
+func underlayFingerprint(parts []string, indices map[uint32]bool, adapters []*winipcfg.IPAdapterAddresses, maxRows int) (string, error) {
+	seen := make(map[uint32]bool, len(indices))
+	for _, nic := range adapters {
+		index := nic.IfIndex
+		if index == 0 {
+			index = nic.IPv6IfIndex
+		}
+		if !indices[index] {
+			continue
+		}
+		if seen[index] {
 			return "", ErrConnectionWorker
 		}
-		addresses, err := nic.Addrs()
-		if err != nil || len(addresses) > maxRows {
-			return "", ErrConnectionWorker
-		}
-		parts = append(parts, fmt.Sprintf("%d/%d/%d", index, nic.Flags, nic.MTU))
-		for _, address := range addresses {
-			if ip, _, err := net.ParseCIDR(address.String()); err == nil && ip.To4() != nil {
-				parts = append(parts, fmt.Sprintf("%d/%s", index, address))
+		seen[index] = true
+		parts = append(parts, fmt.Sprintf("%d/%t/%d/%d", index, nic.OperStatus == winipcfg.IfOperStatusUp, nic.IfType, nic.MTU))
+		rows := 0
+		for a := nic.FirstUnicastAddress; a != nil; a = a.Next {
+			rows++
+			if rows > maxRows || a.Address.Sockaddr == nil {
+				return "", ErrConnectionWorker
+			}
+			ip, ok := netip.AddrFromSlice(a.Address.IP())
+			if !ok || int(a.OnLinkPrefixLength) > ip.BitLen() {
+				return "", ErrConnectionWorker
+			}
+			if ip.Is4() {
+				parts = append(parts, fmt.Sprintf("%d/%s/%d", index, ip, a.OnLinkPrefixLength))
 			}
 		}
+		for a := nic.FirstAnycastAddress; a != nil; a = a.Next {
+			rows++
+			if rows > maxRows || a.Address.Sockaddr == nil || a.Address.IP() == nil {
+				return "", ErrConnectionWorker
+			}
+		}
+	}
+	if len(seen) != len(indices) {
+		return "", ErrConnectionWorker
 	}
 	sort.Strings(parts)
 	return strings.Join(parts, "|"), nil

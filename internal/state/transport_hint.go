@@ -97,7 +97,11 @@ func hintPublicKey(value string) bool {
 	return err == nil && len(raw) == 32 && !bytes.Equal(raw, make([]byte, 32)) && base64.StdEncoding.EncodeToString(raw) == value
 }
 
-func (k TransportHintKey) validate(s State) error {
+// Scoped to a single pass over one immutable set of profiles. Never carry
+// derived keys across reads, rotations or changes to the profile map.
+type hintPublicKeys map[string]string
+
+func (k TransportHintKey) validate(s State, publicKeys hintPublicKeys) error {
 	p, ok := s.Profiles[k.LocalProfileID]
 	if !ok || p.Attempt == nil || p.Attempt.Phase != enrollment.Registered || p.Attempt.AccountID != k.AccountID || p.Attempt.NetworkID != k.NetworkID || p.Attempt.NodeID != k.LocalNodeID {
 		return ErrCorrupt
@@ -111,15 +115,23 @@ func (k TransportHintKey) validate(s State) error {
 	if k.LocalNodeID == k.PeerNodeID || k.LocalPublicKey == k.PeerPublicKey || !hintPublicKey(k.LocalPublicKey) || !hintPublicKey(k.PeerPublicKey) || !transport.ValidDigest(k.ContextDigest) || !transport.ValidDigest(k.ProfileDigest) || k.ProfileVersion != transport.Version || !supported {
 		return ErrCorrupt
 	}
-	key, err := ecdh.X25519().NewPrivateKey(p.Keys.WireGuardPrivate)
-	if err != nil || base64.StdEncoding.EncodeToString(key.PublicKey().Bytes()) != k.LocalPublicKey {
+	expected, found := publicKeys[k.LocalProfileID]
+	if !found {
+		key, err := ecdh.X25519().NewPrivateKey(p.Keys.WireGuardPrivate)
+		if err != nil {
+			return ErrCorrupt
+		}
+		expected = base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
+		publicKeys[k.LocalProfileID] = expected
+	}
+	if expected != k.LocalPublicKey {
 		return ErrCorrupt
 	}
 	return nil
 }
 
-func (h TransportHint) validate(s State) error {
-	if h.Key.validate(s) != nil || h.Route != (TransportHintRoute{}) && !h.Route.valid() || h.SucceededAt.IsZero() || !h.ExpiresAt.Equal(h.SucceededAt.Add(TransportHintTTL)) || h.SuccessfulProbes < 3 || h.StableSpan < 5*time.Second || h.StableSpan > 30*time.Second || h.RTT < 0 || h.RTT > 3*time.Second {
+func (h TransportHint) validate(s State, publicKeys hintPublicKeys) error {
+	if h.Key.validate(s, publicKeys) != nil || h.Route != (TransportHintRoute{}) && !h.Route.valid() || h.SucceededAt.IsZero() || !h.ExpiresAt.Equal(h.SucceededAt.Add(TransportHintTTL)) || h.SuccessfulProbes < 3 || h.StableSpan < 5*time.Second || h.StableSpan > 30*time.Second || h.RTT < 0 || h.RTT > 3*time.Second {
 		return ErrCorrupt
 	}
 	return nil
@@ -129,9 +141,10 @@ func validateTransportHints(s State) error {
 	if len(s.TransportHints) > MaxTransportHints || len(s.TransportHints) > 0 && s.HintObservedAt.IsZero() {
 		return ErrCorrupt
 	}
+	publicKeys := hintPublicKeys{}
 	seen := make(map[TransportHintKey]bool, len(s.TransportHints))
 	for _, h := range s.TransportHints {
-		if h.validate(s) != nil || h.SucceededAt.After(s.HintObservedAt) || seen[h.Key] {
+		if h.validate(s, publicKeys) != nil || h.SucceededAt.After(s.HintObservedAt) || seen[h.Key] {
 			return ErrCorrupt
 		}
 		seen[h.Key] = true
@@ -151,9 +164,10 @@ func (s *State) expireTransportHints(now time.Time) error {
 		return nil
 	}
 	s.HintObservedAt = now
+	publicKeys := hintPublicKeys{}
 	kept := s.TransportHints[:0]
 	for _, h := range s.TransportHints {
-		if !now.Before(h.SucceededAt) && now.Before(h.ExpiresAt) && h.validate(*s) == nil {
+		if !now.Before(h.SucceededAt) && now.Before(h.ExpiresAt) && h.validate(*s, publicKeys) == nil {
 			kept = append(kept, h)
 		}
 	}
@@ -165,7 +179,7 @@ func (s *State) expireTransportHints(now time.Time) error {
 // after fresh own Direct qualification and bilateral activation. This method
 // checks durable metadata, never the cryptographic proof or application rights.
 func (s *State) RecordTransportSuccess(h TransportHint, now time.Time) error {
-	if h.validate(*s) != nil || now.Before(h.SucceededAt) || !now.Before(h.ExpiresAt) || now.Before(s.HintObservedAt) {
+	if h.validate(*s, hintPublicKeys{}) != nil || now.Before(h.SucceededAt) || !now.Before(h.ExpiresAt) || now.Before(s.HintObservedAt) {
 		return ErrCorrupt
 	}
 	if err := s.expireTransportHints(now); err != nil {
@@ -211,8 +225,9 @@ func (s *State) ReconcileTransportHints(profile, contextDigest string, current [
 	if contextDigest != "" && !transport.ValidDigest(contextDigest) {
 		return nil, ErrCorrupt
 	}
+	publicKeys := hintPublicKeys{}
 	for _, k := range current {
-		if k.LocalProfileID != profile || k.ContextDigest != contextDigest || k.validate(*s) != nil {
+		if k.LocalProfileID != profile || k.ContextDigest != contextDigest || k.validate(*s, publicKeys) != nil {
 			return nil, ErrCorrupt
 		}
 		allowed[k] = true

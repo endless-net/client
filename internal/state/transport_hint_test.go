@@ -213,3 +213,38 @@ func TestTransportHintInvalidMetadataCannotBecomeProtectedState(t *testing.T) {
 		t.Fatal("duplicate priorities bypassed state validation", err)
 	}
 }
+
+func TestTransportHintBatchRechecksEachBindingAndKeyRotation(t *testing.T) {
+	s, _, h := transportHintFixture(t)
+	v, err := s.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := h
+	second.Key.PeerNodeID = "other-peer"
+	v.TransportHints = []TransportHint{h, second}
+	v.HintObservedAt = h.SucceededAt
+	if validateTransportHints(v) != nil {
+		t.Fatal("valid batch rejected")
+	}
+	// Use a well-formed but unrelated public key on the second hint.
+	replacement, err := GenerateKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ecdh.X25519().NewPrivateKey(replacement.WireGuardPrivate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.TransportHints[1].Key.LocalPublicKey = base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
+	if validateTransportHints(v) == nil {
+		t.Fatal("second binding was not checked")
+	}
+	v.TransportHints[1] = second
+	p := v.Profiles[profileID]
+	p.Keys = replacement
+	v.Profiles[profileID] = p
+	if validateTransportHints(v) == nil {
+		t.Fatal("derived key survived profile rotation")
+	}
+}

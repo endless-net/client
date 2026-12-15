@@ -232,28 +232,22 @@ func (w *ConnectionWorker) announceLocked() {
 func (w *ConnectionWorker) target(ctx context.Context) (*connectionTarget, error) {
 	read, cancel := context.WithTimeout(ctx, w.config.ReadTimeout)
 	defer cancel()
-	s, err := w.store.Load(read)
+	c, err := w.store.PollConnection(read)
 	if err != nil {
 		return nil, err
 	}
-	defer clearConnectionStateKeys(s)
 	if err := read.Err(); err != nil {
 		return nil, err
 	}
-	p := s.Profiles[s.ActiveProfileID]
-	if p.Connection == nil {
+	if c.Generation == 0 {
 		return nil, nil
 	}
-	c := p.Connection
-	restore := c.Request == nil || c.Request.InstanceID != w.config.RuntimeID
+	restore := c.Request.InstanceID == "" || c.Request.InstanceID != w.config.RuntimeID
 	var receipt connectivity.ClockSample
 	if !restore {
 		receipt = connectivity.ClockSample{Wall: c.AcceptedAt, Epoch: c.Request.ClockEpoch, Uptime: c.Request.Uptime, UpperUptime: c.Request.UpperUptime}
 	}
-	t := &connectionTarget{profile: p.ID, generation: c.Generation, intent: c.Intent, restore: restore, receipt: receipt, directStopPending: c.DirectStop != nil}
-	if p.ActiveSession != nil && p.ActiveSession.Native != nil {
-		t.loginRequest = p.ActiveSession.RequestID
-	}
+	t := &connectionTarget{profile: c.Profile, generation: c.Generation, intent: c.Intent, restore: restore, receipt: receipt, directStopPending: c.DirectStopPending, loginRequest: c.LoginRequest}
 	return t, nil
 }
 

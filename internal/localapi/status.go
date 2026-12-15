@@ -21,10 +21,6 @@ func (c *Controller) GetStatus(ctx context.Context, _ *clientv0.GetStatusRequest
 }
 
 func (c *Controller) snapshot(ctx context.Context, caller localipc.Principal) (*clientv0.GetStatusResponse, error) {
-	return c.snapshotWithObservation(ctx, caller, nil)
-}
-
-func (c *Controller) snapshotWithObservation(ctx context.Context, caller localipc.Principal, transition *connectivity.Observation) (*clientv0.GetStatusResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	s, err := c.store.Load(ctx)
@@ -32,7 +28,7 @@ func (c *Controller) snapshotWithObservation(ctx context.Context, caller localip
 		return nil, rpcError(err)
 	}
 	defer clearProfileKeys(s)
-	r, _ := c.projectObservation(s, caller, transition)
+	r, _ := c.projectObservation(s, caller, nil)
 	return &clientv0.GetStatusResponse{Status: r}, nil
 }
 
@@ -41,6 +37,11 @@ func (c *Controller) statusAndObservation(s state.State, caller localipc.Princip
 }
 
 func (c *Controller) projectObservation(s state.State, caller localipc.Principal, transition *connectivity.Observation) (*clientv0.Status, connectivity.Observation) {
+	r, view := c.statusBase(s, caller)
+	return c.applyObservation(r, view, transition)
+}
+
+func (c *Controller) statusBase(s state.State, caller localipc.Principal) (*clientv0.Status, connectionProjection) {
 	// A registration or durable intent alone never confirms native application.
 	r := &clientv0.Status{Metadata: &clientv0.SnapshotMetadata{InstanceId: c.config.RuntimeID, Revision: s.Revision, GeneratedAt: timestamppb.New(c.config.Now())}, ServiceState: clientv0.ServiceState_SERVICE_STATE_DISCONNECTED, ConnectionPhase: clientv0.ConnectionPhase_CONNECTION_PHASE_DISCONNECTED, Intent: &clientv0.ConnectionIntent{DesiredState: clientv0.DesiredState_DESIRED_STATE_DISCONNECTED}}
 	if s.OwnerSID == "" {
@@ -48,7 +49,7 @@ func (c *Controller) projectObservation(s state.State, caller localipc.Principal
 		r.ControlState = clientv0.ControlState_CONTROL_STATE_NOT_REGISTERED
 	}
 	if s.OwnerSID == "" || s.OwnerSID != caller.SID {
-		return r, connectivity.Observation{}
+		return r, connectionProjection{}
 	}
 	profile := s.Profiles[s.ActiveProfileID]
 	r.ActiveProfileId = profile.ID
@@ -110,8 +111,12 @@ func (c *Controller) projectObservation(s state.State, caller localipc.Principal
 			}
 		}
 	}
+	return r, connectionBase(r, profile)
+}
+
+func (c *Controller) applyObservation(r *clientv0.Status, view connectionProjection, transition *connectivity.Observation) (*clientv0.Status, connectivity.Observation) {
 	var observation connectivity.Observation
-	if c.config.ConnectionObservations != nil && profile.Connection != nil && profile.Attempt != nil && profile.Attempt.Phase == enrollment.Registered {
+	if c.config.ConnectionObservations != nil && view.registered {
 		observation = c.config.ConnectionObservations.ConnectionSnapshot()
 		if transition != nil {
 			local := observation.Local
@@ -121,10 +126,10 @@ func (c *Controller) projectObservation(s state.State, caller localipc.Principal
 				observation.Local = local
 			}
 		}
-		if observation.Profile != profile.ID || observation.Generation != profile.Connection.Generation || observation.Intent != profile.Connection.Intent {
+		if observation.Profile != r.ActiveProfileId || observation.Generation != view.generation || observation.Intent != view.intent {
 			observation = connectivity.Observation{}
 		}
 	}
-	projectConnection(r, profile, observation)
+	projectConnection(r, view, observation)
 	return r, observation
 }

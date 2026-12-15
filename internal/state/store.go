@@ -317,6 +317,8 @@ type Backend interface {
 }
 
 type Store struct {
+	list                *listSnapshot // guarded by backend.Exclusive
+	poll                *pollCache    // guarded by backend.Exclusive
 	lazyOverride        atomic.Pointer[lazyConnectionOverride]
 	backend             Backend
 	protector           Protector
@@ -360,43 +362,49 @@ func New(backend Backend, protector Protector, installation string, maxPlain, ma
 	return &Store{backend: backend, protector: protector, installation: installation, maxPlain: maxPlain, maxCipher: maxCipher}, nil
 }
 
-func (s *Store) decode(slot Slot) (State, error) {
+func (s *Store) openSlot(slot Slot) ([]byte, error) {
 	data, err := slot.Read(s.maxCipher)
 	if err != nil {
-		return State{}, err
+		return nil, err
 	}
 	if len(data) == 0 || int64(len(data)) > s.maxCipher {
-		return State{}, ErrCorrupt
+		return nil, ErrCorrupt
 	}
 	plain, err := s.protector.Open(data)
 	if err != nil || int64(len(plain)) > s.maxPlain {
-		return State{}, ErrCorrupt
+		clear(plain)
+		return nil, ErrCorrupt
+	}
+	return plain, nil
+}
+
+func (s *Store) read(slot Slot) (State, error) {
+	plain, err := s.openSlot(slot)
+	if err != nil {
+		return State{}, err
 	}
 	defer clear(plain)
-	var header struct{ Version uint32 }
-	if json.Unmarshal(plain, &header) != nil {
-		return State{}, ErrCorrupt
-	}
-	if header.Version != CurrentVersion {
-		return State{}, ErrUnsupportedFormat
-	}
+	return s.decodeState(plain)
+}
+
+func (s *Store) decodeState(plain []byte) (State, error) {
 	var state State
 	d := json.NewDecoder(bytes.NewReader(plain))
 	d.DisallowUnknownFields()
-	if err = d.Decode(&state); err != nil {
+	if err := d.Decode(&state); err != nil {
+		// A retired format may have fields unknown to the current decoder.
+		var header struct{ Version uint32 }
+		if json.Unmarshal(plain, &header) == nil && header.Version != CurrentVersion {
+			return State{}, ErrUnsupportedFormat
+		}
 		return State{}, ErrCorrupt
 	}
 	var extra any
 	if d.Decode(&extra) != io.EOF {
 		return State{}, ErrCorrupt
 	}
-	return state, nil
-}
-
-func (s *Store) read(slot Slot) (State, error) {
-	state, err := s.decode(slot)
-	if err != nil {
-		return State{}, err
+	if state.Version != CurrentVersion {
+		return State{}, ErrUnsupportedFormat
 	}
 	if state.Validate(s.installation) != nil {
 		return State{}, ErrCorrupt
@@ -465,11 +473,6 @@ func (s *Store) Load(ctx context.Context) (state State, err error) {
 	return state, err
 }
 
-func (s *Store) Owner(ctx context.Context) (string, error) {
-	state, err := s.Load(ctx)
-	return state.OwnerSID, err
-}
-
 // Update commits one revision before the caller performs network effects.
 // The callback performs only local state changes. OS caller authorization and
 // initial owner claim must be checked inside this same callback by the handler.
@@ -490,7 +493,12 @@ func (s *Store) update(ctx context.Context, expected *uint64, change func(*State
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	return s.backend.Exclusive(ctx, func(slot Slot) error {
-		before, err := s.read(slot)
+		plain, err := s.openSlot(slot)
+		if err != nil {
+			return err
+		}
+		defer clear(plain)
+		before, err := s.decodeState(plain)
 		if err != nil {
 			return err
 		}
@@ -498,7 +506,8 @@ func (s *Store) update(ctx context.Context, expected *uint64, change func(*State
 			return ErrStale
 		}
 		// Decode independently so callbacks cannot mutate the validation baseline.
-		after, err := s.read(slot)
+		after, err := s.decodeState(plain)
+		clear(plain)
 		if err != nil {
 			return err
 		}

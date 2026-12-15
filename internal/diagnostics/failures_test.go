@@ -60,3 +60,16 @@ func TestStepJournalRecordsOrderAndRedactedFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestProbeLogLevels(t *testing.T) {
+	for _, level := range []slog.Level{slog.LevelDebug, slog.LevelInfo} {
+		var buf bytes.Buffer
+		ctx := New(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: level})), func(error) string { return "probe_failed" }).Context(t.Context())
+		s := StartProbe(ctx, "preflight", "generation", 7)
+		s.Next("verify_activation")
+		s.End(errors.New("sensitive"))
+		if bytes.Count(buf.Bytes(), []byte("DEBUG")) != map[slog.Level]int{slog.LevelDebug: 3, slog.LevelInfo: 0}[level] || bytes.Count(buf.Bytes(), []byte("WARN")) != 1 || !bytes.Contains(buf.Bytes(), []byte("verify_activation")) || !bytes.Contains(buf.Bytes(), []byte("probe_failed")) || bytes.Contains(buf.Bytes(), []byte("sensitive")) {
+			t.Fatal(buf.String())
+		}
+	}
+}

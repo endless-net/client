@@ -10,6 +10,7 @@ import (
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/localipc"
 	"github.com/endless-net/client/internal/state"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -149,5 +150,27 @@ func TestSlowEventConsumerGetsTypedLimitInsteadOfHiddenDrops(t *testing.T) {
 	case <-senderStopped:
 	case <-time.After(time.Second):
 		t.Fatal("cancelled event sender leaked")
+	}
+}
+
+func TestWatchSnapshotReadsOneFreshRevision(t *testing.T) {
+	c, m, _, _, owner := connectionFixture(t)
+	var cache watchCache
+	before := m.reads
+	value, info, err := c.watchSnapshot(t.Context(), owner, nil, &cache)
+	if err != nil || m.reads-before != 1 || value.ActiveProfileId == "" || info.CallerAccess != clientv0.Access_ACCESS_OWNER {
+		t.Fatalf("owner sample: reads=%d err=%v", m.reads-before, err)
+	}
+	if _, _, err = c.watchSnapshot(t.Context(), localipc.Principal{}, nil, &cache); status.Code(err) != codes.Unauthenticated {
+		t.Fatal("missing caller accepted")
+	}
+	observer := localipc.Principal{SID: "S-1-5-21-99"}
+	value, info, err = c.watchSnapshot(t.Context(), observer, nil, &cache)
+	if err != nil || value.ActiveProfileId != "" || info.CallerAccess != clientv0.Access_ACCESS_OBSERVER {
+		t.Fatal("owner projection reused")
+	}
+	m.data = nil
+	if _, _, err = c.watchSnapshot(t.Context(), owner, nil, &cache); err == nil {
+		t.Fatal("stale state reused")
 	}
 }

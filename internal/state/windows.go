@@ -27,22 +27,30 @@ func NewDPAPI(installation string) (*DPAPI, error) {
 	return &DPAPI{entropy: sha256.Sum256([]byte("endlessnet-client-state-v1\x00" + installation))}, nil
 }
 
-func (d *DPAPI) crypt(data []byte, protect bool) ([]byte, error) {
-	if len(data) == 0 || uint64(len(data)) > uint64(^uint32(0)) {
-		return nil, ErrCorrupt
-	}
+func checkServiceThread() error {
 	// A service must never seal/unseal under an impersonated IPC caller.
 	var token windows.Token
 	err := windows.OpenThreadToken(windows.CurrentThread(), windows.TOKEN_QUERY, true, &token)
 	if err == nil {
 		_ = token.Close()
-		return nil, ErrCorrupt
+		return ErrCorrupt
 	}
 	if !errors.Is(err, windows.ERROR_NO_TOKEN) {
+		return ErrCorrupt
+	}
+	return nil
+}
+
+func (d *DPAPI) crypt(data []byte, protect bool) ([]byte, error) {
+	if len(data) == 0 || uint64(len(data)) > uint64(^uint32(0)) {
 		return nil, ErrCorrupt
+	}
+	if err := checkServiceThread(); err != nil {
+		return nil, err
 	}
 	input := windows.DataBlob{Size: uint32(len(data)), Data: &data[0]}
 	entropy := windows.DataBlob{Size: 32, Data: &d.entropy[0]}
+	var err error
 	var output windows.DataBlob
 	if protect {
 		err = windows.CryptProtectData(&input, nil, &entropy, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &output)
@@ -81,6 +89,7 @@ type WindowsBackend struct {
 	directory   *os.File
 	serviceSID  string
 	retry       time.Duration
+	pin         *pinnedStateFile // guarded by Exclusive
 }
 
 func OpenWindows(directory, serviceSID string, retry time.Duration) (*WindowsBackend, error) {
@@ -108,7 +117,18 @@ func OpenWindows(directory, serviceSID string, retry time.Duration) (*WindowsBac
 	return b, nil
 }
 
-func (b *WindowsBackend) Close() error { return errors.Join(b.directory.Close(), b.root.Close()) }
+func (b *WindowsBackend) Close() error {
+	return errors.Join(b.releasePin(), b.directory.Close(), b.root.Close())
+}
+
+func (b *WindowsBackend) releasePin() error {
+	if b.pin == nil {
+		return nil
+	}
+	f := b.pin.file
+	b.pin = nil
+	return f.Close()
+}
 
 // createPrivate sets ownership atomically with creation. LocalSystem under SCM
 // can have Administrators as its default owner; inherited SYSTEM-only access
@@ -175,7 +195,11 @@ func (b *WindowsBackend) openLock() (*os.File, error) {
 
 func (b *WindowsBackend) check(file *os.File, directory bool) error {
 	var info windows.ByHandleFileInformation
-	if err := windows.GetFileInformationByHandle(windows.Handle(file.Fd()), &info); err != nil {
+	return b.checkInfo(file, directory, &info)
+}
+
+func (b *WindowsBackend) checkInfo(file *os.File, directory bool, info *windows.ByHandleFileInformation) error {
+	if err := windows.GetFileInformationByHandle(windows.Handle(file.Fd()), info); err != nil {
 		return err
 	}
 	if info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 || (info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0) != directory || (!directory && info.NumberOfLinks != 1) {
@@ -291,10 +315,27 @@ func (s windowsSlot) Read(limit int64) ([]byte, error) {
 		return nil, ErrCorrupt
 	}
 	defer func() { _ = f.Close() }()
-	if s.backend.check(f, false) != nil {
+	var info windows.ByHandleFileInformation
+	if s.backend.checkInfo(f, false, &info) != nil {
 		return nil, ErrCorrupt
 	}
-	return readSlotData(f, limit)
+	size := uint64(info.FileSizeHigh)<<32 | uint64(info.FileSizeLow)
+	return readSizedSlot(f, size, limit)
+}
+
+// The checked handle already gives us the size. Require EOF after exactly that
+// many bytes so a concurrent truncate or append never produces a valid prefix.
+func readSizedSlot(r io.Reader, size uint64, limit int64) ([]byte, error) {
+	if limit <= 0 || size == 0 || size > uint64(limit) || size >= uint64(^uint(0)>>1) {
+		return nil, ErrCorrupt
+	}
+	data := make([]byte, int(size)+1)
+	n, err := io.ReadFull(r, data)
+	if n != int(size) || err != io.ErrUnexpectedEOF {
+		clear(data)
+		return nil, ErrCorrupt
+	}
+	return data[:n], nil
 }
 func (s windowsSlot) writeFailure(stage string, cause, result error) error {
 	if logger := s.backend.WriteLogger; logger != nil {
@@ -345,6 +386,9 @@ func (s windowsSlot) Replace(data []byte) (err error) {
 		return s.writeFailure("close_temp", err, ErrCorrupt)
 	}
 	if err = s.ctx.Err(); err != nil {
+		return s.writeFailure("before_replace", err, replaceNotStarted{err})
+	}
+	if err = s.backend.releasePin(); err != nil {
 		return s.writeFailure("before_replace", err, replaceNotStarted{err})
 	}
 	if err = s.backend.root.Rename(name, "state.bin"); err != nil {

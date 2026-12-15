@@ -267,6 +267,10 @@ func (c *Controller) runtimeInfo(ctx context.Context, p localipc.Principal) (*cl
 		return nil, rpcError(err)
 	}
 	defer clearProfileKeys(s)
+	return &clientv0.GetRuntimeInfoResponse{Runtime: c.projectRuntime(s, p)}, nil
+}
+
+func (c *Controller) projectRuntime(s state.State, p localipc.Principal) *clientv0.RuntimeInfo {
 	access := clientv0.Access_ACCESS_OBSERVER
 	if s.OwnerSID == p.SID {
 		access = clientv0.Access_ACCESS_OWNER
@@ -324,7 +328,7 @@ func (c *Controller) runtimeInfo(ctx context.Context, p localipc.Principal) (*cl
 		}
 		capabilities = append(capabilities, &clientv0.CapabilityStatus{Capability: clientv0.Capability_CAPABILITY_CONNECTION, Restriction: restriction, Platform: c.config.Build.Platform})
 	}
-	return &clientv0.GetRuntimeInfoResponse{Runtime: &clientv0.RuntimeInfo{Build: proto.Clone(c.config.Build).(*clientv0.BuildIdentity), InstanceId: c.config.RuntimeID, CallerAccess: access, Capabilities: capabilities, ContractSha256: hex.EncodeToString(c.config.ContractDigest[:]), Protocol: "endlessnet-client-ipc", IpcVersion: 0}}, nil
+	return &clientv0.RuntimeInfo{Build: proto.Clone(c.config.Build).(*clientv0.BuildIdentity), InstanceId: c.config.RuntimeID, CallerAccess: access, Capabilities: capabilities, ContractSha256: hex.EncodeToString(c.config.ContractDigest[:]), Protocol: "endlessnet-client-ipc", IpcVersion: 0}
 }
 
 func (c *Controller) CreateProfile(ctx context.Context, req *clientv0.CreateProfileRequest) (*clientv0.CreateProfileResponse, error) {
