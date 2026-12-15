@@ -135,13 +135,24 @@ func TestRemoteOwnerCarrierIsolation(t *testing.T) {
 	if _, ok := dst.BindOwner(3389); ok {
 		t.Fatal("incorrect direction")
 	}
+	if _, ok := source.BindTCP(connectivity.RemoteCarrierPort); ok {
+		t.Fatal("owner path leaked into ordinary ACL")
+	}
+	if _, ok := dst.BindOwner(connectivity.RemoteCarrierPort); ok {
+		t.Fatal("reverse assistance path")
+	}
+	assistance, ok := source.BindOwner(connectivity.RemoteCarrierPort)
+	if !ok || assistance.Remaining() <= 0 {
+		t.Fatal("missing owner assistance path")
+	}
+	defer assistance.Close()
 	permit, ok := source.BindOwner(3389)
 	if !ok || permit.Remaining() <= 0 {
 		t.Fatal("no owner carrier")
 	}
 	defer permit.Close()
 	f.clock.advance(20*time.Second, 20*time.Second)
-	if permit.Remaining() != 0 {
+	if permit.Remaining() != 0 || assistance.Remaining() != 0 {
 		t.Fatal("expired owner carrier")
 	}
 }

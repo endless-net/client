@@ -67,7 +67,7 @@ func (p *remoteTCPPermit) grantRemaining(policy packetPolicy, value connectivity
 		return 0
 	}
 	if p.owner {
-		if p.port != 22 && p.port != 3389 {
+		if p.port != 22 && p.port != 3389 && p.port != connectivity.RemoteCarrierPort {
 			return 0
 		}
 		end := policy.grants[id].ownerOut

@@ -22,11 +22,12 @@ type testOverlay struct{ net.Conn }
 func (testOverlay) LocalAddr() net.Addr  { return &net.TCPAddr{IP: net.IPv4(10, 0, 0, 2)} }
 func (testOverlay) RemoteAddr() net.Addr { return &net.TCPAddr{IP: net.IPv4(10, 0, 0, 1)} }
 func (c testOverlay) RemotePeer(_ state.Profile, sel connectivity.RemotePeerSelector) (connectivity.RemotePeerPath, bool) {
-	return connectivity.RemotePeerPath{Node: "source", Local: connectivity.SocketIP(c.LocalAddr()), Remote: sel.SourceIP, BindTCP: func(port uint16) (connectivity.RemoteTCPPermit, bool) {
+	bind := func(port uint16) (connectivity.RemoteTCPPermit, bool) {
 		p := new(targetPermit)
 		p.current.Store(port == connectivity.RemoteCarrierPort)
 		return p, p.current.Load()
-	}}, true
+	}
+	return connectivity.RemotePeerPath{Node: "source", Local: connectivity.SocketIP(c.LocalAddr()), Remote: sel.SourceIP, BindTCP: bind, BindOwner: bind}, true
 }
 
 type testScreen struct{ input chan byte }
@@ -58,17 +59,19 @@ func TestAssistancePeerRFB(t *testing.T) {
 		wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_VIEW,
 		wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_CONTROL,
 	} {
-		t.Run(mode.String(), func(t *testing.T) { exercisePeerRFB(t, mode) })
+		t.Run(mode.String(), func(t *testing.T) { exercisePeerRFB(t, mode, false) })
+		t.Run("owner/"+mode.String(), func(t *testing.T) { exercisePeerRFB(t, mode, true) })
 	}
 }
 
-func exercisePeerRFB(t *testing.T, mode wire.RemoteAccessProtocol) {
+func exercisePeerRFB(t *testing.T, mode wire.RemoteAccessProtocol, owner bool) {
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
 	f := newTargetFixture(t, mode)
 	f.authority.target.TargetPort = 0
 	until := timestamppb.New(time.Now().Add(time.Minute))
 	f.authority.fail = func(_ int32, r *wire.CheckRemoteAccessChannelResponse) error {
+		r.Lease.AccountOwnerAccess = owner
 		r.Lease.OperatorUserId = "operator"
 		r.Lease.AccessUntil = until
 		return nil
@@ -77,7 +80,7 @@ func exercisePeerRFB(t *testing.T, mode wire.RemoteAccessProtocol) {
 	approve := make(chan bool, 1)
 	screen := testScreen{input: make(chan byte, 4)}
 	assist := func(ctx context.Context, _ string, lease *wire.RemoteAccessLease) (net.Conn, <-chan bool, error) {
-		if lease.GetTarget().GetProtocol() != mode || lease.GetOperatorUserId() != "operator" {
+		if lease.AccountOwnerAccess != owner || lease.GetTarget().GetProtocol() != mode || lease.GetOperatorUserId() != "operator" {
 			return nil, nil, errChannel
 		}
 		control := lease.Target.Protocol == wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_CONTROL

@@ -30,7 +30,16 @@ func (v RemoteView) RetainUntil() time.Time {
 }
 
 func OwnerRemoteEndpoint(protocol api.RemoteAccessProtocol, port uint32) bool {
-	return protocol == api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_SSH && port == 22 || protocol == api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP && port == 3389
+	switch protocol {
+	case api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_SSH:
+		return port == 22
+	case api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP:
+		return port == 3389
+	case api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_VIEW, api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_VNC_CONTROL:
+		return port == 0
+	default:
+		return false
+	}
 }
 
 // ValidRemoteEndpoint prevents assistance from dialing a TCP service.
