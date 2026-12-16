@@ -38,6 +38,74 @@ func TestWindowsWildcardRoutesDescendantsOnly(t *testing.T) {
 	}
 }
 
+func TestWindowsSignedDNSRotationKeepsWithdrawnHostBlocked(t *testing.T) {
+	s, store, _, current, ip, _, guards, _, clock := wiredSessionFixture(t)
+	base := `Software\EndlessNetTest-` + uuid.NewString()
+	root, _, err := registry.CreateKey(registry.CURRENT_USER, base, registry.ALL_ACCESS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := s.Stop(cleanupContext(t)); err != nil {
+			t.Error(err)
+		}
+		_ = root.Close()
+		if err := registry.DeleteKey(registry.CURRENT_USER, base); err != nil {
+			t.Error(err)
+		}
+	}()
+	s.cleanup.dnsRules = windowsDNSRegistry{registry.CURRENT_USER, base}
+	s.effectiveDNS = func(context.Context, *windowsDNSAssignment, *windowsDNSAssignment) error { return nil }
+	s.readSearch = func(windows.GUID) ([]string, error) { return nil, nil }
+	s.writeSearch = func(windows.GUID, []string) error { return nil }
+	if err := startSessionFixture(t, s, current); err != nil {
+		t.Fatal(err)
+	}
+	const old = "52.70.144.32/32"
+	var guardID uint64
+	for i, target := range []string{old, "3.219.246.111/32", "18.235.169.113/32", old} {
+		clock.advance(time.Second)
+		sample, _ := clock.Sample()
+		next := nextSessionMap(t, s, current, clock, func(m *coordinator.NetworkMapSnapshot) {
+			peer := m.Peers[0]
+			router := coordinator.ServiceHost{NodeID: peer.ID, PublicKey: peer.PublicKey}
+			m.Network.Applications = []coordinator.Application{{
+				ID: "aws", TargetType: "domain", Target: "checkip.amazonaws.com",
+				DNSEnabled: true, PolicyHash: strings.Repeat("ab", 32),
+				AllowedPorts: []coordinator.ServicePort{{Protocol: "tcp", Port: 443}},
+				Connectors:   []coordinator.ServiceHost{router},
+				Routes:       []coordinator.ApplicationRoute{{Connector: router, Metric: 1, CIDRs: []string{target}, ExpiresAt: sample.Wall.Add(time.Minute)}},
+			}}
+		})
+		if err := s.Refresh(t.Context(), next); err != nil {
+			t.Fatal(i, err)
+		}
+		current = next
+		v, err := store.Load(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		j := v.Profiles[s.profileID].Connection.Journal
+		for _, route := range j.Routes {
+			if route.Resource && route.Destination != target {
+				t.Fatal("stale route", route.Destination)
+			}
+		}
+		var live uint64
+		for id, rule := range s.filters.guards.rules {
+			if p, ok := resourceGuardPrefix(rule); ok && p.String() == old {
+				live = guards.live[id]
+			}
+		}
+		if i == 0 {
+			guardID = live
+		}
+		if live == 0 || live != guardID || ip.deletedRoutes != i {
+			t.Fatal("lost continuous guard", i, live, guardID, ip.deletedRoutes)
+		}
+	}
+}
+
 func TestWindowsDNSRuleProjection(t *testing.T) {
 	if testing.Short() {
 		t.Skip("requires Windows PowerShell")

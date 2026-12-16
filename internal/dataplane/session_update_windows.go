@@ -170,6 +170,9 @@ func (s *WindowsSession) retainedPlan(ctx context.Context, m connectivity.Map, j
 	if err != nil {
 		return FilterPlan{}, err
 	}
+	if err := p.retainDomainGuards(s.policy); err != nil {
+		return FilterPlan{}, err
+	}
 	p, err = p.RetainIPGuards(j)
 	if err != nil {
 		return FilterPlan{}, err
@@ -487,8 +490,8 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 	if err := s.refreshObservedPaths(ctx, m, current.Keys.WireGuardPrivate, false); err != nil {
 		return err
 	}
-	// Keep withdrawn resource guards until the route deletion receipts and
-	// WireGuard replacement are complete. Then release them in this refresh.
+	// Release journal-only guards after deletion and WireGuard replacement.
+	// retainedPlan also carries DNS packet denies beyond this second pass.
 	if removedResource {
 		steps.Next("replan_filters")
 		plan, err = s.retainedPlan(ctx, m, *j, false)

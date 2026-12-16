@@ -55,6 +55,7 @@ type FilterPlan struct {
 	index         uint32
 	maxProtected  int
 	resourceCount int
+	domainGuards  map[netip.Prefix]bool
 	exitGroups    map[string]bool
 	scopes        map[ipGuardScope]bool
 	rules         []*wf.Rule
@@ -232,6 +233,19 @@ func restrictedFilterPlan(m coordinator.NetworkMapSnapshot, sessionID string, lu
 	for _, app := range m.Network.Applications {
 		if len(app.Routes) > 0 && slices.Contains(app.Connectors, coordinator.ServiceHost{NodeID: m.Node.ID, PublicKey: m.Node.PublicKey}) {
 			return FilterPlan{}, ErrConfiguration
+		}
+		if app.TargetType == "domain" && len(app.Routes) > 0 {
+			overlay, _ := netip.ParsePrefix(m.Network.CIDR)
+			prefixes, err := connectivity.AssignedPrefixes(app, overlay)
+			if err != nil {
+				return FilterPlan{}, ErrConfiguration
+			}
+			if plan.domainGuards == nil {
+				plan.domainGuards = make(map[netip.Prefix]bool)
+			}
+			for _, prefix := range prefixes {
+				plan.domainGuards[prefix] = true
+			}
 		}
 	}
 	if len(plan.scopes)+len(rules) > maxProtected {
@@ -557,6 +571,37 @@ func (p FilterPlan) withoutDirectPeer(peer netip.Addr, luid uint64) (FilterPlan,
 		}
 	}
 	return next, nil
+}
+
+// A caller can keep a DNS answer past its TTL, including while a dial is
+// pending. Keep the packet deny for the session, never the expired permit
+// or route. An active assignment may already protect the same host.
+func (p *FilterPlan) retainDomainGuards(previous FilterPlan) error {
+	if len(previous.domainGuards) == 0 {
+		return nil
+	}
+	if previous.session != p.session || previous.luid != p.luid {
+		return ErrPolicyOwnership
+	}
+	covered := make(map[netip.Prefix]bool)
+	for _, rule := range p.rules {
+		if prefix, ok := resourceGuardPrefix(rule); ok && rule.Layer == wf.LayerOutboundIPPacketV4 {
+			covered[prefix] = true
+		}
+	}
+	merged := maps.Clone(previous.domainGuards)
+	maps.Copy(merged, p.domainGuards)
+	for prefix := range merged {
+		if covered[prefix] {
+			continue
+		}
+		if len(p.scopes)+p.resourceCount >= p.maxProtected {
+			return ErrPolicyLimit
+		}
+		p.blockResource(prefix)
+	}
+	p.domainGuards = merged
+	return nil
 }
 
 // RetainIPGuards keeps the IP keys of unfinished effects, including removing

@@ -5,6 +5,7 @@ package dataplane
 import (
 	"errors"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 	"unsafe"
@@ -248,6 +249,86 @@ func TestWindowsRetainsWithdrawnHostResourceUntilRouteCleanup(t *testing.T) {
 		}
 	}
 	t.Fatal("withdrawn /32 resource lost its durable outbound block")
+}
+
+func TestWindowsDomainGuardsAcrossDNSRotation(t *testing.T) {
+	m, _ := engineMap(t)
+	now := time.Unix(1800000000, 0)
+	end := now.Add(time.Minute)
+	m.MapSignature = &coordinator.MapSignature{IssuedAt: now}
+	m.Network.CIDR = "100.64.0.0/24"
+	m.Node.ID, m.Peers[0].ID = "source", "router"
+	m.Peers[0].EndpointExpiresAt = &end
+	router := coordinator.ServiceHost{NodeID: "router", PublicKey: m.Peers[0].PublicKey}
+	build := func(addresses ...string) FilterPlan {
+		t.Helper()
+		m.Network.Applications = nil
+		if len(addresses) != 0 {
+			m.Network.Applications = []coordinator.Application{{
+				ID: "aws-host", TargetType: "domain", Target: "checkip.amazonaws.com",
+				DNSEnabled: true, WildcardID: "aws", PolicyHash: strings.Repeat("ab", 32),
+				AllowedPorts: []coordinator.ServicePort{{Protocol: "tcp", Port: 443}},
+				Connectors:   []coordinator.ServiceHost{router},
+				Routes:       []coordinator.ApplicationRoute{{Connector: router, Metric: 1, ExpiresAt: end, CIDRs: addresses}},
+			}}
+		}
+		p, err := filterPlan(m, policySession, 12345, 7, 32, 16, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	const old, fresh = "52.70.144.32/32", "3.219.246.111/32"
+	f, _ := filterController(t)
+	var previous FilterPlan
+	var oldID wf.RuleID
+	for i, addresses := range [][]string{{old}, {fresh}, {fresh}, nil, {old, fresh}} {
+		next := build(addresses...)
+		if err := next.retainDomainGuards(previous); err != nil {
+			t.Fatal(err)
+		}
+		j := state.ResourceJournal{ID: policySession, Adapter: &state.AdapterRecord{ID: policySession, LUID: 12345}}
+		if i == 1 {
+			j.Routes = []state.RouteRecord{{Destination: old, Resource: true, NextHop: "0.0.0.0"}}
+		}
+		next, err := next.RetainIPGuards(j)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Replace(t.Context(), next); err != nil {
+			t.Fatal(err)
+		}
+		blocked, permitted := false, false
+		for _, r := range next.rules {
+			if p, ok := resourceGuardPrefix(r); ok && p.String() == old {
+				if i == 0 {
+					oldID = r.ID
+				}
+				blocked = oldID == r.ID
+			}
+			if r.Action == wf.ActionPermit {
+				for _, c := range r.Conditions {
+					if p, ok := c.Value.(netip.Prefix); ok && p.String() == old {
+						permitted = true
+					}
+				}
+			}
+		}
+		if !blocked || permitted != (i == 0 || i == 4) || next.resourceCount != min(i+1, 2) {
+			t.Fatalf("rotation %d: block=%t permit=%t count=%d", i, blocked, permitted, next.resourceCount)
+		}
+		previous = next.currentGrants(end)
+	}
+	limited := build()
+	limited.maxProtected = len(limited.scopes) + 1
+	if !errors.Is(limited.retainDomainGuards(previous), ErrPolicyLimit) {
+		t.Fatal("silently evicted a protected DNS address")
+	}
+	other := build()
+	other.luid++
+	if !errors.Is(other.retainDomainGuards(previous), ErrPolicyOwnership) {
+		t.Fatal("copied DNS history across interfaces")
+	}
 }
 
 func TestWindowsUnavailableSubnetGuardOwnershipAndWithdrawal(t *testing.T) {
