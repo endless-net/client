@@ -7,11 +7,11 @@ import (
 	"strconv"
 )
 
-func scanProcesses(visit func(name, path string)) bool {
+func scanProcesses(visit func(name, path string) bool) bool {
 	return scanProcDirectory("/proc", visit)
 }
 
-func scanProcDirectory(root string, visit func(name, path string)) bool {
+func scanProcDirectory(root string, visit func(name, path string) bool) bool {
 	dir, err := os.Open(root)
 	if err != nil {
 		return false
@@ -28,10 +28,14 @@ func scanProcDirectory(root string, visit func(name, path string)) bool {
 				continue
 			}
 			if err != nil {
-				visit("", "")
+				if !visit("", "") {
+					return false
+				}
 				continue
 			}
-			visit("", path)
+			if !visit("", path) {
+				return false
+			}
 		}
 		if err != nil {
 			return errors.Is(err, io.EOF)

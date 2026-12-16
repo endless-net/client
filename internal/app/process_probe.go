@@ -3,6 +3,7 @@ package app
 import (
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	contract "github.com/endless-net/coordinator/api/enrollment"
@@ -10,7 +11,7 @@ import (
 
 // A complete enumeration proves absence. An unreadable process leaves only
 // the paths it might represent unknown. Positive observations still stand.
-func measureProcesses(plan *contract.ProcessProbePlan, scan func(func(name, path string)) bool) map[string]bool {
+func measureProcesses(plan *contract.ProcessProbePlan, scan func(func(name, path string) bool) bool) map[string]bool {
 	if plan == nil || plan.Platform != runtime.GOOS || !plan.Valid(true) {
 		return nil
 	}
@@ -20,7 +21,15 @@ func measureProcesses(plan *contract.ProcessProbePlan, scan func(func(name, path
 	}
 	found := map[string]bool{}
 	unknown := map[string]bool{}
-	complete := scan(func(name, path string) {
+	// Stop once every requested path has positive evidence. An absent
+	// path still requires a complete scan.
+	complete := scan(func(name, path string) bool {
+		if runtime.GOOS != "windows" && path != "" {
+			if _, ok := slices.BinarySearch(plan.ExecutablePaths, path); ok {
+				found[path] = true
+			}
+			return len(found) < len(plan.ExecutablePaths)
+		}
 		for _, want := range plan.ExecutablePaths {
 			if path != "" {
 				if equal(path, want) {
@@ -32,6 +41,7 @@ func measureProcesses(plan *contract.ProcessProbePlan, scan func(func(name, path
 				unknown[want] = true
 			}
 		}
+		return len(found) < len(plan.ExecutablePaths)
 	})
 	if complete {
 		for _, want := range plan.ExecutablePaths {

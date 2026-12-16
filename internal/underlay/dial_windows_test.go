@@ -42,6 +42,14 @@ func TestWindowsOuterRouteUsesPhysicalPrefixAndCombinedMetric(t *testing.T) {
 	if _, err := bestOuterRoute(ip, rows[2:3], iface); !errors.Is(err, errNoInterface) {
 		t.Fatal(err)
 	}
+	calls := 0
+	same := []winipcfg.MibIPforwardRow2{rows[0], rows[2], rows[2], row("8.8.8.0/24", 1, 2)}
+	for pass := 1; pass <= 2; pass++ {
+		i, err := bestOuterRoute(ip, same, func(l winipcfg.LUID) (*winipcfg.MibIPInterfaceRow, error) { calls++; return iface(l) })
+		if err != nil || i != 1 || calls != 2*pass {
+			t.Fatal(i, err, calls)
+		}
+	}
 	id := windows.GUID{Data1: 1234}
 	one := ExcludeTunnel(1234, id)
 	two := ExcludeTunnel(1234, id)

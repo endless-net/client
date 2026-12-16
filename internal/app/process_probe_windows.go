@@ -7,7 +7,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func scanProcesses(visit func(name, path string)) (complete bool) {
+func scanProcesses(visit func(name, path string) bool) (complete bool) {
 	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
 		return false
@@ -33,7 +33,9 @@ func scanProcesses(visit func(name, path string)) (complete bool) {
 				return false
 			}
 		}
-		visit(name, path)
+		if !visit(name, path) {
+			return false
+		}
 	}
 	return errors.Is(err, windows.ERROR_NO_MORE_FILES)
 }

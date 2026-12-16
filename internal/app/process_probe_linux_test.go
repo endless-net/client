@@ -21,7 +21,7 @@ func TestProcessPostureReadsExecutableLinks(t *testing.T) {
 	}
 	plan := &contract.ProcessProbePlan{Platform: "linux", ExecutablePaths: []string{"/opt/agent", "/opt/other"}}
 	read := func() map[string]bool {
-		return measureProcesses(plan, func(visit func(string, string)) bool { return scanProcDirectory(root, visit) })
+		return measureProcesses(plan, func(visit func(string, string) bool) bool { return scanProcDirectory(root, visit) })
 	}
 	if got := read(); !maps.Equal(got, map[string]bool{"/opt/agent": true, "/opt/other": false}) {
 		t.Fatal(got)
@@ -46,10 +46,11 @@ func TestScanProcessesIncludesCurrentExecutable(t *testing.T) {
 		t.Fatal(err)
 	}
 	found := false
-	if !scanProcesses(func(_ string, candidate string) {
+	if !scanProcesses(func(_ string, candidate string) bool {
 		if path == candidate {
 			found = true
 		}
+		return true
 	}) || !found {
 		t.Fatal("process scan omitted the running test executable")
 	}

@@ -892,22 +892,5 @@ func (s *LinuxSession) underlayAddresses() ([]netip.Addr, error) {
 	if err != nil {
 		return nil, err
 	}
-	var addresses []netip.Addr
-	for _, iface := range interfaces {
-		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 || iface.Name == s.identity.tunnel || linuxObjectName.MatchString(iface.Name) || linuxPeerLinkName.MatchString(iface.Name) {
-			continue
-		}
-		rows, err := iface.Addrs()
-		if err != nil {
-			return nil, err
-		}
-		for _, row := range rows {
-			prefix, err := netip.ParsePrefix(row.String())
-			if err == nil && prefix.Addr().Is4() && prefix.Addr().IsGlobalUnicast() {
-				addresses = append(addresses, prefix.Addr())
-			}
-		}
-	}
-	slices.SortFunc(addresses, netip.Addr.Compare)
-	return slices.Compact(addresses), nil
+	return linuxUnderlayIPv4(interfaces, s.identity.tunnel, dumpIPv4Addresses)
 }

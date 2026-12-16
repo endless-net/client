@@ -81,6 +81,7 @@ func InterfaceIndex(addr netip.Addr) (uint32, error) {
 }
 
 func bestOuterRoute(addr netip.Addr, rows []winipcfg.MibIPforwardRow2, iface func(winipcfg.LUID) (*winipcfg.MibIPInterfaceRow, error)) (uint32, error) {
+	interfaces := make(map[winipcfg.LUID]*winipcfg.MibIPInterfaceRow)
 	longest := -1
 	var best uint32
 	var cost uint64
@@ -89,9 +90,14 @@ func bestOuterRoute(addr netip.Addr, rows []winipcfg.MibIPforwardRow2, iface fun
 		if r.Loopback || r.ValidLifetime == 0 || !prefix.Contains(addr) || prefix.Bits() < longest {
 			continue
 		}
-		i, err := iface(r.InterfaceLUID)
-		if err != nil {
-			return 0, err
+		i, seen := interfaces[r.InterfaceLUID]
+		if !seen {
+			var err error
+			i, err = iface(r.InterfaceLUID)
+			if err != nil {
+				return 0, err
+			}
+			interfaces[r.InterfaceLUID] = i
 		}
 		if i == nil || !i.Connected || i.InterfaceIndex == 0 || i.InterfaceIndex != r.InterfaceIndex || i.InterfaceLUID != r.InterfaceLUID {
 			continue
