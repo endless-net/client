@@ -199,6 +199,13 @@ func wiredSessionFixtureAt(t *testing.T, now time.Time) (*WindowsSession, *state
 			}
 			destination := ip.forward[len(ip.forward)-1].DestinationPrefix.Prefix()
 			if destination.Bits() == 32 {
+				// Domain hosts use a persistent outbound prefix block. Overlay
+				// peers instead require address guards in both directions.
+				for id, rule := range s.filters.guards.rules {
+					if p, ok := resourceGuardPrefix(rule); ok && p == destination && rule.Layer == wf.LayerOutboundIPPacketV4 && guards.live[id] != 0 {
+						return
+					}
+				}
 				for _, layer := range []wf.LayerID{wf.LayerInboundIPPacketV4, wf.LayerOutboundIPPacketV4} {
 					protected := false
 					for id, rule := range s.filters.guards.rules {

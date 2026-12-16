@@ -47,10 +47,10 @@ func (nativeIPAPI) devicePresent(ctx context.Context, key windows.GUID, limit in
 
 func (nativeIPAPI) guid(l winipcfg.LUID) (*windows.GUID, error) { return l.GUID() }
 func (nativeIPAPI) addresses() ([]winipcfg.MibUnicastIPAddressRow, error) {
-	return winipcfg.GetUnicastIPAddressTable(windows.AF_INET)
+	return winipcfg.GetUnicastIPAddressTable(windows.AF_UNSPEC)
 }
 func (nativeIPAPI) routes() ([]winipcfg.MibIPforwardRow2, error) {
-	return winipcfg.GetIPForwardTable2(windows.AF_INET)
+	return winipcfg.GetIPForwardTable2(windows.AF_UNSPEC)
 }
 func (nativeIPAPI) address(l winipcfg.LUID, a netip.Addr) (*winipcfg.MibUnicastIPAddressRow, error) {
 	return l.IPAddress(a)
@@ -120,7 +120,24 @@ func (w *WindowsIP) guard(ctx context.Context, p IPPlan) error {
 	return ctx.Err()
 }
 
-func (w *WindowsIP) inventory(ctx context.Context) ([]winipcfg.MibUnicastIPAddressRow, []winipcfg.MibIPforwardRow2, error) {
+// The underlay inventory limit excludes host routes on the verified
+// tunnel interface. All rows still undergo normal ownership checks.
+func inventoryOverLimit(routes []winipcfg.MibIPforwardRow2, luid winipcfg.LUID, limit int) bool {
+	if len(routes) <= limit {
+		return false
+	}
+	for _, r := range routes {
+		if luid != 0 && r.InterfaceLUID == luid && r.DestinationPrefix.Prefix().IsSingleIP() {
+			continue
+		}
+		limit--
+		if limit < 0 {
+			return true
+		}
+	}
+	return false
+}
+func (w *WindowsIP) inventory(ctx context.Context, luid winipcfg.LUID) ([]winipcfg.MibUnicastIPAddressRow, []winipcfg.MibIPforwardRow2, error) {
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()
 	}
@@ -138,7 +155,7 @@ func (w *WindowsIP) inventory(ctx context.Context) ([]winipcfg.MibUnicastIPAddre
 	if err != nil {
 		return nil, nil, ipError(err)
 	}
-	if len(routes) > w.maxRows-len(addresses) {
+	if inventoryOverLimit(routes, luid, w.maxRows-len(addresses)) {
 		return nil, nil, ErrIPLimit
 	}
 	return addresses, routes, ctx.Err()
@@ -160,7 +177,7 @@ func (w *WindowsIP) preflight(ctx context.Context, p IPPlan, j state.ResourceJou
 	if err := journalBinding(p, j); err != nil {
 		return err
 	}
-	addresses, routes, err := w.inventory(ctx)
+	addresses, routes, err := w.inventory(ctx, winipcfg.LUID(p.luid))
 	if err != nil {
 		return err
 	}
@@ -208,7 +225,7 @@ func (w *WindowsIP) preflight(ctx context.Context, p IPPlan, j state.ResourceJou
 			return ctx.Err()
 		}
 		prefix := r.DestinationPrefix.Prefix()
-		if !prefix.IsValid() || !prefix.Addr().Is4() {
+		if !prefix.IsValid() || prefix.Addr().Is4In6() {
 			return ErrIP
 		}
 		if prefix.Bits() == 0 {
@@ -332,7 +349,7 @@ func (w *WindowsIP) addressEffect(ctx context.Context, p IPPlan, r winipcfg.MibU
 		return effect, ErrIPUncertain
 	}
 	routes, err := w.api.routes()
-	if err != nil || len(routes) > w.maxRows {
+	if err != nil || inventoryOverLimit(routes, p.luid, w.maxRows) {
 		return effect, ErrIPUncertain
 	}
 	found := false
@@ -448,7 +465,7 @@ func (w *WindowsIP) inspectRoute(ctx context.Context, p IPPlan, record state.Rou
 	if err != nil {
 		return ErrConfiguration
 	}
-	row, err := w.api.route(p.luid, prefix, netip.IPv4Unspecified())
+	row, err := w.api.route(p.luid, prefix, routeHop(prefix))
 	if err != nil {
 		return errors.Join(ErrIPUncertain, ipError(err))
 	}
@@ -471,13 +488,13 @@ func (w *WindowsIP) RemoveRoute(ctx context.Context, p IPPlan, record state.Rout
 
 func (w *WindowsIP) removeRoute(ctx context.Context, p IPPlan, record state.RouteRecord) error {
 	prefix, err := netip.ParsePrefix(record.Destination)
-	if err != nil || prefix.Bits() <= 0 || prefix.Masked().String() != record.Destination || !hostIPv4(prefix.Addr()) || record.NextHop != "0.0.0.0" || record.Phase != state.EffectRemoving || ctx == nil || w.api == nil {
+	if err != nil || prefix.Bits() <= 0 || prefix.Masked().String() != record.Destination || (!hostIPv4(prefix.Addr()) && (!record.Resource || !domainHost6(prefix))) || record.NextHop != routeHop(prefix).String() || record.Phase != state.EffectRemoving || ctx == nil || w.api == nil {
 		return ErrConfiguration
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	r, err := w.api.route(p.luid, prefix, netip.IPv4Unspecified())
+	r, err := w.api.route(p.luid, prefix, routeHop(prefix))
 	if ipMissing(err) {
 		return nil
 	}
@@ -496,7 +513,7 @@ func (w *WindowsIP) removeRoute(ctx context.Context, p IPPlan, record state.Rout
 	if ctx.Err() != nil {
 		return ErrIPUncertain
 	}
-	if _, err = w.api.route(p.luid, prefix, netip.IPv4Unspecified()); ipMissing(err) {
+	if _, err = w.api.route(p.luid, prefix, routeHop(prefix)); ipMissing(err) {
 		return nil
 	}
 	return ErrIPUncertain
@@ -530,7 +547,7 @@ func (w *WindowsIP) RemoveAddress(ctx context.Context, p IPPlan, record state.Ad
 	if err := w.guard(ctx, p); err != nil {
 		return err
 	}
-	actual, err := w.api.route(p.luid, prefix, netip.IPv4Unspecified())
+	actual, err := w.api.route(p.luid, prefix, routeHop(prefix))
 	if err == nil {
 		a := record.AutomaticRoute
 		if actual == nil || a == nil || a.Phase != state.EffectRemoving || !routeMatches(p, *actual, *a) {
@@ -594,7 +611,7 @@ func (w *WindowsIP) confirmFilterCleanup(ctx context.Context, p FilterPlan) erro
 	if present {
 		return ErrPolicyCleanupRequired
 	}
-	addresses, routes, err := w.inventory(ctx)
+	addresses, routes, err := w.inventory(ctx, winipcfg.LUID(p.luid))
 	if err != nil {
 		return errors.Join(ErrPolicyUncertain, err)
 	}

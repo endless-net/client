@@ -61,6 +61,9 @@ func udpPseudoSum(raw []byte) uint32 {
 }
 
 func applicationForPair(raw []byte, source, destination netip.Addr) error {
+	if validV6Packet(raw) && !source.Is4In6() && !destination.Is4In6() && source == netip.AddrFrom16([16]byte(raw[8:24])) && destination == netip.AddrFrom16([16]byte(raw[24:40])) {
+		return nil
+	}
 	if !source.Is4() || !destination.Is4() || len(raw) < 20 || raw[0]>>4 != 4 || int(binary.BigEndian.Uint16(raw[2:4])) != len(raw) || [4]byte(raw[12:16]) != source.As4() || [4]byte(raw[16:20]) != destination.As4() {
 		return ErrPacketIO
 	}

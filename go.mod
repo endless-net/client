@@ -9,7 +9,7 @@ require (
 	github.com/cilium/ebpf v0.22.0
 	github.com/endless-net/billing/api v0.33.0
 	github.com/endless-net/client/api v0.26.0
-	github.com/endless-net/coordinator/api v0.82.0
+	github.com/endless-net/coordinator/api v0.84.1
 	github.com/endless-net/identity/api v0.24.2
 	github.com/endless-net/management/api v0.55.0
 	github.com/endless-net/relay/api v0.7.0
@@ -19,6 +19,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/mdlayher/genetlink v1.4.0
 	github.com/mdlayher/netlink v1.11.2
+	github.com/miekg/dns v1.1.72
 	github.com/pion/stun/v3 v3.1.7
 	github.com/spiffe/go-spiffe/v2 v2.10.0
 	github.com/tailscale/wf v0.0.0-20261212053321-35af13fd7bc2
@@ -40,6 +41,7 @@ require (
 	golang.zx2c4.com/wireguard/windows v1.1.1
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
+	gvisor.dev/gvisor v0.0.0-20261212202516-2571c16bec5a
 )
 
 require (
@@ -48,6 +50,7 @@ require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
+	github.com/google/btree v1.1.3 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/mdlayher/socket v0.8.0 // indirect
@@ -62,9 +65,11 @@ require (
 	go.uber.org/dig v1.19.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.28.0 // indirect
+	golang.org/x/exp v0.0.0-20261211212107-2c960c75c82f // indirect
 	golang.org/x/exp/typeparams v0.0.0-20261211212107-2c960c75c82f // indirect
 	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
+	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/tools v0.54.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect

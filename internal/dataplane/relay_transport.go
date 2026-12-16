@@ -203,7 +203,7 @@ func permittedTransportPeers(snapshot coordinator.NetworkMapSnapshot) (map[strin
 	}
 	peers := make(map[string]bool, len(snapshot.Peers))
 	for _, peer := range snapshot.Peers {
-		if peer.NetworkID == snapshot.Network.ID && peer.ID != snapshot.Node.ID && peer.Status != "revoked" && (pairGranted(peer) || routers[peer.ID] || sources[peer.ID]) {
+		if peer.NetworkID == snapshot.Network.ID && peer.ID != snapshot.Node.ID && peer.Status != "revoked" && (pairGranted(peer) || domainPair(snapshot, peer.ID) || routers[peer.ID] || sources[peer.ID]) {
 			peers[peer.ID] = true
 		}
 	}

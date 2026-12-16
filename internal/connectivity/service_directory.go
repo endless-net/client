@@ -158,6 +158,7 @@ func CompileMapDNS(m contract.NetworkMapSnapshot, current func(time.Time) bool) 
 	}
 	overlay, _ := netip.ParsePrefix(m.Network.CIDR)
 	r.wildcards = make(map[string]contract.Application)
+	r.peerDomains = make(map[string]contract.Application)
 	r.derived = make(map[string]bool)
 	for _, app := range m.Network.Applications {
 		if !recipientDomain(m, app) || !strings.HasPrefix(app.Target, "*.") {
@@ -165,7 +166,7 @@ func CompileMapDNS(m contract.NetworkMapSnapshot, current func(time.Time) bool) 
 		}
 		target, ok := contract.ResourceDomain(app.Target)
 		suffix := strings.TrimPrefix(target, "*.")
-		if !ok || !validDiscoveryHash(app.PolicyHash) || app.WildcardID != "" || len(app.Routes) != 0 || r.wildcards[suffix].ID != "" {
+		if !ok || !validDiscoveryHash(app.PolicyHash) || app.WildcardID != "" || len(app.Routes) != 0 && len(app.DomainRouters) == 0 || r.wildcards[suffix].ID != "" {
 			return DNSRoutes{}, ErrDNSAssignment
 		}
 		r.wildcards[suffix] = app
@@ -190,6 +191,10 @@ func CompileMapDNS(m contract.NetworkMapSnapshot, current func(time.Time) bool) 
 			return DNSRoutes{}, ErrDNSAssignment
 		}
 		r.services[name] = []serviceAddress{}
+		if len(app.DomainRouters) > 0 || len(app.Routes) == 0 {
+			r.peerDomains[name] = app
+			continue
+		}
 		prefixes, err := AssignedPrefixes(app, overlay)
 		if err != nil {
 			return DNSRoutes{}, err
@@ -257,8 +262,3 @@ func (r DNSRoutes) WildcardSuffix(name string) bool {
 }
 
 func (r DNSRoutes) HasWildcards() bool { return len(r.wildcards) != 0 }
-
-func (m Map) BindDomainRequests(r DNSRoutes) DNSRoutes {
-	r.requestDomain = m.requestDomain
-	return r
-}

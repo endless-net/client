@@ -287,9 +287,10 @@ func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock
 		return nil, err
 	}
 	native := dataplane.LinuxSessionConfig{
-		ReportSTUNBinding: signals.stunBinding,
-		Publication:       publications,
-		FlowCapacity:      128, FlowDumpBytes: linuxMessageBytes,
+		RelayedSwitchDelay: os.Getenv("ENDLESSNET_CLIENT_CONNECTION_RELAYED_SWITCH_DELAY"),
+		ReportSTUNBinding:  signals.stunBinding,
+		Publication:        publications,
+		FlowCapacity:       128, FlowDumpBytes: linuxMessageBytes,
 		ListenPort: port, RandomListenPort: random,
 		MTU: 1420, MaxPeers: linuxMaxPeers, MaxGrants: linuxMaxGrants, MaxProtected: dataplane.DefaultMaxProtected,
 		ProbeInterval: time.Second, RetryInterval: time.Second,

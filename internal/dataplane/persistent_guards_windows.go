@@ -315,7 +315,7 @@ func recoverGuardPlan(j state.ResourceJournal, maxProtected int) (FilterPlan, ma
 			continue
 		}
 		if prefix, err := netip.ParsePrefix(record.GuardAddress); err == nil {
-			if !prefix.Addr().Is4() || prefix.Bits() == 0 || prefix.Masked().String() != record.GuardAddress || record.GuardLocal || record.GuardInbound {
+			if !validResourceMask(prefix) || prefix.Bits() == 0 || prefix.Masked().String() != record.GuardAddress || record.GuardLocal || record.GuardInbound {
 				return FilterPlan{}, nil, ErrPolicyOwnership
 			}
 			removing := record.Phase == state.EffectRemoving

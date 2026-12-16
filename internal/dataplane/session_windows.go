@@ -27,6 +27,7 @@ import (
 )
 
 type WindowsSessionConfig struct {
+	RelayedSwitchDelay                                                 string
 	ManagedSettings                                                    bool
 	ReportSTUNBinding                                                  func(string)
 	ReportFailure                                                      func(uint64, string, error)
@@ -54,6 +55,7 @@ func (c WindowsSessionConfig) Validate() error {
 // application and an acknowledged listener, never a peer handshake/Connected UI.
 // Refresh/offline delivery and the daemon worker are separate lifecycle steps.
 type WindowsSession struct {
+	domain6          netip.Prefix
 	releaseUnderlay  func()
 	lanInterfaces    map[netip.Addr]uint32
 	weakSendOwned    bool
@@ -526,6 +528,8 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 	if err != nil {
 		return err
 	}
+	s.packets.preference.relayDelay = s.config.RelayedSwitchDelay
+	s.packets.enablePeerDNS(s.installDomain)
 	s.packets.flows.Store(&s.flows)
 	socket := &sessionUDP{Bind: s.outer, reportBinding: s.config.ReportSTUNBinding, logger: s.resources.budget.logger,
 		preferredPort: preferredSessionPort(current, s.config.RandomListenPort)}

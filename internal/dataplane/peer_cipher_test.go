@@ -327,6 +327,32 @@ func TestIsolatedWireGuardAndAWGEncryptSourceFenceAndRejectReplay(t *testing.T) 
 			case <-ctx.Done():
 				t.Fatal("Direct RFB update lost")
 			}
+			// Exercise the real UAPI with a live session. Packets to the
+			// common address must survive each sibling replacement.
+			checkNumberedResourcePackets(t, first, local, received)
+			src6 := netip.MustParseAddr("fd12::1")
+			if err := first.replaceResources(local, []netip.Prefix{netip.PrefixFrom(domain6TestIP, 128)}); err != nil {
+				t.Fatal(err)
+			}
+			if err := second.replaceResources(peerLocal, []netip.Prefix{netip.PrefixFrom(src6, 128)}); err != nil {
+				t.Fatal(err)
+			}
+			v6 := domainTCP(src6, domain6TestIP, 4567, 443)
+			if err := first.Queue(domainTCP(src6.Next(), domain6TestIP, 4567, 443), false); err != nil {
+				t.Fatal(err)
+			}
+			if err := first.Queue(v6, false); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case got := <-received:
+				if !bytes.Equal(got, v6) {
+					t.Fatal("IPv6 source fence")
+				}
+			case <-ctx.Done():
+				t.Fatal("encrypted IPv6 lost")
+			}
+
 			if err := first.SetEndpoint(ctx, peer.Endpoint); err != nil {
 				t.Fatal(err)
 			}

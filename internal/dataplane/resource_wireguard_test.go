@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -161,6 +162,62 @@ func TestResourcePathSelectionAndWireGuardReplacement(t *testing.T) {
 		}
 		return hex.EncodeToString(pub)
 	}
+	t.Run("domain cached addresses move between live keys", func(t *testing.T) {
+		snapshot := m
+		domain := app
+		domain.TargetType, domain.Target, domain.DNSEnabled = "domain", "*.amazonaws.com", true
+		domain.PolicyHash = strings.Repeat("ab", 32)
+		domain.Routes = nil
+		cidrs := []string{netip.PrefixFrom(domain6TestIP, 128).String()}
+		for i := 1; i <= 65; i++ {
+			cidrs = append(cidrs, netip.PrefixFrom(netip.AddrFrom4([4]byte{18, 235, 169, byte(i)}), 32).String())
+		}
+		for _, h := range domain.Connectors {
+			domain.DomainRouters = append(domain.DomainRouters, coordinator.DomainRouter{Connector: h, Metric: 1, ExpiresAt: end})
+			domain.Routes = append(domain.Routes, coordinator.ApplicationRoute{Connector: h, Metric: 1, ExpiresAt: end, CIDRs: cidrs})
+		}
+		snapshot.Network.Applications = []coordinator.Application{domain}
+		engine, err := NewEngine(newInertTUN(), &inertBind{}, 4, 51820, engineLease(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer engine.Close()
+		for _, index := range []int{0, 1, 0, -1} {
+			var paths []connectivity.ResourcePath
+			var want string
+			if index >= 0 {
+				paths, err = preferredResourcePaths(snapshot, nil, func(string) coordinator.ServiceHost { return domain.Connectors[index] })
+				if err != nil {
+					t.Fatal(err)
+				}
+				want = pubHex(snapshot.Peers[index])
+			}
+			if err := engine.applyPaths(t.Context(), snapshot, private, paths); err != nil {
+				t.Fatal(err)
+			}
+			var state bytes.Buffer
+			if err := engine.device.(*device.Device).IpcGetOperation(&state); err != nil {
+				t.Fatal(err)
+			}
+			current := ""
+			seen := map[string]bool{}
+			for line := range strings.SplitSeq(state.String(), "\n") {
+				if key, ok := strings.CutPrefix(line, "public_key="); ok {
+					current = key
+				}
+				if prefix, ok := strings.CutPrefix(line, "allowed_ip="); ok && slices.Contains(cidrs, prefix) {
+					if current != want || seen[prefix] {
+						t.Fatal("wrong owner", index, prefix)
+					}
+					seen[prefix] = true
+				}
+			}
+			clear(state.Bytes())
+			if len(seen) != len(paths) || index >= 0 && len(seen) != len(cidrs) {
+				t.Fatal(index, len(seen))
+			}
+		}
+	})
 	config, pub, peers, err := configuration(m, private, "", nil, 4, 51820)
 	if err != nil || owner(config) != pubHex(r2) {
 		t.Fatal("initial prefix owner", err)

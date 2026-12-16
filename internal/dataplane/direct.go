@@ -93,7 +93,7 @@ func (t *directTracker) configure(peers []coordinator.Peer, bindings map[string]
 		if exists {
 			state.session = old.session
 			state.current = old.current
-			if old.peer.endpoint == endpoint && old.peer.id == p.ID && old.peer.binding == binding.binding {
+			if old.peer.endpoint == endpoint && old.peer.id == p.ID && old.peer.binding.sameIdentity(binding.binding) {
 				state = old
 				binding = old.peer
 			}

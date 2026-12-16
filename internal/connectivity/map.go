@@ -192,7 +192,9 @@ type DirectoryPeer struct {
 // Map is immutable verified input. Its cursor may be durably recorded before
 // application, but it is never restored as authority after a daemon restart.
 type Map struct {
-	requestDomain   domainRequest
+	translations
+	peerRoutes      map[string][]coordinator.ApplicationRoute
+	peerNames       map[domainNameKey][]netip.Addr
 	offlinePeers    []DirectoryPeer
 	accountPolicy   state.AccountPolicySnapshot
 	restrictions    managedsettings.Restrictions
@@ -291,7 +293,16 @@ func (m Map) Snapshot() (coordinator.NetworkMapSnapshot, error) {
 	if m.snapshot.MapSignature == nil {
 		return result, ErrMap
 	}
-	raw, err := json.Marshal(m.snapshot)
+	snapshot := m.snapshot
+	if len(m.peerRoutes) > 0 {
+		snapshot.Network.Applications = slices.Clone(snapshot.Network.Applications)
+		for i, a := range snapshot.Network.Applications {
+			if len(a.DomainRouters) > 0 {
+				snapshot.Network.Applications[i].Routes = m.peerRoutes[a.ID]
+			}
+		}
+	}
+	raw, err := json.Marshal(snapshot)
 	if err != nil || json.Unmarshal(raw, &result) != nil {
 		return coordinator.NetworkMapSnapshot{}, ErrMap
 	}

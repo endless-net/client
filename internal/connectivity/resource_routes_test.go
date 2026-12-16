@@ -117,10 +117,9 @@ func TestWildcardRecipientRequestsConcreteNameAndWaitsForVerifiedRoute(t *testin
 	p.EndpointExpiresAt = &end
 	host := coordinator.ServiceHost{NodeID: p.ID, PublicKey: p.PublicKey}
 	parent := coordinator.Application{ID: "aws", TargetType: "domain", Target: "*.amazonaws.com", DNSEnabled: true, PolicyHash: strings.Repeat("ab", 32), AllowedPorts: []coordinator.ServicePort{{Protocol: "all"}}}
-	child := parent
-	child.ID, child.Target, child.WildcardID = "check", "checkip.amazonaws.com", parent.ID
-	child.Connectors = []coordinator.ServiceHost{host}
-	child.Routes = []coordinator.ApplicationRoute{{Connector: host, CIDRs: []string{"18.235.169.113/32"}, Metric: 1, Masquerade: true, ExpiresAt: end}}
+	f.value.Network.DomainTransport = &coordinator.DomainTransport{DNSPort: 22054, IPv6: map[string]string{f.value.Node.ID: "fd01::1", host.NodeID: "fd01::2"}}
+	parent.DomainRouters = []coordinator.DomainRouter{{Connector: host, Metric: 1, ExpiresAt: end}}
+	parent.Connectors = []coordinator.ServiceHost{host}
 	query := func(name string) []byte {
 		m := dnsmessage.Message{Questions: []dnsmessage.Question{{Name: dnsmessage.MustNewName(name + "."), Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}}}
 		raw, err := m.Pack()
@@ -129,57 +128,51 @@ func TestWildcardRecipientRequestsConcreteNameAndWaitsForVerifiedRoute(t *testin
 		}
 		return raw
 	}
-	for _, ready := range []bool{false, true} {
-		f.value.Network.Applications = []coordinator.Application{parent}
-		if ready {
-			f.value.Network.Applications = append(f.value.Network.Applications, child)
-		}
-		v, err := NewVerifier(f.profile, f.config)
-		if err != nil {
-			t.Fatal(err)
-		}
-		m, err := v.Verify(t.Context(), f.sign(t, nil, f.now), nil)
-		if err != nil {
-			t.Fatal(ready, err)
-		}
-		snapshot, err := m.Snapshot()
-		if err != nil {
-			t.Fatal(err)
-		}
-		r, err := CompileMapDNS(snapshot, func(exp time.Time) bool { return f.now.Before(exp) })
-		if err != nil {
-			t.Fatal(err)
-		}
-		r.requestDomain = func(_ context.Context, a coordinator.Application, name string) error {
-			if a.ID != "aws" || name != "checkip.amazonaws.com" && name != "bucket.s3.amazonaws.com" {
-				t.Fatal(a, name)
-			}
-			return nil
-		}
-		for _, name := range []string{"amazonaws.com", "fakeamazonaws.com", "checkip.amazonaws.com.example"} {
-			if _, err := r.Exchange(t.Context(), query(name), nil); !errors.Is(err, ErrDNSUnmanaged) {
-				t.Fatal(name, err)
-			}
-		}
-		if _, err := r.Exchange(t.Context(), query("bucket.s3.amazonaws.com"), nil); !errors.Is(err, ErrDNSPending) {
-			t.Fatal(err)
-		}
-		raw, err := r.Exchange(t.Context(), query("CheckIP.amazonaws.com"), nil)
-		if !ready {
-			if !errors.Is(err, ErrDNSPending) || len(raw) != 0 {
-				t.Fatal(err, raw)
-			}
-			continue
-		}
-		var reply dnsmessage.Message
-		if err != nil || reply.Unpack(raw) != nil || len(reply.Answers) != 1 || reply.Answers[0].Body.(*dnsmessage.AResource).A != [4]byte{18, 235, 169, 113} {
-			t.Fatal(err, reply)
-		}
-		r.current = func(time.Time) bool { return false }
-		if _, err := r.Exchange(t.Context(), query(child.Target), nil); !errors.Is(err, ErrDNSPending) {
-			t.Fatal("expired answer must request discovery again", err)
+	f.value.Network.Applications = []coordinator.Application{parent}
+	v, err := NewVerifier(f.profile, f.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := v.Verify(t.Context(), f.sign(t, nil, f.now), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := CompileMapDNS(m.snapshot, func(exp time.Time) bool { return f.now.Before(exp) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"amazonaws.com", "fakeamazonaws.com", "checkip.amazonaws.com.example"} {
+		if _, err := r.Exchange(t.Context(), query(name), nil); !errors.Is(err, ErrDNSUnmanaged) {
+			t.Fatal(name, err)
 		}
 	}
+	if _, err := r.Exchange(t.Context(), query("bucket.s3.amazonaws.com"), nil); !errors.Is(err, ErrDNSUpstream) {
+		t.Fatal(err)
+	}
+	answer, err := r.Exchange(t.Context(), query("CheckIP.amazonaws.com"), testPeerResolver{})
+	var reply dnsmessage.Message
+	if err != nil || reply.Unpack(answer) != nil || len(reply.Answers) != 1 || reply.Answers[0].Header.TTL != 60 || reply.Answers[0].Body.(*dnsmessage.AResource).A != [4]byte{18, 235, 169, 113} {
+		t.Fatal(err, reply)
+	}
+	r.blocks = map[string]coordinator.DNSFilterRule{"checkip.amazonaws.com": {}}
+	r.current = func(time.Time) bool { return true }
+	blocked, err := r.Exchange(t.Context(), query("CheckIP.amazonaws.com"), testPeerResolver{})
+	var refused dnsmessage.Message
+	if err != nil || refused.Unpack(blocked) != nil || refused.RCode != dnsmessage.RCodeRefused || len(refused.Answers) != 0 {
+		t.Fatal("wildcard bypassed public filter", err)
+	}
+}
+
+type testPeerResolver struct{ dnsDialer }
+
+func (testPeerResolver) ResolvePeerDomain(_ context.Context, a coordinator.Application, name string, packet []byte) ([]byte, error) {
+	if name != "checkip.amazonaws.com" || a.ID != "aws" {
+		return nil, ErrDNSQuery
+	}
+	h, q, _ := dnsQuestion(packet)
+	h.Response = true
+	reply := dnsmessage.Message{Header: h, Questions: []dnsmessage.Question{q}, Answers: []dnsmessage.Resource{{Header: dnsmessage.ResourceHeader{Name: q.Name, Type: dnsmessage.TypeA, Class: q.Class, TTL: 60}, Body: &dnsmessage.AResource{A: [4]byte{18, 235, 169, 113}}}}}
+	return reply.Pack()
 }
 
 func TestDomainRecipientVerifiedMapAnswersUntilLeaseEnds(t *testing.T) {
@@ -321,6 +314,92 @@ func TestVerifierAdmitsActiveIPv4RoutesOnlyWithScopedNativeSupport(t *testing.T)
 			}
 		} else if !errors.Is(err, ErrMap) {
 			t.Fatal(tc, err)
+		}
+	}
+}
+
+func TestDomainFailoverWithoutSecondLookup(t *testing.T) {
+	f := newMapFixture(t)
+	a := coordinator.ServiceHost{NodeID: f.value.Peers[0].ID, PublicKey: f.value.Peers[0].PublicKey}
+	b := coordinator.ServiceHost{NodeID: "other", PublicKey: "GxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxs="}
+	end := f.now.Add(time.Minute)
+	f.value.Peers[0].EndpointExpiresAt = &end
+	second := f.value.Peers[0]
+	second.ID, second.PublicKey = b.NodeID, b.PublicKey
+	f.value.Peers = append(f.value.Peers, second)
+	app := coordinator.Application{ID: "aws", PolicyHash: strings.Repeat("ab", 32), TargetType: "domain", Target: "*.amazonaws.com", DNSEnabled: true, Connectors: []coordinator.ServiceHost{a, b}, DomainRouters: []coordinator.DomainRouter{{Connector: a, Metric: 1, ExpiresAt: end, ApprovedCIDRs: []string{"10.20.0.0/16"}}, {Connector: b, Metric: 1, ExpiresAt: end}}, AllowedPorts: []coordinator.ServicePort{{Protocol: "tcp", Port: 443}}}
+	f.value.Network.Applications = []coordinator.Application{app}
+	f.value.MapSignature = &coordinator.MapSignature{IssuedAt: f.now}
+	m := Map{snapshot: f.value}
+	m, _, err := m.WithNamedDomainAnswer(app.ID, app.PolicyHash, a, "s3.amazonaws.com", []netip.Addr{netip.MustParseAddr("8.8.8.8"), netip.MustParseAddr("10.20.0.1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := m.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, up := range []bool{false, true} {
+		paths, err := SelectPreferredResourcePaths(snap, f.now, func(h coordinator.ServiceHost) bool { return up || h == b }, func(string) coordinator.ServiceHost { return b })
+		if err != nil || len(paths) == 0 {
+			t.Fatal("missing route after switch", err)
+		}
+		found := false
+		for _, p := range paths {
+			if p.Prefix.String() == "8.8.8.8/32" {
+				found = p.Route.Connector == b
+			} else if p.Route.Connector != a {
+				t.Fatal("private route moved without approval")
+			}
+		}
+		if !found {
+			t.Fatal("cached IP did not move")
+		}
+	}
+
+	other := app
+	other.ID = "other"
+	other.Target = "other.example"
+	other.Connectors = []coordinator.ServiceHost{b}
+	other.DomainRouters = other.DomainRouters[1:]
+	other.Routes = []coordinator.ApplicationRoute{{Connector: b, Metric: 1, ExpiresAt: end, CIDRs: []string{"8.8.8.8/32", "9.9.9.9/32"}}}
+	snap.Network.Applications = append(snap.Network.Applications, other)
+	for _, expected := range []coordinator.ServiceHost{a, b} {
+		paths, err := SelectPreferredResourcePaths(snap, f.now, nil, func(string) coordinator.ServiceHost { return a })
+		if err != nil {
+			t.Fatal(err)
+		}
+		count := 0
+		for _, path := range paths {
+			if path.Prefix.String() == "8.8.8.8/32" {
+				count++
+				if path.Route.Connector != expected {
+					t.Fatal("owner", path)
+				}
+			}
+		}
+		if count != 1 {
+			t.Fatal("duplicate or lost", paths)
+		}
+		snap.Network.Applications = snap.Network.Applications[1:]
+	}
+}
+func TestDomainVirtualPoolWrap(t *testing.T) {
+	for _, tc := range []struct{ ip, last, first, pool string }{
+		{"8.8.8.8", "240.255.255.254", "240.0.0.1", "240.0.0.0/8"},
+		{"2606:4700:4700::1111", "100::ffff:ffff:ffff:fffe", "100::1", "100::/64"},
+	} {
+		ip := netip.MustParseAddr(tc.ip)
+		last := netip.MustParseAddr(tc.last)
+		m := Map{}
+		m.last4, m.last6 = last, last
+		foreign := []netip.Prefix{netip.PrefixFrom(ip, ip.BitLen())}
+		next, err := m.WithLocalConflicts([]netip.Addr{ip}, foreign)
+		if err != nil || next.NativeAddress(ip).String() != tc.first {
+			t.Fatal(next.NativeAddress(ip), err)
+		}
+		if _, err = m.WithLocalConflicts([]netip.Addr{ip}, append(foreign, netip.MustParsePrefix(tc.pool))); err == nil {
+			t.Fatal("occupied pool")
 		}
 	}
 }

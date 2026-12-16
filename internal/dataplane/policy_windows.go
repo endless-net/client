@@ -56,6 +56,7 @@ type FilterPlan struct {
 	maxProtected  int
 	resourceCount int
 	domainGuards  map[netip.Prefix]bool
+	peerGuards    map[netip.Prefix]bool
 	exitGroups    map[string]bool
 	scopes        map[ipGuardScope]bool
 	rules         []*wf.Rule
@@ -85,7 +86,7 @@ func PrepareFilterPlan(ctx context.Context, m connectivity.Map, sessionID string
 	if ctx.Err() != nil {
 		return FilterPlan{}, ctx.Err()
 	}
-	snapshot, err := m.Snapshot()
+	snapshot, err := m.NativeSnapshot()
 	if err != nil {
 		return FilterPlan{}, ErrConfiguration
 	}
@@ -248,8 +249,17 @@ func restrictedFilterPlan(m coordinator.NetworkMapSnapshot, sessionID string, lu
 			}
 		}
 	}
-	if len(plan.scopes)+len(rules) > maxProtected {
+	plan.peerGuards = peerHostGuards(m)
+	plan.maxProtected += len(plan.peerGuards)
+	if len(plan.scopes)+len(rules) > plan.maxProtected {
 		return FilterPlan{}, ErrPolicyLimit
+	}
+	for p := range plan.peerGuards {
+		if p.Addr().Is6() {
+			add(wf.LayerALEAuthConnectV6, wf.ActionBlock)
+			add(wf.LayerALEAuthRecvAcceptV6, wf.ActionBlock)
+			break
+		}
 	}
 	for target, rule := range rules {
 		prefixes := []netip.Prefix{target}
@@ -279,9 +289,11 @@ func restrictedFilterPlan(m coordinator.NetworkMapSnapshot, sessionID string, lu
 		for _, prefix := range prefixes {
 			destinations.AddPrefix(prefix)
 		}
-		for other := range rules {
-			if other.Bits() > target.Bits() && target.Contains(other.Addr()) {
-				destinations.RemovePrefix(other)
+		if target.Bits() < 32 {
+			for other := range rules {
+				if other.Bits() > target.Bits() && target.Contains(other.Addr()) {
+					destinations.RemovePrefix(other)
+				}
 			}
 		}
 		set, err := destinations.IPSet()
@@ -294,12 +306,19 @@ func restrictedFilterPlan(m coordinator.NetworkMapSnapshot, sessionID string, lu
 		}
 		// The fixed public IPv4 partition represents one exit grant. Charge
 		// additional fragmentation due to independently assigned subnets.
-		count += max(1, len(permitted)-len(prefixes)+1) * len(rule.ports)
+		if !plan.domainGuards[target] {
+			count += max(1, len(permitted)-len(prefixes)+1) * len(rule.ports)
+		}
 		if count > maxGrants {
 			return FilterPlan{}, ErrPolicyLimit
 		}
 		for _, prefix := range permitted {
-			plan.addRule(&wf.Rule{Layer: wf.LayerOutboundIPPacketV4, Action: wf.ActionPermit, Weight: 4, Conditions: []*wf.Match{equal(wf.FieldIPRemoteAddress, prefix), equal(wf.FieldIPLocalAddress, local), equal(wf.FieldIPLocalInterface, luid), equal(wf.FieldInterfaceIndex, index)}})
+			local := tunnelFor(local, connectivity.DomainIPv6(m, m.Node.ID), prefix.Addr())
+			packet, ale := wf.LayerOutboundIPPacketV4, wf.LayerALEAuthConnectV4
+			if prefix.Addr().Is6() {
+				packet, ale = wf.LayerOutboundIPPacketV6, wf.LayerALEAuthConnectV6
+			}
+			plan.addRule(&wf.Rule{Layer: packet, Action: wf.ActionPermit, Weight: 4, Conditions: []*wf.Match{equal(wf.FieldIPRemoteAddress, prefix), equal(wf.FieldIPLocalAddress, local), equal(wf.FieldIPLocalInterface, luid), equal(wf.FieldInterfaceIndex, index)}})
 			plan.grantEnds[plan.rules[len(plan.rules)-1].ID] = rule.end
 			for port := range rule.ports {
 				conditions := []*wf.Match{equal(wf.FieldIPLocalAddress, local), equal(wf.FieldIPRemoteAddress, prefix)}
@@ -313,7 +332,7 @@ func restrictedFilterPlan(m coordinator.NetworkMapSnapshot, sessionID string, lu
 				if offline {
 					conditions = append(conditions, &wf.Match{Field: wf.FieldFlags, Op: wf.MatchTypeFlagsAllSet, Value: wf.ConditionFlagIsReauthorize})
 				}
-				add(wf.LayerALEAuthConnectV4, wf.ActionPermit, conditions...)
+				add(ale, wf.ActionPermit, conditions...)
 				plan.grantEnds[plan.rules[len(plan.rules)-1].ID] = rule.end
 			}
 		}
@@ -379,7 +398,11 @@ func (p *FilterPlan) blockResource(prefix netip.Prefix) {
 const exitBlockName = "EndlessNet internet exit "
 
 func resourceBlock(prefix netip.Prefix) *wf.Rule {
-	return &wf.Rule{Layer: wf.LayerOutboundIPPacketV4, Action: wf.ActionBlock, HardAction: true, Persistent: true, Weight: 3, Conditions: []*wf.Match{{Field: wf.FieldIPRemoteAddress, Op: wf.MatchTypeEqual, Value: prefix}}}
+	layer := wf.LayerOutboundIPPacketV4
+	if prefix.Addr().Is6() {
+		layer = wf.LayerOutboundIPPacketV6
+	}
+	return &wf.Rule{Layer: layer, Action: wf.ActionBlock, HardAction: true, Persistent: true, Weight: 3, Conditions: []*wf.Match{{Field: wf.FieldIPRemoteAddress, Op: wf.MatchTypeEqual, Value: prefix}}}
 }
 
 func (p *FilterPlan) blockExit(prefix netip.Prefix, overlay string) {
@@ -585,9 +608,15 @@ func (p *FilterPlan) retainDomainGuards(previous FilterPlan) error {
 	}
 	covered := make(map[netip.Prefix]bool)
 	for _, rule := range p.rules {
-		if prefix, ok := resourceGuardPrefix(rule); ok && rule.Layer == wf.LayerOutboundIPPacketV4 {
+		if prefix, ok := resourceGuardPrefix(rule); ok && (rule.Layer == wf.LayerOutboundIPPacketV4 || rule.Layer == wf.LayerOutboundIPPacketV6) {
 			covered[prefix] = true
 		}
+	}
+	if len(previous.peerGuards) > 0 {
+		combined := maps.Clone(previous.peerGuards)
+		maps.Copy(combined, p.peerGuards)
+		p.maxProtected += len(combined) - len(p.peerGuards)
+		p.peerGuards = combined
 	}
 	merged := maps.Clone(previous.domainGuards)
 	maps.Copy(merged, p.domainGuards)
@@ -642,7 +671,7 @@ func (p FilterPlan) RetainIPGuards(j state.ResourceJournal) (FilterPlan, error) 
 			return FilterPlan{}, ErrConfiguration
 		}
 		prefix, err := netip.ParsePrefix(r.Destination)
-		if err != nil || prefix.Bits() <= 0 || !hostIPv4(prefix.Addr()) || prefix.Masked().String() != r.Destination {
+		if err != nil || prefix.Bits() <= 0 || (!hostIPv4(prefix.Addr()) && (!r.Resource || !domainHost6(prefix))) || prefix.Masked().String() != r.Destination {
 			return FilterPlan{}, ErrConfiguration
 		}
 		if r.Resource {

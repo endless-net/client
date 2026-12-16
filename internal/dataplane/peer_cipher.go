@@ -235,7 +235,7 @@ func cipherConfiguration(local coordinator.Node, peer coordinator.Peer, private 
 	localIP := netip.MustParseAddr(local.AssignedIP)
 	peerIP := netip.MustParsePrefix(peer.AllowedIPs[0]).Addr()
 	for _, prefix := range resources {
-		if !prefix.Addr().Is4() || prefix.Bits() == 0 || prefix != prefix.Masked() ||
+		if (!prefix.Addr().Is4() && (!prefix.IsSingleIP() || prefix.Addr().Is4In6())) || prefix.Bits() == 0 || prefix != prefix.Masked() ||
 			prefix.Contains(localIP) || prefix.Contains(peerIP) {
 			return nil, ErrConfiguration
 		}
@@ -410,6 +410,46 @@ func (c *peerCipher) BoundPort() (uint16, error) {
 		return 0, ErrClosed
 	}
 	return uint16(port), nil
+}
+
+// replaceResources preserves the peer, socket, keys and probe address.
+// Only verified policy supplies prefixes. Never reapply device parameters here.
+func (c *peerCipher) replaceResources(local coordinator.Node, prefixes []netip.Prefix) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return ErrClosed
+	}
+	public, err := base64.StdEncoding.Strict().DecodeString(c.peer.PublicKey)
+	if err != nil || len(public) != 32 || len(c.peer.AllowedIPs) != 1 {
+		return ErrConfiguration
+	}
+	host, err := netip.ParsePrefix(c.peer.AllowedIPs[0])
+	localIP, localErr := netip.ParseAddr(local.AssignedIP)
+	if err != nil || localErr != nil {
+		return ErrConfiguration
+	}
+	var buf bytes.Buffer
+	fmt.Fprintf(&buf, "public_key=%x\nreplace_allowed_ips=true\nallowed_ip=%s\n", public, host)
+	for _, p := range prefixes {
+		if (!p.Addr().Is4() && (!p.IsSingleIP() || p.Addr().Is4In6())) || p.Bits() == 0 || p != p.Masked() || p.Contains(localIP) || p.Contains(host.Addr()) {
+			return ErrConfiguration
+		}
+		fmt.Fprintf(&buf, "allowed_ip=%s\n", p)
+	}
+	if plan := c.peer.Transport; plan != nil && plan.PeerProbeIPv4 != "" {
+		a := candidateAssignment{local: local, peer: c.peer, plan: *plan}
+		_, probe, err := a.controlAddresses()
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(&buf, "allowed_ip=%s/32\n", probe)
+	}
+	buf.WriteByte('\n')
+	if c.device.IpcSetOperation(&buf) != nil {
+		return ErrEngine
+	}
+	return nil
 }
 
 func (c *peerCipher) SetEndpoint(ctx context.Context, endpoint string) error {

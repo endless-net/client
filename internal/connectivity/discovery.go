@@ -19,36 +19,6 @@ import (
 
 type lookupDomain func(context.Context, string, string) ([]netip.Addr, error)
 
-type domainRequest func(context.Context, coordinator.Application, string) error
-
-// WithDomainDiscovery attaches the authenticated control path, never a DNS
-// result. Only a subsequent verified map can supply a routable answer.
-func (m Map) WithDomainDiscovery(t *Transport, v *Verifier, interval time.Duration) Map {
-	if t == nil || v == nil || interval <= 0 {
-		return m
-	}
-	m.requestDomain = func(ctx context.Context, app coordinator.Application, name string) error {
-		select {
-		case t.activeCalls <- struct{}{}:
-			defer func() { <-t.activeCalls }()
-		default:
-			return ErrUnavailable
-		}
-		call, cancel := context.WithTimeout(ctx, t.config.CallTimeout)
-		defer cancel()
-		session, err := t.deviceSession(call, v)
-		if err != nil {
-			return err
-		}
-		ttl := 2 * interval / time.Second
-		if ttl < 1 || ttl > 1<<32-1 {
-			return ErrConfig
-		}
-		return t.reportDomain(call, v, session, &wire.ReportApplicationDiscoveryRequest{NodeId: v.node, ApplicationId: app.ID, PolicyHash: app.PolicyHash, DomainName: name, RequestResolution: true, TtlSeconds: uint32(ttl)})
-	}
-	return m
-}
-
 // Discovery runs independently of map application. In particular the map
 // revision produced by a report must not immediately cause another report.
 func (t *Transport) RunDomainDiscovery(ctx context.Context, v *Verifier, maps <-chan Map, interval time.Duration) {
@@ -94,12 +64,10 @@ func (t *Transport) runDomainDiscovery(ctx context.Context, v *Verifier, maps <-
 			if ctx.Err() != nil {
 				return
 			}
-			if app.TargetType != "domain" || strings.HasPrefix(app.Target, "*.") || !slices.Contains(app.Connectors, local) {
+			if app.TargetType != "domain" || app.DNSEnabled || strings.HasPrefix(app.Target, "*.") || !slices.Contains(app.Connectors, local) {
 				continue
 			}
-			if previous != nil && (app.WildcardID == "" || slices.ContainsFunc(previous, func(old coordinator.Application) bool {
-				return old.ID == app.ID && slices.Contains(old.Connectors, local)
-			})) {
+			if previous != nil {
 				continue
 			}
 			call, cancel := context.WithTimeout(ctx, t.config.CallTimeout)
@@ -164,9 +132,7 @@ func (t *Transport) discoverDomain(ctx context.Context, v *Verifier, m Map, app 
 		ip = ip.Unmap()
 		if ip.Is4() && ip.IsGlobalUnicast() && !overlay.Contains(ip) && !slices.Contains(addresses, ip.String()) {
 			addresses = append(addresses, ip.String())
-			if len(addresses) > 64 {
-				return ErrMap
-			}
+
 		}
 	}
 	slices.Sort(addresses)
@@ -182,9 +148,6 @@ func (t *Transport) discoverDomain(ctx context.Context, v *Verifier, m Map, app 
 		return ErrMap
 	}
 	message := &wire.ReportApplicationDiscoveryRequest{NodeId: v.node, ApplicationId: app.ID, PolicyHash: app.PolicyHash, Addresses: addresses, TtlSeconds: uint32(ttl)}
-	if app.WildcardID != "" {
-		message.ApplicationId, message.DomainName = app.WildcardID, name
-	}
 	operation = "discovery.report"
 	return t.reportDomain(ctx, v, session, message)
 }

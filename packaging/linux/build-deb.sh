@@ -35,7 +35,7 @@ Package: endlessnet-client
 Version: ${tag#v}
 Architecture: amd64
 Maintainer: EndlessNet <support@endlessnet.ru>
-Depends: systemd, libpam-systemd, init-system-helpers, iproute2, nftables, ca-certificates
+Depends: systemd, libpam-systemd, init-system-helpers, iproute2, nftables, iptables, ca-certificates
 Provides: endlessnet-client-linux-runtime
 Section: net
 Priority: optional

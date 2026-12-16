@@ -46,7 +46,7 @@ func visitRouterGrants(snapshot coordinator.NetworkMapSnapshot, app coordinator.
 			}
 			for _, port := range app.AllowedPorts {
 				for _, prefix := range prefixes {
-					if err := visit(prefix, source.NodeID, address.Addr(), coordinator.ACLPort{Protocol: port.Protocol, Port: int(port.Port)}, route.Masquerade, until); err != nil {
+					if err := visit(prefix, source.NodeID, tunnelFor(address.Addr(), connectivity.DomainIPv6(snapshot, source.NodeID), prefix.Addr()), coordinator.ACLPort{Protocol: port.Protocol, Port: int(port.Port)}, route.Masquerade, until); err != nil {
 						return err
 					}
 				}
@@ -98,11 +98,14 @@ func (r resourcePacketRule) internetRule(resource netip.Addr) resourcePacketRule
 }
 
 func (rules routerPacketRules) lookup(resource, source netip.Addr) resourcePacketRule {
-	if len(rules) > 0 && resource.Is4() {
-		for bits := 32; bits > 0; bits-- {
+	if len(rules) > 0 && resource.IsValid() {
+		for bits := resource.BitLen(); bits > 0; bits-- {
 			if sources, ok := rules[netip.PrefixFrom(resource, bits).Masked()]; ok {
 				return sources[source]
 			}
+		}
+		if resource.Is6() {
+			return resourcePacketRule{}
 		}
 		rule := rules[netip.PrefixFrom(netip.IPv4Unspecified(), 0)][source]
 		return rule.internetRule(resource)
@@ -123,6 +126,7 @@ func routerPacketPolicy(m coordinator.NetworkMapSnapshot) (routerPacketRules, ma
 	for _, p := range m.Peers {
 		peers[p.ID] = p
 	}
+	decisions := new(fragmentDecisions)
 	rules, subjects := make(routerPacketRules), make(map[string]bool)
 	for _, app := range m.Network.Applications {
 		if connectivity.LocalDomainDiscovery(app, local) {
@@ -152,6 +156,9 @@ func routerPacketPolicy(m coordinator.NetworkMapSnapshot) (routerPacketRules, ma
 			if prefix.Bits() == 0 {
 				r.exitOverlay = overlay
 			}
+			if len(app.DomainRouters) > 0 {
+				r.fragments = decisions
+			}
 			r.ports[port] = true
 			rules[prefix][source] = r
 			subjects[id] = true
@@ -177,9 +184,11 @@ func peerPacketDeadline(a candidateAssignment, rules resourcePacketRules, transi
 	if err != nil {
 		return time.Time{}, err
 	}
-	if err := applicationForPair(raw, src, dst); err != nil {
-		return time.Time{}, err
+	pair := src == local && dst == peer || src == peer && dst == local
+	if !validApplication(raw, src, dst, !pair) {
+		return time.Time{}, ErrNoAuthority
 	}
+	local, peer = tunnelFor(local, a.mapValue.DomainIP(a.local.ID), src), tunnelFor(peer, a.mapValue.DomainIP(a.peer.ID), src)
 	near, remote := src, dst
 	if !outbound {
 		near, remote = dst, src
@@ -191,7 +200,7 @@ func peerPacketDeadline(a candidateAssignment, rules resourcePacketRules, transi
 		}
 		return r.end, nil
 	}
-	if remote == peer && pairGranted(a.peer) {
+	if remote.Is4() && remote == peer && (pairGranted(a.peer) || peerDNSPacket(raw, a.mapValue.DNSPort())) {
 		return time.Time{}, nil
 	}
 	rule := rules.lookup(remote)
@@ -199,4 +208,27 @@ func peerPacketDeadline(a candidateAssignment, rules resourcePacketRules, transi
 		return time.Time{}, ErrNoAuthority
 	}
 	return rule.end, nil
+}
+
+// A peer receives its own tunnel /128 only on the gateway, while at least
+// one IPv6 grant accepts this exact authenticated source.
+func (rules routerPacketRules) source6(id string) (netip.Prefix, bool) {
+	for dst, sources := range rules {
+		if !dst.Addr().Is6() {
+			continue
+		}
+		for src, rule := range sources {
+			if rule.peer == id {
+				return netip.PrefixFrom(src, 128), true
+			}
+		}
+	}
+	return netip.Prefix{}, false
+}
+func (rules resourcePacketRules) cipherPrefixes(id string, transit routerPacketRules) []netip.Prefix {
+	result := rules.forPeer(id)
+	if p, ok := transit.source6(id); ok {
+		result = append(result, p)
+	}
+	return result
 }

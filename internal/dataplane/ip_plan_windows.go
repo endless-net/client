@@ -26,6 +26,7 @@ var ErrIPLimit = errors.New("IP configuration inventory limit exceeded")
 type IPPlan struct {
 	adapter     windows.GUID
 	luid        winipcfg.LUID
+	address6    netip.Addr
 	address     winipcfg.MibUnicastIPAddressRow
 	routes      []winipcfg.MibIPforwardRow2
 	resources   map[netip.Prefix]bool
@@ -59,7 +60,7 @@ func PrepareIPCleanup(adapterID string, luid uint64, localPrefix string) (IPPlan
 }
 
 func PrepareIPPlan(m connectivity.Map, adapterID string, luid uint64, metric uint32, maxPeers int) (IPPlan, error) {
-	snapshot, err := m.Snapshot()
+	snapshot, err := m.NativeSnapshot()
 	if err != nil || m.Denied() {
 		return IPPlan{}, ErrConfiguration
 	}
@@ -81,7 +82,7 @@ func ipPlan(m coordinator.NetworkMapSnapshot, adapterID string, luid uint64, met
 	if err != nil || !hostIPv4(local) {
 		return IPPlan{}, ErrConfiguration
 	}
-	p := IPPlan{adapter: key, luid: winipcfg.LUID(luid)}
+	p := IPPlan{address6: connectivity.DomainIPv6(m, m.Node.ID), adapter: key, luid: winipcfg.LUID(luid)}
 	p.address.Init()
 	p.address.InterfaceLUID = p.luid
 	p.address.PrefixOrigin, p.address.SuffixOrigin = winipcfg.PrefixOriginManual, winipcfg.SuffixOriginManual
@@ -149,7 +150,7 @@ func ipPlan(m coordinator.NetworkMapSnapshot, adapterID string, luid uint64, met
 		destinations[path.Prefix] = true
 	}
 	for prefix := range destinations {
-		if !hostIPv4(prefix.Addr()) || prefix.Contains(local) {
+		if (!hostIPv4(prefix.Addr()) && !domainHost6(prefix)) || prefix.Contains(local) {
 			return IPPlan{}, ErrIPConflict
 		}
 		for _, endpoint := range endpoints {
@@ -166,7 +167,7 @@ func ipPlan(m coordinator.NetworkMapSnapshot, adapterID string, luid uint64, met
 		row.SitePrefixLength = uint8(prefix.Bits())
 		row.Loopback, row.AutoconfigureAddress, row.Publish = false, false, false
 		row.ValidLifetime, row.PreferredLifetime = ^uint32(0), ^uint32(0)
-		if row.DestinationPrefix.SetPrefix(prefix) != nil || row.NextHop.SetAddr(netip.IPv4Unspecified()) != nil {
+		if row.DestinationPrefix.SetPrefix(prefix) != nil || row.NextHop.SetAddr(routeHop(prefix)) != nil {
 			return IPPlan{}, ErrConfiguration
 		}
 		p.routes = append(p.routes, row)

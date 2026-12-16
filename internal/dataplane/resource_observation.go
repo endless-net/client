@@ -1,7 +1,6 @@
 package dataplane
 
 import (
-	"slices"
 	"time"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
@@ -9,9 +8,11 @@ import (
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 )
 
+const resourceEvidenceLifetime = 30 * time.Second
+
 type resourcePathState struct {
 	lastResourceSwitch connectivity.ClockSample
-	switchedProofs     []resourceObservation
+	switchedProofs     map[coordinator.ServiceHost]resourceObservation
 	resourceEvidence   map[coordinator.ServiceHost]resourceObservation
 }
 
@@ -49,7 +50,7 @@ func resourceObservations(m coordinator.NetworkMapSnapshot, statuses []*clientv0
 }
 
 func (o resourceObservation) current(now connectivity.ClockSample) bool {
-	const lifetime = 30 * time.Second
+	const lifetime = resourceEvidenceLifetime
 	received := o.received
 	if received.Epoch == "" || now.Epoch != received.Epoch || now.Uptime < received.Uptime || now.UpperUptime < now.Uptime || now.Wall.Before(received.Wall) {
 		return false
@@ -58,7 +59,7 @@ func (o resourceObservation) current(now connectivity.ClockSample) bool {
 	return age >= 0 && age < lifetime && now.Wall.Sub(o.checked) < lifetime && now.UpperUptime-received.Uptime < lifetime-age
 }
 
-func observedResourcePaths(m coordinator.NetworkMapSnapshot, evidence map[coordinator.ServiceHost]resourceObservation, now connectivity.ClockSample) ([]connectivity.ResourcePath, error) {
+func observedResourcePaths(m coordinator.NetworkMapSnapshot, evidence map[coordinator.ServiceHost]resourceObservation, now connectivity.ClockSample, switches ...*packetSwitch) ([]connectivity.ResourcePath, error) {
 	live := make(map[coordinator.ServiceHost]bool, len(evidence))
 	for _, peer := range m.Peers {
 		host := coordinator.ServiceHost{NodeID: peer.ID, PublicKey: peer.PublicKey}
@@ -71,17 +72,23 @@ func observedResourcePaths(m coordinator.NetworkMapSnapshot, evidence map[coordi
 			live[host] = true
 		}
 	}
-	return eligibleResourcePaths(m, func(h coordinator.ServiceHost) bool { return live[h] })
+	var prefer func(string) coordinator.ServiceHost
+	if len(switches) > 0 && switches[0] != nil {
+		prefer = switches[0].preference.choice
+	}
+	return preferredResourcePaths(m, func(h coordinator.ServiceHost) bool { return live[h] }, prefer)
 }
 
 func (s *resourcePathState) reconcile(m coordinator.NetworkMapSnapshot, sample connectivity.ClockSample, interval time.Duration, statuses []*clientv0.PeerTransportStatus, packets *packetSwitch, current connectivity.Map, apply func([]connectivity.ResourcePath) error) error {
-	if last := s.lastResourceSwitch; last.Epoch == sample.Epoch && sample.Uptime >= last.Uptime && sample.Uptime-last.Uptime < 3*interval && !slices.ContainsFunc(s.switchedProofs, func(p resourceObservation) bool { return !p.current(sample) }) {
-		return nil
-	}
 	if statuses != nil {
 		s.resourceEvidence = resourceObservations(m, statuses, sample, s.resourceEvidence)
 	}
-	paths, err := observedResourcePaths(m, s.resourceEvidence, sample)
+	// Domain paths already apply per-assignment hysteresis. An unrelated
+	// switch must never delay an eligible DNS route or a better metric.
+	if m.Network.DomainTransport == nil && s.holdSelection(sample, interval) {
+		return nil
+	}
+	paths, err := observedResourcePaths(m, s.resourceEvidence, sample, packets)
 	if err != nil {
 		return err
 	}
@@ -96,12 +103,57 @@ func (s *resourcePathState) reconcile(m coordinator.NetworkMapSnapshot, sample c
 		if err := apply(paths); err != nil {
 			return err
 		}
-		// Updating AllowedIPs resets peer queues. Give the new session time to confirm.
+		// Debounce path selection while the observed reachability proof remains valid.
 		s.lastResourceSwitch = sample
-		s.switchedProofs = s.switchedProofs[:0]
+		s.switchedProofs = make(map[coordinator.ServiceHost]resourceObservation)
 		for _, path := range paths {
-			s.switchedProofs = append(s.switchedProofs, s.resourceEvidence[path.Route.Connector])
+			s.switchedProofs[path.Route.Connector] = s.resourceEvidence[path.Route.Connector]
 		}
 		return nil
 	})
+}
+
+// A matching DNS reply arrived over the authenticated peer path. Bind that
+// observation to this endpoint generation, just like transport status.
+func (s *resourcePathState) noteDNSPath(m connectivity.Map, h coordinator.ServiceHost, sample connectivity.ClockSample) error {
+	snap, err := m.Snapshot()
+	if err != nil {
+		return err
+	}
+	if _, err := mapResourcePaths(snap); err != nil {
+		return err
+	}
+	if h.NodeID == snap.Node.ID {
+		return nil
+	}
+	for _, peer := range snap.Peers {
+		if peer.ID != h.NodeID || peer.PublicKey != h.PublicKey {
+			continue
+		}
+		proof := resourceObservation{endpoint: peer.Endpoint, generation: peer.EndpointGeneration, checked: sample.Wall, received: sample}
+		if peer.Transport != nil {
+			proof.intent = peer.Transport.PeerAdvertisement.IntentGeneration
+		}
+		if s.resourceEvidence == nil {
+			s.resourceEvidence = make(map[coordinator.ServiceHost]resourceObservation)
+		}
+		s.resourceEvidence[h] = proof
+		return nil
+	}
+	return ErrNoAuthority
+}
+
+// Never debounce loss of the selected path or a change of endpoint identity.
+func (s *resourcePathState) holdSelection(sample connectivity.ClockSample, interval time.Duration) bool {
+	last := s.lastResourceSwitch
+	if last.Epoch != sample.Epoch || sample.Uptime < last.Uptime || sample.Uptime-last.Uptime >= 3*interval || len(s.switchedProofs) == 0 {
+		return false
+	}
+	for h, old := range s.switchedProofs {
+		current, ok := s.resourceEvidence[h]
+		if !ok || !old.current(sample) || !current.current(sample) || old.endpoint != current.endpoint || old.generation != current.generation || old.intent != current.intent {
+			return false
+		}
+	}
+	return true
 }

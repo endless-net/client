@@ -194,6 +194,9 @@ func (g *transportSupervisor) publishTransportStatus(now connectivity.ClockSampl
 		v.SelectedCandidate = measured[peer.ID]
 		result = append(result, v)
 	}
+	if g.packets != nil {
+		g.packets.preference.observe(g.snapshot, result, now.Wall)
+	}
 	sort.Slice(result, func(i, j int) bool { return result[i].PeerId < result[j].PeerId })
 	g.mu.Lock()
 	var current *RelayTransport

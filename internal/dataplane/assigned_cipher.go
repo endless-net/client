@@ -3,6 +3,7 @@ package dataplane
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 
 	"github.com/endless-net/client/api/transport"
@@ -220,7 +221,7 @@ func (c *assignedCipher) receivePlaintext(raw []byte) error {
 		return err
 	}
 	end, err := peerPacketDeadline(a, a.resources, a.transit, raw, false)
-	if err != nil || !a.resourceCurrent(end) {
+	if err != nil || !a.resourceCurrent(end, a.resourceIP(raw, false)) {
 		return ErrNoAuthority
 	}
 	return c.sink(raw)
@@ -270,8 +271,18 @@ func (c *assignedCipher) updatePair(ctx context.Context, m connectivity.Map, ind
 	} else {
 		assignment.selectPair(*index)
 	}
-	previousEndpoint := c.bind.assignment.peerEndpoint
+	previous := c.bind.assignment
+	previousEndpoint := previous.peerEndpoint
 	c.bind.mu.Unlock()
+	if !slices.Equal(previous.prefixes, assignment.prefixes) {
+		engine, ok := c.cipher.(*peerCipher)
+		if !ok || !previous.sameChannel(assignment) {
+			return ErrConfiguration
+		}
+		if err := engine.replaceResources(assignment.local, assignment.prefixes); err != nil {
+			return err
+		}
+	}
 	if err := c.bind.update(assignment); err != nil {
 		return err
 	}

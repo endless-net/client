@@ -29,8 +29,8 @@ func validDiscoveryHash(value string) bool {
 	return err == nil && len(hash) == sha256.Size && hex.EncodeToString(hash) == value
 }
 
-// RouteDestinations validates each advertised host for a domain. A router
-// can carry only the subset that Coordinator signed for its own key.
+// RouteDestinations validates both signed discovery records and local peer DNS
+// routes. Only the former describe a single bounded discovery report.
 func RouteDestinations(app coordinator.Application, route coordinator.ApplicationRoute, overlay netip.Prefix) ([]netip.Prefix, error) {
 	if app.TargetType != "domain" {
 		p, err := AssignmentDestination(app, overlay)
@@ -39,15 +39,17 @@ func RouteDestinations(app coordinator.Application, route coordinator.Applicatio
 		}
 		return []netip.Prefix{p}, nil
 	}
-	if _, ok := dnsDomain(app.Target); !ok || !validDiscoveryHash(app.PolicyHash) || !overlay.Addr().Is4() || len(route.CIDRs) == 0 || len(route.CIDRs) > 64 {
+	if _, ok := coordinator.ResourceDomain(app.Target); !ok || !validDiscoveryHash(app.PolicyHash) || !overlay.Addr().Is4() || len(route.CIDRs) == 0 {
 		return nil, ErrMap
 	}
 	result := make([]netip.Prefix, 0, len(route.CIDRs))
+	seen := make(map[netip.Prefix]bool, len(route.CIDRs))
 	for _, raw := range route.CIDRs {
 		p, err := netip.ParsePrefix(raw)
-		if err != nil || !p.Addr().Is4() || !p.Addr().IsGlobalUnicast() || p.Bits() != 32 || p.String() != raw || overlay.Contains(p.Addr()) || slices.Contains(result, p) {
+		if err != nil || (!p.Addr().Is4() && (len(app.DomainRouters) == 0 || p.Addr().Is4In6())) || !p.Addr().IsGlobalUnicast() || !p.IsSingleIP() || p.String() != raw || overlay.Contains(p.Addr()) || seen[p] {
 			return nil, ErrMap
 		}
+		seen[p] = true
 		result = append(result, p)
 	}
 	return result, nil
@@ -77,6 +79,9 @@ func unavailableResourcePrefixes(snapshot coordinator.NetworkMapSnapshot, limit 
 	var prefixes []netip.Prefix
 	seen := make(map[netip.Prefix]bool)
 	for _, app := range network.Applications {
+		if len(app.DomainRouters) > 0 && app.TargetType == "domain" && app.DNSEnabled && len(app.Routes) == 0 {
+			continue
+		}
 		if !identifier(app.ID) || len(app.Routes)+len(app.Sources) != 0 {
 			return nil, ErrMap
 		}
@@ -194,6 +199,10 @@ func AssignedPrefixes(app coordinator.Application, overlay netip.Prefix) ([]neti
 // SelectResourcePaths selects the lowest metric, then the lowest node ID on
 // ties. A resource with no reachable, unexpired path has no selected entry.
 func SelectResourcePaths(snapshot coordinator.NetworkMapSnapshot, at time.Time, reachable func(coordinator.ServiceHost) bool) ([]ResourcePath, error) {
+	return SelectPreferredResourcePaths(snapshot, at, reachable, nil)
+}
+
+func SelectPreferredResourcePaths(snapshot coordinator.NetworkMapSnapshot, at time.Time, reachable func(coordinator.ServiceHost) bool, preferred func(string) coordinator.ServiceHost) ([]ResourcePath, error) {
 	if !slices.ContainsFunc(snapshot.Network.Applications, func(app coordinator.Application) bool { return len(app.Routes) > 0 }) {
 		return nil, nil
 	}
@@ -238,6 +247,10 @@ func SelectResourcePaths(snapshot coordinator.NetworkMapSnapshot, at time.Time, 
 			}
 			hosts[h.NodeID] = h
 		}
+		var favored coordinator.ServiceHost
+		if preferred != nil {
+			favored = preferred(app.ID)
+		}
 		best := map[netip.Prefix]*coordinator.ApplicationRoute{}
 		seen := map[string]bool{}
 		for i := range app.Routes {
@@ -260,13 +273,13 @@ func SelectResourcePaths(snapshot coordinator.NetworkMapSnapshot, at time.Time, 
 			}
 			for _, p := range prefixes {
 				prev := best[p]
-				if prev == nil || r.Metric < prev.Metric || r.Metric == prev.Metric && h.NodeID < prev.Connector.NodeID {
+				if prev == nil || r.Metric < prev.Metric || r.Metric == prev.Metric && (h == favored || prev.Connector != favored && h.NodeID < prev.Connector.NodeID) {
 					best[p] = r
 				}
 			}
 		}
 		for id, h := range hosts {
-			if h != local && !seen[id] {
+			if h != local && !seen[id] && len(app.DomainRouters) == 0 {
 				return nil, ErrMap
 			}
 		}
@@ -281,6 +294,9 @@ func SelectResourcePaths(snapshot coordinator.NetworkMapSnapshot, at time.Time, 
 		start := len(selected)
 		for prefix, route := range best {
 			if owner, ok := owners[prefix]; ok && owner != route.Connector {
+				if len(app.DomainRouters) > 0 {
+					continue
+				}
 				return nil, ErrMap
 			}
 			owners[prefix] = route.Connector
@@ -309,6 +325,13 @@ func validateIPv4ResourceRoutes(m coordinator.NetworkMapSnapshot, limit int, for
 	local := coordinator.ServiceHost{NodeID: m.Node.ID, PublicKey: m.Node.PublicKey}
 	remaining := limit
 	for _, app := range m.Network.Applications {
+		if len(app.DomainRouters) > 0 {
+			if !validDomainRouters(m, app, peers, local, forwarding, remaining) {
+				return ErrMap
+			}
+			remaining -= max(1, len(app.Sources)) * len(app.AllowedPorts)
+			continue
+		}
 		if len(app.Routes) == 0 {
 			inactive.Network.Applications = append(inactive.Network.Applications, app)
 			continue

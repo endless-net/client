@@ -3,6 +3,7 @@ package connectivity
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"sync"
 	"time"
 	"weak"
@@ -46,6 +47,10 @@ type Lease struct {
 	observed                       state.MapCursor
 	peerPaths                      map[string]peerPathLease
 	resourceSince                  state.MapCursor
+	staticSince                    state.MapCursor
+	domainAddresses                map[netip.Addr]domainAddress
+	retainedSince                  map[domainRouteKey]state.MapCursor
+	peerDomainSince                map[string]state.MapCursor
 	resourceNetwork                string
 	resourceApplications           []coordinator.Application
 }

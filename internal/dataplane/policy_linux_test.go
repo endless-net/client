@@ -654,3 +654,34 @@ func TestProtectedPeerCapacity(t *testing.T) {
 		return err
 	})
 }
+
+func TestLinuxDomainTransitionGuards(t *testing.T) {
+	id, next := linuxPolicyFixture()
+	kept := netip.MustParsePrefix("10.72.0.1/32")
+	old := netip.MustParsePrefix("10.72.0.2/32")
+	added := netip.MustParsePrefix("10.72.0.3/32")
+	previous := linuxFilterPlan{activeResources: []netip.Prefix{kept, old}, domainGuards: []netip.Prefix{kept, old}}
+	next.activeResources = []netip.Prefix{kept, added}
+	next.domainGuards = []netip.Prefix{kept, added}
+	for _, ip := range next.activeResources {
+		next.grants = append(next.grants, linuxFlowGrant{source: next.address, destination: ip, protocol: "tcp", port: 443, egress: true, validUntil: time.Unix(1800000000, 0)})
+	}
+	if err := next.retainDomainGuards(previous, 8); err != nil {
+		t.Fatal(err)
+	}
+	for i, plan := range []linuxFilterPlan{next.transitionFrom(previous, true), next} {
+		rules, err := plan.transaction(id, false, linuxOnline, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ip := range []netip.Prefix{kept, old, added} {
+			if !strings.Contains(rules, "output ip daddr "+ip.String()+" goto output_drop") {
+				t.Fatal("missing deny", ip)
+			}
+			permit := strings.Contains(rules, "ip daddr "+ip.Addr().String()+" meta time < 1800000000 ct direction original tcp dport 443")
+			if permit != (ip == kept || i == 1 && ip == added) {
+				t.Fatal("wrong transition permit", ip, i)
+			}
+		}
+	}
+}

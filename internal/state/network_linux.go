@@ -16,12 +16,14 @@ var linuxEffectsName = regexp.MustCompile(`^en[a-f0-9]{12}$`)
 // LinuxNetworkReceipt describes the one native effects owner of this
 // installation. It is written before creating an nftables table.
 type LinuxNetworkReceipt struct {
-	Table      string
-	Owner      string
-	ExitRule   bool   `json:"exit_rule,omitempty"`
-	DNSIndex   int    `json:"dns_index,omitempty"`
-	DNSOldPort uint16 `json:"dns_old_port,omitempty"`
-	DNSNewPort uint16 `json:"dns_new_port,omitempty"`
+	Table       string
+	Owner       string
+	ExitRule    bool   `json:"exit_rule,omitempty"`
+	IPv6Forward string `json:"ipv6_forward,omitempty"`
+	Forward     bool   `json:"forward,omitempty"`
+	DNSIndex    int    `json:"dns_index,omitempty"`
+	DNSOldPort  uint16 `json:"dns_old_port,omitempty"`
+	DNSNewPort  uint16 `json:"dns_new_port,omitempty"`
 }
 
 type LinuxNetworkLedger struct{ backend LinuxBackend }
@@ -52,7 +54,7 @@ func (l LinuxNetworkLedger) Read(ctx context.Context) (LinuxNetworkReceipt, erro
 
 func readLinuxNetworkReceipt(slot linuxSlot) (LinuxNetworkReceipt, error) {
 	var result LinuxNetworkReceipt
-	raw, err := slot.read(linuxNetworkFile, 256)
+	raw, err := slot.read(linuxNetworkFile, 1<<20)
 	if err != nil {
 		return result, err
 	}

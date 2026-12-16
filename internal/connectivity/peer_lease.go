@@ -36,6 +36,11 @@ func (l *Lease) observePeers(m Map) {
 	network := m.snapshot.Network
 	if m.denied || l.resourceSince.PayloadHash == "" || l.resourceNetwork != network.CIDR ||
 		!reflect.DeepEqual(l.resourceApplications, network.Applications) {
+		if m.denied || l.resourceNetwork != network.CIDR || !reflect.DeepEqual(nonDomainApps(l.resourceApplications), nonDomainApps(network.Applications)) {
+			l.staticSince = cursor
+		}
+		l.observePeerDomains(network.Applications, cursor)
+		l.observeDomains(network.Applications, cursor)
 		l.resourceSince = cursor
 		l.resourceNetwork = network.CIDR
 		l.resourceApplications = network.Applications

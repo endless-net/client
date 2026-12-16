@@ -66,15 +66,15 @@ func signedPeerAssignment(m connectivity.Map, lease *connectivity.Lease, snapsho
 	if err != nil {
 		return candidateAssignment{}, err
 	}
-	prefixes := resources.forPeer(peer.ID)
-	if !pairGranted(peer) && len(prefixes) == 0 && !subjects[peer.ID] {
+	prefixes := resources.cipherPrefixes(peer.ID, transit)
+	if !pairGranted(peer) && len(prefixes) == 0 && !subjects[peer.ID] && !domainPair(snapshot, peer.ID) {
 		return candidateAssignment{}, ErrNoAuthority
 	}
 	a, err := offeredAssignment(m, lease, snapshot.Node, peer, profileID)
 	if err != nil {
 		return candidateAssignment{}, err
 	}
-	a.resources, a.transit, a.prefixes, a.routerSource = resources, transit, prefixes, subjects[peer.ID]
+	a.resources, a.transit, a.prefixes, a.routerSource = resources, transit, prefixes, subjects[peer.ID] || domainPair(snapshot, peer.ID)
 	return a, nil
 }
 
@@ -124,7 +124,7 @@ func (a candidateAssignment) permission(now time.Time, probe bool) error {
 // path. Semantic scope changes must invalidate those separately. A signature
 // refresh of the same assignment must not renew a probe's original receipt.
 func (a candidateAssignment) sameChannel(b candidateAssignment) bool {
-	if !slices.Equal(a.prefixes, b.prefixes) || a.routerSource != b.routerSource || a.plan.LocalProbeIPv4 != b.plan.LocalProbeIPv4 || a.plan.PeerProbeIPv4 != b.plan.PeerProbeIPv4 {
+	if a.routerSource != b.routerSource || a.plan.LocalProbeIPv4 != b.plan.LocalProbeIPv4 || a.plan.PeerProbeIPv4 != b.plan.PeerProbeIPv4 {
 		return false
 	}
 	if a.local.AssignedIP != b.local.AssignedIP || len(a.peer.AllowedIPs) != 1 || len(b.peer.AllowedIPs) != 1 || a.peer.AllowedIPs[0] != b.peer.AllowedIPs[0] {
@@ -205,6 +205,20 @@ func (a *candidateAssignment) keepPair(local, peer string) bool {
 	return true
 }
 
-func (a candidateAssignment) resourceCurrent(end time.Time) bool {
-	return end.IsZero() || a.lease != nil && a.lease.AllowsPeerPath(a.mapValue, a.peer.ID) && a.lease.GrantDeadlineCurrent(a.mapValue, end)
+// Both directions carry exactly one resource address outside the peer pair.
+func (a candidateAssignment) resourceIP(raw []byte, outbound bool) netip.Addr {
+	near, _ := packetAddress(raw, 12)
+	far, _ := packetAddress(raw, 16)
+	if !outbound {
+		near, far = far, near
+	}
+	local, _, _ := a.addresses()
+	if near == tunnelFor(local, a.mapValue.DomainIP(a.local.ID), near) {
+		return far
+	}
+	return near
+}
+
+func (a candidateAssignment) resourceCurrent(end time.Time, ip netip.Addr) bool {
+	return end.IsZero() || a.lease != nil && a.lease.AllowsPeerPath(a.mapValue, a.peer.ID) && a.lease.ResourceAddressCurrent(a.mapValue, ip) && a.lease.GrantDeadlineCurrent(a.mapValue, end)
 }

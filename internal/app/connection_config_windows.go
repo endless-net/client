@@ -15,8 +15,9 @@ const windowsCleanupTimeout = 30 * time.Second
 
 // Endpoint supplies the registration address preference and UDP port. Direct\n// listeners advertise their own eligible LAN addresses separately.
 type ConnectionConfig struct {
-	Endpoint   string `env:"ENDPOINT,required" envDefault:""`
-	ListenPort string `env:"LISTEN_PORT" envDefault:""`
+	RelayedSwitchDelay string `env:"RELAYED_SWITCH_DELAY" envDefault:"30s"`
+	Endpoint           string `env:"ENDPOINT,required" envDefault:""`
+	ListenPort         string `env:"LISTEN_PORT" envDefault:""`
 
 	MTU                    int           `env:"MTU" envDefault:"1420"`
 	RouteMetric            uint32        `env:"ROUTE_METRIC" envDefault:"7"`
@@ -55,7 +56,7 @@ func (c Config) connectionDriver(clock connectivity.Clock, announcements control
 	port, random, _ := ParseListenPort(d.ListenPort) // Validate checks the setting.
 	return WindowsConnectionConfig{
 		Verifier: connectivity.VerifierConfig{UnavailableResourceGuards: true, IPv4ResourceRoutes: true, IPv4ExitRouting: true, IndependentGrantExpiry: true, ResolverDNS: true, Clock: clock, Announcements: announcements, Now: time.Now, CallTimeout: c.CallTimeout, MaxBytes: d.MaxMapBytes, MaxPeers: d.MaxPeers, MaxRules: d.MaxRules, MaxCredentialBytes: c.MaxCredentialBytes},
-		Native:   dataplane.WindowsSessionConfig{MaxPeers: d.MaxPeers, MaxGrants: d.MaxRules, MaxProtected: d.MaxProtected, MaxInventoryRows: d.MaxInventoryRows, MaxInterfaces: d.MaxInterfaces, MTU: d.MTU, ListenPort: port, RandomListenPort: random, RouteMetric: d.RouteMetric, DADPollInterval: d.DADPollInterval, TransactionWait: d.TransactionWait, ApplyTimeout: d.ApplyTimeout, RelayDialTimeout: d.RelayDialTimeout, RelayIOTimeout: d.RelayIOTimeout, RelayHeartbeatInterval: d.RelayHeartbeatInterval, ProbeInterval: d.ProbeInterval, RelayRetryInterval: d.RetryInterval},
+		Native:   dataplane.WindowsSessionConfig{RelayedSwitchDelay: d.RelayedSwitchDelay, MaxPeers: d.MaxPeers, MaxGrants: d.MaxRules, MaxProtected: d.MaxProtected, MaxInventoryRows: d.MaxInventoryRows, MaxInterfaces: d.MaxInterfaces, MTU: d.MTU, ListenPort: port, RandomListenPort: random, RouteMetric: d.RouteMetric, DADPollInterval: d.DADPollInterval, TransactionWait: d.TransactionWait, ApplyTimeout: d.ApplyTimeout, RelayDialTimeout: d.RelayDialTimeout, RelayIOTimeout: d.RelayIOTimeout, RelayHeartbeatInterval: d.RelayHeartbeatInterval, ProbeInterval: d.ProbeInterval, RelayRetryInterval: d.RetryInterval},
 		Endpoint: endpoint, EndpointTTL: d.EndpointTTL, RenewalInterval: d.RenewalInterval, RetryInterval: d.RetryInterval, ProbeInterval: d.ProbeInterval, WriteBudget: c.WriteBudget, MaxQueuedMaps: d.MaxQueuedMaps,
 	}
 }

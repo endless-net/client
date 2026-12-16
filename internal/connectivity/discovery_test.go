@@ -22,48 +22,6 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func TestWildcardDiscoveryRequestsAndAnswers(t *testing.T) {
-	f := newMapFixture(t)
-	f.config.Clock = &leaseClock{sample: ClockSample{Wall: f.now, Uptime: time.Hour, UpperUptime: time.Hour, Epoch: "boot"}}
-	f.config.UnavailableResourceGuards = true
-	parent := coordinator.Application{ID: "aws", Target: "*.amazonaws.com", TargetType: "domain", DNSEnabled: true, PolicyHash: strings.Repeat("ab", 32), Connectors: []coordinator.ServiceHost{{NodeID: f.value.Node.ID, PublicKey: f.value.Node.PublicKey}}}
-	child := parent
-	child.ID, child.WildcardID, child.Target = "derived", "aws", "checkip.amazonaws.com"
-	f.value.Network.Applications = []coordinator.Application{parent, child}
-	v, err := NewVerifier(f.profile, f.config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	m, err := v.Verify(t.Context(), f.sign(t, nil, f.now), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var sent []*wire.ReportApplicationDiscoveryRequest
-	tr := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
-		assertNodeRequest(t, r, f)
-		raw, e := io.ReadAll(r.Body)
-		req := new(wire.ReportApplicationDiscoveryRequest)
-		if e != nil || proto.Unmarshal(raw, req) != nil || req.ApplicationId != parent.ID || req.DomainName != child.Target || req.PolicyHash != parent.PolicyHash {
-			t.Fatal(req, e)
-		}
-		sent = append(sent, req)
-		return testwire.UnaryResponse(r, &wire.ReportApplicationDiscoveryResponse{})
-	})
-	m = m.WithDomainDiscovery(tr, v, 15*time.Second)
-	if err := m.requestDomain(t.Context(), parent, child.Target); err != nil {
-		t.Fatal(err)
-	}
-	err = tr.discoverDomain(t.Context(), v, m, child, 15*time.Second, func(_ context.Context, network, name string) ([]netip.Addr, error) {
-		if network != "ip4" || name != "checkip.amazonaws.com." {
-			t.Fatal(network, name)
-		}
-		return []netip.Addr{netip.MustParseAddr("18.235.169.113")}, nil
-	})
-	if err != nil || len(sent) != 2 || !sent[0].RequestResolution || len(sent[0].Addresses) != 0 || sent[1].RequestResolution || !slices.Equal(sent[1].Addresses, []string{"18.235.169.113"}) {
-		t.Fatal(sent, err)
-	}
-}
-
 func TestDomainDiscoveryReportsFreshAnswersAndWithdrawals(t *testing.T) {
 	f := newMapFixture(t)
 	clock := &leaseClock{sample: ClockSample{Wall: f.now, Uptime: time.Hour, UpperUptime: time.Hour, Epoch: "boot"}}
@@ -139,6 +97,27 @@ func TestDomainDiscoveryReportsFreshAnswersAndWithdrawals(t *testing.T) {
 		m, err := v.Verify(t.Context(), f.sign(t, nil, f.now), nil)
 		if err != nil {
 			t.Fatal(err)
+		}
+		assigned := m
+		assigned.snapshot.Network.Applications = slices.Clone(m.snapshot.Network.Applications)
+		assigned.snapshot.Network.Applications[0].DNSEnabled = true
+		lookups := 0
+		updates, rounds, stopped := make(chan Map), make(chan time.Time), make(chan struct{})
+		go func() {
+			defer close(stopped)
+			transport.runDomainDiscovery(t.Context(), v, updates, 30*time.Second, rounds, func(context.Context, string, string) ([]netip.Addr, error) {
+				lookups++
+				return nil, &net.DNSError{IsTimeout: true}
+			})
+		}()
+		updates <- assigned
+		for i := 1; i <= 5; i++ {
+			rounds <- f.now.Add(time.Duration(i) * 30 * time.Second)
+		}
+		close(updates)
+		<-stopped
+		if lookups != 0 {
+			t.Fatal("unexpected peer DNS polling", lookups)
 		}
 		lookupCount := 0
 		maps := make(chan Map)

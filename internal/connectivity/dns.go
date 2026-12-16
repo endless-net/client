@@ -58,16 +58,16 @@ func peerDirectoryOnly(m coordinator.NetworkMapSnapshot, d *coordinator.DNSConfi
 // DNSRoutes contains the upstreams for each routing domain. The empty domain
 // is the default route only when the assignment overrides the system resolver.
 type DNSRoutes struct {
-	derived       map[string]bool
-	wildcards     map[string]coordinator.Application
-	requestDomain domainRequest
-	health        *dnsHealth
-	services      map[string][]serviceAddress
-	current       func(time.Time) bool
-	zones         map[string][]netip.Addr
-	local         map[string]localDNSZone
-	blocks        map[string]coordinator.DNSFilterRule
-	source        DNSFilterSource
+	derived     map[string]bool
+	wildcards   map[string]coordinator.Application
+	peerDomains map[string]coordinator.Application
+	health      *dnsHealth
+	services    map[string][]serviceAddress
+	current     func(time.Time) bool
+	zones       map[string][]netip.Addr
+	local       map[string]localDNSZone
+	blocks      map[string]coordinator.DNSFilterRule
+	source      DNSFilterSource
 }
 
 // PrivateGuards retains only protected names. Empty local zones answer

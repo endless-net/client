@@ -17,9 +17,9 @@ import (
 
 var (
 	ErrDNSUnmanaged = errors.New("no managed DNS route for this question")
-	ErrDNSPending   = errors.New("waiting for signed domain route")
-	ErrDNSQuery     = errors.New("invalid DNS question")
-	ErrDNSUpstream  = errors.New("assigned DNS servers unavailable")
+
+	ErrDNSQuery    = errors.New("invalid DNS question")
+	ErrDNSUpstream = errors.New("assigned DNS servers unavailable")
 )
 
 type dnsDialer interface {
@@ -58,6 +58,11 @@ func (r DNSRoutes) Exchange(ctx context.Context, packet []byte, dialer dnsDialer
 		return nil, err
 	}
 	route := r.match(q.Name.String())
+	if name, ok := peerQuestionName(q.Name.String()); ok && r.local[route] == nil {
+		if app := r.peerDomains[name]; app.ID != "" {
+			return r.peerReply(ctx, dialer, app, name, packet)
+		}
+	}
 	if zone := r.local[route]; zone != nil || r.hasService(q.Name.String()) {
 		return r.localReply(zone, h, q)
 	}
@@ -68,18 +73,9 @@ func (r DNSRoutes) Exchange(ctx context.Context, packet []byte, dialer dnsDialer
 		reply := dnsmessage.Message{Header: dnsmessage.Header{ID: h.ID, Response: true, RecursionDesired: h.RecursionDesired, RecursionAvailable: true, RCode: dnsmessage.RCodeRefused}, Questions: []dnsmessage.Question{q}}
 		return reply.Pack()
 	}
-	if name, ok := dnsDomain(q.Name.String()); ok {
+	if name, ok := peerQuestionName(q.Name.String()); ok {
 		if app := r.wildcard(name); app.ID != "" {
-			if q.Type != dnsmessage.TypeA && q.Type != dnsmessage.TypeALL {
-				return r.localReply(nil, h, q)
-			}
-			if r.requestDomain == nil || q.Class != dnsmessage.ClassINET {
-				return nil, ErrDNSUpstream
-			}
-			if err := r.requestDomain(ctx, app, name); err != nil {
-				return nil, err
-			}
-			return nil, ErrDNSPending
+			return r.peerReply(ctx, dialer, app, name, packet)
 		}
 	}
 	servers := r.zones[route]
@@ -232,4 +228,13 @@ func (r DNSRoutes) serverOrder(zone string, servers []netip.Addr, now time.Time)
 		return h.retry[dnsServer{zone, a}].Compare(h.retry[dnsServer{zone, b}])
 	})
 	return ordered, h.epoch
+}
+
+func (r DNSRoutes) PeerQuestion(packet []byte) bool {
+	_, q, err := dnsQuestion(packet)
+	if err != nil {
+		return false
+	}
+	name, ok := peerQuestionName(q.Name.String())
+	return ok && (r.peerDomains[name].ID != "" || r.wildcard(name).ID != "")
 }

@@ -8,6 +8,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"sort"
 
 	"golang.org/x/sys/windows"
@@ -69,6 +70,8 @@ func windowsTransportContext(ctx context.Context, private []byte, maxRows, maxIn
 	if err != nil {
 		return "", ErrNoAuthority
 	}
+	// Host routes learned from DNS cannot change the default underlay.
+	routes = slices.DeleteFunc(routes, func(r winipcfg.MibIPforwardRow2) bool { return r.DestinationPrefix.Prefix().Bits() == 32 })
 	interfaces, err := defaultContextInterfaces(routes, maxRows, maxInterfaces)
 	if err != nil {
 		return "", err

@@ -70,6 +70,8 @@ func newRelayCipher(parent context.Context, mux *relayMux, value connectivity.Ma
 		cancel()
 		return nil, err
 	}
+	bind.updateMu.Lock()
+	defer bind.updateMu.Unlock()
 	bind.mu.Lock()
 	local, peer, prefixes := bind.local, bind.peer, bind.prefixes
 	peer.Endpoint = bind.endpoint.String()
@@ -89,6 +91,7 @@ func newRelayCipher(parent context.Context, mux *relayMux, value connectivity.Ma
 		cancel()
 		return nil, err
 	}
+	bind.engine = c.cipher
 	// A missed control reply must not destroy an existing app channel merely
 	// because the other Client temporarily cannot start new flows. The pinned
 	// WG lifecycle remains the cryptographic session-loss boundary.
@@ -158,7 +161,7 @@ func (c *relayCipher) QueueControl(value transport.Control) error {
 		return err
 	}
 	c.bind.mu.Lock()
-	a := candidateAssignment{local: c.bind.local, peer: c.bind.peer}
+	a := candidateAssignment{mapValue: c.bind.mapValue, local: c.bind.local, peer: c.bind.peer}
 	c.bind.mu.Unlock()
 	source, destination, err := a.addresses()
 	if err != nil {
@@ -179,7 +182,7 @@ func (c *relayCipher) QueueApplication(raw []byte) error {
 }
 func (c *relayCipher) queueApplication(raw []byte, routeGuard func() bool) error {
 	c.bind.mu.Lock()
-	a := candidateAssignment{local: c.bind.local, peer: c.bind.peer}
+	a := candidateAssignment{mapValue: c.bind.mapValue, local: c.bind.local, peer: c.bind.peer}
 	rules, transit, observed := c.bind.rules, c.bind.transit, c.bind.mapValue
 	c.bind.mu.Unlock()
 	end, err := peerPacketDeadline(a, rules, transit, raw, true)
@@ -187,9 +190,10 @@ func (c *relayCipher) queueApplication(raw []byte, routeGuard func() bool) error
 		return err
 	}
 	if !end.IsZero() {
+		ip := a.resourceIP(raw, true)
 		outer := routeGuard
 		routeGuard = func() bool {
-			return (outer == nil || outer()) && c.bind.lease.AllowsPeerPath(observed, a.peer.ID) && c.bind.lease.GrantDeadlineCurrent(observed, end)
+			return (outer == nil || outer()) && c.bind.lease.AllowsPeerPath(observed, a.peer.ID) && c.bind.lease.ResourceAddressCurrent(observed, ip) && c.bind.lease.GrantDeadlineCurrent(observed, end)
 		}
 		if !routeGuard() {
 			return ErrNoAuthority
@@ -206,7 +210,7 @@ func (c *relayCipher) queueApplication(raw []byte, routeGuard func() bool) error
 
 func (c *relayCipher) receivePlaintext(raw []byte) error {
 	c.bind.mu.Lock()
-	a := candidateAssignment{local: c.bind.local, peer: c.bind.peer}
+	a := candidateAssignment{mapValue: c.bind.mapValue, local: c.bind.local, peer: c.bind.peer}
 	rules, transit, observed := c.bind.rules, c.bind.transit, c.bind.mapValue
 	c.bind.mu.Unlock()
 	local, peer, err := a.addresses()
@@ -241,7 +245,7 @@ func (c *relayCipher) receivePlaintext(raw []byte) error {
 		return err
 	}
 	end, err := peerPacketDeadline(a, rules, transit, raw, false)
-	if err != nil || !end.IsZero() && (!c.bind.lease.AllowsPeerPath(observed, a.peer.ID) || !c.bind.lease.GrantDeadlineCurrent(observed, end)) {
+	if err != nil || !end.IsZero() && (!c.bind.lease.AllowsPeerPath(observed, a.peer.ID) || !c.bind.lease.ResourceAddressCurrent(observed, a.resourceIP(raw, false)) || !c.bind.lease.GrantDeadlineCurrent(observed, end)) {
 		return ErrNoAuthority
 	}
 	return c.sink(raw)

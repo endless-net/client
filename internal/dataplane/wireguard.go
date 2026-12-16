@@ -57,8 +57,8 @@ type Engine struct {
 }
 
 type primaryPeerBinding struct {
-	node, prefix, resources string
-	generation              uint64
+	node, prefix, resources, endpoint, staticRoutes string
+	generation                                      uint64
 }
 
 func primaryPeerBindings(peers []coordinator.Peer, prefixes map[string][]string) map[string]primaryPeerBinding {
@@ -71,8 +71,36 @@ func primaryPeerBindings(peers []coordinator.Peer, prefixes map[string][]string)
 	return result
 }
 
+// Only signed domain answers can rotate in-place. Preserve the existing
+// queue reset for changes of static route ownership.
+func primaryPathBindings(snapshot coordinator.NetworkMapSnapshot, paths []connectivity.ResourcePath, prefixes map[string][]string) map[string]primaryPeerBinding {
+	bindings := primaryPeerBindings(snapshot.Peers, prefixes)
+	domains := make(map[string]bool)
+	for _, app := range snapshot.Network.Applications {
+		domains[app.ID] = app.TargetType == "domain"
+	}
+	var fixed []connectivity.ResourcePath
+	for _, path := range paths {
+		if !domains[path.ApplicationID] {
+			fixed = append(fixed, path)
+		}
+	}
+	for key, list := range prefixesForResourcePaths(fixed) {
+		b := bindings[key]
+		b.staticRoutes = strings.Join(list, ",")
+		bindings[key] = b
+	}
+	return bindings
+}
+
+func (b primaryPeerBinding) sameIdentity(other primaryPeerBinding) bool {
+	b.resources, other.resources = "", ""
+	b.endpoint, other.endpoint = "", ""
+	return b == other
+}
+
 func bindingForPrimaryPeer(p coordinator.Peer) primaryPeerBinding {
-	b := primaryPeerBinding{node: p.ID}
+	b := primaryPeerBinding{node: p.ID, endpoint: p.Endpoint}
 	if len(p.AllowedIPs) == 1 {
 		b.prefix = p.AllowedIPs[0]
 	}
@@ -164,15 +192,18 @@ func (e *Engine) applyPaths(ctx context.Context, snapshot coordinator.NetworkMap
 		}
 		return ErrConfiguration
 	}
-	prefixes := prefixesForResourcePaths(paths)
-	nextBindings := primaryPeerBindings(snapshot.Peers, prefixes)
+	prefixes, err := primaryPrefixes(snapshot, paths)
+	if err != nil {
+		return err
+	}
+	nextBindings := primaryPathBindings(snapshot, paths, prefixes)
 	reset := make(map[string]bool)
 	for key, previous := range e.bindings {
-		if next, exists := nextBindings[key]; exists && previous != next {
+		if next, exists := nextBindings[key]; exists && !previous.sameIdentity(next) {
 			reset[key] = true
 		}
 	}
-	config, public, peers, err := configurationWithResets(snapshot, private, e.public, e.peers, e.maxPeers, e.listenPort, reset, prefixes)
+	config, public, peers, err := configurationWithResets(snapshot, private, e.public, e.peers, e.maxPeers, e.listenPort, reset, prefixes, e.bindings)
 	if err != nil {
 		e.close()
 		return err
@@ -228,13 +259,13 @@ func configuration(m coordinator.NetworkMapSnapshot, private []byte, previousPub
 	if err != nil {
 		return nil, "", nil, err
 	}
-	return configurationWithResets(m, private, previousPublic, previous, maxPeers, listenPort, nil, prefixes)
+	return configurationWithResets(m, private, previousPublic, previous, maxPeers, listenPort, nil, prefixes, nil)
 }
 
 // A changed identity/address/intent requires peer.Stop and drained crypto
 // workers before rebuilding the same public-key slot. Endpoint-only refreshes
 // retain the existing session. This uses the pinned engine's own remove/add UAPI.
-func configurationWithResets(m coordinator.NetworkMapSnapshot, private []byte, previousPublic string, previous map[string]bool, maxPeers int, listenPort uint16, reset map[string]bool, resourceIPs map[string][]string) ([]byte, string, map[string]bool, error) {
+func configurationWithResets(m coordinator.NetworkMapSnapshot, private []byte, previousPublic string, previous map[string]bool, maxPeers int, listenPort uint16, reset map[string]bool, resourceIPs map[string][]string, prior map[string]primaryPeerBinding) ([]byte, string, map[string]bool, error) {
 	key, err := ecdh.X25519().NewPrivateKey(private)
 	if err != nil || len(private) != 32 || bytes.Equal(private, make([]byte, 32)) || maxPeers <= 0 || len(m.Peers) > maxPeers || m.Node.Status == "revoked" {
 		return nil, "", nil, ErrConfiguration
@@ -289,12 +320,27 @@ func configurationWithResets(m coordinator.NetworkMapSnapshot, private []byte, p
 	}
 	for _, p := range m.Peers {
 		pub, _ := base64.StdEncoding.Strict().DecodeString(p.PublicKey)
-		output.WriteString("public_key=" + hex.EncodeToString(pub) + "\nhybrid=true\nreplace_allowed_ips=true\nallowed_ip=" + p.AllowedIPs[0] + "\n")
+		old, exists := prior[p.PublicKey]
+		fresh := !exists || reset[p.PublicKey]
 		prefixes := resourceIPs[p.PublicKey]
-		for _, prefix := range prefixes {
-			output.WriteString("allowed_ip=" + prefix + "\n")
+		routes := fresh || old.resources != strings.Join(prefixes, ",")
+		endpoint := fresh || old.endpoint != p.Endpoint
+		if !routes && !endpoint {
+			continue
 		}
-		output.WriteString("endpoint=" + p.Endpoint + "\n")
+		output.WriteString("public_key=" + hex.EncodeToString(pub) + "\n")
+		if fresh {
+			output.WriteString("hybrid=true\n")
+		}
+		if routes {
+			output.WriteString("replace_allowed_ips=true\nallowed_ip=" + p.AllowedIPs[0] + "\n")
+			for _, prefix := range prefixes {
+				output.WriteString("allowed_ip=" + prefix + "\n")
+			}
+		}
+		if endpoint {
+			output.WriteString("endpoint=" + p.Endpoint + "\n")
+		}
 	}
 	output.WriteByte('\n')
 	return output.Bytes(), public, peers, nil
@@ -307,11 +353,14 @@ func mapResourcePaths(m coordinator.NetworkMapSnapshot) ([]connectivity.Resource
 }
 
 func eligibleResourcePaths(m coordinator.NetworkMapSnapshot, reachable func(coordinator.ServiceHost) bool) ([]connectivity.ResourcePath, error) {
+	return preferredResourcePaths(m, reachable, nil)
+}
+func preferredResourcePaths(m coordinator.NetworkMapSnapshot, reachable func(coordinator.ServiceHost) bool, preferred func(string) coordinator.ServiceHost) ([]connectivity.ResourcePath, error) {
 	var issued time.Time
 	if m.MapSignature != nil {
 		issued = m.MapSignature.IssuedAt
 	}
-	paths, err := connectivity.SelectResourcePaths(m, issued, reachable)
+	paths, err := connectivity.SelectPreferredResourcePaths(m, issued, reachable, preferred)
 	if err != nil {
 		return nil, ErrConfiguration
 	}
@@ -330,7 +379,21 @@ func resourcePeerPrefixes(m coordinator.NetworkMapSnapshot) (map[string][]string
 	if err != nil {
 		return nil, err
 	}
-	return prefixesForResourcePaths(paths), nil
+	return primaryPrefixes(m, paths)
+}
+
+func primaryPrefixes(m coordinator.NetworkMapSnapshot, paths []connectivity.ResourcePath) (map[string][]string, error) {
+	result := prefixesForResourcePaths(paths)
+	transit, _, err := routerPacketPolicy(m)
+	if err != nil {
+		return nil, err
+	}
+	for _, peer := range m.Peers {
+		if p, ok := transit.source6(peer.ID); ok {
+			result[peer.PublicKey] = append(result[peer.PublicKey], p.String())
+		}
+	}
+	return result, nil
 }
 
 func prefixesForResourcePaths(paths []connectivity.ResourcePath) map[string][]string {

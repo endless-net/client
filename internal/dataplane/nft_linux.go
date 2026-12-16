@@ -103,6 +103,14 @@ func CleanLinuxNetwork(ctx context.Context, ledger state.LinuxNetworkLedger) err
 	if err := removeLinuxExitRule(ctx, linuxRouteIP, receipt); err != nil {
 		return err
 	}
+	if err := restoreIPv6(ipv6Conf, receipt.IPv6Forward); err != nil {
+		return err
+	}
+	if receipt.Forward {
+		if err := syncForward(ctx, receipt, false); err != nil {
+			return err
+		}
+	}
 	if handle != 0 {
 		if err := linuxNFTApply(ctx, "delete table inet handle "+strconv.FormatUint(handle, 10)+"\n"); err != nil {
 			return err

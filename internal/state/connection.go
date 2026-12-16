@@ -475,7 +475,8 @@ func validateConnection(profile Profile) error {
 	for _, route := range j.Routes {
 		// Managed peer and resource routes are canonical on-link IPv4 prefixes.
 		prefix, err := netip.ParsePrefix(route.Destination)
-		if a.LUID == 0 || err != nil || !route.Resource && prefix.Bits() != 32 || prefix.Bits() <= 0 || !usableIPv4(prefix.Addr()) || prefix.Masked().String() != route.Destination || route.NextHop != "0.0.0.0" || !stampValid(route.EffectStamp) || routes[route.Destination] {
+		validHop := usableIPv4(prefix.Addr()) && route.NextHop == "0.0.0.0" || route.Resource && domainRoute6(prefix) && route.NextHop == "::"
+		if a.LUID == 0 || err != nil || !route.Resource && prefix.Bits() != 32 || prefix.Bits() <= 0 || !validHop || prefix.Masked().String() != route.Destination || !stampValid(route.EffectStamp) || routes[route.Destination] {
 			return ErrCorrupt
 		}
 		routes[route.Destination] = true
@@ -496,10 +497,10 @@ func validateConnection(profile Profile) error {
 			address, err := netip.ParseAddr(filter.GuardAddress)
 			host := err == nil && usableIPv4(address) && address.String() == filter.GuardAddress
 			prefix, err := netip.ParsePrefix(filter.GuardAddress)
-			resource := err == nil && prefix.Addr().Is4() && prefix.Bits() > 0 && prefix.Masked().String() == filter.GuardAddress && !filter.GuardLocal && !filter.GuardInbound
+			resource := err == nil && (prefix.Addr().Is4() || domainRoute6(prefix)) && prefix.Bits() > 0 && prefix.Masked().String() == filter.GuardAddress && !filter.GuardLocal && !filter.GuardInbound
 			if filter.ExitOverlay != "" {
 				overlay, err := netip.ParsePrefix(filter.ExitOverlay)
-				if !resource || err != nil || !overlay.Addr().Is4() || overlay.Bits() == 0 || overlay.Masked().String() != filter.ExitOverlay || overlay.Overlaps(prefix) {
+				if !resource || !prefix.Addr().Is4() || err != nil || !overlay.Addr().Is4() || overlay.Bits() == 0 || overlay.Masked().String() != filter.ExitOverlay || overlay.Overlaps(prefix) {
 					return ErrCorrupt
 				}
 			}
@@ -725,4 +726,8 @@ func dnsRuleUpdates(before, after []DNSRuleRecord, adding bool) bool {
 		}
 	}
 	return true
+}
+
+func domainRoute6(p netip.Prefix) bool {
+	return p.Bits() == 128 && !p.Addr().Is4In6() && p.Addr().IsGlobalUnicast()
 }

@@ -472,7 +472,6 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 				stream = d.factory.transport.Stream
 			}
 			err = stream(streamContext, verifier, cursor, func(ctx context.Context, m connectivity.Map) error {
-				m = m.WithDomainDiscovery(d.factory.transport, verifier, d.factory.config.RenewalInterval)
 				if m.CandidateSerial() != 0 {
 					select {
 					case d.frames <- connectionFrame{ctx: ctx, value: m}:

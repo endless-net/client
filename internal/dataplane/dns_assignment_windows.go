@@ -223,7 +223,7 @@ func (s *WindowsSession) applyDNS(ctx context.Context, m connectivity.Map) (err 
 	defer func() { s.finishDNS(pending, config == nil || m.Restrictions().DeclineDNS, err) }()
 	// Keep the socket receiving the original question alive across the
 	// signed answer update, without replacing an unchanged NRPT rule.
-	if s.dns != nil && config != nil && !m.Restrictions().DeclineDNS && s.dns.proxy.routes.Load().HasWildcards() {
+	if s.dns != nil && config != nil && !m.Restrictions().DeclineDNS && s.dns.authority != nil {
 		routes, e := compileNativeDNS(snapshot, func(end time.Time) bool { return s.lease.GrantDeadlineCurrent(m, end) })
 		if e != nil {
 			return e
@@ -232,14 +232,13 @@ func (s *WindowsSession) applyDNS(ctx context.Context, m connectivity.Map) (err 
 		if e != nil {
 			return e
 		}
-		if routes.HasWildcards() && slices.Equal(ns, s.dns.namespaces) && slices.Equal(search, s.dns.search) {
+		if slices.Equal(ns, s.dns.namespaces) && slices.Equal(search, s.dns.search) {
 			if e := s.effectiveDNS(ctx, nil, s.dns); e != nil {
 				return e
 			}
 			if e := s.activationFence(ctx, m); e != nil {
 				return e
 			}
-			routes = m.BindDomainRequests(routes)
 			s.dns.proxy.routes.Store(&routes)
 			s.dns.authority.Store(&m)
 			return nil
@@ -262,8 +261,6 @@ func (s *WindowsSession) applyDNS(ctx context.Context, m connectivity.Map) (err 
 	if next != nil {
 		newSearch = next.search
 		next.authority = authority
-		routes := m.BindDomainRequests(*next.proxy.routes.Load())
-		next.proxy.routes.Store(&routes)
 		next.proxy.reports.Store(s.reports.Load())
 		next.proxy.packets.Store(s.packets)
 		server = next.proxy.addr.Addr()

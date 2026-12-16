@@ -28,6 +28,7 @@ import (
 )
 
 type LinuxSessionConfig struct {
+	RelayedSwitchDelay                     string
 	signals                                negotiationSignals
 	ReportSTUNBinding                      func(string)
 	Publication                            *publicationproxy.LinuxRuntime
@@ -56,6 +57,7 @@ type LinuxSession struct {
 	profile           string
 	generation        uint64
 	identity          linuxFilterIdentity
+	forward           *forwardWatch
 	receipt           state.LinuxNetworkReceipt
 	advertisements    chan struct{}
 	lanAddresses      []netip.Addr
@@ -87,7 +89,7 @@ func NewLinuxSession(parent context.Context, store *state.Store, ledger state.Li
 	}
 	name := "en" + strings.ReplaceAll(id.String(), "-", "")[:12]
 	zone := binary.BigEndian.Uint16(id[6:8]) | 0x8000
-	mark := binary.BigEndian.Uint32(id[12:16]) | 1
+	mark := linuxSessionMark(id)
 	ctx, cancel := context.WithCancel(parent)
 	lease, err := connectivity.NewProfileLease(ctx, clock, profile, generation, store)
 	if err != nil {
@@ -121,11 +123,15 @@ func (s *LinuxSession) Refresh(ctx context.Context, value connectivity.Map) erro
 	return s.apply(ctx, value, false)
 }
 
-func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first bool) (retErr error) {
-	steps := diagnostics.Start(ctx, "map.apply", "preflight", "generation", s.generation, "network_revision", value.Cursor().Revision.Network, "first", first)
-	defer func() { steps.End(retErr) }()
+func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.applyLocked(ctx, value.RetainDomainRoutes(s.current, s.lease), first, false, nil)
+}
+
+func (s *LinuxSession) applyLocked(ctx context.Context, value connectivity.Map, first, localDNS bool, mutated *bool) (retErr error) {
+	steps := diagnostics.Start(ctx, "map.apply", "preflight", "generation", s.generation, "network_revision", value.Cursor().Revision.Network, "first", first)
+	defer func() { steps.End(retErr) }()
 	if s.stopped || first != (s.engine == nil) {
 		return ErrClosed
 	}
@@ -145,12 +151,14 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 		}
 		return nil
 	}
-	if !first && s.current.Cursor() == value.Cursor() {
+	if !first && !localDNS && s.current.Cursor() == value.Cursor() {
 		return connectivity.ErrReplay
 	}
-	s.lease.PauseForApply(value)
+	if !localDNS {
+		s.lease.PauseForApply(value)
+	}
 	defer func() {
-		if retErr != nil {
+		if retErr != nil && !localDNS {
 			s.lease.Revoke()
 		}
 	}()
@@ -170,13 +178,15 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 		return err
 	}
 	defer clear(profile.Keys.WireGuardPrivate)
-	steps.Next("persist_cursor")
-	if err := connectivity.PersistCursor(ctx, s.store, s.generation, value); err != nil {
-		return err
-	}
-	steps.Next("confirm_lease")
-	if err := s.lease.Confirm(value); err != nil {
-		return err
+	if !localDNS {
+		steps.Next("persist_cursor")
+		if err := connectivity.PersistCursor(ctx, s.store, s.generation, value); err != nil {
+			return err
+		}
+		steps.Next("confirm_lease")
+		if err := s.lease.Confirm(value); err != nil {
+			return err
+		}
 	}
 	steps.Next("snapshot")
 	snapshot, err := value.Snapshot()
@@ -184,8 +194,15 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 		return ErrConfiguration
 	}
 	steps.Next("prepare_filter")
-	policy, err := prepareLinuxFilter(value.WithOfflineRouteGuards(snapshot), s.config.MaxGrants, s.config.MaxProtected)
+	native, err := value.NativeSnapshot()
 	if err != nil {
+		return err
+	}
+	policy, err := prepareLinuxFilter(value.WithOfflineRouteGuards(native), s.config.MaxGrants, s.config.MaxProtected)
+	if err != nil {
+		return err
+	}
+	if err := policy.retainDomainGuards(s.policy, s.config.MaxProtected); err != nil {
 		return err
 	}
 	if value.Restrictions().BlockInbound {
@@ -194,7 +211,7 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 	// Keep old destination guards through route removal. There is no interval
 	// during which a protected address can fall through to a foreign route.
 	steps.Next("plan_routes")
-	paths, err := mapResourcePaths(snapshot)
+	paths, err := mapResourcePaths(native)
 	if err != nil {
 		return err
 	}
@@ -203,7 +220,7 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 	if err != nil {
 		return err
 	}
-	paths, err = observedResourcePaths(snapshot, s.resourceEvidence, sample)
+	paths, err = observedResourcePaths(snapshot, s.resourceEvidence, sample, s.packets)
 	if err != nil {
 		return err
 	}
@@ -224,12 +241,11 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 			return err
 		}
 	} else {
-		transition := policy
-		transition.transit = nil // deny transit until routes and peer keys finish switching
-		transition.unavailable = append(slices.Clone(s.policy.unavailable), policy.unavailable...)
-		transition.unavailable = append(transition.unavailable, s.policy.activeResources...)
-		transition.unavailable = append(transition.unavailable, policy.activeResources...)
+		transition := policy.transitionFrom(s.policy, s.lease.AllowsPathMap(s.current))
 		steps.Next("transition_filter")
+		if mutated != nil {
+			*mutated = true
+		}
 		if err := s.filters(ctx, value, &transition, false, linuxOnline); err != nil {
 			return err
 		}
@@ -237,6 +253,13 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 	}
 	steps.Next("configure_addresses_and_routes")
 	if err := s.link.configure(ctx, policy.address, destinations); err != nil {
+		return err
+	}
+	_, transit6 := policy.domain6Routes()
+	if err := s.forwardIPv6(ctx, ipv6Conf, transit6); err != nil {
+		return err
+	}
+	if err := s.link.configureDomain6(ctx, policy); err != nil {
 		return err
 	}
 	steps.Next("configure_exit")
@@ -268,13 +291,15 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 	}
 	var pending *clientv0.DnsApplication
 	hasDNS := connectivity.MapDNSConfig(snapshot) != nil
-	if hasDNS || s.dns.proxy != nil {
+	if !localDNS && (hasDNS || s.dns.proxy != nil) {
 		pending = s.beginDNS(snapshot)
 	}
-	steps.Next("apply_dns")
-	if err := s.applyDNS(ctx, value, snapshot); err != nil {
-		s.finishDNS(pending, !hasDNS, err)
-		return err
+	if !localDNS {
+		steps.Next("apply_dns")
+		if err := s.applyDNS(ctx, value, snapshot); err != nil {
+			s.finishDNS(pending, !hasDNS, err)
+			return err
+		}
 	}
 	steps.Next("check_profile")
 	fenced, err := s.profileForMap(ctx, value, true)
@@ -293,6 +318,9 @@ func (s *LinuxSession) apply(ctx context.Context, value connectivity.Map, first 
 		go s.observeFilter()
 	}
 	s.observed.Store(&appliedView{value, s.engine, s.packets, s.supervisor})
+	if localDNS {
+		return nil
+	}
 	expected, ok := ctx.Value(sourceEpochKey{}).(uint64)
 	if !ok {
 		expected, _ = s.lease.SourceSignal()
@@ -341,6 +369,8 @@ func (s *LinuxSession) startTransport(ctx context.Context, value connectivity.Ma
 		reservation.release()
 		return err
 	}
+	s.packets.preference.relayDelay = s.config.RelayedSwitchDelay
+	s.packets.enablePeerDNS(s.installDomain)
 	socket := &sessionUDP{Bind: &networkBind{}, reportBinding: s.config.ReportSTUNBinding, logger: s.resources.budget.logger,
 		preferredPort: preferredSessionPort(profile, s.config.RandomListenPort)}
 	s.engine, err = NewEngine(wireGuardPort{s.packets.primary}, socket, s.config.MaxPeers, s.config.ListenPort, s.lease)
@@ -515,7 +545,35 @@ func (s *LinuxSession) filters(ctx context.Context, value connectivity.Map, poli
 	if err != nil {
 		return err
 	}
-	return errors.Join(authorityErr, linuxNFTApply(ctx, transaction))
+	transit := mode != linuxDeny && effective.transitCount > 0
+	if transit && s.forward == nil {
+		if !s.receipt.Forward {
+			next := s.receipt
+			next.Forward = true
+			if err := s.ledger.Replace(ctx, s.receipt, next); err != nil {
+				return err
+			}
+			s.receipt = next
+		}
+		// Subscribe before inspecting the host to close the startup race.
+		s.forward, err = watchForward()
+		if err != nil {
+			return err
+		}
+	}
+	// Enable the passthrough while the earlier hook still denies transit.
+	// On retirement reverse the order so a host error cannot delay revocation.
+	if transit {
+		if err := syncForward(ctx, s.receipt, true); err != nil {
+			return err
+		}
+	}
+	err = linuxNFTApply(ctx, transaction)
+	if !transit && s.forward != nil {
+		s.stopForwardWatch()
+		err = errors.Join(err, syncForward(ctx, s.receipt, false))
+	}
+	return errors.Join(authorityErr, err)
 }
 
 // Keep installed addresses protected until their routes are removed. Restore
@@ -568,6 +626,7 @@ func (s *LinuxSession) Stop(ctx context.Context) error {
 	defer s.stopMu.Unlock()
 	s.mu.Lock()
 	s.stopped = true
+	s.stopForwardWatch()
 	s.observed.Store(nil)
 	supervisor := s.supervisor
 	s.supervisor = nil
@@ -732,6 +791,10 @@ func (s *LinuxSession) ProbePaths(ctx context.Context) (retErr error) {
 		s.lease.Revoke()
 		return ErrPolicyOwnership
 	}
+	if err := s.reconcileForward(ctx); err != nil {
+		s.lease.Revoke()
+		return err
+	}
 	steps.Next("probe_direct")
 	if err := s.engine.ProbeDirect(ctx); err != nil {
 		return err
@@ -834,7 +897,7 @@ func linuxRouteDestinations(peers []netip.Addr, paths []connectivity.ResourcePat
 		destinations = append(destinations, netip.PrefixFrom(peer, 32))
 	}
 	for _, path := range paths {
-		if path.Prefix.Bits() != 0 {
+		if path.Prefix.Addr().Is4() && path.Prefix.Bits() != 0 {
 			destinations = append(destinations, path.Prefix)
 		}
 	}
@@ -893,4 +956,68 @@ func (s *LinuxSession) underlayAddresses() ([]netip.Addr, error) {
 		return nil, err
 	}
 	return linuxUnderlayIPv4(interfaces, s.identity.tunnel, dumpIPv4Addresses)
+}
+
+func (s *LinuxSession) installDomain(ctx context.Context, observed connectivity.Map, a coordinator.Application, r coordinator.DomainRouter, name string, ips []netip.Addr) error {
+	for !s.mu.TryLock() {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	defer s.mu.Unlock()
+	if s.stopped || ctx.Err() != nil || s.current.Cursor() != observed.Cursor() || !s.lease.DomainCurrent(observed, a.ID) || !s.lease.Permissions().NewFlows || !s.lease.GrantDeadlineCurrent(observed, r.ExpiresAt) {
+		return ErrNoAuthority
+	}
+	next, changed, err := s.current.WithNamedDomainAnswer(a.ID, a.PolicyHash, r.Connector, name, ips)
+	if err != nil {
+		return err
+	}
+	if changed {
+		snap, err := next.Snapshot()
+		if err != nil {
+			return err
+		}
+		if r.Connector.NodeID != snap.Node.ID {
+			foreign, err := s.foreignNetworks(ctx)
+			if err != nil {
+				return err
+			}
+			next, err = next.WithLocalConflicts(ips, foreign)
+			if err != nil {
+				return err
+			}
+		}
+		sample, err := s.clock.Sample()
+		if err != nil {
+			return err
+		}
+		if err := s.noteDNSPath(next, r.Connector, sample); err != nil {
+			return err
+		}
+		previous := s.current
+		var mutated bool
+		if err := s.applyLocked(ctx, next, false, true, &mutated); err != nil {
+			if mutated {
+				rollback, cancel := context.WithTimeout(s.ctx, peerLookupTimeout)
+				defer cancel()
+				if undo := s.applyLocked(rollback, previous, false, true, nil); undo != nil {
+					s.lease.Revoke()
+					return errors.Join(err, undo)
+				}
+			}
+			return err
+		}
+	}
+	if !changed {
+		s.current = next
+	}
+	if err := s.supervisor.waitDomainRoutes(ctx, s.current); err != nil {
+		return err
+	}
+	if !s.lease.DomainCurrent(s.current, a.ID) || !s.lease.GrantDeadlineCurrent(s.current, r.ExpiresAt) || !s.lease.Permissions().NewFlows {
+		return ErrNoAuthority
+	}
+	return nil
 }

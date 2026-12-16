@@ -169,6 +169,7 @@ func TestActualRelayWireGuardControlAndApplicationStaySeparatedFromDirect(t *tes
 	case <-time.After(time.Second):
 		t.Fatal("Relay RFB update lost")
 	}
+	checkNumberedResourcePackets(t, channel.cipher, a.local, appReceived)
 	raw, err := controlPacket(localIP, peerIP, request)
 	if err != nil {
 		t.Fatal(err)

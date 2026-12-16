@@ -77,6 +77,7 @@ type transportSupervisor struct {
 	wake               chan struct{}
 	waiters            sync.WaitGroup
 	desired            connectivity.Map
+	installedDomains   atomic.Pointer[connectivity.Map]
 	clock              connectivity.Clock
 	lease              *connectivity.Lease
 	profile            string
@@ -168,7 +169,7 @@ func (g *transportSupervisor) notify() {
 
 func (g *transportSupervisor) Update(value connectivity.Map) {
 	g.mu.Lock()
-	g.desired = value
+	g.desired = value.MergePathUpdates(g.desired)
 	g.mu.Unlock()
 	g.notify()
 }
@@ -228,7 +229,7 @@ func (g *transportSupervisor) applyDesired() {
 	g.mu.Lock()
 	value := g.desired
 	g.mu.Unlock()
-	if g.applied && value.Cursor() == g.current.Cursor() && value.SameCandidates(g.current) || !g.mapAvailable(value) {
+	if g.applied && value.Cursor() == g.current.Cursor() && value.SameCandidates(g.current) && value.SameDomainRoutes(g.current) || !g.mapAvailable(value) {
 		return
 	}
 	snapshot, err := value.TransportSnapshot()
@@ -237,7 +238,7 @@ func (g *transportSupervisor) applyDesired() {
 	}
 	previous := g.current
 	g.current, g.snapshot = value, snapshot
-	if value.CandidateSerial() != 0 && value.Cursor() == previous.Cursor() && g.applied {
+	if value.CandidateSerial() != 0 && value.Cursor() == previous.Cursor() && value.SameDomainRoutes(previous) && g.applied {
 		for id, peer := range g.peers {
 			if !value.SamePeerCandidates(previous, id) {
 				if !g.updateDirect(peer, value) {
@@ -289,6 +290,7 @@ func (g *transportSupervisor) applyDesired() {
 	}
 	g.applied = g.mapAvailable(value)
 	if g.applied {
+		g.installedDomains.Store(&value)
 		g.lease.RecordAppliedCandidates(value)
 	}
 }
@@ -749,6 +751,21 @@ func (g *transportSupervisor) run() {
 		case <-tick.C:
 		case c := <-inbox:
 			first = &c
+		}
+	}
+}
+
+func (g *transportSupervisor) waitDomainRoutes(ctx context.Context, m connectivity.Map) error {
+	for {
+		if p := g.installedDomains.Load(); p != nil && p.Cursor() == m.Cursor() && p.SameDomainRoutes(m) {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-g.ctx.Done():
+			return ErrClosed
+		case <-time.After(5 * time.Millisecond):
 		}
 	}
 }

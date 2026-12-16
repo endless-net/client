@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -100,31 +101,17 @@ func (p *sessionDNSProxy) usable() bool {
 }
 
 func (p *sessionDNSProxy) reply(packet []byte, write func([]byte) error, observed func(connectivity.DNSFilterSource, contract.DNSFilterRule)) {
+	p.replyContext(p.ctx, packet, write, observed)
+}
+func (p *sessionDNSProxy) replyContext(parent context.Context, packet []byte, write func([]byte) error, observed func(connectivity.DNSFilterSource, contract.DNSFilterRule)) {
 	if p.usable() {
-		ctx, cancel := context.WithTimeout(p.ctx, p.timeout)
 		routes := p.routes.Load()
-		response, err := routes.Exchange(ctx, packet, p)
-		if errors.Is(err, connectivity.ErrDNSPending) {
-			// Acknowledgement is not an answer. Wait only within the original
-			// DNS deadline for the newly applied map and active packet lease.
-			tick := time.NewTicker(10 * time.Millisecond)
-			defer tick.Stop()
-		wait:
-			for {
-				select {
-				case <-ctx.Done():
-					err = ctx.Err()
-					break wait
-				case <-tick.C:
-					next := p.routes.Load()
-					if next != routes && next.AnswersLocally(packet) && p.usable() {
-						routes = next
-						response, err = routes.Exchange(ctx, packet, p)
-						break wait
-					}
-				}
-			}
+		timeout := p.timeout
+		if routes.PeerQuestion(packet) {
+			timeout = peerQueryTimeout
 		}
+		ctx, cancel := context.WithTimeout(parent, timeout)
+		response, err := routes.Exchange(ctx, packet, p)
 		diagnostics.Report(p.ctx, "dns.exchange", err)
 		if err == nil && p.usable() && routes == p.routes.Load() {
 			if packets := p.packets.Load(); packets != nil && routes.AnswersLocally(packet) {
@@ -185,18 +172,23 @@ func (p *sessionDNSProxy) serveUDP() {
 		if !from.Addr().IsLoopback() {
 			continue
 		}
-		p.reply(buf[:n], func(reply []byte) error {
-			datagram := dnsUDPReply(buf[:n], reply)
-			if len(datagram) == 0 {
-				return connectivity.ErrDNSQuery
-			}
-			written, err := p.udp.WriteToUDPAddrPort(datagram, from)
-			if err == nil && written != len(datagram) {
-				err = io.ErrShortWrite
-			}
-			diagnostics.Report(p.ctx, "dns.udp_reply", err)
-			return err
-		}, p.reports.Load().Block)
+		query := slices.Clone(buf[:n])
+		p.wg.Add(1)
+		go func() {
+			defer p.wg.Done()
+			p.reply(query, func(reply []byte) error {
+				datagram := dnsUDPReply(query, reply)
+				if len(datagram) == 0 {
+					return connectivity.ErrDNSQuery
+				}
+				written, err := p.udp.WriteToUDPAddrPort(datagram, from)
+				if err == nil && written != len(datagram) {
+					err = io.ErrShortWrite
+				}
+				diagnostics.Report(p.ctx, "dns.udp_reply", err)
+				return err
+			}, p.reports.Load().Block)
+		}()
 	}
 }
 
@@ -255,16 +247,20 @@ func (p *sessionDNSProxy) serveTCP() {
 			diagnostics.Report(p.ctx, "dns.tcp_accept", err)
 			return
 		}
-		if c.RemoteAddr().(*net.TCPAddr).AddrPort().Addr().IsLoopback() {
-			stop := context.AfterFunc(p.ctx, func() { _ = c.Close() })
-			if err := c.SetDeadline(time.Now().Add(p.timeout)); err != nil {
-				diagnostics.Report(p.ctx, "dns.tcp_deadline", err)
-			} else {
-				p.tcpQuery(c)
+		p.wg.Add(1)
+		go func() {
+			defer p.wg.Done()
+			if c.RemoteAddr().(*net.TCPAddr).AddrPort().Addr().IsLoopback() {
+				stop := context.AfterFunc(p.ctx, func() { _ = c.Close() })
+				if err := c.SetDeadline(time.Now().Add(max(p.timeout, peerQueryTimeout))); err != nil {
+					diagnostics.Report(p.ctx, "dns.tcp_deadline", err)
+				} else {
+					p.tcpQuery(c)
+				}
+				stop()
 			}
-			stop()
-		}
-		_ = c.Close()
+			_ = c.Close()
+		}()
 	}
 }
 func (p *sessionDNSProxy) tcpQuery(c *net.TCPConn) {
@@ -280,7 +276,7 @@ func (p *sessionDNSProxy) tcpQuery(c *net.TCPConn) {
 		diagnostics.Report(p.ctx, "dns.tcp_read_query", err)
 		return
 	}
-	p.reply(packet, func(reply []byte) error {
+	p.replyContext(context.WithValue(p.ctx, peerTCPQuery{}, true), packet, func(reply []byte) error {
 		binary.BigEndian.PutUint16(length[:], uint16(len(reply)))
 		written, err := c.Write(append(length[:], reply...))
 		if err == nil && written != len(reply)+2 {
@@ -289,4 +285,12 @@ func (p *sessionDNSProxy) tcpQuery(c *net.TCPConn) {
 		diagnostics.Report(p.ctx, "dns.tcp_reply", err)
 		return err
 	}, p.reports.Load().Block)
+}
+
+func (p *sessionDNSProxy) ResolvePeerDomain(ctx context.Context, a contract.Application, name string, packet []byte) ([]byte, error) {
+	s := p.packets.Load()
+	if s == nil {
+		return nil, connectivity.ErrDNSUpstream
+	}
+	return s.resolveDomain(ctx, a, name, packet)
 }

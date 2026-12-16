@@ -25,14 +25,16 @@ const linuxIP = "/usr/sbin/ip"
 const linuxRouteProtocol = "99"
 
 type linuxLink struct {
-	probes  map[netip.Addr]linuxProbeBinding
-	device  tun.Device
-	name    string
-	index   int
-	address netip.Addr
-	routes  []netip.Prefix
-	direct  map[netip.Addr]net.Interface
-	exit    *linuxExitRoutes
+	address6 netip.Addr
+	routes6  map[netip.Prefix]bool
+	probes   map[netip.Addr]linuxProbeBinding
+	device   tun.Device
+	name     string
+	index    int
+	address  netip.Addr
+	routes   []netip.Prefix
+	direct   map[netip.Addr]net.Interface
+	exit     *linuxExitRoutes
 }
 
 type linuxPacketDevice struct{ tun.Device }

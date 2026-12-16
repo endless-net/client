@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"maps"
 	"net/netip"
 	"reflect"
 	"runtime"
@@ -22,6 +23,8 @@ import (
 // signature renewal may retain it; changed identities, addresses or intents may
 // not. It is not an application grant: Windows WFP remains the stateful ACL.
 type packetBinding struct {
+	local6, peer6                                        netip.Addr
+	dnsPort                                              uint16
 	account, network, localID, localKey, peerID, peerKey string
 	local, peer                                          netip.Addr
 	localGeneration, peerGeneration                      uint64
@@ -31,6 +34,8 @@ type packetBinding struct {
 // WireGuard, read virtual ports. Closing an engine cannot close the shared TUN.
 // The native session must remove dynamic permits before calling Close.
 type packetSwitch struct {
+	preference   routerPreferences
+	dns          peerDNSState
 	flows        atomic.Pointer[connectivity.FlowMonitor]
 	mu           sync.Mutex
 	writeMu      sync.Mutex
@@ -215,6 +220,7 @@ func (g packetGrants) tupleWindow(protocol string, source, destination uint16, f
 }
 
 type resourcePacketRule struct {
+	fragments   *fragmentDecisions
 	exitOverlay netip.Prefix
 	end         time.Time
 	peer        string
@@ -224,11 +230,14 @@ type resourcePacketRule struct {
 type resourcePacketRules map[netip.Prefix]resourcePacketRule
 
 func (rules resourcePacketRules) lookup(ip netip.Addr) resourcePacketRule {
-	if len(rules) != 0 && ip.Is4() {
-		for bits := 32; bits > 0; bits-- {
+	if len(rules) != 0 && ip.IsValid() {
+		for bits := ip.BitLen(); bits > 0; bits-- {
 			if r, ok := rules[netip.PrefixFrom(ip, bits).Masked()]; ok {
 				return r
 			}
+		}
+		if ip.Is6() {
+			return resourcePacketRule{}
 		}
 		return rules[netip.PrefixFrom(netip.IPv4Unspecified(), 0)].internetRule(ip)
 	}
@@ -241,6 +250,14 @@ func (r resourcePacketRule) permits(raw []byte, outbound bool) bool {
 	if r.peer == "" {
 		return false
 	}
+	if f, ok := resourceFragment(raw); ok {
+		if r.fragments != nil {
+			return r.fragments.allow(f, raw, r, outbound, time.Now())
+		}
+		if f.proto != 6 || f.src.Is6() {
+			return false
+		}
+	}
 	if r.ports[coordinator.ACLPort{Protocol: coordinator.ProtocolAll}] {
 		return true
 	}
@@ -249,7 +266,7 @@ func (r resourcePacketRule) permits(raw []byte, outbound bool) bool {
 		return false
 	}
 	if !outbound {
-		offset := int(raw[0]&15) * 4
+		offset := transportOffset(raw)
 		port = binary.BigEndian.Uint16(raw[offset:])
 	}
 	return r.ports[coordinator.ACLPort{Protocol: protocol, Port: int(port)}]
@@ -299,6 +316,7 @@ func recipientRulesForPaths(m coordinator.NetworkMapSnapshot, paths []connectivi
 			inactive.Network.Applications = append(inactive.Network.Applications, app)
 		}
 	}
+	decisions := new(fragmentDecisions)
 	for _, path := range paths {
 		id := path.Route.Connector.NodeID
 		r := rules[path.Prefix]
@@ -310,6 +328,9 @@ func recipientRulesForPaths(m coordinator.NetworkMapSnapshot, paths []connectivi
 		}
 		if path.Route.ExpiresAt.Before(r.end) {
 			r.end = path.Route.ExpiresAt
+		}
+		if len(apps[path.ApplicationID].DomainRouters) > 0 {
+			r.fragments = decisions
 		}
 		for _, port := range apps[path.ApplicationID].AllowedPorts {
 			r.ports[coordinator.ACLPort{Protocol: port.Protocol, Port: int(port.Port)}] = true
@@ -361,7 +382,7 @@ func packetBindings(value connectivity.Map, maxPeers int) (packetPolicy, error) 
 		return packetPolicy{}, err
 	}
 	for _, peer := range m.Peers {
-		if !subjects[peer.ID] && !routers[peer.ID] && !pairGranted(peer) {
+		if !subjects[peer.ID] && !routers[peer.ID] && !pairGranted(peer) && !domainPair(m, peer.ID) {
 			continue
 		}
 		if peer.ID == "" || pairs[peer.ID].peerID != "" || len(peer.AllowedIPs) != 1 {
@@ -372,12 +393,12 @@ func packetBindings(value connectivity.Map, maxPeers int) (packetPolicy, error) 
 			return packetPolicy{}, ErrConfiguration
 		}
 		seenIP[prefix.Addr()] = true
-		b := packetBinding{account: m.Network.AccountID, network: m.Network.ID, localID: m.Node.ID, localKey: m.Node.PublicKey, peerID: peer.ID, peerKey: peer.PublicKey, local: local, peer: prefix.Addr(), localGeneration: value.IntentGeneration()}
+		b := packetBinding{local6: value.DomainIP(m.Node.ID), peer6: value.DomainIP(peer.ID), dnsPort: value.DNSPort(), account: m.Network.AccountID, network: m.Network.ID, localID: m.Node.ID, localKey: m.Node.PublicKey, peerID: peer.ID, peerKey: peer.PublicKey, local: local, peer: prefix.Addr(), localGeneration: value.IntentGeneration()}
 		if peer.Transport != nil {
 			b.peerGeneration = peer.Transport.PeerAdvertisement.IntentGeneration
 		}
 		pairs[peer.ID] = b
-		if pairGranted(peer) {
+		if pairGranted(peer) || domainPair(m, peer.ID) {
 			byIP[b.peer] = peer.ID
 		}
 		grants[peer.ID] = windowsForPeer(peer)
@@ -395,8 +416,8 @@ func (s *packetSwitch) lazyEnabledLocked() bool {
 	return s.lease.LazyConnectionsEnabled(s.accountLazy)
 }
 
-// Update is called while the native source/lease pause is held. No old accepted
-// map may send or deliver during the gap between Lease.Confirm and this update.
+// Compatible old handlers may keep sending during native apply. Their peer,
+// address and original deadline checks must therefore remain live throughout.
 func (s *packetSwitch) Update(value connectivity.Map) error {
 	return s.updatePolicy(value, nil, false)
 }
@@ -433,6 +454,17 @@ func (s *packetSwitch) updatePolicy(value connectivity.Map, paths []connectivity
 		s.mu.Unlock()
 		return ErrClosed
 	}
+	for key, cached := range s.dns.cache {
+		if !s.lease.DomainContinuous(cached.scope, key.app) {
+			delete(s.dns.cache, key)
+		}
+	}
+	for b, l := range s.dns.links {
+		if policy.pairs[b.peerID] != b || !value.HasDomainPeer(b.peerID) {
+			l.cancel()
+			delete(s.dns.links, b)
+		}
+	}
 	var removed []*peerRoute
 	for id, route := range s.routes {
 		if previous, ok := s.pairs[id]; !ok || previous != policy.pairs[id] {
@@ -440,8 +472,8 @@ func (s *packetSwitch) updatePolicy(value connectivity.Map, paths []connectivity
 			removed = append(removed, route)
 		}
 	}
-	revised := value.Cursor().Revision != s.mapValue.Cursor().Revision && !s.lease.AllowsPathMap(s.mapValue)
-	revised = revised || !reflect.DeepEqual(s.resources, policy.resources) || !reflect.DeepEqual(s.transit, policy.transit)
+	revised := !s.lease.AllowsPathMap(s.mapValue) && (value.Cursor().Revision != s.mapValue.Cursor().Revision ||
+		!maps.EqualFunc(s.resources, policy.resources, sameResourceRule) || !maps.EqualFunc(s.transit, policy.transit, func(a, b map[netip.Addr]resourcePacketRule) bool { return maps.EqualFunc(a, b, sameResourceRule) }))
 	epochs := make(map[string]uint64, len(policy.pairs))
 	for id, binding := range policy.pairs {
 		// Time-dependent grants can change on renewal without a revision bump.
@@ -471,7 +503,7 @@ func (s *packetSwitch) updatePolicy(value connectivity.Map, paths []connectivity
 	for id, pending := range s.wakePackets {
 		if policy.pairs[id] != pending.binding || !s.lease.PeerAccessCurrent(s.mapValue.Cursor(), id) ||
 			!reflect.DeepEqual(s.grants[id], policy.grants[id]) ||
-			pending.resourceTraffic && !s.lease.ResourceScopeCurrent(s.mapValue.Cursor()) {
+			pending.resourceTraffic && !pending.withinDeadline() {
 			s.removeWakePacketLocked(id)
 		}
 	}
@@ -612,6 +644,18 @@ func (s *packetSwitch) SetRoute(peer string, route *peerRoute) error {
 }
 
 func packetAddress(raw []byte, offset int) (netip.Addr, error) {
+	if validV6Packet(raw) {
+		if offset == 12 {
+			offset = 8
+		} else {
+			offset = 24
+		}
+		ip := netip.AddrFrom16([16]byte(raw[offset : offset+16]))
+		if offset, _ := domainV6Header(raw); !ip.IsGlobalUnicast() || ip.Is4In6() || offset < 0 {
+			return netip.Addr{}, ErrPacketIO
+		}
+		return ip, nil
+	}
 	if len(raw) < 20 || raw[0]>>4 != 4 || int(raw[0]&15)*4 < 20 || int(raw[0]&15)*4 > len(raw) || int(binary.BigEndian.Uint16(raw[2:4])) != len(raw) {
 		return netip.Addr{}, ErrPacketIO
 	}
@@ -634,7 +678,24 @@ func (s *packetSwitch) send(raw []byte) error {
 		return err
 	}
 	s.mu.Lock()
+	if s.mapValue.NativeAddress(destination) != destination {
+		s.mu.Unlock()
+		return ErrNoAuthority
+	}
+	real := s.mapValue.DomainDestination(destination)
+	if real != destination {
+		raw, err = translateDomain(raw, false, real)
+		if err != nil {
+			s.mu.Unlock()
+			return err
+		}
+		destination = real
+	}
 	b, exists := s.pairs[s.byIP[destination]]
+	if exists && peerDNSPacket(raw, b.dnsPort) && s.mapValue.HasDomainPeer(b.peerID) {
+		s.mu.Unlock()
+		return ErrNoAuthority
+	}
 	rule := s.resources.lookup(destination)
 	lazy := s.lazyEnabledLocked()
 	waitingForResource := lazy && !exists && rule.peer == ""
@@ -647,18 +708,18 @@ func (s *packetSwitch) send(raw []byte) error {
 		b, exists = s.pairs[rule.peer]
 		routedDestination = destination
 	}
-	sourceExpected := b.local
+	sourceExpected := tunnelFor(b.local, b.local6, destination)
 	if transit := s.transit.lookup(source, destination); transit.permits(raw, false) {
 		rule, resource = transit, true
 		routedDestination = netip.Addr{}
 		waitingForResource = false
 		b, exists = s.pairs[transit.peer]
-		exists = exists && b.peer == destination
+		exists = exists && tunnelFor(b.peer, b.peer6, destination) == destination
 		sourceExpected = source
 	}
 	route, epoch, observedMap := s.routes[b.peerID], s.routeEpoch[b.peerID], s.mapValue
 	allowed := exists && s.lease.AllowsPeerPath(s.mapValue, b.peerID) && s.admittedLocked()
-	if !allowed || applicationForPair(raw, sourceExpected, destination) != nil {
+	if !allowed || !validApplication(raw, sourceExpected, destination, resource) {
 		s.mu.Unlock()
 		return ErrNoAuthority
 	}
@@ -666,7 +727,13 @@ func (s *packetSwitch) send(raw []byte) error {
 	if !resource {
 		end, allowed = s.fragmentWindow(b.peerID, raw, true)
 	}
-	withinDeadline := func() bool { return end.IsZero() || s.lease.GrantDeadlineCurrent(observedMap, end) }
+	resourceIP := routedDestination
+	if resource && !resourceIP.IsValid() {
+		resourceIP = source
+	}
+	withinDeadline := func() bool {
+		return (!resource || s.lease.ResourceAddressCurrent(observedMap, resourceIP)) && (end.IsZero() || s.lease.GrantDeadlineCurrent(observedMap, end))
+	}
 	if !allowed || !withinDeadline() {
 		s.mu.Unlock()
 		return ErrNoAuthority
@@ -678,7 +745,20 @@ func (s *packetSwitch) send(raw []byte) error {
 		err = s.holdWakePacketLocked(b, raw, routedDestination, resource, now, withinDeadline)
 	}
 	s.mu.Unlock()
-	current := func() bool { return s.routeCurrent(b, route, epoch) && withinDeadline() }
+	current := func() bool {
+		if resource {
+			s.mu.Lock()
+			active := s.resources.lookup(resourceIP)
+			if !routedDestination.IsValid() {
+				active = s.transit.lookup(resourceIP, destination)
+			}
+			s.mu.Unlock()
+			if active.peer != b.peerID || active.end.Before(end) || !maps.Equal(active.ports, rule.ports) {
+				return false
+			}
+		}
+		return s.routeCurrent(b, route, epoch) && withinDeadline()
+	}
 	// The native interface delivered this outbound application packet after OS
 	// filtering. This observation says nothing about remote delivery.
 	if monitor := s.flows.Load(); !resource && monitor != nil && monitor.Collecting() {
@@ -734,17 +814,25 @@ func (s *packetSwitch) ingress(b packetBinding, raw []byte) error {
 		return ErrNoAuthority
 	}
 	destination, err := packetAddress(raw, 16)
-	if err != nil || applicationForPair(raw, source, destination) != nil {
+	if err != nil || !validApplication(raw, source, destination, source != b.peer || destination != b.local) {
 		return ErrNoAuthority
+	}
+	if source == b.peer && destination == b.local && peerDNSPacket(raw, b.dnsPort) {
+		s.mu.Lock()
+		managed := s.mapValue.HasDomainPeer(b.peerID)
+		s.mu.Unlock()
+		if managed {
+			return s.receivePeerDNS(b, raw)
+		}
 	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	s.mu.Lock()
 	allowed := s.lease.AllowsPeerPath(s.mapValue, b.peerID) && s.admittedLocked() && s.pairs[b.peerID] == b
 	var end time.Time
-	if destination != b.local {
+	if destination != tunnelFor(b.local, b.local6, destination) {
 		r := s.transit.lookup(destination, source)
-		allowed = allowed && source == b.peer && r.peer == b.peerID && r.permits(raw, true)
+		allowed = allowed && s.lease.ResourceAddressCurrent(s.mapValue, destination) && source == tunnelFor(b.peer, b.peer6, destination) && r.peer == b.peerID && r.permits(raw, true)
 		end = r.end
 	} else if source == b.peer {
 		allowed = allowed && s.byIP[source] == b.peerID
@@ -755,8 +843,12 @@ func (s *packetSwitch) ingress(b packetBinding, raw []byte) error {
 		allowed = allowed && matched
 	} else {
 		r := s.resources.lookup(source)
-		allowed = allowed && r.peer == b.peerID && r.permits(raw, false)
+		allowed = allowed && s.lease.ResourceAddressCurrent(s.mapValue, source) && r.peer == b.peerID && r.permits(raw, false)
 		end = r.end
+		if allowed {
+			raw, err = translateDomain(raw, true, s.mapValue.NativeAddress(source))
+			allowed = err == nil
+		}
 	}
 	if allowed && !end.IsZero() {
 		allowed = s.lease.GrantDeadlineCurrent(s.mapValue, end)
@@ -867,15 +959,22 @@ func (s *packetSwitch) Close() error {
 // outboundFlowPort handles complete IPv4 TCP/UDP headers only. Fragment
 // payload and native control messages cannot supply application ports.
 func outboundFlowPort(raw []byte) (string, uint16, bool) {
-	if len(raw) < 20 || raw[0]>>4 != 4 || binary.BigEndian.Uint16(raw[6:8])&0x3fff != 0 {
+	if _, fragmented := resourceFragment(raw); fragmented {
 		return "", 0, false
 	}
-	offset := int(raw[0]&15) * 4
+	if !validV6Packet(raw) && (len(raw) < 20 || raw[0]>>4 != 4 || binary.BigEndian.Uint16(raw[6:8])&0x3fff != 0) {
+		return "", 0, false
+	}
+	offset := transportOffset(raw)
 	if offset < 20 || offset > len(raw) {
 		return "", 0, false
 	}
 	h := raw[offset:]
-	switch raw[9] {
+	protocol := raw[9]
+	if validV6Packet(raw) {
+		_, protocol = domainV6Header(raw)
+	}
+	switch protocol {
 	case 6:
 		if !completeTCPHeader(h) {
 			return "", 0, false
@@ -927,7 +1026,7 @@ func (s *packetSwitch) beginResourceSwitch(value connectivity.Map, rules resourc
 	if !s.admittedLocked() || s.mapValue.Cursor() != value.Cursor() {
 		return false, ErrNoAuthority
 	}
-	if reflect.DeepEqual(s.resources, rules) {
+	if maps.EqualFunc(s.resources, rules, sameResourceRule) {
 		return false, nil
 	}
 	s.switchingResources = true

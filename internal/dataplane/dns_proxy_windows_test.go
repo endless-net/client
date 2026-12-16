@@ -63,6 +63,7 @@ func TestWindowsSignedDNSRotationKeepsWithdrawnHostBlocked(t *testing.T) {
 	}
 	const old = "52.70.144.32/32"
 	var guardID uint64
+	var original *windowsDNSAssignment
 	for i, target := range []string{old, "3.219.246.111/32", "18.235.169.113/32", old} {
 		clock.advance(time.Second)
 		sample, _ := clock.Sample()
@@ -79,6 +80,11 @@ func TestWindowsSignedDNSRotationKeepsWithdrawnHostBlocked(t *testing.T) {
 		})
 		if err := s.Refresh(t.Context(), next); err != nil {
 			t.Fatal(i, err)
+		}
+		if i == 0 {
+			original = s.dns
+		} else if s.dns != original || original == nil {
+			t.Fatal("DNS listener replaced during rotation")
 		}
 		current = next
 		v, err := store.Load(t.Context())

@@ -1162,14 +1162,17 @@ func TestAccountClosureStopsIssuedDirectTrafficOnlyInItsAccount(t *testing.T) {
 	deliver(neighbor, adjacentPayload)
 }
 
-func TestIPv4SwitchRejectsIPv6AndFragmentExtensionBeforeRouting(t *testing.T) {
+func TestDomainSwitchRejectsUnspecifiedIPv6AndFragmentBeforeRouting(t *testing.T) {
 	var s packetSwitch
 	for _, next := range []byte{6, 17, 44} {
 		v6 := make([]byte, 64)
 		v6[0], v6[6], v6[7] = 0x60, next, 64
 		binary.BigEndian.PutUint16(v6[4:], 24)
+		if next == 44 {
+			v6[8], v6[24] = 0xfd, 0x20
+		}
 		if !errors.Is(s.send(v6), ErrPacketIO) || !errors.Is(s.ingress(packetBinding{}, v6), ErrNoAuthority) {
-			t.Fatal("IPv6 passed IPv4 boundary", next)
+			t.Fatal("invalid IPv6 packet reached route lookup", next)
 		}
 	}
 }

@@ -5,6 +5,7 @@ package dataplane
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"reflect"
 	"sync"
 	"time"
@@ -63,7 +64,15 @@ func NewWindowsCleanup(store *state.Store, config WindowsCleanupConfig) (*Window
 		return nil, err
 	}
 	return &WindowsCleanup{dnsRules: localDNSRegistry(), store: store, ip: ip, adapter: adapter, poll: config.PollInterval, reportFailure: config.ReportFailure, guards: func(ctx context.Context, journal state.ResourceJournal) (recoveredGuards, error) {
-		return RecoverWindowsGuardCleanup(ctx, journal, config.TransactionWait, config.MaxProtected)
+		// Recovery must also cover the dynamic host denies already recorded
+		// in the authenticated journal, even after the assignment disappears.
+		limit := config.MaxProtected
+		for _, row := range journal.Filters {
+			if p, err := netip.ParsePrefix(row.GuardAddress); err == nil && p.IsSingleIP() && validResourceMask(p) {
+				limit++
+			}
+		}
+		return RecoverWindowsGuardCleanup(ctx, journal, config.TransactionWait, limit)
 	}}, nil
 }
 

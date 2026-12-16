@@ -18,6 +18,9 @@ func (m Map) continuesWith(next Map) bool {
 		return false
 	}
 	a.Peers, b.Peers = nil, nil
+	// Domain routes are fenced per address at receipt, before native apply.
+	a.Network.Applications = nonDomainApps(a.Network.Applications)
+	b.Network.Applications = nonDomainApps(b.Network.Applications)
 	return reflect.DeepEqual(transportConfiguration(a), transportConfiguration(b))
 }
 
@@ -27,7 +30,7 @@ func (m Map) SameTunnelConfiguration(next Map) bool {
 	if !slices.EqualFunc(m.offlinePeers, next.offlinePeers, func(a, b DirectoryPeer) bool { return a.Address == b.Address }) {
 		return false
 	}
-	if m.restrictions != next.restrictions || !m.continuesWith(next) || len(m.snapshot.Peers) != len(next.snapshot.Peers) {
+	if !reflect.DeepEqual(m.snapshot.Network.Applications, next.snapshot.Network.Applications) || m.restrictions != next.restrictions || !m.continuesWith(next) || len(m.snapshot.Peers) != len(next.snapshot.Peers) {
 		return false
 	}
 	for i, peer := range m.snapshot.Peers {

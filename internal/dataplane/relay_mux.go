@@ -136,10 +136,10 @@ func (m *relayMux) newBind(parent context.Context, value connectivity.Map, lease
 	if err != nil {
 		return nil, err
 	}
-	prefixes := rules.forPeer(peerID)
+	prefixes := rules.cipherPrefixes(peerID, transit)
 	var selected coordinator.Peer
 	for _, peer := range snapshot.Peers {
-		if peer.ID == peerID && (subjects[peerID] || pairGranted(peer) || len(prefixes) > 0) {
+		if peer.ID == peerID && (subjects[peerID] || domainPair(snapshot, peer.ID) || pairGranted(peer) || len(prefixes) > 0) {
 			selected = peer
 			break
 		}
@@ -209,6 +209,8 @@ func (rules resourcePacketRules) forPeer(peerID string) []netip.Prefix {
 }
 
 type relayPeerBind struct {
+	updateMu        sync.Mutex
+	engine          *peerCipher
 	transit         routerPacketRules
 	rules           resourcePacketRules
 	prefixes        []netip.Prefix
@@ -246,6 +248,8 @@ func (b *relayPeerBind) permissions() connectivity.Permission {
 	return lease.Permissions()
 }
 func (b *relayPeerBind) update(value connectivity.Map) error {
+	b.updateMu.Lock()
+	defer b.updateMu.Unlock()
 	if value.Denied() || !b.lease.MatchesMap(value) {
 		return ErrNoAuthority
 	}
@@ -269,19 +273,30 @@ func (b *relayPeerBind) update(value connectivity.Map) error {
 	if b.closed || !b.lease.PeerBindingCurrent(b.mapValue.Cursor(), b.peer.ID) || snapshot.Network.AccountID != b.account || snapshot.Network.ID != b.mux.transport.network || snapshot.Node.ID != b.local.ID || snapshot.Node.PublicKey != b.local.PublicKey || snapshot.Node.AssignedIP != b.local.AssignedIP {
 		return ErrNoAuthority
 	}
-	prefixes := rules.forPeer(b.peer.ID)
-	// UAPI assignments are immutable for this cipher. The mux drains it
-	// before the supervisor constructs a channel with the new prefixes.
-	if !slices.Equal(prefixes, b.prefixes) {
-		return ErrNoAuthority
-	}
+	prefixes := rules.cipherPrefixes(b.peer.ID, transit)
 	for _, peer := range snapshot.Peers {
-		if peer.ID == b.peer.ID && peer.PublicKey == b.peer.PublicKey && (subjects[peer.ID] || pairGranted(peer) || len(prefixes) > 0) {
+		if peer.ID == b.peer.ID && peer.PublicKey == b.peer.PublicKey && (subjects[peer.ID] || domainPair(snapshot, peer.ID) || pairGranted(peer) || len(prefixes) > 0) {
 			if peer.Transport != nil && b.peer.Transport != nil && peer.Transport.PeerAdvertisement.IntentGeneration != b.peer.Transport.PeerAdvertisement.IntentGeneration {
 				return ErrNoAuthority
 			}
 			if len(peer.AllowedIPs) != 1 || len(b.peer.AllowedIPs) != 1 || peer.AllowedIPs[0] != b.peer.AllowedIPs[0] {
 				return ErrConfiguration
+			}
+			if !slices.Equal(prefixes, b.prefixes) {
+				if b.engine == nil {
+					return ErrNoAuthority
+				}
+				// Device callbacks can acquire b.mu. Serialize updates separately.
+				b.mu.Unlock()
+				err := b.engine.replaceResources(snapshot.Node, prefixes)
+				b.mu.Lock()
+				if err != nil {
+					return err
+				}
+				if b.closed {
+					return ErrClosed
+				}
+				b.prefixes = prefixes
 			}
 			// Primary Direct endpoint changes do not affect this virtual Relay channel.
 			if !b.lease.PeerScopeCurrent(b.mapValue, b.peer.ID) {

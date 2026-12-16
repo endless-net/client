@@ -260,8 +260,9 @@ func (c *assignedCipher) queueApplication(raw []byte, routeGuard func() bool) er
 	if err != nil {
 		return err
 	}
+	ip := a.resourceIP(raw, true)
 	guard := func() bool {
-		return c.bind.transmitCurrent(epoch) && a.resourceCurrent(end) && (routeGuard == nil || routeGuard())
+		return c.bind.transmitCurrent(epoch) && a.resourceCurrent(end, ip) && (routeGuard == nil || routeGuard())
 	}
 	if err := c.cipher.queueChecked(raw, false, guard); err != nil {
 		return err

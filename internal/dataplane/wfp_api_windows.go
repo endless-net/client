@@ -30,6 +30,13 @@ type nativeBlob struct {
 }
 
 const fwpV4AddrMask = 256
+const fwpByteArray16 = 11
+const fwpV6AddrMask = 257
+
+type nativeV6AddrMask struct {
+	Address [16]byte
+	Length  uint8
+}
 
 const exitServiceAccess = "D:(A;;0x1;;;SY)"
 
@@ -332,6 +339,15 @@ func marshalNativeFilter(arena *filterArena, rule *wf.Rule) (*nativeFilter, erro
 		case wf.ConditionFlag:
 			c.Value = nativeValue{Type: 3, Value: uintptr(value)}
 		case netip.Prefix:
+			if value.Addr().Is6() {
+				ptr, e := arena.allocate(unsafe.Sizeof(nativeV6AddrMask{}))
+				if e != nil {
+					return nil, e
+				}
+				*(*nativeV6AddrMask)(ptr) = nativeV6AddrMask{value.Addr().As16(), uint8(value.Bits())}
+				c.Value = nativeValue{Type: fwpV6AddrMask, Value: uintptr(ptr)}
+				continue
+			}
 			ptr, allocErr := arena.allocate(unsafe.Sizeof(nativeV4AddrMask{}))
 			if allocErr != nil {
 				return nil, allocErr
@@ -339,6 +355,15 @@ func marshalNativeFilter(arena *filterArena, rule *wf.Rule) (*nativeFilter, erro
 			*(*nativeV4AddrMask)(ptr) = nativeV4AddrMask{ipv4Number(value.Addr()), ^uint32(0) << (32 - value.Bits())}
 			c.Value = nativeValue{Type: fwpV4AddrMask, Value: uintptr(ptr)}
 		case netip.Addr:
+			if value.Is6() {
+				ptr, e := arena.allocate(16)
+				if e != nil {
+					return nil, e
+				}
+				*(*[16]byte)(ptr) = value.As16()
+				c.Value = nativeValue{Type: fwpByteArray16, Value: uintptr(ptr)}
+				continue
+			}
 			if !value.Is4() {
 				return nil, ErrConfiguration
 			}
@@ -358,6 +383,9 @@ func marshalNativeFilter(arena *filterArena, rule *wf.Rule) (*nativeFilter, erro
 func supportedNativeRule(r *wf.Rule) bool {
 	if r == nil || r.ID.IsZero() || r.Sublayer.IsZero() || r.KernelID != 0 || r.Name == "" || len(r.Name) > 128 || r.Description != "" || r.Provider != (wf.ProviderID{}) || len(r.ProviderData) != 0 || r.Callout != (wf.CalloutID{}) || r.BootTime || r.Disabled || r.PermitIfMissing {
 		return false
+	}
+	if r.Layer == wf.LayerOutboundIPPacketV6 {
+		return supportedPacketGuard(r)
 	}
 	if r.Layer == wf.LayerInboundIPPacketV4 || r.Layer == wf.LayerOutboundIPPacketV4 {
 		return supportedPacketGuard(r) || supportedProbeBlock(r)
@@ -379,7 +407,7 @@ func supportedNativeRule(r *wf.Rule) bool {
 	if remoteCarrierRule(r) {
 		return true
 	}
-	if r.Persistent || r.Layer != wf.LayerALEAuthConnectV4 && r.Layer != wf.LayerALEAuthRecvAcceptV4 {
+	if r.Persistent || r.Layer != wf.LayerALEAuthConnectV4 && r.Layer != wf.LayerALEAuthRecvAcceptV4 && r.Layer != wf.LayerALEAuthConnectV6 && r.Layer != wf.LayerALEAuthRecvAcceptV6 {
 		return false
 	}
 	switch r.Action {
@@ -420,13 +448,13 @@ func supportedNativeRule(r *wf.Rule) bool {
 			}
 		case wf.FieldIPLocalAddress, wf.FieldIPRemoteAddress:
 			if prefix, ok := c.Value.(netip.Prefix); ok {
-				if r.Layer != wf.LayerALEAuthConnectV4 || r.Action != wf.ActionPermit || c.Field != wf.FieldIPRemoteAddress || !validResourceMask(prefix) {
+				if (r.Layer != wf.LayerALEAuthConnectV6 && r.Layer != wf.LayerALEAuthConnectV4) || (r.Layer == wf.LayerALEAuthConnectV6) != prefix.Addr().Is6() || r.Action != wf.ActionPermit || c.Field != wf.FieldIPRemoteAddress || !validResourceMask(prefix) {
 					return false
 				}
 				continue
 			}
 			value, ok := c.Value.(netip.Addr)
-			if !ok || !value.Is4() {
+			if !ok || !value.IsValid() || (r.Layer == wf.LayerALEAuthConnectV6) != value.Is6() {
 				return false
 			}
 		case wf.FieldIPProtocol:
@@ -474,7 +502,7 @@ func resourceGuardPrefix(r *wf.Rule) (netip.Prefix, bool) {
 	if r == nil || !r.Persistent || !r.HardAction || r.Action != wf.ActionBlock || len(r.Conditions) != 1 {
 		return netip.Prefix{}, false
 	}
-	packetGuard := r.Layer == wf.LayerOutboundIPPacketV4 && r.Weight == 3
+	packetGuard := (r.Layer == wf.LayerOutboundIPPacketV4 || r.Layer == wf.LayerOutboundIPPacketV6) && r.Weight == 3
 	exitGuard := r.Layer == wf.LayerALEAuthConnectV4 && r.Weight == 1 && strings.HasPrefix(r.Name, exitBlockName)
 	if !packetGuard && !exitGuard {
 		return netip.Prefix{}, false
@@ -484,10 +512,12 @@ func resourceGuardPrefix(r *wf.Rule) (netip.Prefix, bool) {
 		return netip.Prefix{}, false
 	}
 	p, ok := c.Value.(netip.Prefix)
-	return p, ok && validResourceMask(p)
+	return p, ok && validResourceMask(p) && (r.Layer == wf.LayerOutboundIPPacketV6) == p.Addr().Is6()
 }
 
-func validResourceMask(p netip.Prefix) bool { return p.Addr().Is4() && p.Bits() > 0 && p == p.Masked() }
+func validResourceMask(p netip.Prefix) bool {
+	return (p.Addr().Is4() || domainHost6(p)) && p.Bits() > 0 && p == p.Masked()
+}
 
 func exitTransportRule(r *wf.Rule) bool {
 	if r.Persistent || r.HardAction || r.Action != wf.ActionPermit || r.Weight != 2 || len(r.Conditions) != 5 {
@@ -520,7 +550,7 @@ func exitTransportRule(r *wf.Rule) bool {
 			}
 		case wf.FieldIPRemoteAddress:
 			p, ok := c.Value.(netip.Prefix)
-			if !ok || !validResourceMask(p) {
+			if !ok || !p.Addr().Is4() || !validResourceMask(p) {
 				return false
 			}
 		case wf.FieldIPProtocol:
@@ -567,7 +597,7 @@ func supportedPacketGuard(r *wf.Rule) bool {
 		switch c.Field {
 		case wf.FieldIPLocalAddress, wf.FieldIPRemoteAddress:
 			if p, ok := c.Value.(netip.Prefix); ok {
-				if c.Field != wf.FieldIPRemoteAddress || r.Layer != wf.LayerOutboundIPPacketV4 || r.Action != wf.ActionPermit || r.Weight != 4 || !validResourceMask(p) {
+				if c.Field != wf.FieldIPRemoteAddress || (r.Layer != wf.LayerOutboundIPPacketV6 && r.Layer != wf.LayerOutboundIPPacketV4) || (r.Layer == wf.LayerOutboundIPPacketV6) != p.Addr().Is6() || r.Action != wf.ActionPermit || r.Weight != 4 || !validResourceMask(p) {
 					return false
 				}
 				resourcePermit = true
@@ -575,7 +605,8 @@ func supportedPacketGuard(r *wf.Rule) bool {
 				continue
 			}
 			value, ok := c.Value.(netip.Addr)
-			if !ok || !hostIPv4(value) {
+			valid := hostIPv4(value) && r.Layer != wf.LayerOutboundIPPacketV6 || r.Layer == wf.LayerOutboundIPPacketV6 && value.Is6() && value.IsGlobalUnicast()
+			if !ok || !valid {
 				return false
 			}
 			scopes++
@@ -647,6 +678,10 @@ func equalNativeValue(a, b nativeValue) bool {
 		return uint16(a.Value) == uint16(b.Value)
 	case 3:
 		return uint32(a.Value) == uint32(b.Value)
+	case fwpByteArray16:
+		return a.Value != 0 && b.Value != 0 && *(*[16]byte)(nativePointer(a.Value)) == *(*[16]byte)(nativePointer(b.Value))
+	case fwpV6AddrMask:
+		return a.Value != 0 && b.Value != 0 && *(*nativeV6AddrMask)(nativePointer(a.Value)) == *(*nativeV6AddrMask)(nativePointer(b.Value))
 	case fwpV4AddrMask:
 		return a.Value != 0 && b.Value != 0 && *(*nativeV4AddrMask)(nativePointer(a.Value)) == *(*nativeV4AddrMask)(nativePointer(b.Value))
 	case 4:

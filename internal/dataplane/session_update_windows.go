@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/netip"
 	"time"
 
 	"github.com/endless-net/client/internal/diagnostics"
@@ -247,10 +248,13 @@ func (s *WindowsSession) Refresh(parent context.Context, m connectivity.Map) (er
 			return s.failUpdate(err)
 		}
 	}
-	return s.refreshLocked(parent, m, false)
+	return s.refreshLocked(parent, m.RetainDomainRoutes(s.current, s.lease), false)
 }
 
-func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Map, localChange bool) (err error) {
+func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Map, localChange bool) error {
+	return s.refreshProjection(parent, m, localChange, false, nil)
+}
+func (s *WindowsSession) refreshProjection(parent context.Context, m connectivity.Map, localChange, localDNS bool, mutated *bool) (err error) {
 	steps := diagnostics.Start(parent, "map.refresh", "preflight", "generation", s.generation, "network_revision", m.Cursor().Revision.Network)
 	defer func() { steps.End(err) }()
 	if s.stopped || s.engine == nil {
@@ -266,9 +270,9 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 		return connectivity.ErrReplay
 	}
 	sourceEpoch := s.sourceEpoch(parent)
-	if localChange {
+	if localChange && !localDNS {
 		s.lease.PausePackets(true)
-	} else {
+	} else if !localChange {
 		s.lease.PauseForApply(m)
 	}
 	previous := s.current.Cursor().Revision.Network
@@ -279,6 +283,10 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 			failure := refreshFailure{step: steps.Stage, cause: err, previous: previous, target: m.Cursor().Revision.Network}
 			if report := s.config.ReportFailure; report != nil {
 				report(s.generation, "map.refresh."+steps.Stage, failure)
+			}
+			if localDNS {
+				err = failure
+				return
 			}
 			err = s.failUpdate(failure)
 		}
@@ -333,7 +341,6 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 			if m.Restrictions().DeclineDNS {
 				routes = routes.PrivateGuards(connectivity.MapDNSConfig(snapshot))
 			}
-			routes = m.BindDomainRequests(routes)
 			s.dns.proxy.routes.Store(&routes)
 			s.dns.authority.Store(&m)
 			s.finishDNS(s.beginDNS(snapshot), m.Restrictions().DeclineDNS, nil)
@@ -388,7 +395,13 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 	// Atomic replacement retains unchanged permit IDs. An intermediate deny-all
 	// would reauthorize/terminate unchanged TCP flows, so it is not used here.
 	steps.Next("install_filters")
+	if mutated != nil {
+		*mutated = true
+	}
 	if err := s.installCurrentFilters(ctx, m, &plan); err != nil {
+		return err
+	}
+	if err := s.syncDomain6(ctx, ipPlan); err != nil {
 		return err
 	}
 	steps.Next("retire_direct_routes")
@@ -503,9 +516,11 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 			return err
 		}
 	}
-	steps.Next("apply_dns")
-	if err := s.applyDNS(ctx, m); err != nil {
-		return err
+	if !localDNS {
+		steps.Next("apply_dns")
+		if err := s.applyDNS(ctx, m); err != nil {
+			return err
+		}
 	}
 	steps.Next("activation_fence")
 	if err := s.activationFence(ctx, m); err != nil {
@@ -522,6 +537,10 @@ func (s *WindowsSession) refreshLocked(parent context.Context, m connectivity.Ma
 			return err
 		}
 		s.publishAppliedView()
+		if localDNS {
+			s.supervisor.Update(m)
+			return nil
+		}
 		s.lease.PausePackets(false)
 		return nil
 	}
@@ -590,7 +609,7 @@ func (s *WindowsSession) refreshObservedPaths(ctx context.Context, m connectivit
 	if err != nil {
 		return err
 	}
-	paths, err := observedResourcePaths(snapshot, s.resourceEvidence, sample)
+	paths, err := observedResourcePaths(snapshot, s.resourceEvidence, sample, s.packets)
 	if err != nil {
 		return err
 	}
@@ -600,15 +619,80 @@ func (s *WindowsSession) refreshObservedPaths(ctx context.Context, m connectivit
 	if err := s.packets.updatePaths(m, paths); err != nil {
 		return err
 	}
-	if unchanged && s.engine.samePrimaryBindings(snapshot.Peers, paths) {
+	if unchanged && s.engine.samePrimaryBindings(snapshot, paths) {
 		return nil
 	}
 	return s.engine.applyPaths(ctx, snapshot, key, paths)
 }
 
-func (e *Engine) samePrimaryBindings(peers []coordinator.Peer, paths []connectivity.ResourcePath) bool {
-	next := primaryPeerBindings(peers, prefixesForResourcePaths(paths))
+func (e *Engine) samePrimaryBindings(snapshot coordinator.NetworkMapSnapshot, paths []connectivity.ResourcePath) bool {
+	next := primaryPathBindings(snapshot, paths, prefixesForResourcePaths(paths))
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return !e.closed && maps.Equal(e.bindings, next)
+}
+
+func (s *WindowsSession) installDomain(ctx context.Context, observed connectivity.Map, a coordinator.Application, r coordinator.DomainRouter, name string, ips []netip.Addr) error {
+	for !s.mu.TryLock() {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	defer s.mu.Unlock()
+	if s.stopped || ctx.Err() != nil || s.current.Cursor() != observed.Cursor() || !s.lease.DomainCurrent(observed, a.ID) || !s.lease.Permissions().NewFlows || !s.lease.GrantDeadlineCurrent(observed, r.ExpiresAt) {
+		return ErrNoAuthority
+	}
+	next, changed, err := s.current.WithNamedDomainAnswer(a.ID, a.PolicyHash, r.Connector, name, ips)
+	if err != nil {
+		return err
+	}
+	if changed {
+		snap, err := next.Snapshot()
+		if err != nil {
+			return err
+		}
+		if r.Connector.NodeID != snap.Node.ID {
+			foreign, err := s.foreignNetworks(ctx)
+			if err != nil {
+				return err
+			}
+			next, err = next.WithLocalConflicts(ips, foreign)
+			if err != nil {
+				return err
+			}
+		}
+		sample, err := s.clock.Sample()
+		if err != nil {
+			return err
+		}
+		if err := s.noteDNSPath(next, r.Connector, sample); err != nil {
+			return err
+		}
+		previous := s.current
+		var mutated bool
+		if err := s.refreshProjection(ctx, next, true, true, &mutated); err != nil {
+			// Planning failures have not touched the live policy. If native
+			// application began, restore the previous projection before continuing.
+			if mutated {
+				rollback, cancel := context.WithTimeout(s.lifetime, s.config.ApplyTimeout)
+				defer cancel()
+				if undo := s.refreshProjection(rollback, previous, true, true, nil); undo != nil {
+					return s.failUpdate(errors.Join(err, undo))
+				}
+			}
+			return err
+		}
+	}
+	if !changed {
+		s.current = next
+	}
+	if err := s.supervisor.waitDomainRoutes(ctx, s.current); err != nil {
+		return err
+	}
+	if !s.lease.DomainCurrent(s.current, a.ID) || !s.lease.GrantDeadlineCurrent(s.current, r.ExpiresAt) || !s.lease.Permissions().NewFlows {
+		return ErrNoAuthority
+	}
+	return nil
 }

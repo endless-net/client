@@ -93,6 +93,9 @@ func (d *mapDecoder) network(n *wire.MapNetwork) coordinator.Network {
 		}
 		value.WindowsUpdatePolicy = policy
 	}
+	if d := n.DomainTransport; d != nil {
+		value.DomainTransport = &coordinator.DomainTransport{DNSPort: d.DnsPort, IPv6: d.Ipv6}
+	}
 	if v := n.DnsConfig; v != nil {
 		value.DNSConfig = &coordinator.DNSConfig{MagicDNSEnabled: v.MagicdnsEnabled, HTTPSCertsEnabled: v.HttpsCertsEnabled,
 			OverrideLocalDNS: v.OverrideLocalDns, Suffix: v.Suffix, SearchDomains: v.SearchDomains,
@@ -154,6 +157,9 @@ func (d *mapDecoder) application(a *wire.MapApplication) coordinator.Application
 			return coordinator.ServicePort{Port: p.Port, Protocol: p.Protocol}
 		}),
 		Sources: decodeSlice(a.Sources, decodeServiceHost), Connectors: decodeSlice(a.Connectors, decodeServiceHost),
+		DomainRouters: decodeSlice(a.DomainRouters, func(r *wire.MapDomainRouter) coordinator.DomainRouter {
+			return coordinator.DomainRouter{Connector: decodeServiceHost(r.Connector), Metric: r.Metric, Masquerade: r.Masquerade, ExpiresAt: d.timestamp(r.ExpiresAt), ApprovedCIDRs: r.ApprovedCidrs}
+		}),
 		Routes: decodeSlice(a.Routes, func(r *wire.MapApplicationRoute) coordinator.ApplicationRoute {
 			return coordinator.ApplicationRoute{Metric: r.Metric, Masquerade: r.Masquerade, Connector: decodeServiceHost(r.Connector), CIDRs: r.Cidrs, ExpiresAt: d.timestamp(r.ExpiresAt)}
 		}),

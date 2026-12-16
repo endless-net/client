@@ -343,8 +343,7 @@ func (s *LinuxSession) applyDNS(ctx context.Context, m connectivity.Map, snapsho
 		if err := checkResolvedDomains(ctx, link.index, domains, &routes); err != nil {
 			return err
 		}
-		routes = m.BindDomainRequests(routes)
-		if d.proxy != nil && d.authority != nil && routes.HasWildcards() && d.proxy.routes.Load().HasWildcards() && reflect.DeepEqual(domains, d.domains) && reflect.DeepEqual(config, d.assignment) {
+		if d.proxy != nil && d.authority != nil && reflect.DeepEqual(domains, d.domains) && reflect.DeepEqual(config, d.assignment) {
 			d.proxy.routes.Store(&routes)
 			d.authority.Store(&m)
 			return nil

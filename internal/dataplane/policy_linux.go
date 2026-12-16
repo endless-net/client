@@ -40,16 +40,70 @@ type linuxTransitGrant struct {
 type linuxFilterPlan struct {
 	remoteIngress   []linuxFlowGrant
 	probes          []linuxProbeBinding
+	address6        netip.Addr
 	address         netip.Addr
 	protected       []netip.Addr
 	grants          []linuxFlowGrant
 	direct          map[netip.Addr]string
 	overlay         netip.Prefix
 	transit         map[netip.Prefix][]linuxTransitGrant
+	dynamicGrants   int
 	transitCount    int
 	deadlineAdvance time.Duration
 	unavailable     []netip.Prefix
 	activeResources []netip.Prefix
+	domainGuards    []netip.Prefix
+	peerGuards      map[netip.Prefix]bool
+}
+
+// Keep former DNS answers blocked on physical interfaces after deleting their
+// routes. An active assignment restores only its own tunnel permits.
+func (p *linuxFilterPlan) retainDomainGuards(previous linuxFilterPlan, limit int) error {
+	p.domainGuards = append(p.domainGuards, previous.domainGuards...)
+	slices.SortFunc(p.domainGuards, netip.Prefix.Compare)
+	p.domainGuards = slices.Compact(p.domainGuards)
+	for _, ip := range p.domainGuards {
+		if _, router := p.transit[ip]; !router && !slices.Contains(p.activeResources, ip) && !slices.Contains(p.unavailable, ip) {
+			p.unavailable = append(p.unavailable, ip)
+		}
+	}
+	for ip := range previous.peerGuards {
+		if p.peerGuards == nil {
+			p.peerGuards = map[netip.Prefix]bool{}
+		}
+		if slices.Contains(p.domainGuards, ip) {
+			p.peerGuards[ip] = true
+		}
+	}
+	if len(p.protected)+len(p.activeResources)+len(p.unavailable)+len(p.transit) > limit+len(p.peerGuards) {
+		return ErrConfiguration
+	}
+	return nil
+}
+
+// Native routes are reconciled by destination. Retain the new, signed ACL
+// on common routes only when the old packet handlers are still authorized.
+func (p linuxFilterPlan) transitionFrom(old linuxFilterPlan, continuous bool) linuxFilterPlan {
+	next := p
+	next.unavailable = append(slices.Clone(old.unavailable), p.unavailable...)
+	for _, ip := range old.activeResources {
+		if !continuous || !slices.Contains(p.activeResources, ip) {
+			next.unavailable = append(next.unavailable, ip)
+		}
+	}
+	for _, ip := range p.activeResources {
+		if !continuous || !slices.Contains(old.activeResources, ip) {
+			next.unavailable = append(next.unavailable, ip)
+		}
+	}
+	next.transit = make(map[netip.Prefix][]linuxTransitGrant)
+	for ip, grants := range p.transit {
+		next.transit[ip] = nil
+		if _, ok := old.transit[ip]; continuous && ok {
+			next.transit[ip] = grants
+		}
+	}
+	return next
 }
 
 func prepareLinuxFilter(snapshot coordinator.NetworkMapSnapshot, maxGrants, maxProtected int) (linuxFilterPlan, error) {
@@ -57,7 +111,7 @@ func prepareLinuxFilter(snapshot coordinator.NetworkMapSnapshot, maxGrants, maxP
 	if err != nil || !local.Is4() || !local.IsGlobalUnicast() || maxGrants <= 0 || maxProtected <= 0 {
 		return linuxFilterPlan{}, ErrConfiguration
 	}
-	plan := linuxFilterPlan{address: local, protected: []netip.Addr{local}}
+	plan := linuxFilterPlan{address6: connectivity.DomainIPv6(snapshot, snapshot.Node.ID), address: local, protected: []netip.Addr{local}}
 	if err := plan.recipientResources(snapshot, maxGrants, maxProtected); err != nil {
 		return linuxFilterPlan{}, err
 	}
@@ -98,7 +152,7 @@ func prepareLinuxFilter(snapshot coordinator.NetworkMapSnapshot, maxGrants, maxP
 					}
 				}
 				for _, port := range grant.AllowedPorts {
-					if len(plan.grants)+plan.transitCount >= maxGrants || !port.Valid() {
+					if len(plan.grants)+plan.transitCount-plan.dynamicGrants >= maxGrants || !port.Valid() {
 						return linuxFilterPlan{}, ErrConfiguration
 					}
 					plan.grants = append(plan.grants, linuxFlowGrant{
@@ -109,7 +163,8 @@ func prepareLinuxFilter(snapshot coordinator.NetworkMapSnapshot, maxGrants, maxP
 			}
 		}
 	}
-	if len(plan.protected)+len(plan.activeResources)+len(plan.unavailable)+len(plan.transit) > maxProtected {
+	plan.peerGuards = peerHostGuards(snapshot)
+	if len(plan.protected)+len(plan.activeResources)+len(plan.unavailable)+len(plan.transit) > maxProtected+len(plan.peerGuards) {
 		return linuxFilterPlan{}, ErrConfiguration
 	}
 	return plan, nil
@@ -167,7 +222,7 @@ func (p *linuxFilterPlan) recipientResources(snapshot coordinator.NetworkMapSnap
 			}
 			continue
 		}
-		if len(selected[app.ID]) == 0 || len(app.Sources) != 0 {
+		if len(selected[app.ID]) == 0 && len(app.DomainRouters) == 0 || len(app.Sources) != 0 {
 			return ErrConfiguration
 		}
 		for _, path := range selected[app.ID] {
@@ -176,11 +231,16 @@ func (p *linuxFilterPlan) recipientResources(snapshot coordinator.NetworkMapSnap
 				return ErrConfiguration
 			}
 			p.activeResources = append(p.activeResources, path.Prefix)
+			if app.TargetType == "domain" {
+				p.domainGuards = append(p.domainGuards, path.Prefix)
+			}
 			for _, port := range app.AllowedPorts {
-				if len(p.grants)+p.transitCount >= maxGrants {
+				if len(app.DomainRouters) > 0 {
+					p.dynamicGrants++
+				} else if len(p.grants)+p.transitCount-p.dynamicGrants >= maxGrants {
 					return ErrConfiguration
 				}
-				p.grants = append(p.grants, linuxFlowGrant{source: p.address, destination: path.Prefix, protocol: port.Protocol, port: int(port.Port), egress: true, validUntil: until})
+				p.grants = append(p.grants, linuxFlowGrant{source: tunnelFor(p.address, p.address6, path.Prefix.Addr()), destination: path.Prefix, protocol: port.Protocol, port: int(port.Port), egress: true, validUntil: until})
 			}
 		}
 	}
@@ -207,7 +267,9 @@ func (p *linuxFilterPlan) recipientResources(snapshot coordinator.NetworkMapSnap
 // Only the local router's own lease authorizes forwarding from mapped source keys.
 func (p *linuxFilterPlan) addTransit(snapshot coordinator.NetworkMapSnapshot, app coordinator.Application, local coordinator.ServiceHost, peers map[string]coordinator.Peer, maxGrants int) error {
 	return visitRouterGrants(snapshot, app, local, peers, func(prefix netip.Prefix, _ string, source netip.Addr, port coordinator.ACLPort, masquerade bool, until time.Time) error {
-		if len(p.grants)+p.transitCount >= maxGrants {
+		if len(app.DomainRouters) > 0 {
+			p.dynamicGrants++
+		} else if len(p.grants)+p.transitCount-p.dynamicGrants >= maxGrants {
 			return ErrConfiguration
 		}
 		grant := linuxFlowGrant{source: source, destination: prefix, protocol: port.Protocol, port: port.Port, validUntil: until}
@@ -346,15 +408,15 @@ func (p linuxFilterPlan) transaction(id linuxFilterIdentity, install bool, mode 
 		if transit, ok := p.transit[prefix]; ok {
 			// Physical replies arrive in the default conntrack zone, including
 			// replies to SNAT. Keep the outgoing transit leg in that zone too.
-			fmt.Fprintf(&rules, "add rule %s ingress_zone iifname %q ip daddr %s%s return\n", table, id.tunnel, prefix, p.exitFilter(prefix, "daddr"))
+			fmt.Fprintf(&rules, "add rule %s ingress_zone iifname %q %s daddr %s%s return\n", table, id.tunnel, nftFamily(prefix), prefix, p.exitFilter(prefix, "daddr"))
 			if mode != linuxDeny && !slices.Contains(p.unavailable, prefix) {
 				for _, grant := range transit {
 					p.writeTransitGrant(&rules, id, table, mode, grant)
 				}
 			}
-			fmt.Fprintf(&rules, "add rule %s forward iifname %q ip daddr %s drop\n", table, id.tunnel, prefix)
-			fmt.Fprintf(&rules, "add rule %s forward oifname %q ip saddr %s drop\n", table, id.tunnel, prefix)
-			fmt.Fprintf(&rules, "add rule %s resource_nat iifname %q ip daddr %s%s return\n", table, id.tunnel, prefix, p.exitFilter(prefix, "daddr"))
+			fmt.Fprintf(&rules, "add rule %s forward iifname %q %s daddr %s drop\n", table, id.tunnel, nftFamily(prefix), prefix)
+			fmt.Fprintf(&rules, "add rule %s forward oifname %q %s saddr %s drop\n", table, id.tunnel, nftFamily(prefix), prefix)
+			fmt.Fprintf(&rules, "add rule %s resource_nat iifname %q %s daddr %s%s return\n", table, id.tunnel, nftFamily(prefix), prefix, p.exitFilter(prefix, "daddr"))
 			continue
 		}
 		if mode != linuxDeny {
@@ -368,20 +430,20 @@ func (p linuxFilterPlan) transaction(id linuxFilterIdentity, install bool, mode 
 			// Leave marked outer packets to the host's remaining policy.
 			// More specific resource guards ran first. The final tunnel and
 			// protected-address guards below still apply to marked packets.
-			fmt.Fprintf(&rules, "add rule %s output ip daddr %s meta mark != %#x goto output_drop\n", table, dst, underlay.Mark)
+			fmt.Fprintf(&rules, "add rule %s output %s daddr %s meta mark != %#x goto output_drop\n", table, nftFamily(prefix), dst, underlay.Mark)
 		} else {
-			fmt.Fprintf(&rules, "add rule %s output ip daddr %s goto output_drop\n", table, dst)
+			fmt.Fprintf(&rules, "add rule %s output %s daddr %s goto output_drop\n", table, nftFamily(prefix), dst)
 		}
-		fmt.Fprintf(&rules, "add rule %s input iifname %q ip saddr %s goto input_drop\n", table, id.tunnel, src)
+		fmt.Fprintf(&rules, "add rule %s input iifname %q %s saddr %s goto input_drop\n", table, id.tunnel, nftFamily(prefix), src)
 		if prefix.Bits() == 0 {
 			// A recipient's exit controls its own traffic. Other physical
 			// interfaces may forward independently of the tunnel.
-			fmt.Fprintf(&rules, "add rule %s forward iifname %q ip daddr %s drop\n", table, id.tunnel, dst)
+			fmt.Fprintf(&rules, "add rule %s forward iifname %q %s daddr %s drop\n", table, id.tunnel, nftFamily(prefix), dst)
 		} else {
-			fmt.Fprintf(&rules, "add rule %s forward ip daddr %s drop\n", table, dst)
+			fmt.Fprintf(&rules, "add rule %s forward %s daddr %s drop\n", table, nftFamily(prefix), dst)
 		}
-		fmt.Fprintf(&rules, "add rule %s forward oifname %q ip saddr %s drop\n", table, id.tunnel, src)
-		fmt.Fprintf(&rules, "add rule %s resource_nat iifname %q ip daddr %s%s return\n", table, id.tunnel, prefix, p.exitFilter(prefix, "daddr"))
+		fmt.Fprintf(&rules, "add rule %s forward oifname %q %s saddr %s drop\n", table, id.tunnel, nftFamily(prefix), src)
+		fmt.Fprintf(&rules, "add rule %s resource_nat iifname %q %s daddr %s%s return\n", table, id.tunnel, nftFamily(prefix), prefix, p.exitFilter(prefix, "daddr"))
 	}
 	fmt.Fprintf(&rules, "add rule %s ingress_zone %s ct zone set %d\n", table, kernelInput, id.zone)
 	fmt.Fprintf(&rules, "add rule %s ingress_zone iifname %q ct zone set %d\n", table, id.tunnel, id.zone)
@@ -428,8 +490,8 @@ func (p linuxFilterPlan) writeHostFlow(rules *strings.Builder, id linuxFilterIde
 		in = fmt.Sprintf("%sgroup %d %s %q", strings.TrimSuffix(originalInterface, "name"), group, originalInterface, name)
 		out = fmt.Sprintf("%sgroup %d %s %q", strings.TrimSuffix(replyInterface, "name"), group, replyInterface, name)
 	}
-	forward := fmt.Sprintf("%s %s ip saddr %s ip daddr %s", originalChain, in, grant.source, destination)
-	reply := fmt.Sprintf("%s %s ip saddr %s ip daddr %s ct direction reply", replyChain, out, destination, grant.source)
+	forward := fmt.Sprintf("%s %s %s saddr %s %s daddr %s", originalChain, in, nftFamily(grant.destination), grant.source, nftFamily(grant.destination), destination)
+	reply := fmt.Sprintf("%s %s %s saddr %s %s daddr %s ct direction reply", replyChain, out, nftFamily(grant.destination), destination, nftFamily(grant.destination), grant.source)
 	forward += p.exitFilter(grant.destination, "daddr")
 	reply += p.exitFilter(grant.destination, "saddr")
 	if !grant.validUntil.IsZero() {
@@ -485,8 +547,8 @@ func (p linuxFilterPlan) writeTransitGrant(rules *strings.Builder, id linuxFilte
 	if until <= 0 {
 		return
 	}
-	forward := fmt.Sprintf("iifname %q oifname != %q ip saddr %s ip daddr %s meta time < %d ct direction original", id.tunnel, id.tunnel, g.source, g.destination, until)
-	reply := fmt.Sprintf("iifname != %q oifname %q ip saddr %s ip daddr %s meta time < %d ct direction reply", id.tunnel, id.tunnel, g.destination, g.source, until)
+	forward := fmt.Sprintf("iifname %q oifname != %q %s saddr %s %s daddr %s meta time < %d ct direction original", id.tunnel, id.tunnel, nftFamily(g.destination), g.source, nftFamily(g.destination), g.destination, until)
+	reply := fmt.Sprintf("iifname != %q oifname %q %s saddr %s %s daddr %s meta time < %d ct direction reply", id.tunnel, id.tunnel, nftFamily(g.destination), g.destination, nftFamily(g.destination), g.source, until)
 	forward += p.exitFilter(g.destination, "daddr")
 	reply += p.exitFilter(g.destination, "saddr")
 	if g.protocol != coordinator.ProtocolAll {
