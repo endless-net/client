@@ -985,3 +985,31 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 		}
 	}
 }
+
+// stopForAccountSwitch drains the old tunnel before its resource journal can be removed.
+func (w *ConnectionWorker) stopForAccountSwitch(ctx context.Context, id string, revision uint64) error {
+	var generation uint64
+	err := w.store.Update(ctx, revision, func(s *state.State) error {
+		p := s.Profiles[id]
+		c := p.Connection
+		if c == nil || id != s.ActiveProfileID {
+			return state.ErrStale
+		}
+		if c.Intent != state.IntentDisconnected || w.Retryable(id, c.Generation) {
+			sample, err := w.config.Clock.Sample()
+			if err != nil || sample.Epoch != w.config.RuntimeID {
+				return connectivity.ErrClock
+			}
+			_, err = c.BeginRequestedAttempt(state.IntentDisconnected, sample.Wall, state.ConnectionRequest{InstanceID: w.config.RuntimeID, Revision: revision, ClockEpoch: sample.Epoch, Uptime: sample.Uptime, UpperUptime: sample.UpperUptime})
+			if err != nil {
+				return err
+			}
+		}
+		generation = c.Generation
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return w.Reconcile(ctx, id, generation, true)
+}

@@ -57,6 +57,8 @@ var sessionLoginReasons = map[string]bool{"": true, SessionLoginControlUnavailab
 
 // SessionLogin is private protected state, never an IPC DTO.
 type SessionLogin struct {
+	// Freeze a separate key pair before browser consent. Never enroll a new user with the old device keys.
+	Candidate                                     *Keys `json:",omitempty"`
 	Purpose                                       SessionLoginPurpose
 	Binding                                       enrollment.Binding
 	CreatedAt, Deadline, ObservedAt               time.Time
@@ -77,6 +79,7 @@ type SessionLoginReceipt struct {
 }
 
 type NativeSession struct {
+	LoginPublic          string `json:",omitempty"`
 	Purpose              SessionLoginPurpose
 	Binding              enrollment.Binding
 	CreatedAt, AdoptedAt time.Time
@@ -101,7 +104,11 @@ func NewSessionLogin(p Profile, request, attempt, proof string, purpose SessionL
 	if err != nil {
 		return nil, err
 	}
-	l := &SessionLogin{Purpose: purpose, Binding: enrollment.Binding{AttemptID: attempt, RequestID: request, ProfileID: p.ID, Owner: p.Attempt.Owner, ControlOrigin: p.ControlOrigin, DeviceKeyHash: fingerprint}, CreatedAt: now, ObservedAt: now, Deadline: now.Add(enrollment.LoginTTL), Phase: SessionLoginPreparing, RequestProof: proof}
+	keys, err := GenerateKeys()
+	if err != nil {
+		return nil, err
+	}
+	l := &SessionLogin{Candidate: &keys, Purpose: purpose, Binding: enrollment.Binding{AttemptID: attempt, RequestID: request, ProfileID: p.ID, Owner: p.Attempt.Owner, ControlOrigin: p.ControlOrigin, DeviceKeyHash: fingerprint}, CreatedAt: now, ObservedAt: now, Deadline: now.Add(enrollment.LoginTTL), Phase: SessionLoginPreparing, RequestProof: proof}
 	p.SessionLogin = l
 	if _, err := p.SessionLoginShadow(); err != nil {
 		return nil, err
@@ -135,7 +142,15 @@ func (l *SessionLogin) Receipt() SessionLoginReceipt {
 	return r
 }
 
-// The adapter receives a temporary view. Original enrollment is never replaced.
+// The stored binding guards the original registration. The browser transaction
+// binds the candidate device, which is adopted only when the user changes.
+func (l *SessionLogin) LoginPublic() string {
+	if l.Candidate == nil {
+		return ""
+	}
+	public, _ := l.Candidate.IdentityPublicKey()
+	return public
+}
 func (p Profile) SessionLoginShadow() (Profile, error) {
 	l := p.SessionLogin
 	if l == nil || !validSessionLoginPurpose(l.Purpose) {
@@ -149,6 +164,13 @@ func (p Profile) SessionLoginShadow() (Profile, error) {
 	if l.Phase == SessionLoginUncertain && !l.RecoveryUntil.IsZero() {
 		a.Uncertain = true
 		a.RecoveryUntil = l.RecoveryUntil
+	}
+	if l.Candidate != nil {
+		p.Keys = *l.Candidate
+		a.DeviceKeyHash, err = p.Keys.Fingerprint()
+		if err != nil {
+			return Profile{}, err
+		}
 	}
 	p.Attempt = &a
 	p.Secrets = RemoteSecrets{RequestProof: l.RequestProof, PollProof: l.PollProof}
@@ -177,7 +199,19 @@ func loginBinding(p Profile, b enrollment.Binding, created time.Time) bool {
 	return err == nil
 }
 
-func nativeTransaction(p Profile, b enrollment.Binding, created time.Time, purpose SessionLoginPurpose, raw []byte) (*identityapi.NativeLoginTransaction, error) {
+func nativeTransaction(p Profile, b enrollment.Binding, created time.Time, purpose SessionLoginPurpose, raw []byte, public string) (*identityapi.NativeLoginTransaction, error) {
+	tx, err := boundLoginTransaction(p, b, created, purpose, raw, public)
+	if err != nil {
+		return nil, err
+	}
+	if r := tx.GetResult(); r != nil && !p.AcceptsSessionLoginUser(purpose, r.Session.UserId) {
+		return nil, ErrCorrupt
+	}
+	return tx, nil
+}
+
+// Verify the envelope and binding independently of which account will own the session.
+func boundLoginTransaction(p Profile, b enrollment.Binding, created time.Time, purpose SessionLoginPurpose, raw []byte, public string) (*identityapi.NativeLoginTransaction, error) {
 	if len(raw) == 0 || !validSessionLoginPurpose(purpose) || !loginBinding(p, b, created) {
 		return nil, ErrCorrupt
 	}
@@ -187,7 +221,13 @@ func nativeTransaction(p Profile, b enrollment.Binding, created time.Time, purpo
 	}
 	shadow := p
 	shadow.Attempt = &a
-	_, binding, err := NativeLoginBinding(shadow)
+	if public == "" {
+		public, err = p.Keys.IdentityPublicKey()
+		if err != nil {
+			return nil, err
+		}
+	}
+	_, binding, err := loginDigest(shadow, public)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +243,7 @@ func nativeTransaction(p Profile, b enrollment.Binding, created time.Time, purpo
 		}
 	case identityapi.NativeLoginState_NATIVE_LOGIN_STATE_AUTHORIZED:
 		r := tx.GetResult()
-		if r == nil || r.Session == nil || !p.AcceptsSessionLoginUser(purpose, r.Session.UserId) || r.Session.ExpiresAt == nil || r.RenewalAuthorization == nil || r.RenewalAuthorization.ExpiresAt == nil || !r.Session.RenewalSupported || sessionv1.ValidateSessionResponse(&sessionv1.GetSessionResponse{Session: r.Session, RenewalAuthorization: r.RenewalAuthorization}) != nil || (r.Session.State != sessionv1.UserSessionState_USER_SESSION_STATE_ACTIVE && r.Session.State != sessionv1.UserSessionState_USER_SESSION_STATE_EXPIRING) || r.AccessBearer == "" || strings.ContainsAny(r.AccessBearer, " \t\r\n") || r.AccessBearer == r.RenewalAuthorization.Bearer || tx.PollAfterSeconds != 0 {
+		if r == nil || r.Session == nil || r.Session.UserId == "" || r.Session.ExpiresAt == nil || r.RenewalAuthorization == nil || r.RenewalAuthorization.ExpiresAt == nil || !r.Session.RenewalSupported || sessionv1.ValidateSessionResponse(&sessionv1.GetSessionResponse{Session: r.Session, RenewalAuthorization: r.RenewalAuthorization}) != nil || (r.Session.State != sessionv1.UserSessionState_USER_SESSION_STATE_ACTIVE && r.Session.State != sessionv1.UserSessionState_USER_SESSION_STATE_EXPIRING) || r.AccessBearer == "" || strings.ContainsAny(r.AccessBearer, " \t\r\n") || r.AccessBearer == r.RenewalAuthorization.Bearer || tx.PollAfterSeconds != 0 {
 			return nil, ErrCorrupt
 		}
 	case identityapi.NativeLoginState_NATIVE_LOGIN_STATE_DENIED, identityapi.NativeLoginState_NATIVE_LOGIN_STATE_CANCELLED, identityapi.NativeLoginState_NATIVE_LOGIN_STATE_EXPIRED:
@@ -223,7 +263,7 @@ func (p Profile) CheckSessionLoginTransaction(raw []byte) error {
 	if p.SessionLogin == nil {
 		return ErrCorrupt
 	}
-	_, err := nativeTransaction(p, p.SessionLogin.Binding, p.SessionLogin.CreatedAt, p.SessionLogin.Purpose, raw)
+	_, err := nativeTransaction(p, p.SessionLogin.Binding, p.SessionLogin.CreatedAt, p.SessionLogin.Purpose, raw, p.SessionLogin.LoginPublic())
 	return err
 }
 
@@ -260,6 +300,12 @@ func validateSessionLogins(p Profile) error {
 	if !validSessionLoginPurpose(l.Purpose) || !sessionLoginReasons[l.Reason] {
 		return ErrCorrupt
 	}
+	if l.Candidate != nil {
+		fingerprint, err := l.Candidate.Fingerprint()
+		if err != nil || fingerprint == l.Binding.DeviceKeyHash || len(l.Candidate.WireGuardPrivate) != 32 || bytes.Equal(l.Candidate.WireGuardPrivate, p.Keys.WireGuardPrivate) {
+			return ErrCorrupt
+		}
+	}
 	if !loginBinding(p, l.Binding, l.CreatedAt) || !sessionLoginProof(l.RequestProof) || l.ObservedAt.Before(l.CreatedAt) || !l.Deadline.Equal(l.CreatedAt.Add(enrollment.LoginTTL)) || !l.SentAt.IsZero() && (l.SentAt.Before(l.CreatedAt) || !l.SentAt.Before(l.Deadline)) || !l.InFlightAt.IsZero() && (l.SentAt.IsZero() || l.InFlightAt.Before(l.SentAt) || l.InFlightAt.After(l.ObservedAt)) || !l.RecoveryUntil.IsZero() && (!l.RecoveryUntil.After(l.CreatedAt) || l.RecoveryUntil.After(l.Deadline)) || !l.NextPollAt.IsZero() && (l.NextPollAt.Before(l.ObservedAt) || l.NextPollAt.After(l.EffectiveDeadline())) {
 		return ErrCorrupt
 	}
@@ -269,7 +315,7 @@ func validateSessionLogins(p Profile) error {
 	var tx *identityapi.NativeLoginTransaction
 	if len(l.Transaction) != 0 {
 		var err error
-		tx, err = nativeTransaction(p, l.Binding, l.CreatedAt, l.Purpose, l.Transaction)
+		tx, err = nativeTransaction(p, l.Binding, l.CreatedAt, l.Purpose, l.Transaction, l.LoginPublic())
 		if err != nil || !sessionLoginProof(l.PollProof) || l.PollProof == l.RequestProof || l.SentAt.IsZero() {
 			return ErrCorrupt
 		}
@@ -309,7 +355,7 @@ func validateSessionLogins(p Profile) error {
 func nativeSessionAdoption(before, after Profile) bool {
 	old, next := before.SessionLogin, after.SessionLogin
 	a := after.ActiveSession
-	if old == nil || next == nil || a == nil || a.Native == nil || old.Terminal() || old.InFlightAt.IsZero() || next.Phase != SessionLoginSucceeded || old.Binding != next.Binding || a.RequestID != next.Binding.RequestID || a.Native.Binding != next.Binding || old.Purpose != next.Purpose || a.Native.Purpose != next.Purpose || !a.Native.CreatedAt.Equal(next.CreatedAt) || !a.Native.AdoptedAt.Equal(next.ObservedAt) || !bytes.Equal(a.Native.Transaction, next.Transaction) {
+	if old == nil || next == nil || a == nil || a.Native == nil || old.Terminal() || old.InFlightAt.IsZero() || next.Phase != SessionLoginSucceeded || old.Binding != next.Binding || a.RequestID != next.Binding.RequestID || a.Native.Binding != next.Binding || a.Native.LoginPublic != next.LoginPublic() || old.Purpose != next.Purpose || a.Native.Purpose != next.Purpose || !a.Native.CreatedAt.Equal(next.CreatedAt) || !a.Native.AdoptedAt.Equal(next.ObservedAt) || !bytes.Equal(a.Native.Transaction, next.Transaction) {
 		return false
 	}
 	previous, err := before.CurrentSession()
@@ -350,7 +396,7 @@ func sessionLoginsUpdate(before, after Profile) error {
 		return ErrCorrupt
 	}
 	if old == nil || old.Binding != next.Binding {
-		if !before.CanStartSessionLogin(next.Purpose) || next.Phase != SessionLoginPreparing || next.Reason != "" || !next.ObservedAt.Equal(next.CreatedAt) || !next.SentAt.IsZero() || !next.InFlightAt.IsZero() || !next.RecoveryUntil.IsZero() || !next.NextPollAt.IsZero() || len(next.Transaction) != 0 || next.PollProof != "" {
+		if next.Candidate == nil || !before.CanStartSessionLogin(next.Purpose) || next.Phase != SessionLoginPreparing || next.Reason != "" || !next.ObservedAt.Equal(next.CreatedAt) || !next.SentAt.IsZero() || !next.InFlightAt.IsZero() || !next.RecoveryUntil.IsZero() || !next.NextPollAt.IsZero() || len(next.Transaction) != 0 || next.PollProof != "" {
 			return ErrCorrupt
 		}
 		if old != nil {
@@ -363,7 +409,7 @@ func sessionLoginsUpdate(before, after Profile) error {
 		}
 		return nil
 	}
-	if old.Purpose != next.Purpose || !old.CreatedAt.Equal(next.CreatedAt) || !old.Deadline.Equal(next.Deadline) || next.ObservedAt.Before(old.ObservedAt) || old.RequestProof != next.RequestProof || old.PollProof != "" && old.PollProof != next.PollProof || !old.SentAt.IsZero() && !old.SentAt.Equal(next.SentAt) || !old.InFlightAt.IsZero() && !next.InFlightAt.IsZero() && !old.InFlightAt.Equal(next.InFlightAt) || !old.RecoveryUntil.IsZero() && !old.RecoveryUntil.Equal(next.RecoveryUntil) || old.Terminal() && !reflect.DeepEqual(old, next) {
+	if !reflect.DeepEqual(old.Candidate, next.Candidate) || old.Purpose != next.Purpose || !old.CreatedAt.Equal(next.CreatedAt) || !old.Deadline.Equal(next.Deadline) || next.ObservedAt.Before(old.ObservedAt) || old.RequestProof != next.RequestProof || old.PollProof != "" && old.PollProof != next.PollProof || !old.SentAt.IsZero() && !old.SentAt.Equal(next.SentAt) || !old.InFlightAt.IsZero() && !next.InFlightAt.IsZero() && !old.InFlightAt.Equal(next.InFlightAt) || !old.RecoveryUntil.IsZero() && !old.RecoveryUntil.Equal(next.RecoveryUntil) || old.Terminal() && !reflect.DeepEqual(old, next) {
 		return ErrCorrupt
 	}
 	if len(old.Transaction) != 0 {

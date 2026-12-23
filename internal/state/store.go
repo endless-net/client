@@ -477,16 +477,16 @@ func (s *Store) Load(ctx context.Context) (state State, err error) {
 // The callback performs only local state changes. OS caller authorization and
 // initial owner claim must be checked inside this same callback by the handler.
 func (s *Store) Update(ctx context.Context, revision uint64, change func(*State) error) error {
-	return s.update(ctx, &revision, change)
+	return s.update(ctx, &revision, "", change)
 }
 
 // UpdateCurrent commits against the locked state. The caller checks its
 // operation-specific preconditions inside change, before modifying that state.
 func (s *Store) UpdateCurrent(ctx context.Context, change func(*State) error) error {
-	return s.update(ctx, nil, change)
+	return s.update(ctx, nil, "", change)
 }
 
-func (s *Store) update(ctx context.Context, expected *uint64, change func(*State) error) error {
+func (s *Store) update(ctx context.Context, expected *uint64, replacedProfile string, change func(*State) error) error {
 	if change == nil {
 		return ErrCorrupt
 	}
@@ -530,6 +530,10 @@ func (s *Store) update(ctx context.Context, expected *uint64, change func(*State
 			next, ok := after.Profiles[id]
 			if !ok || p.ControlOrigin != next.ControlOrigin {
 				return ErrCorrupt
+			}
+			// Only SwitchLoginUser constructs a replacement from a verified transaction.
+			if id == replacedProfile {
+				continue
 			}
 			if activeCredentialsUpdate(p, next) != nil {
 				return ErrCorrupt

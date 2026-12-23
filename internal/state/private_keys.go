@@ -1,6 +1,10 @@
 package state
 
 func (p Profile) ClearPrivate() {
+	if p.SessionLogin != nil && p.SessionLogin.Candidate != nil {
+		clear(p.SessionLogin.Candidate.IdentityPrivate)
+		clear(p.SessionLogin.Candidate.WireGuardPrivate)
+	}
 	clear(p.FileTLSSeed)
 	clear(p.Keys.IdentityPrivate)
 	clear(p.Keys.WireGuardPrivate)

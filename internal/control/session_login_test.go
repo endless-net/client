@@ -11,6 +11,7 @@ import (
 
 	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/state"
+	identityapi "github.com/endless-net/identity/api/v1"
 )
 
 const sessionLoginRequest = "01235942-1452-427f-bcd7-5cec8a211f47"
@@ -123,45 +124,72 @@ func TestSessionLoginWorkerLostStartRestartAndUnknownRefresh(t *testing.T) {
 	}
 }
 
-func TestSessionLoginWorkerForeignUserAndLostAdoptionACK(t *testing.T) {
-	for _, foreign := range []bool{false, true} {
-		w, server, clock := sessionWorkerFixture(t)
-		if _, err := w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); err != nil {
-			t.Fatal(err)
+func TestSessionLoginWorkerSwitchesAccount(t *testing.T) {
+	w, server, clock := sessionWorkerFixture(t)
+	wakes := 0
+	w.SetAccountSwitch(nil, func(_ context.Context, id, attempt string) error {
+		if id != loginProfile || attempt != sessionLoginAttempt {
+			t.Fatal("wrong enrollment binding")
 		}
-		server.authorized = true
-		server.foreignUser = foreign
-		server.loseResult = !foreign
-		*clock = clock.Add(2 * time.Second)
-		_, err := w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt)
-		if !foreign && !errors.Is(err, state.ErrUncertain) {
-			t.Fatal("lost adoption ACK returned success", err)
-		}
-		if foreign && err != nil {
-			t.Fatal(err)
-		}
-		s, err := w.store.Load(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		p := s.Profiles[loginProfile]
-		current, err := p.CurrentSession()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if foreign {
-			if p.SessionLogin.Phase != state.SessionLoginFailed || p.SessionLogin.Reason != state.SessionLoginForeignUser || current.SessionID != "native-session" {
-				t.Fatal("foreign user grant adopted")
-			}
-			if bytes.Contains(p.SessionLogin.Transaction, []byte("foreign-user")) {
-				t.Fatal("unaccepted foreign credentials retained")
-			}
-		} else {
-			count := server.starts + server.gets
-			if _, err := w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); err != nil || server.starts+server.gets != count || current.SessionID != "relogin-session" {
-				t.Fatal("lost ACK generated new authority", err)
-			}
-		}
+		wakes++
+		return nil
+	})
+	before, err := w.store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := before.Profiles[loginProfile]
+	if _, err = w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); err != nil {
+		t.Fatal(err)
+	}
+	server.authorized, server.foreignUser = true, true
+	*clock = clock.Add(2 * time.Second)
+	if _, err = w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); err != nil {
+		t.Fatal(err)
+	}
+	s, err := w.store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := s.Profiles[loginProfile]
+	if p.Secrets.UserID != "foreign-user" || p.Secrets.SessionID != "relogin-session" || p.Attempt.Phase != enrollment.ChoosingContext || p.Attempt.RequestID != sessionLoginRequest || p.Attempt.AttemptID != sessionLoginAttempt {
+		t.Fatal("confirmed new user did not advance to automatic enrollment", p.Attempt.Phase)
+	}
+	if p.SessionLogin != nil || p.Connection != nil || p.SessionRefresh != nil || p.Secrets.RegistrationID != "" || p.Secrets.RegistrationRequest != "" || p.Attempt.NodeID != "" || p.Attempt.AccountID != "" || p.Attempt.NetworkID != "" || bytes.Equal(p.Keys.IdentityPrivate, old.Keys.IdentityPrivate) || bytes.Equal(p.Keys.WireGuardPrivate, old.Keys.WireGuardPrivate) {
+		t.Fatal("previous account state survived")
+	}
+	if wakes != 1 {
+		t.Fatal("registration worker was not woken")
+	}
+	if _, err := PrepareDefaultTarget(p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); err != nil || server.starts != 1 || server.gets != 1 {
+		t.Fatal("switch repeated browser login", err)
+	}
+}
+
+func TestSessionLoginWorkerLostAdoptionACK(t *testing.T) {
+	w, server, clock := sessionWorkerFixture(t)
+	if _, err := w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); err != nil {
+		t.Fatal(err)
+	}
+	server.authorized, server.loseResult = true, true
+	*clock = clock.Add(2 * time.Second)
+	if _, err := w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); !errors.Is(err, state.ErrUncertain) {
+		t.Fatal("lost adoption ACK returned success", err)
+	}
+	s, err := w.store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := s.Profiles[loginProfile].CurrentSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := server.starts + server.gets
+	if _, err := w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); err != nil || server.starts+server.gets != count || current.SessionID != "relogin-session" {
+		t.Fatal("lost ACK generated new authority", err)
 	}
 }
 
@@ -223,5 +251,61 @@ func TestSessionLoginUnknownOutcomeStopsAtOriginalRecoveryBudget(t *testing.T) {
 	*clock = original.Add(11 * time.Minute)
 	if err := w.recover(t.Context()); err != nil || len(w.jobs) != 0 {
 		t.Fatal("expired unknown outcome entered a busy loop", err)
+	}
+}
+
+func TestAccountSwitchLostCommitAckResumesEnrollment(t *testing.T) {
+	w, server, clock := sessionWorkerFixture(t)
+	if _, err := w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); err != nil {
+		t.Fatal(err)
+	}
+	server.authorized, server.foreignUser, server.loseResult = true, true, true
+	*clock = clock.Add(2 * time.Second)
+	if _, err := w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); !errors.Is(err, state.ErrUncertain) {
+		t.Fatal(err)
+	}
+	resumed := false
+	w.SetAccountSwitch(nil, func(_ context.Context, id, attempt string) error {
+		resumed = id == loginProfile && attempt == sessionLoginAttempt
+		return nil
+	})
+	if _, err := w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); err != nil || !resumed || server.starts != 1 || server.gets != 1 {
+		t.Fatal("lost switch ACK repeated login or lost enrollment", err)
+	}
+}
+
+func TestAccountSwitchInvalidOrCancelledLoginPreservesRegistration(t *testing.T) {
+	for _, cancel := range []bool{false, true} {
+		w, server, clock := sessionWorkerFixture(t)
+		if _, err := w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); err != nil {
+			t.Fatal(err)
+		}
+		before, err := w.store.Load(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := before.Profiles[loginProfile]
+		if cancel {
+			server.tx.State = identityapi.NativeLoginState_NATIVE_LOGIN_STATE_CANCELLED
+			server.tx.Outcome = nil
+			server.tx.PollAfterSeconds = 0
+		} else {
+			server.authorized, server.foreignUser, server.badBinding = true, true, true
+		}
+		*clock = clock.Add(2 * time.Second)
+		if _, err = w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); err != nil {
+			t.Fatal(err)
+		}
+		after, err := w.store.Load(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := after.Profiles[loginProfile]
+		if !reflect.DeepEqual(old.Keys, p.Keys) || !reflect.DeepEqual(old.Attempt, p.Attempt) || old.Secrets != p.Secrets || !reflect.DeepEqual(old.SessionRefresh, p.SessionRefresh) {
+			t.Fatal("unconfirmed user replaced original registration")
+		}
+		if cancel && p.SessionLogin.Phase != state.SessionLoginDenied || !cancel && p.SessionLogin.Phase != state.SessionLoginFailed {
+			t.Fatal("unexpected login outcome", p.SessionLogin.Phase)
+		}
 	}
 }

@@ -898,3 +898,35 @@ func TestAPIReplyExpiresAcrossSuspend(t *testing.T) {
 		t.Fatal("fresh reply did not restore API", link)
 	}
 }
+
+func TestAccountSwitchWaitsForTunnelCleanup(t *testing.T) {
+	store, _ := workerStore(t)
+	if err := workerIntent(t, store, state.IntentConnected, time.Now().UTC(), workerRuntime); err != nil {
+		t.Fatal(err)
+	}
+	h := &workerHarness{created: make(chan *workerSession, 8)}
+	worker := testConnectionWorker(t, store, h)
+	startConnectionWorker(t, worker)
+	owner := awaitWorkerSession(t, h)
+	awaitWorkerView(t, worker, func(v ConnectionObservation) bool { return v.Phase == ConnectionConnected })
+	s, err := store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = worker.stopForAccountSwitch(workerCallContext(t), workerProfile, s.Revision); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-owner.cleanupCalls:
+	default:
+		t.Fatal("old tunnel not drained")
+	}
+	s, err = store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := s.Profiles[workerProfile].Connection
+	if c.Intent != state.IntentDisconnected || c.Journal != nil {
+		t.Fatal("old network intent survived")
+	}
+}

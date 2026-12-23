@@ -140,6 +140,7 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 			if err != nil {
 				return err
 			}
+			sessionLogin.SetAccountSwitch(r.connection.stopForAccountSwitch, worker.Wake)
 			targets, err := control.NewTargets(r.http, bootstrap, control.TargetConfig{MaxCalls: c.MaxQueryCalls, MaxAccounts: c.MaxAccounts, MaxTargets: c.MaxTargets, MaxResponseBytes: c.MaxResponseBytes, UpstreamPageSize: c.UpstreamPageSize, Now: time.Now})
 			if err != nil {
 				return err

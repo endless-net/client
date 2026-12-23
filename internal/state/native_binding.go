@@ -19,6 +19,10 @@ func NativeLoginBinding(p Profile) (string, [32]byte, error) {
 	if err != nil {
 		return "", [32]byte{}, ErrCorrupt
 	}
+	return loginDigest(p, public)
+}
+
+func loginDigest(p Profile, public string) (string, [32]byte, error) {
 	h := sha256.New()
 	for _, field := range []string{"endlessnet-native-login-003-v1", p.ControlOrigin, p.ID, p.Attempt.AttemptID, p.Attempt.RequestID, public} {
 		if uint64(len(field)) > uint64(^uint32(0)) {

@@ -53,6 +53,11 @@ func defaultTargetFixture(t *testing.T) *defaultFixture {
 	if err = login.store.Update(t.Context(), s.Revision, func(s *state.State) error { s.Profiles[p.ID] = p; return nil }); err != nil {
 		t.Fatal(err)
 	}
+	return defaultTargetForLogin(t, login, server, clock)
+}
+
+func defaultTargetForLogin(t *testing.T, login *LoginExecutor, server *nativeFixtureServer, clock *time.Time) *defaultFixture {
+	t.Helper()
 	f := &defaultFixture{login: login, server: server, clock: clock}
 	remote, err := NewDefaultTarget(&http.Client{Transport: transport(func(req *http.Request) (*http.Response, error) {
 		f.calls++
@@ -424,5 +429,72 @@ func TestResolverRejectsExpiredServerReceiptEvenWhenLocalClockIsBehind(t *testin
 	p := f.profile(t)
 	if err != nil || p.DefaultTarget.Receipt != "" || p.Secrets.RegistrationID != "" || p.DefaultTarget.BlockedReason != "client.default_target.invalid_response" {
 		t.Fatal("expired server receipt accepted", err)
+	}
+}
+
+func TestAccountSwitchRegistersFreshNodeAfterBrowserConfirmation(t *testing.T) {
+	session, server, clock := sessionWorkerFixture(t)
+	registration := newRegistrationFixture(t)
+	session.native.announcements = staticAnnouncement{registration.announcement}
+	err := session.store.UpdateCurrent(t.Context(), func(s *state.State) error {
+		p := s.Profiles[loginProfile]
+		p.Trust = registration.p.Trust
+		s.Profiles[loginProfile] = p
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := NewLoginExecutor(session.store, session.native, session.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver := defaultTargetForLogin(t, login, server, clock)
+	registration.store = session.store
+	calls := 0
+	adapter := registration.adapter(t, func(req *http.Request) (*http.Response, error) {
+		calls++
+		p := resolver.profile(t)
+		if p.Secrets.UserID != "foreign-user" || p.Secrets.RegistrationID != sessionLoginRequest || p.Connection != nil {
+			t.Fatal("registration used old credentials")
+		}
+		raw := []byte(p.Secrets.RegistrationRequest)
+		r, err := coordinator.DecodeRegisterNodeRequest(raw, len(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		registration.request, registration.original = r, raw
+		registration.result.IdempotencyID = r.IdempotencyID
+		registration.result.RegistrationBinding = coordinator.RegistrationIdentityProofBinding(r)
+		node := &registration.result.Node
+		node.ID, node.IdentityPublicKey, node.PublicKey, node.DeviceFingerprint = "new-node", r.IdentityPublicKey, r.PublicKey, r.DeviceFingerprint
+		registration.sign(t, registration.announcement.KeyID, clock.Add(-time.Second))
+		return registration.response(req, t), nil
+	})
+	register, err := NewRegistrationExecutor(session.store, adapter, resolver.e.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker, err := NewDefaultEnrollmentWorker(login, register, &ApprovalExecutor{store: session.store}, resolver.e, workerTracer(), workerMeter(), workerLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.SetAccountSwitch(nil, worker.Wake)
+	server.authorized, server.foreignUser = true, true
+	if _, err = session.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); err != nil {
+		t.Fatal(err)
+	}
+	job, queued := worker.jobs[loginProfile]
+	if !queued || job.attempt != sessionLoginAttempt {
+		t.Fatal("registration was not queued")
+	}
+	for range 2 {
+		if _, err = worker.reconcile(t.Context(), job); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := resolver.profile(t)
+	if p.Attempt.Phase != enrollment.Registered || p.Attempt.NodeID != "new-node" || calls != 1 || resolver.calls != 1 || server.starts != 1 {
+		t.Fatal("expected one login, one resolution and one new node", p.Attempt.Phase, p.Registration.BlockedReason, calls, resolver.calls, server.starts)
 	}
 }

@@ -117,7 +117,7 @@ func adoptLogin(t *testing.T, p *Profile, now time.Time, user string) {
 	p.SessionLogin.InFlightAt = time.Time{}
 	p.SessionLogin.Transaction = nativeLoginSuccess(t, *p, now, user)
 	p.SessionLogin.PollProof = strings.Repeat("p", 43)
-	p.ActiveSession = &ActiveSession{RequestID: p.SessionLogin.Binding.RequestID, PreviousSessionID: previous.SessionID, PreviousRenewalSHA256: CredentialDigest(previous.Renewal), Native: &NativeSession{Purpose: p.SessionLogin.Purpose, Binding: p.SessionLogin.Binding, CreatedAt: p.SessionLogin.CreatedAt, AdoptedAt: p.SessionLogin.ObservedAt, Transaction: append([]byte(nil), p.SessionLogin.Transaction...)}}
+	p.ActiveSession = &ActiveSession{RequestID: p.SessionLogin.Binding.RequestID, PreviousSessionID: previous.SessionID, PreviousRenewalSHA256: CredentialDigest(previous.Renewal), Native: &NativeSession{LoginPublic: p.SessionLogin.LoginPublic(), Purpose: p.SessionLogin.Purpose, Binding: p.SessionLogin.Binding, CreatedAt: p.SessionLogin.CreatedAt, AdoptedAt: p.SessionLogin.ObservedAt, Transaction: append([]byte(nil), p.SessionLogin.Transaction...)}}
 	if p.SessionRefresh != nil {
 		p.SessionRefreshHistory = map[string]*SessionRefresh{p.SessionRefresh.RequestID: p.SessionRefresh}
 		p.SessionRefresh = nil
@@ -273,5 +273,47 @@ func TestSessionLoginRetainsSafeReceiptAndRejectsLateOldAdoption(t *testing.T) {
 	}
 	if err := changeLoginProfile(t, store, func(p *Profile) { delete(p.SessionLoginHistory, loginRequest) }); !errors.Is(err, ErrCorrupt) {
 		t.Fatal("replay receipt was evicted", err)
+	}
+}
+
+func TestAccountSwitchRequiresStoppedConnectionAndCurrentLogin(t *testing.T) {
+	store, backend, now := sessionLoginFixture(t)
+	preparedLogin(t, store, now)
+	if err := beginConnectionRequest(store, IntentConnected, now); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx := nativeLoginSuccess(t, s.Profiles[profileID], now, "new-user")
+	poll := strings.Repeat("p", 43)
+	saved := bytes.Clone(backend.data)
+	if err = store.SwitchLoginUser(t.Context(), s.Revision, profileID, tx, poll, now); !errors.Is(err, ErrStale) || !bytes.Equal(saved, backend.data) {
+		t.Fatal("live connection was replaced", err)
+	}
+	if err = beginConnectionRequest(store, IntentDisconnected, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	stopped, err := store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved = bytes.Clone(backend.data)
+	if err = store.SwitchLoginUser(t.Context(), s.Revision, profileID, tx, poll, now.Add(time.Second)); !errors.Is(err, ErrStale) || !bytes.Equal(saved, backend.data) {
+		t.Fatal("stale revision replaced the profile", err)
+	}
+	if err = store.SwitchLoginUser(t.Context(), stopped.Revision, profileID, tx, poll, now.Add(10*time.Minute)); !errors.Is(err, ErrCorrupt) || !bytes.Equal(saved, backend.data) {
+		t.Fatal("expired login replaced the profile", err)
+	}
+	if err = store.SwitchLoginUser(t.Context(), stopped.Revision, profileID, tx, poll, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	switched, err := store.Load(t.Context())
+	if err != nil || switched.OwnerSID != s.OwnerSID || switched.Profiles[profileID].Secrets.UserID != "new-user" {
+		t.Fatal("wrong owner after switch", err)
+	}
+	if err = store.SwitchLoginUser(t.Context(), switched.Revision, profileID, tx, poll, now.Add(2*time.Second)); !errors.Is(err, ErrCorrupt) {
+		t.Fatal("replayed consumed login", err)
 	}
 }

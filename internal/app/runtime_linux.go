@@ -220,6 +220,7 @@ func composeLinux(lc fx.Lifecycle, shutdown fx.Shutdowner, t *Telemetry, store *
 	if err != nil {
 		return err
 	}
+	sessionLogin.SetAccountSwitch(connections.stopForAccountSwitch, enrollment.Wake)
 	tcpConfig := control.TargetConfig{MaxCalls: 16, MaxAccounts: 100, MaxTargets: 500, MaxResponseBytes: linuxMessageBytes, UpstreamPageSize: 100, Now: time.Now}
 	targets, err := control.NewTargets(client, bootstrap, tcpConfig)
 	if err != nil {

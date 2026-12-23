@@ -17,6 +17,8 @@ import (
 )
 
 type SessionLoginWorker struct {
+	disconnect       func(context.Context, string, uint64) error
+	enroll           func(context.Context, string, string) error
 	store            *state.Store
 	native           *Native
 	config           LoginConfig
@@ -37,6 +39,11 @@ func NewSessionLoginWorker(store *state.Store, native *Native, config LoginConfi
 		return nil, err
 	}
 	return &SessionLoginWorker{store: store, native: native, config: validated.config, telemetry: telemetry, jobs: map[string]loginJob{}, paused: map[string]string{}, notify: make(chan struct{}, 1)}, nil
+}
+
+// SetAccountSwitch wires the two existing workers before Run starts.
+func (w *SessionLoginWorker) SetAccountSwitch(disconnect func(context.Context, string, uint64) error, enroll func(context.Context, string, string) error) {
+	w.disconnect, w.enroll = disconnect, enroll
 }
 
 func (w *SessionLoginWorker) Wake(ctx context.Context, profile, attempt string) error {
@@ -182,6 +189,12 @@ func (w *SessionLoginWorker) Reconcile(ctx context.Context, profile, attempt str
 		return time.Time{}, err
 	}
 	p, ok := s.Profiles[profile]
+	if p.Attempt != nil && p.Attempt.AttemptID == attempt && p.Attempt.Phase == enrollment.ChoosingContext && w.enroll != nil {
+		if err := w.enroll(ctx, profile, attempt); err != nil {
+			return time.Time{}, state.ErrStale
+		}
+		return time.Time{}, nil
+	}
 	if !ok || p.SessionLogin == nil || p.SessionLogin.Binding.AttemptID != attempt || p.SessionLogin.Terminal() {
 		return time.Time{}, nil
 	}
@@ -250,6 +263,19 @@ func (w *SessionLoginWorker) Reconcile(ctx context.Context, profile, attempt str
 		latest, ok := current.Profiles[profile]
 		if !ok || latest.SessionLogin == nil || latest.SessionLogin.Binding != l.Binding || latest.SessionLogin.Terminal() {
 			return time.Time{}, nil
+		}
+		if callErr == nil && tx.GetResult() != nil && tx.GetResult().GetSession().GetUserId() != latest.Secrets.UserID {
+			raw, err := proto.Marshal(tx)
+			if err != nil {
+				return time.Time{}, err
+			}
+			if _, err = latest.SwitchedProfile(raw, poll, w.config.Now().UTC()); err == nil {
+				err = w.switchAccount(save, current, latest, raw, poll)
+				if errors.Is(err, state.ErrStale) {
+					continue
+				}
+				return time.Time{}, err
+			}
 		}
 		next, err := w.apply(latest, tx, poll, callErr)
 		if err != nil {
@@ -335,12 +361,6 @@ func (w *SessionLoginWorker) apply(p state.Profile, tx *identityapi.NativeLoginT
 	if tx == nil {
 		return p, ErrNativeProtocol
 	}
-	if tx.GetResult() != nil && !p.AcceptsSessionLoginUser(l.Purpose, tx.GetResult().Session.UserId) {
-		l.Phase = state.SessionLoginFailed
-		l.Reason = state.SessionLoginForeignUser
-		l.InFlightAt = time.Time{}
-		return p, nil
-	}
 	raw, err := proto.Marshal(tx)
 	if err != nil {
 		return p, ErrNativeProtocol
@@ -382,7 +402,7 @@ func (w *SessionLoginWorker) apply(p state.Profile, tx *identityapi.NativeLoginT
 			return p, nil
 		}
 		l.Phase = state.SessionLoginSucceeded
-		p.ActiveSession = &state.ActiveSession{RequestID: l.Binding.RequestID, PreviousSessionID: previous.SessionID, PreviousRenewalSHA256: state.CredentialDigest(previous.Renewal), Native: &state.NativeSession{Purpose: l.Purpose, Binding: l.Binding, CreatedAt: l.CreatedAt, AdoptedAt: now, Transaction: append([]byte(nil), raw...)}}
+		p.ActiveSession = &state.ActiveSession{RequestID: l.Binding.RequestID, PreviousSessionID: previous.SessionID, PreviousRenewalSHA256: state.CredentialDigest(previous.Renewal), Native: &state.NativeSession{LoginPublic: l.LoginPublic(), Purpose: l.Purpose, Binding: l.Binding, CreatedAt: l.CreatedAt, AdoptedAt: now, Transaction: append([]byte(nil), raw...)}}
 		if p.SessionRefresh != nil {
 			history := make(map[string]*state.SessionRefresh, len(p.SessionRefreshHistory)+1)
 			for id, r := range p.SessionRefreshHistory {
@@ -402,4 +422,38 @@ func (w *SessionLoginWorker) apply(p state.Profile, tx *identityapi.NativeLoginT
 		return p, ErrNativeProtocol
 	}
 	return p, nil
+}
+
+func (w *SessionLoginWorker) switchAccount(ctx context.Context, s state.State, p state.Profile, raw []byte, poll string) error {
+	binding := p.SessionLogin.Binding
+	if p.Connection != nil {
+		if w.disconnect == nil {
+			return state.ErrStale
+		}
+		if err := w.disconnect(ctx, p.ID, s.Revision); err != nil {
+			return state.ErrUncertain
+		}
+		var err error
+		s, err = w.store.Load(ctx)
+		if err != nil {
+			return err
+		}
+		active := s.Profiles[p.ID].SessionLogin
+		if active == nil || active.Binding != binding || active.Terminal() {
+			return nil
+		}
+	}
+	err := w.store.SwitchLoginUser(ctx, s.Revision, p.ID, raw, poll, w.config.Now().UTC())
+	if errors.Is(err, state.ErrCorrupt) {
+		// The authorization window may have closed while disconnecting. Re-read
+		// the original attempt and let Reconcile apply its deadline.
+		return state.ErrStale
+	}
+	if err != nil {
+		return err
+	}
+	if w.enroll != nil && w.enroll(ctx, p.ID, binding.AttemptID) != nil {
+		return state.ErrUncertain
+	}
+	return nil
 }
