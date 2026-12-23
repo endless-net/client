@@ -96,10 +96,10 @@ github.com/emicklei/go-restful/v3 v3.11.0 h1:rAQeMHw1c7zTmncogyy8VvRZwtkmkZ4FxER
 github.com/emicklei/go-restful/v3 v3.11.0/go.mod h1:6n3XBCmQQb25CM2LCACGz8ukIrRry+4bhvbpWn3mrbc=
 github.com/endless-net/billing/api v0.33.0 h1:SXZ8i1qnqQIaPGykt48zJw7pG6mMitIkSddaOd5yBDM=
 github.com/endless-net/billing/api v0.33.0/go.mod h1:8Psst8xjygfPo0Fyl7XJxnZKXrEjezo3vbjz6+Xc3tU=
-github.com/endless-net/client/api v0.26.0 h1:wqQ22Yg7uN9FsrhUKx3OTcDwIpsOd88dEGhJkFqZgXc=
-github.com/endless-net/client/api v0.26.0/go.mod h1:ZmHGpWqPbfWXUvVQYeDld9c5Bci0ubYsOu63YsVSUNU=
-github.com/endless-net/coordinator/api v0.84.1 h1:3/M9jaImFCEFgjNAr2qp+FAFjSqDaa++3c6eRvkYnGM=
-github.com/endless-net/coordinator/api v0.84.1/go.mod h1:P80+dsDTt0PdPHOtrt+2BRgiyETWf7FNq9D7A8k2rpk=
+github.com/endless-net/client/api v0.27.0 h1:HarEMftRf4ZScn3edvZLu1rYiTL7TbLF40SwzM/vVDc=
+github.com/endless-net/client/api v0.27.0/go.mod h1:8q/RMEFkdqBZhuOsbLyhokTIkol4/zlgqYJ6qXILnus=
+github.com/endless-net/coordinator/api v0.85.0 h1:eVXhglVT3DsE1RHgtVrLTpDVtJvk4ZC7v23Ti4ovonY=
+github.com/endless-net/coordinator/api v0.85.0/go.mod h1:P80+dsDTt0PdPHOtrt+2BRgiyETWf7FNq9D7A8k2rpk=
 github.com/endless-net/identity/api v0.24.2 h1:rt5AeDnpo3lBmspT8v4x7dCBKWrKCt9o6zMJGNiEhCY=
 github.com/endless-net/identity/api v0.24.2/go.mod h1:8EwRPEpIc73IYRJfHA2mvQz1eZ3gseUfe5N3OnHCO3A=
 github.com/endless-net/management/api v0.55.0 h1:q3XKmDQI3VZelNk1EVPcGZc4N26K/zj7nmocPO7QRoI=

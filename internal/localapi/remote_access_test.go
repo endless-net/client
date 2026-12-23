@@ -97,6 +97,20 @@ func TestRemoteViewTargetLoginAndClosure(t *testing.T) {
 	b := state.RemoteView{Source: "src", Account: "account", Network: "network", Target: "dst", Protocol: api.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP, Port: 3389}
 	m := &wire.RemoteAccessSnapshot{AttemptId: requestID, SessionId: "session", StreamId: "stream", SourceNodeId: "src", TargetServerName: "target.example", Target: &wire.RemoteAccessTarget{
 		AccountId: b.Account, NetworkId: b.Network, TargetNodeId: b.Target, Protocol: wire.RemoteAccessProtocol_REMOTE_ACCESS_PROTOCOL_RDP, TargetPort: b.Port}, AccessUntil: timestamppb.New(now.Add(time.Hour)), State: wire.RemoteAccessState_REMOTE_ACCESS_STATE_ACTIVE}
+	pending := proto.CloneOf(m)
+	pending.SessionId, pending.StreamId = "", ""
+	pending.State = wire.RemoteAccessState_REMOTE_ACCESS_STATE_AWAITING_START
+	if _, err := projectRemote(b, requestID, pending); err == nil {
+		t.Fatal("missing deadline")
+	}
+	pending.ChallengeExpiresAt = timestamppb.New(now.Add(time.Minute))
+	if view, err := projectRemote(b, requestID, pending); err != nil || view.Phase != api.RemoteAccessPhase_REMOTE_ACCESS_PHASE_AWAITING_START {
+		t.Fatal("prepare without code", err)
+	}
+	pending.ChallengeId = "unexpected"
+	if _, err := projectRemote(b, requestID, pending); err == nil {
+		t.Fatal("unexpected challenge")
+	}
 	s, err := projectRemote(b, requestID, m)
 	if err != nil || s.Phase != api.RemoteAccessPhase_REMOTE_ACCESS_PHASE_AUTHORIZED {
 		t.Fatal("premature target authentication", err)

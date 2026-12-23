@@ -8,8 +8,8 @@ require (
 	github.com/caarlos0/env/v11 v11.4.2
 	github.com/cilium/ebpf v0.22.0
 	github.com/endless-net/billing/api v0.33.0
-	github.com/endless-net/client/api v0.26.0
-	github.com/endless-net/coordinator/api v0.84.1
+	github.com/endless-net/client/api v0.27.0
+	github.com/endless-net/coordinator/api v0.85.0
 	github.com/endless-net/identity/api v0.24.2
 	github.com/endless-net/management/api v0.55.0
 	github.com/endless-net/relay/api v0.7.0

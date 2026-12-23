@@ -28,8 +28,8 @@ import (
 
 func runtimeMetadata(t *testing.T) (*clientv0.BuildIdentity, [32]byte) {
 	t.Helper()
-	// Published Client API0.26.0 descriptor, independently checked against the module.
-	raw, err := hex.DecodeString("2a2d290be162a55906bee3b31cf1083381ba38917e91433946eec38b3da8090c")
+	// Published Client API v0.27.0 descriptor, independently checked against the module.
+	raw, err := hex.DecodeString("9bb77d9a404c339180f5a76988d3e6dad40df0ffdb8063adfcc4279efe94cf66")
 	if err != nil {
 		t.Fatal(err)
 	}

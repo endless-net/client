@@ -25,6 +25,11 @@ func projectRemote(b state.RemoteView, id string, m *wire.RemoteAccessSnapshot) 
 	}
 	var phase api.RemoteAccessPhase
 	switch m.State {
+	case wire.RemoteAccessState_REMOTE_ACCESS_STATE_AWAITING_START:
+		if m.ChallengeId != "" || m.ChallengeExpiresAt == nil || m.SessionId != "" || m.StreamId != "" || m.CloseAcceptedAt != nil {
+			return nil, control.ErrTargetProtocol
+		}
+		phase = api.RemoteAccessPhase_REMOTE_ACCESS_PHASE_AWAITING_START
 	case wire.RemoteAccessState_REMOTE_ACCESS_STATE_AWAITING_STEP_UP:
 		if m.ChallengeId == "" || m.ChallengeExpiresAt == nil || m.SessionId != "" || m.StreamId != "" {
 			return nil, control.ErrTargetProtocol
@@ -54,7 +59,7 @@ func projectRemote(b state.RemoteView, id string, m *wire.RemoteAccessSnapshot) 
 	if _, ok := api.RemoteAccessReason_name[int32(m.Reason)]; !ok {
 		return nil, control.ErrTargetProtocol
 	}
-	if phase == api.RemoteAccessPhase_REMOTE_ACCESS_PHASE_AWAITING_STEP_UP || phase == api.RemoteAccessPhase_REMOTE_ACCESS_PHASE_AUTHORIZED {
+	if phase == api.RemoteAccessPhase_REMOTE_ACCESS_PHASE_AWAITING_START || phase == api.RemoteAccessPhase_REMOTE_ACCESS_PHASE_AWAITING_STEP_UP || phase == api.RemoteAccessPhase_REMOTE_ACCESS_PHASE_AUTHORIZED {
 		if m.AccessUntil == nil || m.TargetServerName == "" || m.Reason != 0 || m.StopConfirmedAt != nil {
 			return nil, control.ErrTargetProtocol
 		}
