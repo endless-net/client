@@ -78,6 +78,12 @@ class RemoteAccessPhase extends $pb.ProtobufEnum {
       RemoteAccessPhase._(
           8, _omitEnumNames ? '' : 'REMOTE_ACCESS_PHASE_AWAITING_CONSENT');
 
+  /// Explicit account policy decision. Activate is still required. No code
+  /// may be submitted in this phase and target consent is unchanged.
+  static const RemoteAccessPhase REMOTE_ACCESS_PHASE_AWAITING_START =
+      RemoteAccessPhase._(
+          9, _omitEnumNames ? '' : 'REMOTE_ACCESS_PHASE_AWAITING_START');
+
   static const $core.List<RemoteAccessPhase> values = <RemoteAccessPhase>[
     REMOTE_ACCESS_PHASE_UNSPECIFIED,
     REMOTE_ACCESS_PHASE_AWAITING_STEP_UP,
@@ -88,10 +94,11 @@ class RemoteAccessPhase extends $pb.ProtobufEnum {
     REMOTE_ACCESS_PHASE_STOPPED,
     REMOTE_ACCESS_PHASE_DENIED,
     REMOTE_ACCESS_PHASE_AWAITING_CONSENT,
+    REMOTE_ACCESS_PHASE_AWAITING_START,
   ];
 
   static final $core.List<RemoteAccessPhase?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 8);
+      $pb.ProtobufEnum.$_initByValueList(values, 9);
   static RemoteAccessPhase? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

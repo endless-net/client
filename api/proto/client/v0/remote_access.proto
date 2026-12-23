@@ -42,6 +42,9 @@ enum RemoteAccessPhase {
   REMOTE_ACCESS_PHASE_STOPPED = 6;
   REMOTE_ACCESS_PHASE_DENIED = 7;
   REMOTE_ACCESS_PHASE_AWAITING_CONSENT = 8;
+  // Explicit account policy decision. Activate is still required. No code
+  // may be submitted in this phase and target consent is unchanged.
+  REMOTE_ACCESS_PHASE_AWAITING_START = 9;
 }
 
 enum RemoteAccessReason {
@@ -67,6 +70,7 @@ message RemoteAccessSnapshot {
   string target_server_name = 4;
   RemoteAccessPhase phase = 5;
   RemoteAccessReason reason = 6;
+  // Preparation deadline for AWAITING_STEP_UP and AWAITING_START.
   google.protobuf.Timestamp challenge_expires_at = 7;
   google.protobuf.Timestamp access_until = 8;
   google.protobuf.Timestamp close_accepted_at = 9;

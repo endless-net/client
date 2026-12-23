@@ -91,6 +91,9 @@ const (
 	RemoteAccessPhase_REMOTE_ACCESS_PHASE_STOPPED          RemoteAccessPhase = 6
 	RemoteAccessPhase_REMOTE_ACCESS_PHASE_DENIED           RemoteAccessPhase = 7
 	RemoteAccessPhase_REMOTE_ACCESS_PHASE_AWAITING_CONSENT RemoteAccessPhase = 8
+	// Explicit account policy decision. Activate is still required. No code
+	// may be submitted in this phase and target consent is unchanged.
+	RemoteAccessPhase_REMOTE_ACCESS_PHASE_AWAITING_START RemoteAccessPhase = 9
 )
 
 // Enum value maps for RemoteAccessPhase.
@@ -105,6 +108,7 @@ var (
 		6: "REMOTE_ACCESS_PHASE_STOPPED",
 		7: "REMOTE_ACCESS_PHASE_DENIED",
 		8: "REMOTE_ACCESS_PHASE_AWAITING_CONSENT",
+		9: "REMOTE_ACCESS_PHASE_AWAITING_START",
 	}
 	RemoteAccessPhase_value = map[string]int32{
 		"REMOTE_ACCESS_PHASE_UNSPECIFIED":      0,
@@ -116,6 +120,7 @@ var (
 		"REMOTE_ACCESS_PHASE_STOPPED":          6,
 		"REMOTE_ACCESS_PHASE_DENIED":           7,
 		"REMOTE_ACCESS_PHASE_AWAITING_CONSENT": 8,
+		"REMOTE_ACCESS_PHASE_AWAITING_START":   9,
 	}
 )
 
@@ -419,13 +424,14 @@ func (x *RemoteAccessView) GetViewSecret() []byte {
 }
 
 type RemoteAccessSnapshot struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	AttemptId          string                 `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
-	SessionId          string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Target             *RemoteAccessTarget    `protobuf:"bytes,3,opt,name=target,proto3" json:"target,omitempty"`
-	TargetServerName   string                 `protobuf:"bytes,4,opt,name=target_server_name,json=targetServerName,proto3" json:"target_server_name,omitempty"`
-	Phase              RemoteAccessPhase      `protobuf:"varint,5,opt,name=phase,proto3,enum=client.v0.RemoteAccessPhase" json:"phase,omitempty"`
-	Reason             RemoteAccessReason     `protobuf:"varint,6,opt,name=reason,proto3,enum=client.v0.RemoteAccessReason" json:"reason,omitempty"`
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	AttemptId        string                 `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	SessionId        string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Target           *RemoteAccessTarget    `protobuf:"bytes,3,opt,name=target,proto3" json:"target,omitempty"`
+	TargetServerName string                 `protobuf:"bytes,4,opt,name=target_server_name,json=targetServerName,proto3" json:"target_server_name,omitempty"`
+	Phase            RemoteAccessPhase      `protobuf:"varint,5,opt,name=phase,proto3,enum=client.v0.RemoteAccessPhase" json:"phase,omitempty"`
+	Reason           RemoteAccessReason     `protobuf:"varint,6,opt,name=reason,proto3,enum=client.v0.RemoteAccessReason" json:"reason,omitempty"`
+	// Preparation deadline for AWAITING_STEP_UP and AWAITING_START.
 	ChallengeExpiresAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=challenge_expires_at,json=challengeExpiresAt,proto3" json:"challenge_expires_at,omitempty"`
 	AccessUntil        *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=access_until,json=accessUntil,proto3" json:"access_until,omitempty"`
 	CloseAcceptedAt    *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=close_accepted_at,json=closeAcceptedAt,proto3" json:"close_accepted_at,omitempty"`
@@ -1833,7 +1839,7 @@ const file_client_v0_remote_access_proto_rawDesc = "" +
 	"\x1aREMOTE_ACCESS_PROTOCOL_SSH\x10\x01\x12\x1e\n" +
 	"\x1aREMOTE_ACCESS_PROTOCOL_RDP\x10\x02\x12#\n" +
 	"\x1fREMOTE_ACCESS_PROTOCOL_VNC_VIEW\x10\x03\x12&\n" +
-	"\"REMOTE_ACCESS_PROTOCOL_VNC_CONTROL\x10\x04*\xd8\x02\n" +
+	"\"REMOTE_ACCESS_PROTOCOL_VNC_CONTROL\x10\x04*\x80\x03\n" +
 	"\x11RemoteAccessPhase\x12#\n" +
 	"\x1fREMOTE_ACCESS_PHASE_UNSPECIFIED\x10\x00\x12(\n" +
 	"$REMOTE_ACCESS_PHASE_AWAITING_STEP_UP\x10\x01\x12\"\n" +
@@ -1843,7 +1849,8 @@ const file_client_v0_remote_access_proto_rawDesc = "" +
 	"\x1bREMOTE_ACCESS_PHASE_CLOSING\x10\x05\x12\x1f\n" +
 	"\x1bREMOTE_ACCESS_PHASE_STOPPED\x10\x06\x12\x1e\n" +
 	"\x1aREMOTE_ACCESS_PHASE_DENIED\x10\a\x12(\n" +
-	"$REMOTE_ACCESS_PHASE_AWAITING_CONSENT\x10\b*\xa9\x04\n" +
+	"$REMOTE_ACCESS_PHASE_AWAITING_CONSENT\x10\b\x12&\n" +
+	"\"REMOTE_ACCESS_PHASE_AWAITING_START\x10\t*\xa9\x04\n" +
 	"\x12RemoteAccessReason\x12$\n" +
 	" REMOTE_ACCESS_REASON_UNSPECIFIED\x10\x00\x12(\n" +
 	"$REMOTE_ACCESS_REASON_OPERATOR_CLOSED\x10\x01\x12 \n" +

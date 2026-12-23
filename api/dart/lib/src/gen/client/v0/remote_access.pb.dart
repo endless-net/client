@@ -345,6 +345,7 @@ class RemoteAccessSnapshot extends $pb.GeneratedMessage {
   @$pb.TagNumber(6)
   void clearReason() => $_clearField(6);
 
+  /// Preparation deadline for AWAITING_STEP_UP and AWAITING_START.
   @$pb.TagNumber(7)
   $1.Timestamp get challengeExpiresAt => $_getN(6);
   @$pb.TagNumber(7)
