@@ -151,6 +151,7 @@ func (s *WindowsSession) onGrantTimer(epoch uint64) {
 	}
 	ctx, cancel := context.WithTimeout(s.lifetime, s.config.ApplyTimeout)
 	defer cancel()
+	ctx = withAdapterCause(ctx, "grant_expiry", s.id, s.current.Cursor().Revision.Network)
 	if err := s.scheduleGrantExpiry(ctx); err != nil {
 		err = s.failUpdate(err)
 		if report := s.config.ReportFailure; report != nil {
@@ -296,6 +297,13 @@ func (s *WindowsSession) refreshProjection(parent context.Context, m connectivit
 		return err
 	}
 	defer finish()
+	source := "map_refresh"
+	if localDNS {
+		source = "domain_routes"
+	} else if localChange {
+		source = "settings"
+	}
+	ctx = withAdapterCause(ctx, source, s.id, m.Cursor().Revision.Network)
 	steps.Next("profile")
 	p, err := s.profile(ctx, m, false)
 	if err != nil {

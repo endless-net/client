@@ -193,10 +193,12 @@ func (f *WindowsTUNFactory) Create(ctx context.Context, prepared state.AdapterRe
 	if err := f.preflight(ctx, key, prepared.Name); err != nil {
 		return nil, err
 	}
+	step := beginAdapterWrite(ctx, prepared.ID, "create", "mtu", mtu)
 	device, err := f.api.create(prepared.Name, key, mtu)
+	step.End(err)
 	if err != nil {
 		if device != nil {
-			_ = device.Close()
+			_ = adapterWrite(ctx, prepared.ID, "create_rollback", device.Close)
 		}
 		return nil, errors.Join(ErrAdapterUncertain, adapterError(err))
 	}
@@ -206,7 +208,7 @@ func (f *WindowsTUNFactory) Create(ctx context.Context, prepared state.AdapterRe
 	transferred := false
 	defer func() {
 		if !transferred {
-			_ = device.Close() // original creation handle only, never OpenAdapter
+			_ = adapterWrite(ctx, prepared.ID, "create_rollback", device.Close) // original creation handle only, never OpenAdapter
 		}
 	}()
 	if err := ctx.Err(); err != nil {

@@ -63,14 +63,14 @@ func (s *WindowsSession) syncDomain6(ctx context.Context, p IPPlan) error {
 		return err
 	}
 	if !desired.IsValid() {
-		if err := p.luid.DeleteIPAddress(s.domain6); err != nil {
+		if err := adapterWrite(ctx, p.adapter.String(), "ipv6_remove", func() error { return p.luid.DeleteIPAddress(s.domain6) }); err != nil {
 			return err
 		}
 		s.domain6 = netip.Prefix{}
 		return nil
 	}
 	if !s.domain6.IsValid() {
-		if err := p.luid.AddIPAddress(desired); err != nil {
+		if err := adapterWrite(ctx, p.adapter.String(), "ipv6_add", func() error { return p.luid.AddIPAddress(desired) }); err != nil {
 			return err
 		}
 		s.domain6 = desired

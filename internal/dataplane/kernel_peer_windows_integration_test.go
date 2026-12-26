@@ -784,7 +784,7 @@ func testWindowsPeerExchange(t *testing.T, fixture *candidateFixture, adapter *w
 		}
 		identity := adapterInfo(*row)
 		if scenario == "routed" {
-			if err := adapter.prepareApplicationIP(identity); err != nil {
+			if err := adapter.prepareApplicationIP(t.Context(), identity); err != nil {
 				t.Fatal(err)
 			}
 			prepareWindowsSelectionSession(t, fixture, primarySession, journal)

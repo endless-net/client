@@ -108,17 +108,17 @@ type windowsPeerDevice struct {
 
 // The application address stays on Wintun. The candidate receives packets
 // addressed there and sends packets sourced there.
-func (d *windowsPeerDevice) prepareApplicationIP(id adapterIdentity) error {
+func (d *windowsPeerDevice) prepareApplicationIP(ctx context.Context, id adapterIdentity) error {
 	if d.Adapter == nil || d.probeGuard == nil || uint64(d.LUID()) != id.LUID {
 		return ErrAdapterOwnership
 	}
-	_, err := setOwnedWeakHost(id, true, true)
+	_, err := setOwnedWeakHost(ctx, id, true, true)
 	return err
 }
 
 // Preserve receive policy on the primary. Report an attempted mutation even
 // on uncertain readback so its owner can restore the initial state.
-func setOwnedWeakHost(id adapterIdentity, send, enableReceive bool) (bool, error) {
+func setOwnedWeakHost(ctx context.Context, id adapterIdentity, send, enableReceive bool) (bool, error) {
 	luid := winipcfg.LUID(id.LUID)
 	current, err := luid.Interface()
 	if err != nil || adapterInfo(*current) != id {
@@ -135,8 +135,11 @@ func setOwnedWeakHost(id adapterIdentity, send, enableReceive bool) (bool, error
 	if row.WeakHostSend == send && row.WeakHostReceive == receive {
 		return false, nil
 	}
+	step := beginAdapterWrite(ctx, id.GUID.String(), "weak_host", "send_before", row.WeakHostSend, "send_after", send, "receive_before", row.WeakHostReceive, "receive_after", receive)
 	row.WeakHostSend, row.WeakHostReceive, row.SitePrefixLength = send, receive, 0
-	if err := row.Set(); err != nil {
+	err = row.Set()
+	step.End(err)
+	if err != nil {
 		return true, err
 	}
 	actual, err := luid.IPInterface(windows.AF_INET)

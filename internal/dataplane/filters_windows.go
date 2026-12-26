@@ -132,6 +132,7 @@ func (f *WindowsFilters) Replace(ctx context.Context, p FilterPlan) ([]state.Fil
 	for _, r := range p.rules {
 		next[r.ID] = r
 	}
+	var added, removed int
 	old := make(map[wf.RuleID]bool, len(f.ids))
 	if f.plan != nil {
 		for _, r := range f.plan.rules {
@@ -147,6 +148,7 @@ func (f *WindowsFilters) Replace(ctx context.Context, p FilterPlan) ([]state.Fil
 			}
 			old[r.ID] = true
 			if next[r.ID] == nil {
+				removed++
 				if err := f.api.remove(r.ID); err != nil {
 					return fail(classifyPolicyError(err))
 				}
@@ -160,6 +162,7 @@ func (f *WindowsFilters) Replace(ctx context.Context, p FilterPlan) ([]state.Fil
 		}
 		id := f.ids[r.ID]
 		if !old[r.ID] {
+			added++
 			var err error
 			id, err = f.api.add(r)
 			if err != nil {
@@ -181,7 +184,7 @@ func (f *WindowsFilters) Replace(ctx context.Context, p FilterPlan) ([]state.Fil
 	if ctx.Err() != nil {
 		return fail(ctx.Err())
 	}
-	if f.api.commit() != nil {
+	if err := adapterWrite(ctx, f.session.String(), "wfp_commit", f.api.commit, "added", added, "removed", removed); err != nil {
 		// A lost BFE response cannot prove rollback. Abort is best-effort and
 		// does not turn commit uncertainty into a safe retry or success.
 		_ = f.api.abort()

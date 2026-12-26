@@ -139,6 +139,7 @@ func (s *WindowsSession) replaceDNSRule(ctx context.Context, m connectivity.Map,
 		return err
 	}
 	db := s.cleanup.dnsRules
+	step := beginAdapterWrite(ctx, s.id, "dns_policy", "install", next.Key != "", "namespace_count", len(namespaces))
 	err = registryTransaction(ctx, func(tx windows.Handle) error {
 		if next.Key != "" {
 			if err := db.installTx(tx, next, values); err != nil {
@@ -154,6 +155,7 @@ func (s *WindowsSession) replaceDNSRule(ctx context.Context, m connectivity.Map,
 		}
 		return nil
 	})
+	step.End(err)
 	if err != nil {
 		return err
 	}

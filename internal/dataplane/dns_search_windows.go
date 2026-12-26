@@ -88,7 +88,7 @@ func (s *WindowsSession) changeSearch(ctx context.Context, before, after []strin
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := s.writeSearch(guid, after); err != nil {
+	if err := adapterWrite(ctx, record.ID, "dns_search", func() error { return s.writeSearch(guid, after) }, "before_count", len(before), "after_count", len(after)); err != nil {
 		return err
 	}
 	current, err = s.readSearch(guid)

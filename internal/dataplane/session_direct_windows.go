@@ -46,11 +46,12 @@ func (s *WindowsSession) selectDirect(route *peerRoute, token *directActivation)
 		return nil, err
 	}
 	id := adapterInfo(*row)
-	if err := d.prepareApplicationIP(id); err != nil {
+	directCtx := withAdapterCause(b.ctx, "direct_activate", s.id, a.mapValue.Cursor().Revision.Network)
+	if err := d.prepareApplicationIP(directCtx, id); err != nil {
 		return nil, err
 	}
 	var previous *assignedCipher
-	entry, err := s.stageDirectIP(b.ctx, a, id, func() error {
+	entry, err := s.stageDirectIP(directCtx, a, id, func() error {
 		var commitErr error
 		previous, commitErr = route.selectDirect(token, func() error {
 			// The channel and bind are locked through publication of both
@@ -87,7 +88,7 @@ func (s *WindowsSession) selectDirect(route *peerRoute, token *directActivation)
 }
 
 // Called under s.mu. A pre-existing WeakHostSend setting is never claimed.
-func (s *WindowsSession) setPrimaryDirectSource(enabled bool) error {
+func (s *WindowsSession) setPrimaryDirectSource(ctx context.Context, enabled bool) error {
 	if !enabled && !s.weakSendOwned {
 		return nil
 	}
@@ -96,7 +97,7 @@ func (s *WindowsSession) setPrimaryDirectSource(enabled bool) error {
 	if err != nil || id.LUID != record.LUID || adapterProof(id) != record.Fingerprint {
 		return ErrAdapterOwnership
 	}
-	changed, err := s.ip.api.setWeakSend(id, enabled)
+	changed, err := s.ip.api.setWeakSend(ctx, id, enabled)
 	if enabled && changed {
 		s.weakSendOwned = true
 	} else if !enabled && err == nil {
@@ -110,7 +111,7 @@ func (s *WindowsSession) retireUnconfirmedDirectRoutes(ctx context.Context, next
 		return err
 	}
 	if len(next.direct) == 0 {
-		return s.setPrimaryDirectSource(false)
+		return s.setPrimaryDirectSource(ctx, false)
 	}
 	return nil
 }
@@ -187,7 +188,7 @@ func (s *WindowsSession) stageDirectIP(parent context.Context, assignment candid
 	// primary address before checking which interface wins. The candidate's
 	// probe guard still blocks application traffic until commit succeeds.
 	if err == nil {
-		err = s.setPrimaryDirectSource(true)
+		err = s.setPrimaryDirectSource(ctx, true)
 	}
 	if err == nil {
 		entry, err = s.ip.installDirectRoute(ctx, primary, *j, candidate.GUID, winipcfg.LUID(candidate.LUID), peer)
@@ -210,6 +211,7 @@ func (s *WindowsSession) stageDirectIP(parent context.Context, assignment candid
 	}
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.config.ApplyTimeout)
 	defer cancel()
+	cleanup = withAdapterCause(cleanup, "direct_rollback", s.id, m.Cursor().Revision.Network)
 	restore := s.policy
 	at, clockErr := s.grantTime(m)
 	if clockErr != nil || !currentAuthority() {
@@ -229,7 +231,7 @@ func (s *WindowsSession) stageDirectIP(parent context.Context, assignment candid
 		}
 	}
 	if len(restore.direct) == 0 {
-		restoreErr = errors.Join(restoreErr, s.setPrimaryDirectSource(false))
+		restoreErr = errors.Join(restoreErr, s.setPrimaryDirectSource(cleanup, false))
 	}
 	if restoreErr != nil {
 		s.lease.Revoke()
@@ -260,6 +262,7 @@ func (s *WindowsSession) retireDirectIP(parent context.Context, peer netip.Addr,
 		return err
 	}
 	defer finish()
+	ctx = withAdapterCause(ctx, "direct_retire", s.id, s.current.Cursor().Revision.Network)
 	next, err := s.policy.withoutDirectPeer(peer, uint64(entry.candidate.luid))
 	if err != nil {
 		return err
@@ -277,7 +280,7 @@ func (s *WindowsSession) retireDirectIP(parent context.Context, peer netip.Addr,
 		return err
 	}
 	if len(next.direct) == 0 {
-		if err := s.setPrimaryDirectSource(false); err != nil {
+		if err := s.setPrimaryDirectSource(ctx, false); err != nil {
 			s.lease.Revoke()
 			s.cancel()
 			return err

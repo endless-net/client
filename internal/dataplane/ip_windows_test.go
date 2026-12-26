@@ -34,7 +34,7 @@ type mockIPAPI struct {
 	afterCreate                                                      func()
 }
 
-func (m *mockIPAPI) setWeakSend(_ adapterIdentity, enable bool) (bool, error) {
+func (m *mockIPAPI) setWeakSend(_ context.Context, _ adapterIdentity, enable bool) (bool, error) {
 	changed := m.weakSend != enable
 	m.weakSend = enable
 	return changed, nil

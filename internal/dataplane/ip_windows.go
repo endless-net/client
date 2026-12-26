@@ -15,7 +15,7 @@ import (
 )
 
 type ipAPI interface {
-	setWeakSend(adapterIdentity, bool) (bool, error)
+	setWeakSend(context.Context, adapterIdentity, bool) (bool, error)
 	bestInterface(netip.Addr) (uint32, error)
 	devicePresent(context.Context, windows.GUID, int) (bool, error)
 	guid(winipcfg.LUID) (*windows.GUID, error)
@@ -31,8 +31,8 @@ type ipAPI interface {
 
 type nativeIPAPI struct{}
 
-func (nativeIPAPI) setWeakSend(id adapterIdentity, enable bool) (bool, error) {
-	return setOwnedWeakHost(id, enable, false)
+func (nativeIPAPI) setWeakSend(ctx context.Context, id adapterIdentity, enable bool) (bool, error) {
+	return setOwnedWeakHost(ctx, id, enable, false)
 }
 
 func (nativeIPAPI) bestInterface(addr netip.Addr) (uint32, error) {
@@ -303,7 +303,7 @@ func (w *WindowsIP) CreateAddress(ctx context.Context, p IPPlan, j state.Resourc
 	row := p.address
 	// Windows starts DAD asynchronously and can report Preferred immediately.
 	row.DadState = winipcfg.DadStatePreferred
-	if err := w.api.createAddress(&row); err != nil {
+	if err := adapterWrite(ctx, p.adapter.String(), "ipv4_add", func() error { return w.api.createAddress(&row) }); err != nil {
 		if reason := ipError(err); reason != ErrIP {
 			return AddressEffect{}, reason
 		}
@@ -425,7 +425,7 @@ func (w *WindowsIP) CreateRoute(ctx context.Context, p IPPlan, prepared state.Ro
 
 func (w *WindowsIP) createRouteReceipt(ctx context.Context, p IPPlan, row winipcfg.MibIPforwardRow2, prepared state.RouteRecord) (state.RouteRecord, error) {
 	expected := row
-	if err := w.api.createRoute(&row); err != nil {
+	if err := adapterWrite(ctx, p.adapter.String(), "route_add", func() error { return w.api.createRoute(&row) }, "prefix_bits", row.DestinationPrefix.Prefix().Bits(), "ipv6", row.DestinationPrefix.Prefix().Addr().Is6(), "metric", row.Metric); err != nil {
 		if reason := ipError(err); reason != ErrIP {
 			return state.RouteRecord{}, reason
 		}
@@ -507,7 +507,7 @@ func (w *WindowsIP) removeRoute(ctx context.Context, p IPPlan, record state.Rout
 	if err := w.guard(ctx, p); err != nil {
 		return err
 	}
-	if err := w.api.deleteRoute(r); err != nil {
+	if err := adapterWrite(ctx, p.adapter.String(), "route_remove", func() error { return w.api.deleteRoute(r) }, "prefix_bits", prefix.Bits(), "ipv6", prefix.Addr().Is6(), "metric", r.Metric); err != nil {
 		return errors.Join(ErrIPUncertain, ipError(err))
 	}
 	if ctx.Err() != nil {
@@ -559,7 +559,7 @@ func (w *WindowsIP) RemoveAddress(ctx context.Context, p IPPlan, record state.Ad
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if err := w.api.deleteAddress(r); err != nil {
+	if err := adapterWrite(ctx, p.adapter.String(), "ipv4_remove", func() error { return w.api.deleteAddress(r) }); err != nil {
 		return errors.Join(ErrIPUncertain, ipError(err))
 	}
 	if ctx.Err() != nil {

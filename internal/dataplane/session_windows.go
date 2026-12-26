@@ -378,6 +378,11 @@ func (s *WindowsSession) start(ctx context.Context, m connectivity.Map, restore 
 		deadline = requested
 	}
 	apply, cancel := context.WithDeadline(operation, deadline)
+	source := "start"
+	if restore {
+		source = "restore"
+	}
+	apply = withAdapterCause(apply, source, s.id, m.Cursor().Revision.Network)
 	defer cancel()
 	if err := connectivity.CheckOperation(apply); err != nil {
 		return err
@@ -657,7 +662,7 @@ func (s *WindowsSession) releaseHandles() error {
 		err = errors.Join(err, s.packets.Close())
 	}
 	if s.tunnel != nil {
-		err = errors.Join(err, s.tunnel.Close())
+		err = errors.Join(err, adapterWrite(s.lifetime, s.id, "close", s.tunnel.Close))
 	}
 	return err
 }
@@ -741,11 +746,12 @@ func setOwnedMTU(ctx context.Context, record state.AdapterRecord, mtu int) error
 	if ip == nil {
 		return ErrIPUncertain
 	}
+	oldMTU := ip.NLMTU
 	ip.NLMTU, ip.SitePrefixLength = uint32(mtu), 0
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if err := ip.Set(); err != nil {
+	if err := adapterWrite(ctx, record.ID, "mtu", ip.Set, "before", oldMTU, "after", mtu); err != nil {
 		return errors.Join(ErrIPUncertain, ipError(err))
 	}
 	actual, err := winipcfg.LUID(record.LUID).IPInterface(windows.AF_INET)
