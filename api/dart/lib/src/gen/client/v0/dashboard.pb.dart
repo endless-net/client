@@ -88,14 +88,97 @@ class DashboardSpace extends $pb.GeneratedMessage {
   void clearDisplayName() => $_clearField(2);
 }
 
+/// Shared placement only. Never include a target, credentials or a launch grant.
+/// A missing local package does not invalidate this link.
+class DashboardApplicationRef extends $pb.GeneratedMessage {
+  factory DashboardApplicationRef({
+    $core.String? appId,
+    $core.String? widgetId,
+    $core.String? instanceId,
+  }) {
+    final result = create();
+    if (appId != null) result.appId = appId;
+    if (widgetId != null) result.widgetId = widgetId;
+    if (instanceId != null) result.instanceId = instanceId;
+    return result;
+  }
+
+  DashboardApplicationRef._();
+
+  factory DashboardApplicationRef.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory DashboardApplicationRef.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DashboardApplicationRef',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'appId')
+    ..aOS(2, _omitFieldNames ? '' : 'widgetId')
+    ..aOS(3, _omitFieldNames ? '' : 'instanceId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DashboardApplicationRef clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DashboardApplicationRef copyWith(
+          void Function(DashboardApplicationRef) updates) =>
+      super.copyWith((message) => updates(message as DashboardApplicationRef))
+          as DashboardApplicationRef;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static DashboardApplicationRef create() => DashboardApplicationRef._();
+  @$core.override
+  DashboardApplicationRef createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static DashboardApplicationRef getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DashboardApplicationRef>(create);
+  static DashboardApplicationRef? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get appId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set appId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAppId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAppId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get widgetId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set widgetId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasWidgetId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearWidgetId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get instanceId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set instanceId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasInstanceId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearInstanceId() => $_clearField(3);
+}
+
 class DashboardWidget extends $pb.GeneratedMessage {
   factory DashboardWidget({
     DashboardWidgetKind? kind,
     DashboardWidgetSize? size,
+    DashboardApplicationRef? application,
   }) {
     final result = create();
     if (kind != null) result.kind = kind;
     if (size != null) result.size = size;
+    if (application != null) result.application = application;
     return result;
   }
 
@@ -116,6 +199,8 @@ class DashboardWidget extends $pb.GeneratedMessage {
         enumValues: DashboardWidgetKind.values)
     ..aE<DashboardWidgetSize>(2, _omitFieldNames ? '' : 'size',
         enumValues: DashboardWidgetSize.values)
+    ..aOM<DashboardApplicationRef>(3, _omitFieldNames ? '' : 'application',
+        subBuilder: DashboardApplicationRef.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -154,6 +239,19 @@ class DashboardWidget extends $pb.GeneratedMessage {
   $core.bool hasSize() => $_has(1);
   @$pb.TagNumber(2)
   void clearSize() => $_clearField(2);
+
+  /// Required only for APPLICATION. Unique instance and (app_id, widget_id)
+  /// per board. At most 16 application widgets plus the six built-in kinds.
+  @$pb.TagNumber(3)
+  DashboardApplicationRef get application => $_getN(2);
+  @$pb.TagNumber(3)
+  set application(DashboardApplicationRef value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasApplication() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearApplication() => $_clearField(3);
+  @$pb.TagNumber(3)
+  DashboardApplicationRef ensureApplication() => $_ensure(2);
 }
 
 class DashboardLayout extends $pb.GeneratedMessage {

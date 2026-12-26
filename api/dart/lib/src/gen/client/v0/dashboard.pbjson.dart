@@ -26,6 +26,7 @@ const DashboardWidgetKind$json = {
     {'1': 'DASHBOARD_WIDGET_KIND_PERIPHERALS', '2': 4},
     {'1': 'DASHBOARD_WIDGET_KIND_COMPUTER', '2': 5},
     {'1': 'DASHBOARD_WIDGET_KIND_TUNNEL', '2': 6},
+    {'1': 'DASHBOARD_WIDGET_KIND_APPLICATION', '2': 7},
   ],
 };
 
@@ -35,7 +36,8 @@ final $typed_data.Uint8List dashboardWidgetKindDescriptor = $convert.base64Decod
     'lFRBAAEiIKHkRBU0hCT0FSRF9XSURHRVRfS0lORF9IQVJEV0FSRRABEiEKHURBU0hCT0FSRF9X'
     'SURHRVRfS0lORF9ORVRXT1JLEAISHgoaREFTSEJPQVJEX1dJREdFVF9LSU5EX0RJU0sQAxIlCi'
     'FEQVNIQk9BUkRfV0lER0VUX0tJTkRfUEVSSVBIRVJBTFMQBBIiCh5EQVNIQk9BUkRfV0lER0VU'
-    'X0tJTkRfQ09NUFVURVIQBRIgChxEQVNIQk9BUkRfV0lER0VUX0tJTkRfVFVOTkVMEAY=');
+    'X0tJTkRfQ09NUFVURVIQBRIgChxEQVNIQk9BUkRfV0lER0VUX0tJTkRfVFVOTkVMEAYSJQohRE'
+    'FTSEJPQVJEX1dJREdFVF9LSU5EX0FQUExJQ0FUSU9OEAc=');
 
 @$core.Deprecated('Use dashboardWidgetSizeDescriptor instead')
 const DashboardWidgetSize$json = {
@@ -85,6 +87,21 @@ final $typed_data.Uint8List dashboardSpaceDescriptor = $convert.base64Decode(
     'Cg5EYXNoYm9hcmRTcGFjZRIdCgphY2NvdW50X2lkGAEgASgJUglhY2NvdW50SWQSIQoMZGlzcG'
     'xheV9uYW1lGAIgASgJUgtkaXNwbGF5TmFtZQ==');
 
+@$core.Deprecated('Use dashboardApplicationRefDescriptor instead')
+const DashboardApplicationRef$json = {
+  '1': 'DashboardApplicationRef',
+  '2': [
+    {'1': 'app_id', '3': 1, '4': 1, '5': 9, '10': 'appId'},
+    {'1': 'widget_id', '3': 2, '4': 1, '5': 9, '10': 'widgetId'},
+    {'1': 'instance_id', '3': 3, '4': 1, '5': 9, '10': 'instanceId'},
+  ],
+};
+
+/// Descriptor for `DashboardApplicationRef`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List dashboardApplicationRefDescriptor = $convert.base64Decode(
+    'ChdEYXNoYm9hcmRBcHBsaWNhdGlvblJlZhIVCgZhcHBfaWQYASABKAlSBWFwcElkEhsKCXdpZG'
+    'dldF9pZBgCIAEoCVIId2lkZ2V0SWQSHwoLaW5zdGFuY2VfaWQYAyABKAlSCmluc3RhbmNlSWQ=');
+
 @$core.Deprecated('Use dashboardWidgetDescriptor instead')
 const DashboardWidget$json = {
   '1': 'DashboardWidget',
@@ -105,6 +122,14 @@ const DashboardWidget$json = {
       '6': '.client.v0.DashboardWidgetSize',
       '10': 'size'
     },
+    {
+      '1': 'application',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.DashboardApplicationRef',
+      '10': 'application'
+    },
   ],
 };
 
@@ -112,7 +137,8 @@ const DashboardWidget$json = {
 final $typed_data.Uint8List dashboardWidgetDescriptor = $convert.base64Decode(
     'Cg9EYXNoYm9hcmRXaWRnZXQSMgoEa2luZBgBIAEoDjIeLmNsaWVudC52MC5EYXNoYm9hcmRXaW'
     'RnZXRLaW5kUgRraW5kEjIKBHNpemUYAiABKA4yHi5jbGllbnQudjAuRGFzaGJvYXJkV2lkZ2V0'
-    'U2l6ZVIEc2l6ZQ==');
+    'U2l6ZVIEc2l6ZRJECgthcHBsaWNhdGlvbhgDIAEoCzIiLmNsaWVudC52MC5EYXNoYm9hcmRBcH'
+    'BsaWNhdGlvblJlZlILYXBwbGljYXRpb24=');
 
 @$core.Deprecated('Use dashboardLayoutDescriptor instead')
 const DashboardLayout$json = {

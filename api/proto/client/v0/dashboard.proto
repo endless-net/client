@@ -19,6 +19,7 @@ enum DashboardWidgetKind {
   DASHBOARD_WIDGET_KIND_PERIPHERALS = 4;
   DASHBOARD_WIDGET_KIND_COMPUTER = 5;
   DASHBOARD_WIDGET_KIND_TUNNEL = 6;
+  DASHBOARD_WIDGET_KIND_APPLICATION = 7;
 }
 
 enum DashboardWidgetSize {
@@ -35,9 +36,20 @@ enum DashboardImage {
   DASHBOARD_IMAGE_GLASS = 3;
 }
 
+// Shared placement only. Never include a target, credentials or a launch grant.
+// A missing local package does not invalidate this link.
+message DashboardApplicationRef {
+  string app_id = 1;
+  string widget_id = 2;
+  string instance_id = 3;
+}
+
 message DashboardWidget {
   DashboardWidgetKind kind = 1;
   DashboardWidgetSize size = 2;
+  // Required only for APPLICATION. Unique instance and (app_id, widget_id)
+  // per board. At most 16 application widgets plus the six built-in kinds.
+  DashboardApplicationRef application = 3;
 }
 
 message DashboardLayout {
