@@ -14,28 +14,7 @@ import "google/protobuf/timestamp.proto";
 option go_package = "github.com/endless-net/client/api/client/v0;clientv0";
 
 service ClientService {
-  rpc ListRemoteAccessOptions(ListRemoteAccessOptionsRequest) returns (ListRemoteAccessOptionsResponse) {
-    option (access) = ACCESS_OWNER;
-  }
-  rpc PrepareRemoteAccess(PrepareRemoteAccessRequest) returns (PrepareRemoteAccessResponse) {
-    option (access) = ACCESS_OWNER;
-  }
-  rpc SubmitRemoteAccessCode(SubmitRemoteAccessCodeRequest) returns (SubmitRemoteAccessCodeResponse) {
-    option (access) = ACCESS_OWNER;
-  }
-  rpc ActivateRemoteAccess(ActivateRemoteAccessRequest) returns (ActivateRemoteAccessResponse) {
-    option (access) = ACCESS_OWNER;
-  }
-  rpc GetRemoteAccessState(GetRemoteAccessStateRequest) returns (GetRemoteAccessStateResponse) {
-    option (access) = ACCESS_OWNER;
-  }
   rpc WatchRemoteAssistance(stream WatchRemoteAssistanceRequest) returns (stream WatchRemoteAssistanceResponse) {
-    option (access) = ACCESS_OWNER;
-  }
-  rpc OpenRemoteAccessStream(stream OpenRemoteAccessStreamRequest) returns (stream OpenRemoteAccessStreamResponse) {
-    option (access) = ACCESS_OWNER;
-  }
-  rpc CloseRemoteAccess(CloseRemoteAccessRequest) returns (CloseRemoteAccessResponse) {
     option (access) = ACCESS_OWNER;
   }
   // File operations are always bound to the local OS owner and current profile.

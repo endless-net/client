@@ -1,0 +1,224 @@
+syntax = "proto3";
+
+package client.v0;
+
+import "client/v0/common.proto";
+import "google/protobuf/descriptor.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/endless-net/client/api/client/v0;clientv0";
+
+// The authenticated OS owner is necessary but insufficient. Verify the
+// method's caller class and bound process on every RPC. Unknown roles deny.
+enum LaunchCaller {
+  LAUNCH_CALLER_UNSPECIFIED = 0;
+  LAUNCH_CALLER_SHELL = 1;
+  LAUNCH_CALLER_APPLICATION = 2;
+  LAUNCH_CALLER_PARTICIPANT = 3;
+}
+
+extend google.protobuf.MethodOptions {
+  LaunchCaller launch_caller = 51002;
+}
+
+service CoreService {
+  rpc ListDeviceResources(ListDeviceResourcesRequest) returns (ListDeviceResourcesResponse) {
+    option (access) = ACCESS_OWNER;
+    option (launch_caller) = LAUNCH_CALLER_SHELL;
+  }
+  rpc BindLaunch(BindLaunchRequest) returns (BindLaunchResponse) {
+    option (access) = ACCESS_OWNER;
+    option (launch_caller) = LAUNCH_CALLER_SHELL;
+  }
+  rpc PrepareAccess(PrepareAccessRequest) returns (PrepareAccessResponse) {
+    option (access) = ACCESS_OWNER;
+    option (launch_caller) = LAUNCH_CALLER_APPLICATION;
+  }
+  rpc WatchAccess(WatchAccessRequest) returns (stream WatchAccessResponse) {
+    option (access) = ACCESS_OWNER;
+    option (launch_caller) = LAUNCH_CALLER_PARTICIPANT;
+  }
+  rpc GetConfirmation(GetConfirmationRequest) returns (GetConfirmationResponse) {
+    option (access) = ACCESS_OWNER;
+    option (launch_caller) = LAUNCH_CALLER_SHELL;
+  }
+  rpc ConfirmAccess(ConfirmAccessRequest) returns (ConfirmAccessResponse) {
+    option (access) = ACCESS_OWNER;
+    option (launch_caller) = LAUNCH_CALLER_SHELL;
+  }
+  rpc OpenStream(stream OpenStreamRequest) returns (stream OpenStreamResponse) {
+    option (access) = ACCESS_OWNER;
+    option (launch_caller) = LAUNCH_CALLER_APPLICATION;
+  }
+  rpc CloseAccess(CloseAccessRequest) returns (CloseAccessResponse) {
+    option (access) = ACCESS_OWNER;
+    option (launch_caller) = LAUNCH_CALLER_PARTICIPANT;
+  }
+}
+
+message ResourceRef {
+  string account_id = 1;
+  string network_id = 2;
+  string target_node_id = 3;
+  string target_registration_id = 4;
+  string resource_id = 5;
+  uint64 revision = 6;
+}
+
+message ResourceOption {
+  ResourceRef resource = 1;
+  string kind = 2;
+  string label = 3;
+  google.protobuf.Timestamp valid_until = 4;
+}
+
+message ListDeviceResourcesRequest {
+  ProfileRef profile = 1;
+  string network_id = 2;
+  string target_node_id = 3;
+  string page_token = 4;
+}
+message ListDeviceResourcesResponse {
+  repeated ResourceOption resources = 1;
+  string next_page_token = 2;
+}
+
+// IDs are correlation only. Verify process lifetime, OS principal, login
+// session and signed installation independently. Never trust a supplied PID.
+message BindLaunchRequest {
+  ProfileRef profile = 1;
+  string launch_id = 2;
+  bytes process_ref = 3;
+  string app_id = 4;
+  string package_version = 5;
+  string action_id = 6;
+  ResourceRef resource = 7;
+}
+message BindLaunchResponse {
+  AccessSnapshot snapshot = 1;
+}
+
+enum AccessPhase {
+  ACCESS_PHASE_UNSPECIFIED = 0;
+  ACCESS_PHASE_BOUND = 1;
+  ACCESS_PHASE_AWAITING_STEP_UP = 2;
+  ACCESS_PHASE_AWAITING_START = 3;
+  ACCESS_PHASE_AUTHORIZED = 4;
+  ACCESS_PHASE_CONNECTING = 5;
+  ACCESS_PHASE_OPEN = 6;
+  ACCESS_PHASE_CLOSING = 7;
+  ACCESS_PHASE_CLOSED = 8;
+}
+enum AccessReason {
+  ACCESS_REASON_UNSPECIFIED = 0;
+  ACCESS_REASON_DENIED = 1;
+  ACCESS_REASON_STALE_CONTEXT = 2;
+  ACCESS_REASON_EXPIRED = 3;
+  ACCESS_REASON_REVOKED = 4;
+  ACCESS_REASON_UNAVAILABLE = 5;
+  ACCESS_REASON_ALREADY_ATTACHED = 6;
+  ACCESS_REASON_CONFLICT = 7;
+  ACCESS_REASON_CANCELLED = 8;
+  ACCESS_REASON_OWNER_LOST = 9;
+}
+
+// Safe for both participants. Never includes confirmation proof or attach secret.
+message AccessSnapshot {
+  string launch_id = 1;
+  string attempt_id = 2;
+  string session_id = 3;
+  uint64 revision = 4;
+  AccessPhase phase = 5;
+  AccessReason reason = 6;
+  google.protobuf.Timestamp confirm_until = 7;
+  google.protobuf.Timestamp access_until = 8;
+  google.protobuf.Timestamp close_accepted_at = 9;
+  google.protobuf.Timestamp stop_confirmed_at = 10;
+}
+
+message PrepareAccessRequest {
+  string launch_id = 1;
+  string request_id = 2;
+}
+message PrepareAccessResponse {
+  AccessSnapshot snapshot = 1;
+  // Private to the authenticated initiating process. Never log or persist.
+  bytes attach_secret = 2;
+}
+message WatchAccessRequest {
+  string launch_id = 1;
+  uint64 after_revision = 2;
+}
+message WatchAccessResponse {
+  // Always start with authoritative state, then strictly newer revisions.
+  AccessSnapshot snapshot = 1;
+}
+message GetConfirmationRequest {
+  string attempt_id = 1;
+}
+message GetConfirmationResponse {
+  AccessSnapshot snapshot = 1;
+  ResourceRef resource = 2;
+  string operator_user_id = 3;
+  string action_label = 4;
+  string target_label = 5;
+  string destination_label = 6;
+}
+message ConfirmAccessRequest {
+  string attempt_id = 1;
+  uint64 expected_revision = 2;
+  string request_id = 3;
+  oneof proof {
+    // Secret for Identity only. Never replay after an ambiguous response.
+    string totp_code = 4;
+    // True only when the server explicitly returned AWAITING_START.
+    bool approve_start = 5;
+  }
+}
+message ConfirmAccessResponse {
+  AccessSnapshot snapshot = 1;
+}
+
+message StreamAttachment {
+  ProfileRef profile = 1;
+  string attempt_id = 2;
+  bytes attach_secret = 3;
+}
+
+enum ApplicationOutcome {
+  APPLICATION_OUTCOME_UNSPECIFIED = 0;
+  APPLICATION_OUTCOME_READY = 1;
+  APPLICATION_OUTCOME_AUTH_FAILED = 2;
+  APPLICATION_OUTCOME_IDENTITY_REJECTED = 3;
+  APPLICATION_OUTCOME_UNAVAILABLE = 4;
+}
+
+message OpenStreamRequest {
+  // Exactly one initial attach. Ordered blocks are 1..65536 bytes.
+  oneof frame {
+    StreamAttachment attach = 1;
+    bytes data = 2;
+    bytes presence_reply = 3;
+    ApplicationOutcome outcome = 4;
+  }
+}
+message StreamReady {
+  ResourceRef resource = 1;
+  string target_server_name = 2;
+  string session_id = 3;
+}
+message OpenStreamResponse {
+  oneof frame {
+    StreamReady ready = 1;
+    bytes data = 2;
+    bytes presence_probe = 3;
+    AccessSnapshot end = 4;
+  }
+}
+message CloseAccessRequest {
+  string launch_id = 1;
+  string request_id = 2;
+}
+message CloseAccessResponse {
+  AccessSnapshot snapshot = 1;
+}

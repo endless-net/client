@@ -35,67 +35,12 @@ class ClientServiceClient extends $grpc.Client {
 
   ClientServiceClient(super.channel, {super.options, super.interceptors});
 
-  $grpc.ResponseFuture<$0.ListRemoteAccessOptionsResponse>
-      listRemoteAccessOptions(
-    $0.ListRemoteAccessOptionsRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$listRemoteAccessOptions, request,
-        options: options);
-  }
-
-  $grpc.ResponseFuture<$0.PrepareRemoteAccessResponse> prepareRemoteAccess(
-    $0.PrepareRemoteAccessRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$prepareRemoteAccess, request, options: options);
-  }
-
-  $grpc.ResponseFuture<$0.SubmitRemoteAccessCodeResponse>
-      submitRemoteAccessCode(
-    $0.SubmitRemoteAccessCodeRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$submitRemoteAccessCode, request,
-        options: options);
-  }
-
-  $grpc.ResponseFuture<$0.ActivateRemoteAccessResponse> activateRemoteAccess(
-    $0.ActivateRemoteAccessRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$activateRemoteAccess, request, options: options);
-  }
-
-  $grpc.ResponseFuture<$0.GetRemoteAccessStateResponse> getRemoteAccessState(
-    $0.GetRemoteAccessStateRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$getRemoteAccessState, request, options: options);
-  }
-
   $grpc.ResponseStream<$0.WatchRemoteAssistanceResponse> watchRemoteAssistance(
     $async.Stream<$0.WatchRemoteAssistanceRequest> request, {
     $grpc.CallOptions? options,
   }) {
     return $createStreamingCall(_$watchRemoteAssistance, request,
         options: options);
-  }
-
-  $grpc.ResponseStream<$0.OpenRemoteAccessStreamResponse>
-      openRemoteAccessStream(
-    $async.Stream<$0.OpenRemoteAccessStreamRequest> request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createStreamingCall(_$openRemoteAccessStream, request,
-        options: options);
-  }
-
-  $grpc.ResponseFuture<$0.CloseRemoteAccessResponse> closeRemoteAccess(
-    $0.CloseRemoteAccessRequest request, {
-    $grpc.CallOptions? options,
-  }) {
-    return $createUnaryCall(_$closeRemoteAccess, request, options: options);
   }
 
   /// File operations are always bound to the local OS owner and current profile.
@@ -582,47 +527,11 @@ class ClientServiceClient extends $grpc.Client {
 
   // method descriptors
 
-  static final _$listRemoteAccessOptions = $grpc.ClientMethod<
-          $0.ListRemoteAccessOptionsRequest,
-          $0.ListRemoteAccessOptionsResponse>(
-      '/client.v0.ClientService/ListRemoteAccessOptions',
-      ($0.ListRemoteAccessOptionsRequest value) => value.writeToBuffer(),
-      $0.ListRemoteAccessOptionsResponse.fromBuffer);
-  static final _$prepareRemoteAccess = $grpc.ClientMethod<
-          $0.PrepareRemoteAccessRequest, $0.PrepareRemoteAccessResponse>(
-      '/client.v0.ClientService/PrepareRemoteAccess',
-      ($0.PrepareRemoteAccessRequest value) => value.writeToBuffer(),
-      $0.PrepareRemoteAccessResponse.fromBuffer);
-  static final _$submitRemoteAccessCode = $grpc.ClientMethod<
-          $0.SubmitRemoteAccessCodeRequest, $0.SubmitRemoteAccessCodeResponse>(
-      '/client.v0.ClientService/SubmitRemoteAccessCode',
-      ($0.SubmitRemoteAccessCodeRequest value) => value.writeToBuffer(),
-      $0.SubmitRemoteAccessCodeResponse.fromBuffer);
-  static final _$activateRemoteAccess = $grpc.ClientMethod<
-          $0.ActivateRemoteAccessRequest, $0.ActivateRemoteAccessResponse>(
-      '/client.v0.ClientService/ActivateRemoteAccess',
-      ($0.ActivateRemoteAccessRequest value) => value.writeToBuffer(),
-      $0.ActivateRemoteAccessResponse.fromBuffer);
-  static final _$getRemoteAccessState = $grpc.ClientMethod<
-          $0.GetRemoteAccessStateRequest, $0.GetRemoteAccessStateResponse>(
-      '/client.v0.ClientService/GetRemoteAccessState',
-      ($0.GetRemoteAccessStateRequest value) => value.writeToBuffer(),
-      $0.GetRemoteAccessStateResponse.fromBuffer);
   static final _$watchRemoteAssistance = $grpc.ClientMethod<
           $0.WatchRemoteAssistanceRequest, $0.WatchRemoteAssistanceResponse>(
       '/client.v0.ClientService/WatchRemoteAssistance',
       ($0.WatchRemoteAssistanceRequest value) => value.writeToBuffer(),
       $0.WatchRemoteAssistanceResponse.fromBuffer);
-  static final _$openRemoteAccessStream = $grpc.ClientMethod<
-          $0.OpenRemoteAccessStreamRequest, $0.OpenRemoteAccessStreamResponse>(
-      '/client.v0.ClientService/OpenRemoteAccessStream',
-      ($0.OpenRemoteAccessStreamRequest value) => value.writeToBuffer(),
-      $0.OpenRemoteAccessStreamResponse.fromBuffer);
-  static final _$closeRemoteAccess = $grpc.ClientMethod<
-          $0.CloseRemoteAccessRequest, $0.CloseRemoteAccessResponse>(
-      '/client.v0.ClientService/CloseRemoteAccess',
-      ($0.CloseRemoteAccessRequest value) => value.writeToBuffer(),
-      $0.CloseRemoteAccessResponse.fromBuffer);
   static final _$startFileTransfer = $grpc.ClientMethod<
           $1.StartFileTransferRequest, $1.StartFileTransferResponse>(
       '/client.v0.ClientService/StartFileTransfer',
@@ -931,51 +840,6 @@ abstract class ClientServiceBase extends $grpc.Service {
   $core.String get $name => 'client.v0.ClientService';
 
   ClientServiceBase() {
-    $addMethod($grpc.ServiceMethod<$0.ListRemoteAccessOptionsRequest,
-            $0.ListRemoteAccessOptionsResponse>(
-        'ListRemoteAccessOptions',
-        listRemoteAccessOptions_Pre,
-        false,
-        false,
-        ($core.List<$core.int> value) =>
-            $0.ListRemoteAccessOptionsRequest.fromBuffer(value),
-        ($0.ListRemoteAccessOptionsResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.PrepareRemoteAccessRequest,
-            $0.PrepareRemoteAccessResponse>(
-        'PrepareRemoteAccess',
-        prepareRemoteAccess_Pre,
-        false,
-        false,
-        ($core.List<$core.int> value) =>
-            $0.PrepareRemoteAccessRequest.fromBuffer(value),
-        ($0.PrepareRemoteAccessResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.SubmitRemoteAccessCodeRequest,
-            $0.SubmitRemoteAccessCodeResponse>(
-        'SubmitRemoteAccessCode',
-        submitRemoteAccessCode_Pre,
-        false,
-        false,
-        ($core.List<$core.int> value) =>
-            $0.SubmitRemoteAccessCodeRequest.fromBuffer(value),
-        ($0.SubmitRemoteAccessCodeResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.ActivateRemoteAccessRequest,
-            $0.ActivateRemoteAccessResponse>(
-        'ActivateRemoteAccess',
-        activateRemoteAccess_Pre,
-        false,
-        false,
-        ($core.List<$core.int> value) =>
-            $0.ActivateRemoteAccessRequest.fromBuffer(value),
-        ($0.ActivateRemoteAccessResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.GetRemoteAccessStateRequest,
-            $0.GetRemoteAccessStateResponse>(
-        'GetRemoteAccessState',
-        getRemoteAccessState_Pre,
-        false,
-        false,
-        ($core.List<$core.int> value) =>
-            $0.GetRemoteAccessStateRequest.fromBuffer(value),
-        ($0.GetRemoteAccessStateResponse value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$0.WatchRemoteAssistanceRequest,
             $0.WatchRemoteAssistanceResponse>(
         'WatchRemoteAssistance',
@@ -985,24 +849,6 @@ abstract class ClientServiceBase extends $grpc.Service {
         ($core.List<$core.int> value) =>
             $0.WatchRemoteAssistanceRequest.fromBuffer(value),
         ($0.WatchRemoteAssistanceResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.OpenRemoteAccessStreamRequest,
-            $0.OpenRemoteAccessStreamResponse>(
-        'OpenRemoteAccessStream',
-        openRemoteAccessStream,
-        true,
-        true,
-        ($core.List<$core.int> value) =>
-            $0.OpenRemoteAccessStreamRequest.fromBuffer(value),
-        ($0.OpenRemoteAccessStreamResponse value) => value.writeToBuffer()));
-    $addMethod($grpc.ServiceMethod<$0.CloseRemoteAccessRequest,
-            $0.CloseRemoteAccessResponse>(
-        'CloseRemoteAccess',
-        closeRemoteAccess_Pre,
-        false,
-        false,
-        ($core.List<$core.int> value) =>
-            $0.CloseRemoteAccessRequest.fromBuffer(value),
-        ($0.CloseRemoteAccessResponse value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$1.StartFileTransferRequest,
             $1.StartFileTransferResponse>(
         'StartFileTransfer',
@@ -1522,67 +1368,9 @@ abstract class ClientServiceBase extends $grpc.Service {
         ($3.ReplaceDashboardBoardResponse value) => value.writeToBuffer()));
   }
 
-  $async.Future<$0.ListRemoteAccessOptionsResponse> listRemoteAccessOptions_Pre(
-      $grpc.ServiceCall $call,
-      $async.Future<$0.ListRemoteAccessOptionsRequest> $request) async {
-    return listRemoteAccessOptions($call, await $request);
-  }
-
-  $async.Future<$0.ListRemoteAccessOptionsResponse> listRemoteAccessOptions(
-      $grpc.ServiceCall call, $0.ListRemoteAccessOptionsRequest request);
-
-  $async.Future<$0.PrepareRemoteAccessResponse> prepareRemoteAccess_Pre(
-      $grpc.ServiceCall $call,
-      $async.Future<$0.PrepareRemoteAccessRequest> $request) async {
-    return prepareRemoteAccess($call, await $request);
-  }
-
-  $async.Future<$0.PrepareRemoteAccessResponse> prepareRemoteAccess(
-      $grpc.ServiceCall call, $0.PrepareRemoteAccessRequest request);
-
-  $async.Future<$0.SubmitRemoteAccessCodeResponse> submitRemoteAccessCode_Pre(
-      $grpc.ServiceCall $call,
-      $async.Future<$0.SubmitRemoteAccessCodeRequest> $request) async {
-    return submitRemoteAccessCode($call, await $request);
-  }
-
-  $async.Future<$0.SubmitRemoteAccessCodeResponse> submitRemoteAccessCode(
-      $grpc.ServiceCall call, $0.SubmitRemoteAccessCodeRequest request);
-
-  $async.Future<$0.ActivateRemoteAccessResponse> activateRemoteAccess_Pre(
-      $grpc.ServiceCall $call,
-      $async.Future<$0.ActivateRemoteAccessRequest> $request) async {
-    return activateRemoteAccess($call, await $request);
-  }
-
-  $async.Future<$0.ActivateRemoteAccessResponse> activateRemoteAccess(
-      $grpc.ServiceCall call, $0.ActivateRemoteAccessRequest request);
-
-  $async.Future<$0.GetRemoteAccessStateResponse> getRemoteAccessState_Pre(
-      $grpc.ServiceCall $call,
-      $async.Future<$0.GetRemoteAccessStateRequest> $request) async {
-    return getRemoteAccessState($call, await $request);
-  }
-
-  $async.Future<$0.GetRemoteAccessStateResponse> getRemoteAccessState(
-      $grpc.ServiceCall call, $0.GetRemoteAccessStateRequest request);
-
   $async.Stream<$0.WatchRemoteAssistanceResponse> watchRemoteAssistance(
       $grpc.ServiceCall call,
       $async.Stream<$0.WatchRemoteAssistanceRequest> request);
-
-  $async.Stream<$0.OpenRemoteAccessStreamResponse> openRemoteAccessStream(
-      $grpc.ServiceCall call,
-      $async.Stream<$0.OpenRemoteAccessStreamRequest> request);
-
-  $async.Future<$0.CloseRemoteAccessResponse> closeRemoteAccess_Pre(
-      $grpc.ServiceCall $call,
-      $async.Future<$0.CloseRemoteAccessRequest> $request) async {
-    return closeRemoteAccess($call, await $request);
-  }
-
-  $async.Future<$0.CloseRemoteAccessResponse> closeRemoteAccess(
-      $grpc.ServiceCall call, $0.CloseRemoteAccessRequest request);
 
   $async.Future<$1.StartFileTransferResponse> startFileTransfer_Pre(
       $grpc.ServiceCall $call,

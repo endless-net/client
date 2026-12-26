@@ -43,60 +43,39 @@ void main() {
     },
   );
 
-  test('SSH and RDP retain the exact target and separate login from stop', () {
-    for (final protocol in [
-      RemoteAccessProtocol.REMOTE_ACCESS_PROTOCOL_SSH,
-      RemoteAccessProtocol.REMOTE_ACCESS_PROTOCOL_RDP,
-    ]) {
-      final target = RemoteAccessTarget(
-        accountId: 'account',
-        networkId: 'network',
-        nodeId: 'target',
-        protocol: protocol,
-        port: protocol == RemoteAccessProtocol.REMOTE_ACCESS_PROTOCOL_SSH
-            ? 22
-            : 3389,
-      );
-      final snapshot = RemoteAccessSnapshot(
-        attemptId: 'attempt',
-        target: target,
-        targetServerName: 'host.example',
-        phase: RemoteAccessPhase.REMOTE_ACCESS_PHASE_TARGET_LOGIN,
-      );
-      final restored = RemoteAccessSnapshot.fromBuffer(
-        snapshot.writeToBuffer(),
-      );
-      expect(restored.target, target);
-      expect(restored.targetServerName, 'host.example');
-      expect(
-        restored.phase,
-        RemoteAccessPhase.REMOTE_ACCESS_PHASE_TARGET_LOGIN,
-      );
-      expect(restored.hasStopConfirmedAt(), isFalse);
-    }
+  test('access snapshots are independent of application login', () {
+    final snapshot = AccessSnapshot(
+      launchId: 'launch',
+      attemptId: 'attempt',
+      phase: AccessPhase.ACCESS_PHASE_OPEN,
+      revision: Int64(7),
+    );
+    final decoded = AccessSnapshot.fromBuffer(snapshot.writeToBuffer());
+    expect(decoded, snapshot);
+    expect(decoded.hasStopConfirmedAt(), isFalse);
   });
 
   test('widget stream distinguishes attach, payload, and presence', () {
-    final frame = OpenRemoteAccessStreamRequest(
-      attach: RemoteAccessView(
+    final frame = OpenStreamRequest(
+      attach: StreamAttachment(
         profile: ProfileRef(profileId: 'profile'),
         attemptId: 'attempt',
-        viewSecret: List.filled(32, 7),
+        attachSecret: List.filled(32, 7),
       ),
     );
     expect(
-      OpenRemoteAccessStreamRequest.fromBuffer(frame.writeToBuffer()).attach,
+      OpenStreamRequest.fromBuffer(frame.writeToBuffer()).attach,
       frame.attach,
     );
     frame.data = [1, 2, 3];
     expect(frame.hasAttach(), isFalse);
     frame.presenceReply = [4, 5];
-    final decoded = OpenRemoteAccessStreamRequest.fromBuffer(
+    final decoded = OpenStreamRequest.fromBuffer(
       frame.writeToBuffer(),
     );
     expect(
       decoded.whichFrame(),
-      OpenRemoteAccessStreamRequest_Frame.presenceReply,
+      OpenStreamRequest_Frame.presenceReply,
     );
     expect(decoded.hasData(), isFalse);
     expect(decoded.presenceReply, [4, 5]);
