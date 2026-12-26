@@ -72,7 +72,7 @@ func (s *DarwinSession) setDNS(ctx context.Context, m connectivity.Map, snapshot
 	}
 	proxy.packets.Store(s.packets)
 	proxy.reports.Store(s.reports.Load())
-	cmd := exec.Command(state.DarwinStateDirectory+"/resolver", append([]string{strconv.Itoa(int(proxy.addr.Port()))}, domains...)...)
+	cmd := exec.CommandContext(s.ctx, state.DarwinStateDirectory+"/resolver", append([]string{strconv.Itoa(int(proxy.addr.Port()))}, domains...)...)
 	input, err := cmd.StdinPipe()
 	if err != nil {
 		proxy.close()

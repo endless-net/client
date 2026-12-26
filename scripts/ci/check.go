@@ -87,7 +87,7 @@ func (r runner) checkGo(ctx context.Context, where, config string, goOnly bool) 
 		}
 	}
 	for _, args := range [][]string{
-		{"golangci-lint", "run", "--config", config, "./...", "--timeout", "1m"},
+		{"golangci-lint", "run", "--config", config, "./..."},
 		{"go", "test", "-short", "./..."},
 		{"govulncheck", "./..."},
 	} {

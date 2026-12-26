@@ -22,7 +22,7 @@ func TestDarwinNativeLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	var m coordinator.NetworkMapSnapshot
 	m.Node.AssignedIP = l.local.String()
 	m.Peers = []coordinator.Peer{{AllowedIPs: []string{"198.18.221.2/32"}}}
@@ -51,7 +51,7 @@ func checkDarwinEcho(t *testing.T, ctx context.Context, link *darwinLink) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer socket.Close()
+	defer func() { _ = socket.Close() }()
 	if err = socket.SetDeadline(time.Now().Add(4 * time.Second)); err != nil {
 		t.Fatal(err)
 	}

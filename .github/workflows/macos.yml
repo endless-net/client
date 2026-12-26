@@ -13,9 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-26
             arch: arm64
-          - runner: macos-15-intel
+          - runner: macos-26-intel
             arch: amd64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -51,6 +51,7 @@ jobs:
           git diff --exit-code -- go.mod go.sum
       - name: Build native test package
         env:
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
           ARCH: ${{ matrix.arch }}
           ENDLESSNET_CLIENT_BOOTSTRAP_PUBLIC_KEY: ${{ vars.CLIENT_BOOTSTRAP_PUBLIC_KEY }}
         run: |
@@ -84,6 +85,10 @@ jobs:
           /Library/EndlessNet/endlessnet status
           sudo launchctl bootout system/ru.endlessnet.client
           tar -czf "$RUNNER_TEMP/client-macos.tar.gz" client endlessnet keychain resolver install.sh ru.endlessnet.client.plist licenses crypto-sources.json
+      - name: Check login, enrollment, session recovery and CLI with test identities
+        env:
+          CGO_ENABLED: '0'
+        run: go test -trimpath -buildvcs=false -short ./internal/enrollment ./internal/control ./internal/localapi ./internal/headless ./internal/androidvpn
       - uses: actions/upload-artifact@v4
         with:
           name: client-darwin-${{ matrix.arch }}

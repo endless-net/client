@@ -33,7 +33,6 @@ type DarwinSession struct {
 	filtered       *androidvpn.FilteredTunnel
 	inbound        androidvpn.InboundPolicy
 	dns            darwinDNS
-	stopMu         sync.Mutex
 	mu             sync.Mutex
 	ctx            context.Context
 	cancel         context.CancelFunc
@@ -113,9 +112,7 @@ func (s *DarwinSession) apply(ctx context.Context, value connectivity.Map, first
 	if !first && s.current.Cursor() == value.Cursor() {
 		return connectivity.ErrReplay
 	}
-	{
-		s.lease.PauseForApply(value)
-	}
+	s.lease.PauseForApply(value)
 	defer func() {
 		if retErr != nil {
 			s.lease.Revoke()
@@ -361,7 +358,7 @@ func (s *DarwinSession) ProbePaths(ctx context.Context) error {
 		s.lease.Revoke()
 		return err
 	}
-	if addr, err := DarwinUnderlay(); err == nil && len(s.lanAddresses) > 0 && s.lanAddresses[0] != addr {
+	if addr, err := DarwinUnderlay(ctx); err == nil && len(s.lanAddresses) > 0 && s.lanAddresses[0] != addr {
 		select {
 		case s.advertisements <- struct{}{}:
 		default:
@@ -370,12 +367,13 @@ func (s *DarwinSession) ProbePaths(ctx context.Context) error {
 	return s.engine.ProbeDirect(ctx)
 }
 
-func DarwinUnderlay() (netip.Addr, error) {
-	conn, err := net.DialTimeout("udp4", "192.0.2.1:9", time.Second)
+func DarwinUnderlay(ctx context.Context) (netip.Addr, error) {
+	dialer := net.Dialer{Timeout: time.Second}
+	conn, err := dialer.DialContext(ctx, "udp4", "192.0.2.1:9")
 	if err != nil {
 		return netip.Addr{}, err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	addr := conn.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap()
 	if !addr.Is4() || !addr.IsGlobalUnicast() {
 		return netip.Addr{}, ErrConfiguration

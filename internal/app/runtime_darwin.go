@@ -3,16 +3,14 @@ package app
 import (
 	"context"
 	"crypto/rand"
-
 	"errors"
 	"io"
 	"net"
 	"net/netip"
 	"os"
-	"syscall"
-
 	"runtime"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/caarlos0/env/v11"
@@ -22,12 +20,9 @@ import (
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/dataplane"
 	"github.com/endless-net/client/internal/diagnostics"
-
 	"github.com/endless-net/client/internal/localapi"
 	"github.com/endless-net/client/internal/localipc"
-
 	"github.com/endless-net/client/internal/state"
-
 	"github.com/google/uuid"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxevent"
@@ -329,7 +324,7 @@ func darwinConnections(store *state.Store, clock connectivity.Clock, instance, c
 }
 
 func darwinUnderlayEndpoint() (netip.AddrPort, error) {
-	addr, err := dataplane.DarwinUnderlay()
+	addr, err := dataplane.DarwinUnderlay(context.Background())
 	if err != nil {
 		return netip.AddrPort{}, err
 	}

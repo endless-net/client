@@ -100,7 +100,7 @@ func PublishDarwin(instance string) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
+	defer func() { _ = os.Remove(f.Name()) }()
 	_, err = f.WriteString(instance)
 	closeErr := f.Close()
 	if err != nil || closeErr != nil || os.Chmod(f.Name(), 0644) != nil {
