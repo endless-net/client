@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
         append(domains, name);
     }
     CFDictionarySetValue(dns, kSCPropNetDNSSupplementalMatchDomains, domains);
-    CFDictionarySetValue(dns, kSCPropNetDNSSupplementalMatchDomainsNoSearch, kCFBooleanTrue);
+    CFDictionarySetValue(dns, CFSTR("SupplementalMatchDomainsNoSearch"), kCFBooleanTrue);
     if (CFArrayGetCount(search)) CFDictionarySetValue(dns, kSCPropNetDNSSearchDomains, search);
     if (!SCDynamicStoreAddTemporaryValue(store, path, dns)) return 1;
     if (puts("ready") < 0 || fflush(stdout)) return 1;
