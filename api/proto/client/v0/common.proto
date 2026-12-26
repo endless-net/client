@@ -15,6 +15,8 @@ enum Access {
   ACCESS_OBSERVER = 1;
   ACCESS_OWNER = 2;
   ACCESS_ADMINISTRATOR = 3;
+  // Independent, non-inheritable permission for an installed handler process.
+  ACCESS_HANDLER = 4;
 }
 
 extend google.protobuf.MethodOptions {

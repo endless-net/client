@@ -1914,6 +1914,553 @@ class CloseAccessResponse extends $pb.GeneratedMessage {
   AccessSnapshot ensureSnapshot() => $_ensure(0);
 }
 
+/// First frame. The requested ID must match a verified installation, process,
+/// profile and OS session. Registration alone never authorizes incoming traffic.
+class HandlerRegistration extends $pb.GeneratedMessage {
+  factory HandlerRegistration({
+    $2.ProfileRef? profile,
+    $core.String? handlerId,
+  }) {
+    final result = create();
+    if (profile != null) result.profile = profile;
+    if (handlerId != null) result.handlerId = handlerId;
+    return result;
+  }
+
+  HandlerRegistration._();
+
+  factory HandlerRegistration.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory HandlerRegistration.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'HandlerRegistration',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
+      createEmptyInstance: create)
+    ..aOM<$2.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $2.ProfileRef.create)
+    ..aOS(2, _omitFieldNames ? '' : 'handlerId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HandlerRegistration clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HandlerRegistration copyWith(void Function(HandlerRegistration) updates) =>
+      super.copyWith((message) => updates(message as HandlerRegistration))
+          as HandlerRegistration;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static HandlerRegistration create() => HandlerRegistration._();
+  @$core.override
+  HandlerRegistration createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static HandlerRegistration getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<HandlerRegistration>(create);
+  static HandlerRegistration? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $2.ProfileRef get profile => $_getN(0);
+  @$pb.TagNumber(1)
+  set profile($2.ProfileRef value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasProfile() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearProfile() => $_clearField(1);
+  @$pb.TagNumber(1)
+  $2.ProfileRef ensureProfile() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  $core.String get handlerId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set handlerId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasHandlerId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearHandlerId() => $_clearField(2);
+}
+
+class HandlerOffer extends $pb.GeneratedMessage {
+  factory HandlerOffer({
+    $core.String? sessionId,
+    $core.String? operatorUserId,
+    $core.String? sourceNodeId,
+    $core.String? sourceRegistrationId,
+    ResourceRef? resource,
+    $core.String? actionId,
+    $1.Timestamp? accessUntil,
+    $core.List<$core.int>? challenge,
+    $core.String? handlerId,
+  }) {
+    final result = create();
+    if (sessionId != null) result.sessionId = sessionId;
+    if (operatorUserId != null) result.operatorUserId = operatorUserId;
+    if (sourceNodeId != null) result.sourceNodeId = sourceNodeId;
+    if (sourceRegistrationId != null)
+      result.sourceRegistrationId = sourceRegistrationId;
+    if (resource != null) result.resource = resource;
+    if (actionId != null) result.actionId = actionId;
+    if (accessUntil != null) result.accessUntil = accessUntil;
+    if (challenge != null) result.challenge = challenge;
+    if (handlerId != null) result.handlerId = handlerId;
+    return result;
+  }
+
+  HandlerOffer._();
+
+  factory HandlerOffer.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory HandlerOffer.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'HandlerOffer',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'sessionId')
+    ..aOS(2, _omitFieldNames ? '' : 'operatorUserId')
+    ..aOS(3, _omitFieldNames ? '' : 'sourceNodeId')
+    ..aOS(4, _omitFieldNames ? '' : 'sourceRegistrationId')
+    ..aOM<ResourceRef>(5, _omitFieldNames ? '' : 'resource',
+        subBuilder: ResourceRef.create)
+    ..aOS(6, _omitFieldNames ? '' : 'actionId')
+    ..aOM<$1.Timestamp>(7, _omitFieldNames ? '' : 'accessUntil',
+        subBuilder: $1.Timestamp.create)
+    ..a<$core.List<$core.int>>(
+        8, _omitFieldNames ? '' : 'challenge', $pb.PbFieldType.OY)
+    ..aOS(9, _omitFieldNames ? '' : 'handlerId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HandlerOffer clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HandlerOffer copyWith(void Function(HandlerOffer) updates) =>
+      super.copyWith((message) => updates(message as HandlerOffer))
+          as HandlerOffer;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static HandlerOffer create() => HandlerOffer._();
+  @$core.override
+  HandlerOffer createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static HandlerOffer getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<HandlerOffer>(create);
+  static HandlerOffer? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get sessionId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set sessionId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSessionId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSessionId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get operatorUserId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set operatorUserId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasOperatorUserId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearOperatorUserId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get sourceNodeId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set sourceNodeId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSourceNodeId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSourceNodeId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get sourceRegistrationId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set sourceRegistrationId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasSourceRegistrationId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearSourceRegistrationId() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  ResourceRef get resource => $_getN(4);
+  @$pb.TagNumber(5)
+  set resource(ResourceRef value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasResource() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearResource() => $_clearField(5);
+  @$pb.TagNumber(5)
+  ResourceRef ensureResource() => $_ensure(4);
+
+  @$pb.TagNumber(6)
+  $core.String get actionId => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set actionId($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasActionId() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearActionId() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $1.Timestamp get accessUntil => $_getN(6);
+  @$pb.TagNumber(7)
+  set accessUntil($1.Timestamp value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasAccessUntil() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearAccessUntil() => $_clearField(7);
+  @$pb.TagNumber(7)
+  $1.Timestamp ensureAccessUntil() => $_ensure(6);
+
+  @$pb.TagNumber(8)
+  $core.List<$core.int> get challenge => $_getN(7);
+  @$pb.TagNumber(8)
+  set challenge($core.List<$core.int> value) => $_setBytes(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasChallenge() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearChallenge() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.String get handlerId => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set handlerId($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasHandlerId() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearHandlerId() => $_clearField(9);
+}
+
+class HandlerDecision extends $pb.GeneratedMessage {
+  factory HandlerDecision({
+    $core.String? sessionId,
+    $core.List<$core.int>? challenge,
+    $core.String? acceptedActionId,
+  }) {
+    final result = create();
+    if (sessionId != null) result.sessionId = sessionId;
+    if (challenge != null) result.challenge = challenge;
+    if (acceptedActionId != null) result.acceptedActionId = acceptedActionId;
+    return result;
+  }
+
+  HandlerDecision._();
+
+  factory HandlerDecision.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory HandlerDecision.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'HandlerDecision',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'sessionId')
+    ..a<$core.List<$core.int>>(
+        2, _omitFieldNames ? '' : 'challenge', $pb.PbFieldType.OY)
+    ..aOS(3, _omitFieldNames ? '' : 'acceptedActionId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HandlerDecision clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HandlerDecision copyWith(void Function(HandlerDecision) updates) =>
+      super.copyWith((message) => updates(message as HandlerDecision))
+          as HandlerDecision;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static HandlerDecision create() => HandlerDecision._();
+  @$core.override
+  HandlerDecision createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static HandlerDecision getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<HandlerDecision>(create);
+  static HandlerDecision? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get sessionId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set sessionId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSessionId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSessionId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.List<$core.int> get challenge => $_getN(1);
+  @$pb.TagNumber(2)
+  set challenge($core.List<$core.int> value) => $_setBytes(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasChallenge() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearChallenge() => $_clearField(2);
+
+  /// Echo the exact offered action to accept. Absence or mismatch denies.
+  @$pb.TagNumber(3)
+  $core.String get acceptedActionId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set acceptedActionId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasAcceptedActionId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearAcceptedActionId() => $_clearField(3);
+}
+
+enum ServeRequest_Frame { register, decision, data, stop, notSet }
+
+class ServeRequest extends $pb.GeneratedMessage {
+  factory ServeRequest({
+    HandlerRegistration? register,
+    HandlerDecision? decision,
+    $core.List<$core.int>? data,
+    $core.bool? stop,
+  }) {
+    final result = create();
+    if (register != null) result.register = register;
+    if (decision != null) result.decision = decision;
+    if (data != null) result.data = data;
+    if (stop != null) result.stop = stop;
+    return result;
+  }
+
+  ServeRequest._();
+
+  factory ServeRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ServeRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, ServeRequest_Frame>
+      _ServeRequest_FrameByTag = {
+    1: ServeRequest_Frame.register,
+    2: ServeRequest_Frame.decision,
+    3: ServeRequest_Frame.data,
+    4: ServeRequest_Frame.stop,
+    0: ServeRequest_Frame.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ServeRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
+      createEmptyInstance: create)
+    ..oo(0, [1, 2, 3, 4])
+    ..aOM<HandlerRegistration>(1, _omitFieldNames ? '' : 'register',
+        subBuilder: HandlerRegistration.create)
+    ..aOM<HandlerDecision>(2, _omitFieldNames ? '' : 'decision',
+        subBuilder: HandlerDecision.create)
+    ..a<$core.List<$core.int>>(
+        3, _omitFieldNames ? '' : 'data', $pb.PbFieldType.OY)
+    ..aOB(4, _omitFieldNames ? '' : 'stop')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ServeRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ServeRequest copyWith(void Function(ServeRequest) updates) =>
+      super.copyWith((message) => updates(message as ServeRequest))
+          as ServeRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ServeRequest create() => ServeRequest._();
+  @$core.override
+  ServeRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ServeRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ServeRequest>(create);
+  static ServeRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  @$pb.TagNumber(4)
+  ServeRequest_Frame whichFrame() => _ServeRequest_FrameByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  @$pb.TagNumber(4)
+  void clearFrame() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  HandlerRegistration get register => $_getN(0);
+  @$pb.TagNumber(1)
+  set register(HandlerRegistration value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasRegister() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearRegister() => $_clearField(1);
+  @$pb.TagNumber(1)
+  HandlerRegistration ensureRegister() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  HandlerDecision get decision => $_getN(1);
+  @$pb.TagNumber(2)
+  set decision(HandlerDecision value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasDecision() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearDecision() => $_clearField(2);
+  @$pb.TagNumber(2)
+  HandlerDecision ensureDecision() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  $core.List<$core.int> get data => $_getN(2);
+  @$pb.TagNumber(3)
+  set data($core.List<$core.int> value) => $_setBytes(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasData() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearData() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get stop => $_getBF(3);
+  @$pb.TagNumber(4)
+  set stop($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasStop() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearStop() => $_clearField(4);
+}
+
+enum ServeResponse_Frame { offer, ready, data, end, notSet }
+
+class ServeResponse extends $pb.GeneratedMessage {
+  factory ServeResponse({
+    HandlerOffer? offer,
+    $core.bool? ready,
+    $core.List<$core.int>? data,
+    AccessReason? end,
+  }) {
+    final result = create();
+    if (offer != null) result.offer = offer;
+    if (ready != null) result.ready = ready;
+    if (data != null) result.data = data;
+    if (end != null) result.end = end;
+    return result;
+  }
+
+  ServeResponse._();
+
+  factory ServeResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ServeResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, ServeResponse_Frame>
+      _ServeResponse_FrameByTag = {
+    1: ServeResponse_Frame.offer,
+    2: ServeResponse_Frame.ready,
+    3: ServeResponse_Frame.data,
+    4: ServeResponse_Frame.end,
+    0: ServeResponse_Frame.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ServeResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
+      createEmptyInstance: create)
+    ..oo(0, [1, 2, 3, 4])
+    ..aOM<HandlerOffer>(1, _omitFieldNames ? '' : 'offer',
+        subBuilder: HandlerOffer.create)
+    ..aOB(2, _omitFieldNames ? '' : 'ready')
+    ..a<$core.List<$core.int>>(
+        3, _omitFieldNames ? '' : 'data', $pb.PbFieldType.OY)
+    ..aE<AccessReason>(4, _omitFieldNames ? '' : 'end',
+        enumValues: AccessReason.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ServeResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ServeResponse copyWith(void Function(ServeResponse) updates) =>
+      super.copyWith((message) => updates(message as ServeResponse))
+          as ServeResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ServeResponse create() => ServeResponse._();
+  @$core.override
+  ServeResponse createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ServeResponse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ServeResponse>(create);
+  static ServeResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  @$pb.TagNumber(4)
+  ServeResponse_Frame whichFrame() =>
+      _ServeResponse_FrameByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  @$pb.TagNumber(4)
+  void clearFrame() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  HandlerOffer get offer => $_getN(0);
+  @$pb.TagNumber(1)
+  set offer(HandlerOffer value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasOffer() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearOffer() => $_clearField(1);
+  @$pb.TagNumber(1)
+  HandlerOffer ensureOffer() => $_ensure(0);
+
+  /// True only after acceptance and a fresh check of the exact lease.
+  @$pb.TagNumber(2)
+  $core.bool get ready => $_getBF(1);
+  @$pb.TagNumber(2)
+  set ready($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasReady() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearReady() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.List<$core.int> get data => $_getN(2);
+  @$pb.TagNumber(3)
+  set data($core.List<$core.int> value) => $_setBytes(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasData() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearData() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  AccessReason get end => $_getN(3);
+  @$pb.TagNumber(4)
+  set end(AccessReason value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasEnd() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearEnd() => $_clearField(4);
+}
+
 class Core {
   static final launchCaller = $pb.Extension<LaunchCaller>(
       _omitMessageNames ? '' : 'google.protobuf.MethodOptions',

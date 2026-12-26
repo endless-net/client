@@ -25,16 +25,19 @@ class LaunchCaller extends $pb.ProtobufEnum {
       LaunchCaller._(2, _omitEnumNames ? '' : 'LAUNCH_CALLER_APPLICATION');
   static const LaunchCaller LAUNCH_CALLER_PARTICIPANT =
       LaunchCaller._(3, _omitEnumNames ? '' : 'LAUNCH_CALLER_PARTICIPANT');
+  static const LaunchCaller LAUNCH_CALLER_HANDLER =
+      LaunchCaller._(4, _omitEnumNames ? '' : 'LAUNCH_CALLER_HANDLER');
 
   static const $core.List<LaunchCaller> values = <LaunchCaller>[
     LAUNCH_CALLER_UNSPECIFIED,
     LAUNCH_CALLER_SHELL,
     LAUNCH_CALLER_APPLICATION,
     LAUNCH_CALLER_PARTICIPANT,
+    LAUNCH_CALLER_HANDLER,
   ];
 
   static final $core.List<LaunchCaller?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 3);
+      $pb.ProtobufEnum.$_initByValueList(values, 4);
   static LaunchCaller? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

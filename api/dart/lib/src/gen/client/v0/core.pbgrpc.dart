@@ -32,6 +32,15 @@ class CoreServiceClient extends $grpc.Client {
 
   CoreServiceClient(super.channel, {super.options, super.interceptors});
 
+  /// One authenticated handler registration and at most one offer per channel.
+  /// Never substitute a socket or another handler after a refusal or disconnect.
+  $grpc.ResponseStream<$0.ServeResponse> serve(
+    $async.Stream<$0.ServeRequest> request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createStreamingCall(_$serve, request, options: options);
+  }
+
   $grpc.ResponseFuture<$0.ListDeviceResourcesResponse> listDeviceResources(
     $0.ListDeviceResourcesRequest request, {
     $grpc.CallOptions? options,
@@ -92,6 +101,10 @@ class CoreServiceClient extends $grpc.Client {
 
   // method descriptors
 
+  static final _$serve = $grpc.ClientMethod<$0.ServeRequest, $0.ServeResponse>(
+      '/client.v0.CoreService/Serve',
+      ($0.ServeRequest value) => value.writeToBuffer(),
+      $0.ServeResponse.fromBuffer);
   static final _$listDeviceResources = $grpc.ClientMethod<
           $0.ListDeviceResourcesRequest, $0.ListDeviceResourcesResponse>(
       '/client.v0.CoreService/ListDeviceResources',
@@ -139,6 +152,13 @@ abstract class CoreServiceBase extends $grpc.Service {
   $core.String get $name => 'client.v0.CoreService';
 
   CoreServiceBase() {
+    $addMethod($grpc.ServiceMethod<$0.ServeRequest, $0.ServeResponse>(
+        'Serve',
+        serve,
+        true,
+        true,
+        ($core.List<$core.int> value) => $0.ServeRequest.fromBuffer(value),
+        ($0.ServeResponse value) => value.writeToBuffer()));
     $addMethod($grpc.ServiceMethod<$0.ListDeviceResourcesRequest,
             $0.ListDeviceResourcesResponse>(
         'ListDeviceResources',
@@ -208,6 +228,9 @@ abstract class CoreServiceBase extends $grpc.Service {
                 $0.CloseAccessRequest.fromBuffer(value),
             ($0.CloseAccessResponse value) => value.writeToBuffer()));
   }
+
+  $async.Stream<$0.ServeResponse> serve(
+      $grpc.ServiceCall call, $async.Stream<$0.ServeRequest> request);
 
   $async.Future<$0.ListDeviceResourcesResponse> listDeviceResources_Pre(
       $grpc.ServiceCall $call,

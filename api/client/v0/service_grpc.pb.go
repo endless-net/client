@@ -22,7 +22,6 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ClientService_WatchRemoteAssistance_FullMethodName     = "/client.v0.ClientService/WatchRemoteAssistance"
 	ClientService_StartFileTransfer_FullMethodName         = "/client.v0.ClientService/StartFileTransfer"
 	ClientService_AcceptFileTransfer_FullMethodName        = "/client.v0.ClientService/AcceptFileTransfer"
 	ClientService_GetFileTransfer_FullMethodName           = "/client.v0.ClientService/GetFileTransfer"
@@ -88,7 +87,6 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type ClientServiceClient interface {
-	WatchRemoteAssistance(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse], error)
 	// File operations are always bound to the local OS owner and current profile.
 	StartFileTransfer(ctx context.Context, in *StartFileTransferRequest, opts ...grpc.CallOption) (*StartFileTransferResponse, error)
 	AcceptFileTransfer(ctx context.Context, in *AcceptFileTransferRequest, opts ...grpc.CallOption) (*AcceptFileTransferResponse, error)
@@ -208,19 +206,6 @@ type clientServiceClient struct {
 func NewClientServiceClient(cc grpc.ClientConnInterface) ClientServiceClient {
 	return &clientServiceClient{cc}
 }
-
-func (c *clientServiceClient) WatchRemoteAssistance(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse], error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &ClientService_ServiceDesc.Streams[0], ClientService_WatchRemoteAssistance_FullMethodName, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	x := &grpc.GenericClientStream[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse]{ClientStream: stream}
-	return x, nil
-}
-
-// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
-type ClientService_WatchRemoteAssistanceClient = grpc.BidiStreamingClient[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse]
 
 func (c *clientServiceClient) StartFileTransfer(ctx context.Context, in *StartFileTransferRequest, opts ...grpc.CallOption) (*StartFileTransferResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
@@ -384,7 +369,7 @@ func (c *clientServiceClient) GetStatus(ctx context.Context, in *GetStatusReques
 
 func (c *clientServiceClient) WatchEvents(ctx context.Context, in *WatchEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchEventsResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &ClientService_ServiceDesc.Streams[1], ClientService_WatchEvents_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &ClientService_ServiceDesc.Streams[0], ClientService_WatchEvents_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -825,7 +810,6 @@ func (c *clientServiceClient) ReplaceDashboardBoard(ctx context.Context, in *Rep
 // All implementations must embed UnimplementedClientServiceServer
 // for forward compatibility.
 type ClientServiceServer interface {
-	WatchRemoteAssistance(grpc.BidiStreamingServer[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse]) error
 	// File operations are always bound to the local OS owner and current profile.
 	StartFileTransfer(context.Context, *StartFileTransferRequest) (*StartFileTransferResponse, error)
 	AcceptFileTransfer(context.Context, *AcceptFileTransferRequest) (*AcceptFileTransferResponse, error)
@@ -946,9 +930,6 @@ type ClientServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedClientServiceServer struct{}
 
-func (UnimplementedClientServiceServer) WatchRemoteAssistance(grpc.BidiStreamingServer[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse]) error {
-	return status.Errorf(codes.Unimplemented, "method WatchRemoteAssistance not implemented")
-}
 func (UnimplementedClientServiceServer) StartFileTransfer(context.Context, *StartFileTransferRequest) (*StartFileTransferResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method StartFileTransfer not implemented")
 }
@@ -1146,13 +1127,6 @@ func RegisterClientServiceServer(s grpc.ServiceRegistrar, srv ClientServiceServe
 	}
 	s.RegisterService(&ClientService_ServiceDesc, srv)
 }
-
-func _ClientService_WatchRemoteAssistance_Handler(srv interface{}, stream grpc.ServerStream) error {
-	return srv.(ClientServiceServer).WatchRemoteAssistance(&grpc.GenericServerStream[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse]{ServerStream: stream})
-}
-
-// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
-type ClientService_WatchRemoteAssistanceServer = grpc.BidiStreamingServer[WatchRemoteAssistanceRequest, WatchRemoteAssistanceResponse]
 
 func _ClientService_StartFileTransfer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(StartFileTransferRequest)
@@ -2450,12 +2424,6 @@ var ClientService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams: []grpc.StreamDesc{
-		{
-			StreamName:    "WatchRemoteAssistance",
-			Handler:       _ClientService_WatchRemoteAssistance_Handler,
-			ServerStreams: true,
-			ClientStreams: true,
-		},
 		{
 			StreamName:    "WatchEvents",
 			Handler:       _ClientService_WatchEvents_Handler,

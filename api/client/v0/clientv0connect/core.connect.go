@@ -34,6 +34,8 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
+	// CoreServiceServeProcedure is the fully-qualified name of the CoreService's Serve RPC.
+	CoreServiceServeProcedure = "/client.v0.CoreService/Serve"
 	// CoreServiceListDeviceResourcesProcedure is the fully-qualified name of the CoreService's
 	// ListDeviceResources RPC.
 	CoreServiceListDeviceResourcesProcedure = "/client.v0.CoreService/ListDeviceResources"
@@ -58,6 +60,9 @@ const (
 
 // CoreServiceClient is a client for the client.v0.CoreService service.
 type CoreServiceClient interface {
+	// One authenticated handler registration and at most one offer per channel.
+	// Never substitute a socket or another handler after a refusal or disconnect.
+	Serve(context.Context) *connect.BidiStreamForClient[v0.ServeRequest, v0.ServeResponse]
 	ListDeviceResources(context.Context, *connect.Request[v0.ListDeviceResourcesRequest]) (*connect.Response[v0.ListDeviceResourcesResponse], error)
 	BindLaunch(context.Context, *connect.Request[v0.BindLaunchRequest]) (*connect.Response[v0.BindLaunchResponse], error)
 	PrepareAccess(context.Context, *connect.Request[v0.PrepareAccessRequest]) (*connect.Response[v0.PrepareAccessResponse], error)
@@ -79,6 +84,12 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 	baseURL = strings.TrimRight(baseURL, "/")
 	coreServiceMethods := v0.File_client_v0_core_proto.Services().ByName("CoreService").Methods()
 	return &coreServiceClient{
+		serve: connect.NewClient[v0.ServeRequest, v0.ServeResponse](
+			httpClient,
+			baseURL+CoreServiceServeProcedure,
+			connect.WithSchema(coreServiceMethods.ByName("Serve")),
+			connect.WithClientOptions(opts...),
+		),
 		listDeviceResources: connect.NewClient[v0.ListDeviceResourcesRequest, v0.ListDeviceResourcesResponse](
 			httpClient,
 			baseURL+CoreServiceListDeviceResourcesProcedure,
@@ -132,6 +143,7 @@ func NewCoreServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 
 // coreServiceClient implements CoreServiceClient.
 type coreServiceClient struct {
+	serve               *connect.Client[v0.ServeRequest, v0.ServeResponse]
 	listDeviceResources *connect.Client[v0.ListDeviceResourcesRequest, v0.ListDeviceResourcesResponse]
 	bindLaunch          *connect.Client[v0.BindLaunchRequest, v0.BindLaunchResponse]
 	prepareAccess       *connect.Client[v0.PrepareAccessRequest, v0.PrepareAccessResponse]
@@ -140,6 +152,11 @@ type coreServiceClient struct {
 	confirmAccess       *connect.Client[v0.ConfirmAccessRequest, v0.ConfirmAccessResponse]
 	openStream          *connect.Client[v0.OpenStreamRequest, v0.OpenStreamResponse]
 	closeAccess         *connect.Client[v0.CloseAccessRequest, v0.CloseAccessResponse]
+}
+
+// Serve calls client.v0.CoreService.Serve.
+func (c *coreServiceClient) Serve(ctx context.Context) *connect.BidiStreamForClient[v0.ServeRequest, v0.ServeResponse] {
+	return c.serve.CallBidiStream(ctx)
 }
 
 // ListDeviceResources calls client.v0.CoreService.ListDeviceResources.
@@ -184,6 +201,9 @@ func (c *coreServiceClient) CloseAccess(ctx context.Context, req *connect.Reques
 
 // CoreServiceHandler is an implementation of the client.v0.CoreService service.
 type CoreServiceHandler interface {
+	// One authenticated handler registration and at most one offer per channel.
+	// Never substitute a socket or another handler after a refusal or disconnect.
+	Serve(context.Context, *connect.BidiStream[v0.ServeRequest, v0.ServeResponse]) error
 	ListDeviceResources(context.Context, *connect.Request[v0.ListDeviceResourcesRequest]) (*connect.Response[v0.ListDeviceResourcesResponse], error)
 	BindLaunch(context.Context, *connect.Request[v0.BindLaunchRequest]) (*connect.Response[v0.BindLaunchResponse], error)
 	PrepareAccess(context.Context, *connect.Request[v0.PrepareAccessRequest]) (*connect.Response[v0.PrepareAccessResponse], error)
@@ -201,6 +221,12 @@ type CoreServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	coreServiceMethods := v0.File_client_v0_core_proto.Services().ByName("CoreService").Methods()
+	coreServiceServeHandler := connect.NewBidiStreamHandler(
+		CoreServiceServeProcedure,
+		svc.Serve,
+		connect.WithSchema(coreServiceMethods.ByName("Serve")),
+		connect.WithHandlerOptions(opts...),
+	)
 	coreServiceListDeviceResourcesHandler := connect.NewUnaryHandler(
 		CoreServiceListDeviceResourcesProcedure,
 		svc.ListDeviceResources,
@@ -251,6 +277,8 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 	)
 	return "/client.v0.CoreService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case CoreServiceServeProcedure:
+			coreServiceServeHandler.ServeHTTP(w, r)
 		case CoreServiceListDeviceResourcesProcedure:
 			coreServiceListDeviceResourcesHandler.ServeHTTP(w, r)
 		case CoreServiceBindLaunchProcedure:
@@ -275,6 +303,10 @@ func NewCoreServiceHandler(svc CoreServiceHandler, opts ...connect.HandlerOption
 
 // UnimplementedCoreServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedCoreServiceHandler struct{}
+
+func (UnimplementedCoreServiceHandler) Serve(context.Context, *connect.BidiStream[v0.ServeRequest, v0.ServeResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.CoreService.Serve is not implemented"))
+}
 
 func (UnimplementedCoreServiceHandler) ListDeviceResources(context.Context, *connect.Request[v0.ListDeviceResourcesRequest]) (*connect.Response[v0.ListDeviceResourcesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.CoreService.ListDeviceResources is not implemented"))

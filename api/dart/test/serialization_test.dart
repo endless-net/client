@@ -4,23 +4,16 @@ import 'package:protobuf/protobuf.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test('assistance decisions preserve the exact session and mode', () {
-    for (final mode in [
-      RemoteAccessProtocol.REMOTE_ACCESS_PROTOCOL_VNC_VIEW,
-      RemoteAccessProtocol.REMOTE_ACCESS_PROTOCOL_VNC_CONTROL,
-    ]) {
-      final decision = RemoteAssistanceDecision(
-        sessionId: 'session',
-        challenge: List.filled(32, 1),
-        acceptedProtocol: mode,
-      );
-      final frame = WatchRemoteAssistanceRequest(decision: decision);
-      final copy = WatchRemoteAssistanceRequest.fromBuffer(
-        frame.writeToBuffer(),
-      );
-      expect(copy.decision, decision);
-      expect(copy.hasData(), isFalse);
-    }
+  test('handler decisions bind the exact session and offered action', () {
+    final decision = HandlerDecision(
+      sessionId: 'session',
+      challenge: List.filled(32, 1),
+      acceptedActionId: 'view',
+    );
+    final frame = ServeRequest(decision: decision);
+    final copy = ServeRequest.fromBuffer(frame.writeToBuffer());
+    expect(copy.decision, decision);
+    expect(copy.hasData(), isFalse);
   });
 
   test(
@@ -70,13 +63,8 @@ void main() {
     frame.data = [1, 2, 3];
     expect(frame.hasAttach(), isFalse);
     frame.presenceReply = [4, 5];
-    final decoded = OpenStreamRequest.fromBuffer(
-      frame.writeToBuffer(),
-    );
-    expect(
-      decoded.whichFrame(),
-      OpenStreamRequest_Frame.presenceReply,
-    );
+    final decoded = OpenStreamRequest.fromBuffer(frame.writeToBuffer());
+    expect(decoded.whichFrame(), OpenStreamRequest_Frame.presenceReply);
     expect(decoded.hasData(), isFalse);
     expect(decoded.presenceReply, [4, 5]);
   });

@@ -5401,7 +5401,7 @@ var File_client_v0_service_proto protoreflect.FileDescriptor
 
 const file_client_v0_service_proto_rawDesc = "" +
 	"\n" +
-	"\x17client/v0/service.proto\x12\tclient.v0\x1a\x16client/v0/common.proto\x1a\x19client/v0/dashboard.proto\x1a\x18client/v0/features.proto\x1a\x15client/v0/files.proto\x1a\x1dclient/v0/remote_access.proto\x1a\x17client/v0/runtime.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x17\n" +
+	"\x17client/v0/service.proto\x12\tclient.v0\x1a\x16client/v0/common.proto\x1a\x19client/v0/dashboard.proto\x1a\x18client/v0/features.proto\x1a\x15client/v0/files.proto\x1a\x17client/v0/runtime.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x17\n" +
 	"\x15GetRuntimeInfoRequest\"J\n" +
 	"\x16GetRuntimeInfoResponse\x120\n" +
 	"\aruntime\x18\x01 \x01(\v2\x16.client.v0.RuntimeInfoR\aruntime\"\x12\n" +
@@ -5767,9 +5767,8 @@ const file_client_v0_service_proto_rawDesc = "" +
 	"\x13NodeRevocationPhase\x12%\n" +
 	"!NODE_REVOCATION_PHASE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dNODE_REVOCATION_PHASE_UNKNOWN\x10\x01\x12\"\n" +
-	"\x1eNODE_REVOCATION_PHASE_ACCEPTED\x10\x022\xc8.\n" +
-	"\rClientService\x12t\n" +
-	"\x15WatchRemoteAssistance\x12'.client.v0.WatchRemoteAssistanceRequest\x1a(.client.v0.WatchRemoteAssistanceResponse\"\x04\xc0\xf3\x18\x02(\x010\x01\x12d\n" +
+	"\x1eNODE_REVOCATION_PHASE_ACCEPTED\x10\x022\xd2-\n" +
+	"\rClientService\x12d\n" +
 	"\x11StartFileTransfer\x12#.client.v0.StartFileTransferRequest\x1a$.client.v0.StartFileTransferResponse\"\x04\xc0\xf3\x18\x02\x12g\n" +
 	"\x12AcceptFileTransfer\x12$.client.v0.AcceptFileTransferRequest\x1a%.client.v0.AcceptFileTransferResponse\"\x04\xc0\xf3\x18\x02\x12^\n" +
 	"\x0fGetFileTransfer\x12!.client.v0.GetFileTransferRequest\x1a\".client.v0.GetFileTransferResponse\"\x04\xc0\xf3\x18\x02\x12d\n" +
@@ -5987,36 +5986,34 @@ var file_client_v0_service_proto_goTypes = []any{
 	(*SupportInfo)(nil),                       // 137: client.v0.SupportInfo
 	(*Failure)(nil),                           // 138: client.v0.Failure
 	(*timestamppb.Timestamp)(nil),             // 139: google.protobuf.Timestamp
-	(*WatchRemoteAssistanceRequest)(nil),      // 140: client.v0.WatchRemoteAssistanceRequest
-	(*StartFileTransferRequest)(nil),          // 141: client.v0.StartFileTransferRequest
-	(*AcceptFileTransferRequest)(nil),         // 142: client.v0.AcceptFileTransferRequest
-	(*GetFileTransferRequest)(nil),            // 143: client.v0.GetFileTransferRequest
-	(*ListFileTransfersRequest)(nil),          // 144: client.v0.ListFileTransfersRequest
-	(*CancelFileTransferRequest)(nil),         // 145: client.v0.CancelFileTransferRequest
-	(*SetSharedFolderGrantRequest)(nil),       // 146: client.v0.SetSharedFolderGrantRequest
-	(*RevokeSharedFolderGrantRequest)(nil),    // 147: client.v0.RevokeSharedFolderGrantRequest
-	(*ListSharedFolderGrantsRequest)(nil),     // 148: client.v0.ListSharedFolderGrantsRequest
-	(*ListSharedFolderEntriesRequest)(nil),    // 149: client.v0.ListSharedFolderEntriesRequest
-	(*StartSharedFileOperationRequest)(nil),   // 150: client.v0.StartSharedFileOperationRequest
-	(*GetSharedFileResultRequest)(nil),        // 151: client.v0.GetSharedFileResultRequest
-	(*ListDashboardSpacesRequest)(nil),        // 152: client.v0.ListDashboardSpacesRequest
-	(*GetDashboardBoardRequest)(nil),          // 153: client.v0.GetDashboardBoardRequest
-	(*ReplaceDashboardBoardRequest)(nil),      // 154: client.v0.ReplaceDashboardBoardRequest
-	(*WatchRemoteAssistanceResponse)(nil),     // 155: client.v0.WatchRemoteAssistanceResponse
-	(*StartFileTransferResponse)(nil),         // 156: client.v0.StartFileTransferResponse
-	(*AcceptFileTransferResponse)(nil),        // 157: client.v0.AcceptFileTransferResponse
-	(*GetFileTransferResponse)(nil),           // 158: client.v0.GetFileTransferResponse
-	(*ListFileTransfersResponse)(nil),         // 159: client.v0.ListFileTransfersResponse
-	(*CancelFileTransferResponse)(nil),        // 160: client.v0.CancelFileTransferResponse
-	(*SetSharedFolderGrantResponse)(nil),      // 161: client.v0.SetSharedFolderGrantResponse
-	(*RevokeSharedFolderGrantResponse)(nil),   // 162: client.v0.RevokeSharedFolderGrantResponse
-	(*ListSharedFolderGrantsResponse)(nil),    // 163: client.v0.ListSharedFolderGrantsResponse
-	(*ListSharedFolderEntriesResponse)(nil),   // 164: client.v0.ListSharedFolderEntriesResponse
-	(*StartSharedFileOperationResponse)(nil),  // 165: client.v0.StartSharedFileOperationResponse
-	(*GetSharedFileResultResponse)(nil),       // 166: client.v0.GetSharedFileResultResponse
-	(*ListDashboardSpacesResponse)(nil),       // 167: client.v0.ListDashboardSpacesResponse
-	(*GetDashboardBoardResponse)(nil),         // 168: client.v0.GetDashboardBoardResponse
-	(*ReplaceDashboardBoardResponse)(nil),     // 169: client.v0.ReplaceDashboardBoardResponse
+	(*StartFileTransferRequest)(nil),          // 140: client.v0.StartFileTransferRequest
+	(*AcceptFileTransferRequest)(nil),         // 141: client.v0.AcceptFileTransferRequest
+	(*GetFileTransferRequest)(nil),            // 142: client.v0.GetFileTransferRequest
+	(*ListFileTransfersRequest)(nil),          // 143: client.v0.ListFileTransfersRequest
+	(*CancelFileTransferRequest)(nil),         // 144: client.v0.CancelFileTransferRequest
+	(*SetSharedFolderGrantRequest)(nil),       // 145: client.v0.SetSharedFolderGrantRequest
+	(*RevokeSharedFolderGrantRequest)(nil),    // 146: client.v0.RevokeSharedFolderGrantRequest
+	(*ListSharedFolderGrantsRequest)(nil),     // 147: client.v0.ListSharedFolderGrantsRequest
+	(*ListSharedFolderEntriesRequest)(nil),    // 148: client.v0.ListSharedFolderEntriesRequest
+	(*StartSharedFileOperationRequest)(nil),   // 149: client.v0.StartSharedFileOperationRequest
+	(*GetSharedFileResultRequest)(nil),        // 150: client.v0.GetSharedFileResultRequest
+	(*ListDashboardSpacesRequest)(nil),        // 151: client.v0.ListDashboardSpacesRequest
+	(*GetDashboardBoardRequest)(nil),          // 152: client.v0.GetDashboardBoardRequest
+	(*ReplaceDashboardBoardRequest)(nil),      // 153: client.v0.ReplaceDashboardBoardRequest
+	(*StartFileTransferResponse)(nil),         // 154: client.v0.StartFileTransferResponse
+	(*AcceptFileTransferResponse)(nil),        // 155: client.v0.AcceptFileTransferResponse
+	(*GetFileTransferResponse)(nil),           // 156: client.v0.GetFileTransferResponse
+	(*ListFileTransfersResponse)(nil),         // 157: client.v0.ListFileTransfersResponse
+	(*CancelFileTransferResponse)(nil),        // 158: client.v0.CancelFileTransferResponse
+	(*SetSharedFolderGrantResponse)(nil),      // 159: client.v0.SetSharedFolderGrantResponse
+	(*RevokeSharedFolderGrantResponse)(nil),   // 160: client.v0.RevokeSharedFolderGrantResponse
+	(*ListSharedFolderGrantsResponse)(nil),    // 161: client.v0.ListSharedFolderGrantsResponse
+	(*ListSharedFolderEntriesResponse)(nil),   // 162: client.v0.ListSharedFolderEntriesResponse
+	(*StartSharedFileOperationResponse)(nil),  // 163: client.v0.StartSharedFileOperationResponse
+	(*GetSharedFileResultResponse)(nil),       // 164: client.v0.GetSharedFileResultResponse
+	(*ListDashboardSpacesResponse)(nil),       // 165: client.v0.ListDashboardSpacesResponse
+	(*GetDashboardBoardResponse)(nil),         // 166: client.v0.GetDashboardBoardResponse
+	(*ReplaceDashboardBoardResponse)(nil),     // 167: client.v0.ReplaceDashboardBoardResponse
 }
 var file_client_v0_service_proto_depIdxs = []int32{
 	97,  // 0: client.v0.GetRuntimeInfoResponse.runtime:type_name -> client.v0.RuntimeInfo
@@ -6170,128 +6167,126 @@ var file_client_v0_service_proto_depIdxs = []int32{
 	89,  // 148: client.v0.RevokeNodeAccessResponse.result:type_name -> client.v0.NodeRevocationResult
 	100, // 149: client.v0.GetNodeRevocationRequest.profile:type_name -> client.v0.ProfileRef
 	89,  // 150: client.v0.GetNodeRevocationResponse.result:type_name -> client.v0.NodeRevocationResult
-	140, // 151: client.v0.ClientService.WatchRemoteAssistance:input_type -> client.v0.WatchRemoteAssistanceRequest
-	141, // 152: client.v0.ClientService.StartFileTransfer:input_type -> client.v0.StartFileTransferRequest
-	142, // 153: client.v0.ClientService.AcceptFileTransfer:input_type -> client.v0.AcceptFileTransferRequest
-	143, // 154: client.v0.ClientService.GetFileTransfer:input_type -> client.v0.GetFileTransferRequest
-	144, // 155: client.v0.ClientService.ListFileTransfers:input_type -> client.v0.ListFileTransfersRequest
-	145, // 156: client.v0.ClientService.CancelFileTransfer:input_type -> client.v0.CancelFileTransferRequest
-	146, // 157: client.v0.ClientService.SetSharedFolderGrant:input_type -> client.v0.SetSharedFolderGrantRequest
-	147, // 158: client.v0.ClientService.RevokeSharedFolderGrant:input_type -> client.v0.RevokeSharedFolderGrantRequest
-	148, // 159: client.v0.ClientService.ListSharedFolderGrants:input_type -> client.v0.ListSharedFolderGrantsRequest
-	149, // 160: client.v0.ClientService.ListSharedFolderEntries:input_type -> client.v0.ListSharedFolderEntriesRequest
-	150, // 161: client.v0.ClientService.StartSharedFileOperation:input_type -> client.v0.StartSharedFileOperationRequest
-	151, // 162: client.v0.ClientService.GetSharedFileResult:input_type -> client.v0.GetSharedFileResultRequest
-	90,  // 163: client.v0.ClientService.ListNodeRevocationTargets:input_type -> client.v0.ListNodeRevocationTargetsRequest
-	92,  // 164: client.v0.ClientService.RevokeNodeAccess:input_type -> client.v0.RevokeNodeAccessRequest
-	94,  // 165: client.v0.ClientService.GetNodeRevocation:input_type -> client.v0.GetNodeRevocationRequest
-	2,   // 166: client.v0.ClientService.GetRuntimeInfo:input_type -> client.v0.GetRuntimeInfoRequest
-	4,   // 167: client.v0.ClientService.GetStatus:input_type -> client.v0.GetStatusRequest
-	6,   // 168: client.v0.ClientService.WatchEvents:input_type -> client.v0.WatchEventsRequest
-	7,   // 169: client.v0.ClientService.Enroll:input_type -> client.v0.EnrollRequest
-	9,   // 170: client.v0.ClientService.GetEnrollmentAttempt:input_type -> client.v0.GetEnrollmentAttemptRequest
-	11,  // 171: client.v0.ClientService.ListEnrollmentTargets:input_type -> client.v0.ListEnrollmentTargetsRequest
-	13,  // 172: client.v0.ClientService.SelectEnrollmentTarget:input_type -> client.v0.SelectEnrollmentTargetRequest
-	15,  // 173: client.v0.ClientService.CancelEnrollmentAttempt:input_type -> client.v0.CancelEnrollmentAttemptRequest
-	17,  // 174: client.v0.ClientService.Connect:input_type -> client.v0.ConnectRequest
-	19,  // 175: client.v0.ClientService.Disconnect:input_type -> client.v0.DisconnectRequest
-	21,  // 176: client.v0.ClientService.GetServerIdentity:input_type -> client.v0.GetServerIdentityRequest
-	23,  // 177: client.v0.ClientService.TrustServerIdentity:input_type -> client.v0.TrustServerIdentityRequest
-	25,  // 178: client.v0.ClientService.Logout:input_type -> client.v0.LogoutRequest
-	27,  // 179: client.v0.ClientService.ForgetLocalEnrollment:input_type -> client.v0.ForgetLocalEnrollmentRequest
-	29,  // 180: client.v0.ClientService.ListNetworks:input_type -> client.v0.ListNetworksRequest
-	31,  // 181: client.v0.ClientService.SelectNetwork:input_type -> client.v0.SelectNetworkRequest
-	33,  // 182: client.v0.ClientService.ListPeers:input_type -> client.v0.ListPeersRequest
-	35,  // 183: client.v0.ClientService.GetDiagnostics:input_type -> client.v0.GetDiagnosticsRequest
-	37,  // 184: client.v0.ClientService.CreateDiagnosticsBundle:input_type -> client.v0.CreateDiagnosticsBundleRequest
-	39,  // 185: client.v0.ClientService.ReadDiagnosticsBundle:input_type -> client.v0.ReadDiagnosticsBundleRequest
-	41,  // 186: client.v0.ClientService.ListRecentLogs:input_type -> client.v0.ListRecentLogsRequest
-	43,  // 187: client.v0.ClientService.ListProfiles:input_type -> client.v0.ListProfilesRequest
-	45,  // 188: client.v0.ClientService.CreateProfile:input_type -> client.v0.CreateProfileRequest
-	47,  // 189: client.v0.ClientService.SelectProfile:input_type -> client.v0.SelectProfileRequest
-	49,  // 190: client.v0.ClientService.RenameProfile:input_type -> client.v0.RenameProfileRequest
-	51,  // 191: client.v0.ClientService.RemoveProfile:input_type -> client.v0.RemoveProfileRequest
-	53,  // 192: client.v0.ClientService.GetSession:input_type -> client.v0.GetSessionRequest
-	55,  // 193: client.v0.ClientService.StartSessionLogin:input_type -> client.v0.StartSessionLoginRequest
-	57,  // 194: client.v0.ClientService.GetSessionLogin:input_type -> client.v0.GetSessionLoginRequest
-	59,  // 195: client.v0.ClientService.ListExitNodes:input_type -> client.v0.ListExitNodesRequest
-	61,  // 196: client.v0.ClientService.GetExitNode:input_type -> client.v0.GetExitNodeRequest
-	63,  // 197: client.v0.ClientService.SelectExitNode:input_type -> client.v0.SelectExitNodeRequest
-	65,  // 198: client.v0.ClientService.ClearExitNode:input_type -> client.v0.ClearExitNodeRequest
-	67,  // 199: client.v0.ClientService.GetPreferences:input_type -> client.v0.GetPreferencesRequest
-	69,  // 200: client.v0.ClientService.SetPreferences:input_type -> client.v0.SetPreferencesRequest
-	71,  // 201: client.v0.ClientService.ResetPreferences:input_type -> client.v0.ResetPreferencesRequest
-	73,  // 202: client.v0.ClientService.ListManagedSettings:input_type -> client.v0.ListManagedSettingsRequest
-	75,  // 203: client.v0.ClientService.ListResources:input_type -> client.v0.ListResourcesRequest
-	77,  // 204: client.v0.ClientService.SetResourceEnabled:input_type -> client.v0.SetResourceEnabledRequest
-	79,  // 205: client.v0.ClientService.NotifyLifecycle:input_type -> client.v0.NotifyLifecycleRequest
-	81,  // 206: client.v0.ClientService.GetUpdateInfo:input_type -> client.v0.GetUpdateInfoRequest
-	83,  // 207: client.v0.ClientService.GetSupportInfo:input_type -> client.v0.GetSupportInfoRequest
-	152, // 208: client.v0.ClientService.ListDashboardSpaces:input_type -> client.v0.ListDashboardSpacesRequest
-	153, // 209: client.v0.ClientService.GetDashboardBoard:input_type -> client.v0.GetDashboardBoardRequest
-	154, // 210: client.v0.ClientService.ReplaceDashboardBoard:input_type -> client.v0.ReplaceDashboardBoardRequest
-	155, // 211: client.v0.ClientService.WatchRemoteAssistance:output_type -> client.v0.WatchRemoteAssistanceResponse
-	156, // 212: client.v0.ClientService.StartFileTransfer:output_type -> client.v0.StartFileTransferResponse
-	157, // 213: client.v0.ClientService.AcceptFileTransfer:output_type -> client.v0.AcceptFileTransferResponse
-	158, // 214: client.v0.ClientService.GetFileTransfer:output_type -> client.v0.GetFileTransferResponse
-	159, // 215: client.v0.ClientService.ListFileTransfers:output_type -> client.v0.ListFileTransfersResponse
-	160, // 216: client.v0.ClientService.CancelFileTransfer:output_type -> client.v0.CancelFileTransferResponse
-	161, // 217: client.v0.ClientService.SetSharedFolderGrant:output_type -> client.v0.SetSharedFolderGrantResponse
-	162, // 218: client.v0.ClientService.RevokeSharedFolderGrant:output_type -> client.v0.RevokeSharedFolderGrantResponse
-	163, // 219: client.v0.ClientService.ListSharedFolderGrants:output_type -> client.v0.ListSharedFolderGrantsResponse
-	164, // 220: client.v0.ClientService.ListSharedFolderEntries:output_type -> client.v0.ListSharedFolderEntriesResponse
-	165, // 221: client.v0.ClientService.StartSharedFileOperation:output_type -> client.v0.StartSharedFileOperationResponse
-	166, // 222: client.v0.ClientService.GetSharedFileResult:output_type -> client.v0.GetSharedFileResultResponse
-	91,  // 223: client.v0.ClientService.ListNodeRevocationTargets:output_type -> client.v0.ListNodeRevocationTargetsResponse
-	93,  // 224: client.v0.ClientService.RevokeNodeAccess:output_type -> client.v0.RevokeNodeAccessResponse
-	95,  // 225: client.v0.ClientService.GetNodeRevocation:output_type -> client.v0.GetNodeRevocationResponse
-	3,   // 226: client.v0.ClientService.GetRuntimeInfo:output_type -> client.v0.GetRuntimeInfoResponse
-	5,   // 227: client.v0.ClientService.GetStatus:output_type -> client.v0.GetStatusResponse
-	85,  // 228: client.v0.ClientService.WatchEvents:output_type -> client.v0.WatchEventsResponse
-	8,   // 229: client.v0.ClientService.Enroll:output_type -> client.v0.EnrollResponse
-	10,  // 230: client.v0.ClientService.GetEnrollmentAttempt:output_type -> client.v0.GetEnrollmentAttemptResponse
-	12,  // 231: client.v0.ClientService.ListEnrollmentTargets:output_type -> client.v0.ListEnrollmentTargetsResponse
-	14,  // 232: client.v0.ClientService.SelectEnrollmentTarget:output_type -> client.v0.SelectEnrollmentTargetResponse
-	16,  // 233: client.v0.ClientService.CancelEnrollmentAttempt:output_type -> client.v0.CancelEnrollmentAttemptResponse
-	18,  // 234: client.v0.ClientService.Connect:output_type -> client.v0.ConnectResponse
-	20,  // 235: client.v0.ClientService.Disconnect:output_type -> client.v0.DisconnectResponse
-	22,  // 236: client.v0.ClientService.GetServerIdentity:output_type -> client.v0.GetServerIdentityResponse
-	24,  // 237: client.v0.ClientService.TrustServerIdentity:output_type -> client.v0.TrustServerIdentityResponse
-	26,  // 238: client.v0.ClientService.Logout:output_type -> client.v0.LogoutResponse
-	28,  // 239: client.v0.ClientService.ForgetLocalEnrollment:output_type -> client.v0.ForgetLocalEnrollmentResponse
-	30,  // 240: client.v0.ClientService.ListNetworks:output_type -> client.v0.ListNetworksResponse
-	32,  // 241: client.v0.ClientService.SelectNetwork:output_type -> client.v0.SelectNetworkResponse
-	34,  // 242: client.v0.ClientService.ListPeers:output_type -> client.v0.ListPeersResponse
-	36,  // 243: client.v0.ClientService.GetDiagnostics:output_type -> client.v0.GetDiagnosticsResponse
-	38,  // 244: client.v0.ClientService.CreateDiagnosticsBundle:output_type -> client.v0.CreateDiagnosticsBundleResponse
-	40,  // 245: client.v0.ClientService.ReadDiagnosticsBundle:output_type -> client.v0.ReadDiagnosticsBundleResponse
-	42,  // 246: client.v0.ClientService.ListRecentLogs:output_type -> client.v0.ListRecentLogsResponse
-	44,  // 247: client.v0.ClientService.ListProfiles:output_type -> client.v0.ListProfilesResponse
-	46,  // 248: client.v0.ClientService.CreateProfile:output_type -> client.v0.CreateProfileResponse
-	48,  // 249: client.v0.ClientService.SelectProfile:output_type -> client.v0.SelectProfileResponse
-	50,  // 250: client.v0.ClientService.RenameProfile:output_type -> client.v0.RenameProfileResponse
-	52,  // 251: client.v0.ClientService.RemoveProfile:output_type -> client.v0.RemoveProfileResponse
-	54,  // 252: client.v0.ClientService.GetSession:output_type -> client.v0.GetSessionResponse
-	56,  // 253: client.v0.ClientService.StartSessionLogin:output_type -> client.v0.StartSessionLoginResponse
-	58,  // 254: client.v0.ClientService.GetSessionLogin:output_type -> client.v0.GetSessionLoginResponse
-	60,  // 255: client.v0.ClientService.ListExitNodes:output_type -> client.v0.ListExitNodesResponse
-	62,  // 256: client.v0.ClientService.GetExitNode:output_type -> client.v0.GetExitNodeResponse
-	64,  // 257: client.v0.ClientService.SelectExitNode:output_type -> client.v0.SelectExitNodeResponse
-	66,  // 258: client.v0.ClientService.ClearExitNode:output_type -> client.v0.ClearExitNodeResponse
-	68,  // 259: client.v0.ClientService.GetPreferences:output_type -> client.v0.GetPreferencesResponse
-	70,  // 260: client.v0.ClientService.SetPreferences:output_type -> client.v0.SetPreferencesResponse
-	72,  // 261: client.v0.ClientService.ResetPreferences:output_type -> client.v0.ResetPreferencesResponse
-	74,  // 262: client.v0.ClientService.ListManagedSettings:output_type -> client.v0.ListManagedSettingsResponse
-	76,  // 263: client.v0.ClientService.ListResources:output_type -> client.v0.ListResourcesResponse
-	78,  // 264: client.v0.ClientService.SetResourceEnabled:output_type -> client.v0.SetResourceEnabledResponse
-	80,  // 265: client.v0.ClientService.NotifyLifecycle:output_type -> client.v0.NotifyLifecycleResponse
-	82,  // 266: client.v0.ClientService.GetUpdateInfo:output_type -> client.v0.GetUpdateInfoResponse
-	84,  // 267: client.v0.ClientService.GetSupportInfo:output_type -> client.v0.GetSupportInfoResponse
-	167, // 268: client.v0.ClientService.ListDashboardSpaces:output_type -> client.v0.ListDashboardSpacesResponse
-	168, // 269: client.v0.ClientService.GetDashboardBoard:output_type -> client.v0.GetDashboardBoardResponse
-	169, // 270: client.v0.ClientService.ReplaceDashboardBoard:output_type -> client.v0.ReplaceDashboardBoardResponse
-	211, // [211:271] is the sub-list for method output_type
-	151, // [151:211] is the sub-list for method input_type
+	140, // 151: client.v0.ClientService.StartFileTransfer:input_type -> client.v0.StartFileTransferRequest
+	141, // 152: client.v0.ClientService.AcceptFileTransfer:input_type -> client.v0.AcceptFileTransferRequest
+	142, // 153: client.v0.ClientService.GetFileTransfer:input_type -> client.v0.GetFileTransferRequest
+	143, // 154: client.v0.ClientService.ListFileTransfers:input_type -> client.v0.ListFileTransfersRequest
+	144, // 155: client.v0.ClientService.CancelFileTransfer:input_type -> client.v0.CancelFileTransferRequest
+	145, // 156: client.v0.ClientService.SetSharedFolderGrant:input_type -> client.v0.SetSharedFolderGrantRequest
+	146, // 157: client.v0.ClientService.RevokeSharedFolderGrant:input_type -> client.v0.RevokeSharedFolderGrantRequest
+	147, // 158: client.v0.ClientService.ListSharedFolderGrants:input_type -> client.v0.ListSharedFolderGrantsRequest
+	148, // 159: client.v0.ClientService.ListSharedFolderEntries:input_type -> client.v0.ListSharedFolderEntriesRequest
+	149, // 160: client.v0.ClientService.StartSharedFileOperation:input_type -> client.v0.StartSharedFileOperationRequest
+	150, // 161: client.v0.ClientService.GetSharedFileResult:input_type -> client.v0.GetSharedFileResultRequest
+	90,  // 162: client.v0.ClientService.ListNodeRevocationTargets:input_type -> client.v0.ListNodeRevocationTargetsRequest
+	92,  // 163: client.v0.ClientService.RevokeNodeAccess:input_type -> client.v0.RevokeNodeAccessRequest
+	94,  // 164: client.v0.ClientService.GetNodeRevocation:input_type -> client.v0.GetNodeRevocationRequest
+	2,   // 165: client.v0.ClientService.GetRuntimeInfo:input_type -> client.v0.GetRuntimeInfoRequest
+	4,   // 166: client.v0.ClientService.GetStatus:input_type -> client.v0.GetStatusRequest
+	6,   // 167: client.v0.ClientService.WatchEvents:input_type -> client.v0.WatchEventsRequest
+	7,   // 168: client.v0.ClientService.Enroll:input_type -> client.v0.EnrollRequest
+	9,   // 169: client.v0.ClientService.GetEnrollmentAttempt:input_type -> client.v0.GetEnrollmentAttemptRequest
+	11,  // 170: client.v0.ClientService.ListEnrollmentTargets:input_type -> client.v0.ListEnrollmentTargetsRequest
+	13,  // 171: client.v0.ClientService.SelectEnrollmentTarget:input_type -> client.v0.SelectEnrollmentTargetRequest
+	15,  // 172: client.v0.ClientService.CancelEnrollmentAttempt:input_type -> client.v0.CancelEnrollmentAttemptRequest
+	17,  // 173: client.v0.ClientService.Connect:input_type -> client.v0.ConnectRequest
+	19,  // 174: client.v0.ClientService.Disconnect:input_type -> client.v0.DisconnectRequest
+	21,  // 175: client.v0.ClientService.GetServerIdentity:input_type -> client.v0.GetServerIdentityRequest
+	23,  // 176: client.v0.ClientService.TrustServerIdentity:input_type -> client.v0.TrustServerIdentityRequest
+	25,  // 177: client.v0.ClientService.Logout:input_type -> client.v0.LogoutRequest
+	27,  // 178: client.v0.ClientService.ForgetLocalEnrollment:input_type -> client.v0.ForgetLocalEnrollmentRequest
+	29,  // 179: client.v0.ClientService.ListNetworks:input_type -> client.v0.ListNetworksRequest
+	31,  // 180: client.v0.ClientService.SelectNetwork:input_type -> client.v0.SelectNetworkRequest
+	33,  // 181: client.v0.ClientService.ListPeers:input_type -> client.v0.ListPeersRequest
+	35,  // 182: client.v0.ClientService.GetDiagnostics:input_type -> client.v0.GetDiagnosticsRequest
+	37,  // 183: client.v0.ClientService.CreateDiagnosticsBundle:input_type -> client.v0.CreateDiagnosticsBundleRequest
+	39,  // 184: client.v0.ClientService.ReadDiagnosticsBundle:input_type -> client.v0.ReadDiagnosticsBundleRequest
+	41,  // 185: client.v0.ClientService.ListRecentLogs:input_type -> client.v0.ListRecentLogsRequest
+	43,  // 186: client.v0.ClientService.ListProfiles:input_type -> client.v0.ListProfilesRequest
+	45,  // 187: client.v0.ClientService.CreateProfile:input_type -> client.v0.CreateProfileRequest
+	47,  // 188: client.v0.ClientService.SelectProfile:input_type -> client.v0.SelectProfileRequest
+	49,  // 189: client.v0.ClientService.RenameProfile:input_type -> client.v0.RenameProfileRequest
+	51,  // 190: client.v0.ClientService.RemoveProfile:input_type -> client.v0.RemoveProfileRequest
+	53,  // 191: client.v0.ClientService.GetSession:input_type -> client.v0.GetSessionRequest
+	55,  // 192: client.v0.ClientService.StartSessionLogin:input_type -> client.v0.StartSessionLoginRequest
+	57,  // 193: client.v0.ClientService.GetSessionLogin:input_type -> client.v0.GetSessionLoginRequest
+	59,  // 194: client.v0.ClientService.ListExitNodes:input_type -> client.v0.ListExitNodesRequest
+	61,  // 195: client.v0.ClientService.GetExitNode:input_type -> client.v0.GetExitNodeRequest
+	63,  // 196: client.v0.ClientService.SelectExitNode:input_type -> client.v0.SelectExitNodeRequest
+	65,  // 197: client.v0.ClientService.ClearExitNode:input_type -> client.v0.ClearExitNodeRequest
+	67,  // 198: client.v0.ClientService.GetPreferences:input_type -> client.v0.GetPreferencesRequest
+	69,  // 199: client.v0.ClientService.SetPreferences:input_type -> client.v0.SetPreferencesRequest
+	71,  // 200: client.v0.ClientService.ResetPreferences:input_type -> client.v0.ResetPreferencesRequest
+	73,  // 201: client.v0.ClientService.ListManagedSettings:input_type -> client.v0.ListManagedSettingsRequest
+	75,  // 202: client.v0.ClientService.ListResources:input_type -> client.v0.ListResourcesRequest
+	77,  // 203: client.v0.ClientService.SetResourceEnabled:input_type -> client.v0.SetResourceEnabledRequest
+	79,  // 204: client.v0.ClientService.NotifyLifecycle:input_type -> client.v0.NotifyLifecycleRequest
+	81,  // 205: client.v0.ClientService.GetUpdateInfo:input_type -> client.v0.GetUpdateInfoRequest
+	83,  // 206: client.v0.ClientService.GetSupportInfo:input_type -> client.v0.GetSupportInfoRequest
+	151, // 207: client.v0.ClientService.ListDashboardSpaces:input_type -> client.v0.ListDashboardSpacesRequest
+	152, // 208: client.v0.ClientService.GetDashboardBoard:input_type -> client.v0.GetDashboardBoardRequest
+	153, // 209: client.v0.ClientService.ReplaceDashboardBoard:input_type -> client.v0.ReplaceDashboardBoardRequest
+	154, // 210: client.v0.ClientService.StartFileTransfer:output_type -> client.v0.StartFileTransferResponse
+	155, // 211: client.v0.ClientService.AcceptFileTransfer:output_type -> client.v0.AcceptFileTransferResponse
+	156, // 212: client.v0.ClientService.GetFileTransfer:output_type -> client.v0.GetFileTransferResponse
+	157, // 213: client.v0.ClientService.ListFileTransfers:output_type -> client.v0.ListFileTransfersResponse
+	158, // 214: client.v0.ClientService.CancelFileTransfer:output_type -> client.v0.CancelFileTransferResponse
+	159, // 215: client.v0.ClientService.SetSharedFolderGrant:output_type -> client.v0.SetSharedFolderGrantResponse
+	160, // 216: client.v0.ClientService.RevokeSharedFolderGrant:output_type -> client.v0.RevokeSharedFolderGrantResponse
+	161, // 217: client.v0.ClientService.ListSharedFolderGrants:output_type -> client.v0.ListSharedFolderGrantsResponse
+	162, // 218: client.v0.ClientService.ListSharedFolderEntries:output_type -> client.v0.ListSharedFolderEntriesResponse
+	163, // 219: client.v0.ClientService.StartSharedFileOperation:output_type -> client.v0.StartSharedFileOperationResponse
+	164, // 220: client.v0.ClientService.GetSharedFileResult:output_type -> client.v0.GetSharedFileResultResponse
+	91,  // 221: client.v0.ClientService.ListNodeRevocationTargets:output_type -> client.v0.ListNodeRevocationTargetsResponse
+	93,  // 222: client.v0.ClientService.RevokeNodeAccess:output_type -> client.v0.RevokeNodeAccessResponse
+	95,  // 223: client.v0.ClientService.GetNodeRevocation:output_type -> client.v0.GetNodeRevocationResponse
+	3,   // 224: client.v0.ClientService.GetRuntimeInfo:output_type -> client.v0.GetRuntimeInfoResponse
+	5,   // 225: client.v0.ClientService.GetStatus:output_type -> client.v0.GetStatusResponse
+	85,  // 226: client.v0.ClientService.WatchEvents:output_type -> client.v0.WatchEventsResponse
+	8,   // 227: client.v0.ClientService.Enroll:output_type -> client.v0.EnrollResponse
+	10,  // 228: client.v0.ClientService.GetEnrollmentAttempt:output_type -> client.v0.GetEnrollmentAttemptResponse
+	12,  // 229: client.v0.ClientService.ListEnrollmentTargets:output_type -> client.v0.ListEnrollmentTargetsResponse
+	14,  // 230: client.v0.ClientService.SelectEnrollmentTarget:output_type -> client.v0.SelectEnrollmentTargetResponse
+	16,  // 231: client.v0.ClientService.CancelEnrollmentAttempt:output_type -> client.v0.CancelEnrollmentAttemptResponse
+	18,  // 232: client.v0.ClientService.Connect:output_type -> client.v0.ConnectResponse
+	20,  // 233: client.v0.ClientService.Disconnect:output_type -> client.v0.DisconnectResponse
+	22,  // 234: client.v0.ClientService.GetServerIdentity:output_type -> client.v0.GetServerIdentityResponse
+	24,  // 235: client.v0.ClientService.TrustServerIdentity:output_type -> client.v0.TrustServerIdentityResponse
+	26,  // 236: client.v0.ClientService.Logout:output_type -> client.v0.LogoutResponse
+	28,  // 237: client.v0.ClientService.ForgetLocalEnrollment:output_type -> client.v0.ForgetLocalEnrollmentResponse
+	30,  // 238: client.v0.ClientService.ListNetworks:output_type -> client.v0.ListNetworksResponse
+	32,  // 239: client.v0.ClientService.SelectNetwork:output_type -> client.v0.SelectNetworkResponse
+	34,  // 240: client.v0.ClientService.ListPeers:output_type -> client.v0.ListPeersResponse
+	36,  // 241: client.v0.ClientService.GetDiagnostics:output_type -> client.v0.GetDiagnosticsResponse
+	38,  // 242: client.v0.ClientService.CreateDiagnosticsBundle:output_type -> client.v0.CreateDiagnosticsBundleResponse
+	40,  // 243: client.v0.ClientService.ReadDiagnosticsBundle:output_type -> client.v0.ReadDiagnosticsBundleResponse
+	42,  // 244: client.v0.ClientService.ListRecentLogs:output_type -> client.v0.ListRecentLogsResponse
+	44,  // 245: client.v0.ClientService.ListProfiles:output_type -> client.v0.ListProfilesResponse
+	46,  // 246: client.v0.ClientService.CreateProfile:output_type -> client.v0.CreateProfileResponse
+	48,  // 247: client.v0.ClientService.SelectProfile:output_type -> client.v0.SelectProfileResponse
+	50,  // 248: client.v0.ClientService.RenameProfile:output_type -> client.v0.RenameProfileResponse
+	52,  // 249: client.v0.ClientService.RemoveProfile:output_type -> client.v0.RemoveProfileResponse
+	54,  // 250: client.v0.ClientService.GetSession:output_type -> client.v0.GetSessionResponse
+	56,  // 251: client.v0.ClientService.StartSessionLogin:output_type -> client.v0.StartSessionLoginResponse
+	58,  // 252: client.v0.ClientService.GetSessionLogin:output_type -> client.v0.GetSessionLoginResponse
+	60,  // 253: client.v0.ClientService.ListExitNodes:output_type -> client.v0.ListExitNodesResponse
+	62,  // 254: client.v0.ClientService.GetExitNode:output_type -> client.v0.GetExitNodeResponse
+	64,  // 255: client.v0.ClientService.SelectExitNode:output_type -> client.v0.SelectExitNodeResponse
+	66,  // 256: client.v0.ClientService.ClearExitNode:output_type -> client.v0.ClearExitNodeResponse
+	68,  // 257: client.v0.ClientService.GetPreferences:output_type -> client.v0.GetPreferencesResponse
+	70,  // 258: client.v0.ClientService.SetPreferences:output_type -> client.v0.SetPreferencesResponse
+	72,  // 259: client.v0.ClientService.ResetPreferences:output_type -> client.v0.ResetPreferencesResponse
+	74,  // 260: client.v0.ClientService.ListManagedSettings:output_type -> client.v0.ListManagedSettingsResponse
+	76,  // 261: client.v0.ClientService.ListResources:output_type -> client.v0.ListResourcesResponse
+	78,  // 262: client.v0.ClientService.SetResourceEnabled:output_type -> client.v0.SetResourceEnabledResponse
+	80,  // 263: client.v0.ClientService.NotifyLifecycle:output_type -> client.v0.NotifyLifecycleResponse
+	82,  // 264: client.v0.ClientService.GetUpdateInfo:output_type -> client.v0.GetUpdateInfoResponse
+	84,  // 265: client.v0.ClientService.GetSupportInfo:output_type -> client.v0.GetSupportInfoResponse
+	165, // 266: client.v0.ClientService.ListDashboardSpaces:output_type -> client.v0.ListDashboardSpacesResponse
+	166, // 267: client.v0.ClientService.GetDashboardBoard:output_type -> client.v0.GetDashboardBoardResponse
+	167, // 268: client.v0.ClientService.ReplaceDashboardBoard:output_type -> client.v0.ReplaceDashboardBoardResponse
+	210, // [210:269] is the sub-list for method output_type
+	151, // [151:210] is the sub-list for method input_type
 	151, // [151:151] is the sub-list for extension type_name
 	151, // [151:151] is the sub-list for extension extendee
 	0,   // [0:151] is the sub-list for field type_name
@@ -6306,7 +6301,6 @@ func file_client_v0_service_proto_init() {
 	file_client_v0_dashboard_proto_init()
 	file_client_v0_features_proto_init()
 	file_client_v0_files_proto_init()
-	file_client_v0_remote_access_proto_init()
 	file_client_v0_runtime_proto_init()
 	file_client_v0_service_proto_msgTypes[7].OneofWrappers = []any{
 		(*GetEnrollmentAttemptRequest_AttemptId)(nil),

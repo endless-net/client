@@ -33,6 +33,7 @@ const (
 	LaunchCaller_LAUNCH_CALLER_SHELL       LaunchCaller = 1
 	LaunchCaller_LAUNCH_CALLER_APPLICATION LaunchCaller = 2
 	LaunchCaller_LAUNCH_CALLER_PARTICIPANT LaunchCaller = 3
+	LaunchCaller_LAUNCH_CALLER_HANDLER     LaunchCaller = 4
 )
 
 // Enum value maps for LaunchCaller.
@@ -42,12 +43,14 @@ var (
 		1: "LAUNCH_CALLER_SHELL",
 		2: "LAUNCH_CALLER_APPLICATION",
 		3: "LAUNCH_CALLER_PARTICIPANT",
+		4: "LAUNCH_CALLER_HANDLER",
 	}
 	LaunchCaller_value = map[string]int32{
 		"LAUNCH_CALLER_UNSPECIFIED": 0,
 		"LAUNCH_CALLER_SHELL":       1,
 		"LAUNCH_CALLER_APPLICATION": 2,
 		"LAUNCH_CALLER_PARTICIPANT": 3,
+		"LAUNCH_CALLER_HANDLER":     4,
 	}
 )
 
@@ -1725,6 +1728,458 @@ func (x *CloseAccessResponse) GetSnapshot() *AccessSnapshot {
 	return nil
 }
 
+// First frame. The requested ID must match a verified installation, process,
+// profile and OS session. Registration alone never authorizes incoming traffic.
+type HandlerRegistration struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Profile       *ProfileRef            `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
+	HandlerId     string                 `protobuf:"bytes,2,opt,name=handler_id,json=handlerId,proto3" json:"handler_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HandlerRegistration) Reset() {
+	*x = HandlerRegistration{}
+	mi := &file_client_v0_core_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HandlerRegistration) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HandlerRegistration) ProtoMessage() {}
+
+func (x *HandlerRegistration) ProtoReflect() protoreflect.Message {
+	mi := &file_client_v0_core_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HandlerRegistration.ProtoReflect.Descriptor instead.
+func (*HandlerRegistration) Descriptor() ([]byte, []int) {
+	return file_client_v0_core_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *HandlerRegistration) GetProfile() *ProfileRef {
+	if x != nil {
+		return x.Profile
+	}
+	return nil
+}
+
+func (x *HandlerRegistration) GetHandlerId() string {
+	if x != nil {
+		return x.HandlerId
+	}
+	return ""
+}
+
+type HandlerOffer struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	SessionId            string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	OperatorUserId       string                 `protobuf:"bytes,2,opt,name=operator_user_id,json=operatorUserId,proto3" json:"operator_user_id,omitempty"`
+	SourceNodeId         string                 `protobuf:"bytes,3,opt,name=source_node_id,json=sourceNodeId,proto3" json:"source_node_id,omitempty"`
+	SourceRegistrationId string                 `protobuf:"bytes,4,opt,name=source_registration_id,json=sourceRegistrationId,proto3" json:"source_registration_id,omitempty"`
+	Resource             *ResourceRef           `protobuf:"bytes,5,opt,name=resource,proto3" json:"resource,omitempty"`
+	ActionId             string                 `protobuf:"bytes,6,opt,name=action_id,json=actionId,proto3" json:"action_id,omitempty"`
+	AccessUntil          *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=access_until,json=accessUntil,proto3" json:"access_until,omitempty"`
+	Challenge            []byte                 `protobuf:"bytes,8,opt,name=challenge,proto3" json:"challenge,omitempty"` // Single-use 32 bytes, never logged.
+	HandlerId            string                 `protobuf:"bytes,9,opt,name=handler_id,json=handlerId,proto3" json:"handler_id,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *HandlerOffer) Reset() {
+	*x = HandlerOffer{}
+	mi := &file_client_v0_core_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HandlerOffer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HandlerOffer) ProtoMessage() {}
+
+func (x *HandlerOffer) ProtoReflect() protoreflect.Message {
+	mi := &file_client_v0_core_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HandlerOffer.ProtoReflect.Descriptor instead.
+func (*HandlerOffer) Descriptor() ([]byte, []int) {
+	return file_client_v0_core_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *HandlerOffer) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *HandlerOffer) GetOperatorUserId() string {
+	if x != nil {
+		return x.OperatorUserId
+	}
+	return ""
+}
+
+func (x *HandlerOffer) GetSourceNodeId() string {
+	if x != nil {
+		return x.SourceNodeId
+	}
+	return ""
+}
+
+func (x *HandlerOffer) GetSourceRegistrationId() string {
+	if x != nil {
+		return x.SourceRegistrationId
+	}
+	return ""
+}
+
+func (x *HandlerOffer) GetResource() *ResourceRef {
+	if x != nil {
+		return x.Resource
+	}
+	return nil
+}
+
+func (x *HandlerOffer) GetActionId() string {
+	if x != nil {
+		return x.ActionId
+	}
+	return ""
+}
+
+func (x *HandlerOffer) GetAccessUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AccessUntil
+	}
+	return nil
+}
+
+func (x *HandlerOffer) GetChallenge() []byte {
+	if x != nil {
+		return x.Challenge
+	}
+	return nil
+}
+
+func (x *HandlerOffer) GetHandlerId() string {
+	if x != nil {
+		return x.HandlerId
+	}
+	return ""
+}
+
+type HandlerDecision struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Challenge []byte                 `protobuf:"bytes,2,opt,name=challenge,proto3" json:"challenge,omitempty"`
+	// Echo the exact offered action to accept. Absence or mismatch denies.
+	AcceptedActionId string `protobuf:"bytes,3,opt,name=accepted_action_id,json=acceptedActionId,proto3" json:"accepted_action_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *HandlerDecision) Reset() {
+	*x = HandlerDecision{}
+	mi := &file_client_v0_core_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HandlerDecision) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HandlerDecision) ProtoMessage() {}
+
+func (x *HandlerDecision) ProtoReflect() protoreflect.Message {
+	mi := &file_client_v0_core_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HandlerDecision.ProtoReflect.Descriptor instead.
+func (*HandlerDecision) Descriptor() ([]byte, []int) {
+	return file_client_v0_core_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *HandlerDecision) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *HandlerDecision) GetChallenge() []byte {
+	if x != nil {
+		return x.Challenge
+	}
+	return nil
+}
+
+func (x *HandlerDecision) GetAcceptedActionId() string {
+	if x != nil {
+		return x.AcceptedActionId
+	}
+	return ""
+}
+
+type ServeRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Frame:
+	//
+	//	*ServeRequest_Register
+	//	*ServeRequest_Decision
+	//	*ServeRequest_Data
+	//	*ServeRequest_Stop
+	Frame         isServeRequest_Frame `protobuf_oneof:"frame"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServeRequest) Reset() {
+	*x = ServeRequest{}
+	mi := &file_client_v0_core_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServeRequest) ProtoMessage() {}
+
+func (x *ServeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_client_v0_core_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServeRequest.ProtoReflect.Descriptor instead.
+func (*ServeRequest) Descriptor() ([]byte, []int) {
+	return file_client_v0_core_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *ServeRequest) GetFrame() isServeRequest_Frame {
+	if x != nil {
+		return x.Frame
+	}
+	return nil
+}
+
+func (x *ServeRequest) GetRegister() *HandlerRegistration {
+	if x != nil {
+		if x, ok := x.Frame.(*ServeRequest_Register); ok {
+			return x.Register
+		}
+	}
+	return nil
+}
+
+func (x *ServeRequest) GetDecision() *HandlerDecision {
+	if x != nil {
+		if x, ok := x.Frame.(*ServeRequest_Decision); ok {
+			return x.Decision
+		}
+	}
+	return nil
+}
+
+func (x *ServeRequest) GetData() []byte {
+	if x != nil {
+		if x, ok := x.Frame.(*ServeRequest_Data); ok {
+			return x.Data
+		}
+	}
+	return nil
+}
+
+func (x *ServeRequest) GetStop() bool {
+	if x != nil {
+		if x, ok := x.Frame.(*ServeRequest_Stop); ok {
+			return x.Stop
+		}
+	}
+	return false
+}
+
+type isServeRequest_Frame interface {
+	isServeRequest_Frame()
+}
+
+type ServeRequest_Register struct {
+	Register *HandlerRegistration `protobuf:"bytes,1,opt,name=register,proto3,oneof"`
+}
+
+type ServeRequest_Decision struct {
+	Decision *HandlerDecision `protobuf:"bytes,2,opt,name=decision,proto3,oneof"`
+}
+
+type ServeRequest_Data struct {
+	Data []byte `protobuf:"bytes,3,opt,name=data,proto3,oneof"` // Only after ready, 1..65536 bytes.
+}
+
+type ServeRequest_Stop struct {
+	Stop bool `protobuf:"varint,4,opt,name=stop,proto3,oneof"`
+}
+
+func (*ServeRequest_Register) isServeRequest_Frame() {}
+
+func (*ServeRequest_Decision) isServeRequest_Frame() {}
+
+func (*ServeRequest_Data) isServeRequest_Frame() {}
+
+func (*ServeRequest_Stop) isServeRequest_Frame() {}
+
+type ServeResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Frame:
+	//
+	//	*ServeResponse_Offer
+	//	*ServeResponse_Ready
+	//	*ServeResponse_Data
+	//	*ServeResponse_End
+	Frame         isServeResponse_Frame `protobuf_oneof:"frame"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServeResponse) Reset() {
+	*x = ServeResponse{}
+	mi := &file_client_v0_core_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServeResponse) ProtoMessage() {}
+
+func (x *ServeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_client_v0_core_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServeResponse.ProtoReflect.Descriptor instead.
+func (*ServeResponse) Descriptor() ([]byte, []int) {
+	return file_client_v0_core_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *ServeResponse) GetFrame() isServeResponse_Frame {
+	if x != nil {
+		return x.Frame
+	}
+	return nil
+}
+
+func (x *ServeResponse) GetOffer() *HandlerOffer {
+	if x != nil {
+		if x, ok := x.Frame.(*ServeResponse_Offer); ok {
+			return x.Offer
+		}
+	}
+	return nil
+}
+
+func (x *ServeResponse) GetReady() bool {
+	if x != nil {
+		if x, ok := x.Frame.(*ServeResponse_Ready); ok {
+			return x.Ready
+		}
+	}
+	return false
+}
+
+func (x *ServeResponse) GetData() []byte {
+	if x != nil {
+		if x, ok := x.Frame.(*ServeResponse_Data); ok {
+			return x.Data
+		}
+	}
+	return nil
+}
+
+func (x *ServeResponse) GetEnd() AccessReason {
+	if x != nil {
+		if x, ok := x.Frame.(*ServeResponse_End); ok {
+			return x.End
+		}
+	}
+	return AccessReason_ACCESS_REASON_UNSPECIFIED
+}
+
+type isServeResponse_Frame interface {
+	isServeResponse_Frame()
+}
+
+type ServeResponse_Offer struct {
+	Offer *HandlerOffer `protobuf:"bytes,1,opt,name=offer,proto3,oneof"`
+}
+
+type ServeResponse_Ready struct {
+	// True only after acceptance and a fresh check of the exact lease.
+	Ready bool `protobuf:"varint,2,opt,name=ready,proto3,oneof"`
+}
+
+type ServeResponse_Data struct {
+	Data []byte `protobuf:"bytes,3,opt,name=data,proto3,oneof"`
+}
+
+type ServeResponse_End struct {
+	End AccessReason `protobuf:"varint,4,opt,name=end,proto3,enum=client.v0.AccessReason,oneof"`
+}
+
+func (*ServeResponse_Offer) isServeResponse_Frame() {}
+
+func (*ServeResponse_Ready) isServeResponse_Frame() {}
+
+func (*ServeResponse_Data) isServeResponse_Frame() {}
+
+func (*ServeResponse_End) isServeResponse_Frame() {}
+
 var file_client_v0_core_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.MethodOptions)(nil),
@@ -1858,12 +2313,46 @@ const file_client_v0_core_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x02 \x01(\tR\trequestId\"L\n" +
 	"\x13CloseAccessResponse\x125\n" +
-	"\bsnapshot\x18\x01 \x01(\v2\x19.client.v0.AccessSnapshotR\bsnapshot*\x84\x01\n" +
+	"\bsnapshot\x18\x01 \x01(\v2\x19.client.v0.AccessSnapshotR\bsnapshot\"e\n" +
+	"\x13HandlerRegistration\x12/\n" +
+	"\aprofile\x18\x01 \x01(\v2\x15.client.v0.ProfileRefR\aprofile\x12\x1d\n" +
+	"\n" +
+	"handler_id\x18\x02 \x01(\tR\thandlerId\"\x80\x03\n" +
+	"\fHandlerOffer\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12(\n" +
+	"\x10operator_user_id\x18\x02 \x01(\tR\x0eoperatorUserId\x12$\n" +
+	"\x0esource_node_id\x18\x03 \x01(\tR\fsourceNodeId\x124\n" +
+	"\x16source_registration_id\x18\x04 \x01(\tR\x14sourceRegistrationId\x122\n" +
+	"\bresource\x18\x05 \x01(\v2\x16.client.v0.ResourceRefR\bresource\x12\x1b\n" +
+	"\taction_id\x18\x06 \x01(\tR\bactionId\x12=\n" +
+	"\faccess_until\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\vaccessUntil\x12\x1c\n" +
+	"\tchallenge\x18\b \x01(\fR\tchallenge\x12\x1d\n" +
+	"\n" +
+	"handler_id\x18\t \x01(\tR\thandlerId\"|\n" +
+	"\x0fHandlerDecision\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1c\n" +
+	"\tchallenge\x18\x02 \x01(\fR\tchallenge\x12,\n" +
+	"\x12accepted_action_id\x18\x03 \x01(\tR\x10acceptedActionId\"\xbb\x01\n" +
+	"\fServeRequest\x12<\n" +
+	"\bregister\x18\x01 \x01(\v2\x1e.client.v0.HandlerRegistrationH\x00R\bregister\x128\n" +
+	"\bdecision\x18\x02 \x01(\v2\x1a.client.v0.HandlerDecisionH\x00R\bdecision\x12\x14\n" +
+	"\x04data\x18\x03 \x01(\fH\x00R\x04data\x12\x14\n" +
+	"\x04stop\x18\x04 \x01(\bH\x00R\x04stopB\a\n" +
+	"\x05frame\"\xa4\x01\n" +
+	"\rServeResponse\x12/\n" +
+	"\x05offer\x18\x01 \x01(\v2\x17.client.v0.HandlerOfferH\x00R\x05offer\x12\x16\n" +
+	"\x05ready\x18\x02 \x01(\bH\x00R\x05ready\x12\x14\n" +
+	"\x04data\x18\x03 \x01(\fH\x00R\x04data\x12+\n" +
+	"\x03end\x18\x04 \x01(\x0e2\x17.client.v0.AccessReasonH\x00R\x03endB\a\n" +
+	"\x05frame*\x9f\x01\n" +
 	"\fLaunchCaller\x12\x1d\n" +
 	"\x19LAUNCH_CALLER_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13LAUNCH_CALLER_SHELL\x10\x01\x12\x1d\n" +
 	"\x19LAUNCH_CALLER_APPLICATION\x10\x02\x12\x1d\n" +
-	"\x19LAUNCH_CALLER_PARTICIPANT\x10\x03*\x8b\x02\n" +
+	"\x19LAUNCH_CALLER_PARTICIPANT\x10\x03\x12\x19\n" +
+	"\x15LAUNCH_CALLER_HANDLER\x10\x04*\x8b\x02\n" +
 	"\vAccessPhase\x12\x1c\n" +
 	"\x18ACCESS_PHASE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12ACCESS_PHASE_BOUND\x10\x01\x12!\n" +
@@ -1890,8 +2379,9 @@ const file_client_v0_core_proto_rawDesc = "" +
 	"\x19APPLICATION_OUTCOME_READY\x10\x01\x12#\n" +
 	"\x1fAPPLICATION_OUTCOME_AUTH_FAILED\x10\x02\x12)\n" +
 	"%APPLICATION_OUTCOME_IDENTITY_REJECTED\x10\x03\x12#\n" +
-	"\x1fAPPLICATION_OUTCOME_UNAVAILABLE\x10\x042\xfd\x05\n" +
-	"\vCoreService\x12n\n" +
+	"\x1fAPPLICATION_OUTCOME_UNAVAILABLE\x10\x042\xc7\x06\n" +
+	"\vCoreService\x12H\n" +
+	"\x05Serve\x12\x17.client.v0.ServeRequest\x1a\x18.client.v0.ServeResponse\"\b\xc0\xf3\x18\x04\xd0\xf3\x18\x04(\x010\x01\x12n\n" +
 	"\x13ListDeviceResources\x12%.client.v0.ListDeviceResourcesRequest\x1a&.client.v0.ListDeviceResourcesResponse\"\b\xc0\xf3\x18\x02\xd0\xf3\x18\x01\x12S\n" +
 	"\n" +
 	"BindLaunch\x12\x1c.client.v0.BindLaunchRequest\x1a\x1d.client.v0.BindLaunchResponse\"\b\xc0\xf3\x18\x02\xd0\xf3\x18\x01\x12\\\n" +
@@ -1917,7 +2407,7 @@ func file_client_v0_core_proto_rawDescGZIP() []byte {
 }
 
 var file_client_v0_core_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_client_v0_core_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_client_v0_core_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_client_v0_core_proto_goTypes = []any{
 	(LaunchCaller)(0),                   // 0: client.v0.LaunchCaller
 	(AccessPhase)(0),                    // 1: client.v0.AccessPhase
@@ -1944,59 +2434,73 @@ var file_client_v0_core_proto_goTypes = []any{
 	(*OpenStreamResponse)(nil),          // 22: client.v0.OpenStreamResponse
 	(*CloseAccessRequest)(nil),          // 23: client.v0.CloseAccessRequest
 	(*CloseAccessResponse)(nil),         // 24: client.v0.CloseAccessResponse
-	(*timestamppb.Timestamp)(nil),       // 25: google.protobuf.Timestamp
-	(*ProfileRef)(nil),                  // 26: client.v0.ProfileRef
-	(*descriptorpb.MethodOptions)(nil),  // 27: google.protobuf.MethodOptions
+	(*HandlerRegistration)(nil),         // 25: client.v0.HandlerRegistration
+	(*HandlerOffer)(nil),                // 26: client.v0.HandlerOffer
+	(*HandlerDecision)(nil),             // 27: client.v0.HandlerDecision
+	(*ServeRequest)(nil),                // 28: client.v0.ServeRequest
+	(*ServeResponse)(nil),               // 29: client.v0.ServeResponse
+	(*timestamppb.Timestamp)(nil),       // 30: google.protobuf.Timestamp
+	(*ProfileRef)(nil),                  // 31: client.v0.ProfileRef
+	(*descriptorpb.MethodOptions)(nil),  // 32: google.protobuf.MethodOptions
 }
 var file_client_v0_core_proto_depIdxs = []int32{
 	4,  // 0: client.v0.ResourceOption.resource:type_name -> client.v0.ResourceRef
-	25, // 1: client.v0.ResourceOption.valid_until:type_name -> google.protobuf.Timestamp
-	26, // 2: client.v0.ListDeviceResourcesRequest.profile:type_name -> client.v0.ProfileRef
+	30, // 1: client.v0.ResourceOption.valid_until:type_name -> google.protobuf.Timestamp
+	31, // 2: client.v0.ListDeviceResourcesRequest.profile:type_name -> client.v0.ProfileRef
 	5,  // 3: client.v0.ListDeviceResourcesResponse.resources:type_name -> client.v0.ResourceOption
-	26, // 4: client.v0.BindLaunchRequest.profile:type_name -> client.v0.ProfileRef
+	31, // 4: client.v0.BindLaunchRequest.profile:type_name -> client.v0.ProfileRef
 	4,  // 5: client.v0.BindLaunchRequest.resource:type_name -> client.v0.ResourceRef
 	10, // 6: client.v0.BindLaunchResponse.snapshot:type_name -> client.v0.AccessSnapshot
 	1,  // 7: client.v0.AccessSnapshot.phase:type_name -> client.v0.AccessPhase
 	2,  // 8: client.v0.AccessSnapshot.reason:type_name -> client.v0.AccessReason
-	25, // 9: client.v0.AccessSnapshot.confirm_until:type_name -> google.protobuf.Timestamp
-	25, // 10: client.v0.AccessSnapshot.access_until:type_name -> google.protobuf.Timestamp
-	25, // 11: client.v0.AccessSnapshot.close_accepted_at:type_name -> google.protobuf.Timestamp
-	25, // 12: client.v0.AccessSnapshot.stop_confirmed_at:type_name -> google.protobuf.Timestamp
+	30, // 9: client.v0.AccessSnapshot.confirm_until:type_name -> google.protobuf.Timestamp
+	30, // 10: client.v0.AccessSnapshot.access_until:type_name -> google.protobuf.Timestamp
+	30, // 11: client.v0.AccessSnapshot.close_accepted_at:type_name -> google.protobuf.Timestamp
+	30, // 12: client.v0.AccessSnapshot.stop_confirmed_at:type_name -> google.protobuf.Timestamp
 	10, // 13: client.v0.PrepareAccessResponse.snapshot:type_name -> client.v0.AccessSnapshot
 	10, // 14: client.v0.WatchAccessResponse.snapshot:type_name -> client.v0.AccessSnapshot
 	10, // 15: client.v0.GetConfirmationResponse.snapshot:type_name -> client.v0.AccessSnapshot
 	4,  // 16: client.v0.GetConfirmationResponse.resource:type_name -> client.v0.ResourceRef
 	10, // 17: client.v0.ConfirmAccessResponse.snapshot:type_name -> client.v0.AccessSnapshot
-	26, // 18: client.v0.StreamAttachment.profile:type_name -> client.v0.ProfileRef
+	31, // 18: client.v0.StreamAttachment.profile:type_name -> client.v0.ProfileRef
 	19, // 19: client.v0.OpenStreamRequest.attach:type_name -> client.v0.StreamAttachment
 	3,  // 20: client.v0.OpenStreamRequest.outcome:type_name -> client.v0.ApplicationOutcome
 	4,  // 21: client.v0.StreamReady.resource:type_name -> client.v0.ResourceRef
 	21, // 22: client.v0.OpenStreamResponse.ready:type_name -> client.v0.StreamReady
 	10, // 23: client.v0.OpenStreamResponse.end:type_name -> client.v0.AccessSnapshot
 	10, // 24: client.v0.CloseAccessResponse.snapshot:type_name -> client.v0.AccessSnapshot
-	27, // 25: client.v0.launch_caller:extendee -> google.protobuf.MethodOptions
-	0,  // 26: client.v0.launch_caller:type_name -> client.v0.LaunchCaller
-	6,  // 27: client.v0.CoreService.ListDeviceResources:input_type -> client.v0.ListDeviceResourcesRequest
-	8,  // 28: client.v0.CoreService.BindLaunch:input_type -> client.v0.BindLaunchRequest
-	11, // 29: client.v0.CoreService.PrepareAccess:input_type -> client.v0.PrepareAccessRequest
-	13, // 30: client.v0.CoreService.WatchAccess:input_type -> client.v0.WatchAccessRequest
-	15, // 31: client.v0.CoreService.GetConfirmation:input_type -> client.v0.GetConfirmationRequest
-	17, // 32: client.v0.CoreService.ConfirmAccess:input_type -> client.v0.ConfirmAccessRequest
-	20, // 33: client.v0.CoreService.OpenStream:input_type -> client.v0.OpenStreamRequest
-	23, // 34: client.v0.CoreService.CloseAccess:input_type -> client.v0.CloseAccessRequest
-	7,  // 35: client.v0.CoreService.ListDeviceResources:output_type -> client.v0.ListDeviceResourcesResponse
-	9,  // 36: client.v0.CoreService.BindLaunch:output_type -> client.v0.BindLaunchResponse
-	12, // 37: client.v0.CoreService.PrepareAccess:output_type -> client.v0.PrepareAccessResponse
-	14, // 38: client.v0.CoreService.WatchAccess:output_type -> client.v0.WatchAccessResponse
-	16, // 39: client.v0.CoreService.GetConfirmation:output_type -> client.v0.GetConfirmationResponse
-	18, // 40: client.v0.CoreService.ConfirmAccess:output_type -> client.v0.ConfirmAccessResponse
-	22, // 41: client.v0.CoreService.OpenStream:output_type -> client.v0.OpenStreamResponse
-	24, // 42: client.v0.CoreService.CloseAccess:output_type -> client.v0.CloseAccessResponse
-	35, // [35:43] is the sub-list for method output_type
-	27, // [27:35] is the sub-list for method input_type
-	26, // [26:27] is the sub-list for extension type_name
-	25, // [25:26] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	31, // 25: client.v0.HandlerRegistration.profile:type_name -> client.v0.ProfileRef
+	4,  // 26: client.v0.HandlerOffer.resource:type_name -> client.v0.ResourceRef
+	30, // 27: client.v0.HandlerOffer.access_until:type_name -> google.protobuf.Timestamp
+	25, // 28: client.v0.ServeRequest.register:type_name -> client.v0.HandlerRegistration
+	27, // 29: client.v0.ServeRequest.decision:type_name -> client.v0.HandlerDecision
+	26, // 30: client.v0.ServeResponse.offer:type_name -> client.v0.HandlerOffer
+	2,  // 31: client.v0.ServeResponse.end:type_name -> client.v0.AccessReason
+	32, // 32: client.v0.launch_caller:extendee -> google.protobuf.MethodOptions
+	0,  // 33: client.v0.launch_caller:type_name -> client.v0.LaunchCaller
+	28, // 34: client.v0.CoreService.Serve:input_type -> client.v0.ServeRequest
+	6,  // 35: client.v0.CoreService.ListDeviceResources:input_type -> client.v0.ListDeviceResourcesRequest
+	8,  // 36: client.v0.CoreService.BindLaunch:input_type -> client.v0.BindLaunchRequest
+	11, // 37: client.v0.CoreService.PrepareAccess:input_type -> client.v0.PrepareAccessRequest
+	13, // 38: client.v0.CoreService.WatchAccess:input_type -> client.v0.WatchAccessRequest
+	15, // 39: client.v0.CoreService.GetConfirmation:input_type -> client.v0.GetConfirmationRequest
+	17, // 40: client.v0.CoreService.ConfirmAccess:input_type -> client.v0.ConfirmAccessRequest
+	20, // 41: client.v0.CoreService.OpenStream:input_type -> client.v0.OpenStreamRequest
+	23, // 42: client.v0.CoreService.CloseAccess:input_type -> client.v0.CloseAccessRequest
+	29, // 43: client.v0.CoreService.Serve:output_type -> client.v0.ServeResponse
+	7,  // 44: client.v0.CoreService.ListDeviceResources:output_type -> client.v0.ListDeviceResourcesResponse
+	9,  // 45: client.v0.CoreService.BindLaunch:output_type -> client.v0.BindLaunchResponse
+	12, // 46: client.v0.CoreService.PrepareAccess:output_type -> client.v0.PrepareAccessResponse
+	14, // 47: client.v0.CoreService.WatchAccess:output_type -> client.v0.WatchAccessResponse
+	16, // 48: client.v0.CoreService.GetConfirmation:output_type -> client.v0.GetConfirmationResponse
+	18, // 49: client.v0.CoreService.ConfirmAccess:output_type -> client.v0.ConfirmAccessResponse
+	22, // 50: client.v0.CoreService.OpenStream:output_type -> client.v0.OpenStreamResponse
+	24, // 51: client.v0.CoreService.CloseAccess:output_type -> client.v0.CloseAccessResponse
+	43, // [43:52] is the sub-list for method output_type
+	34, // [34:43] is the sub-list for method input_type
+	33, // [33:34] is the sub-list for extension type_name
+	32, // [32:33] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_client_v0_core_proto_init() }
@@ -2021,13 +2525,25 @@ func file_client_v0_core_proto_init() {
 		(*OpenStreamResponse_PresenceProbe)(nil),
 		(*OpenStreamResponse_End)(nil),
 	}
+	file_client_v0_core_proto_msgTypes[24].OneofWrappers = []any{
+		(*ServeRequest_Register)(nil),
+		(*ServeRequest_Decision)(nil),
+		(*ServeRequest_Data)(nil),
+		(*ServeRequest_Stop)(nil),
+	}
+	file_client_v0_core_proto_msgTypes[25].OneofWrappers = []any{
+		(*ServeResponse_Offer)(nil),
+		(*ServeResponse_Ready)(nil),
+		(*ServeResponse_Data)(nil),
+		(*ServeResponse_End)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_client_v0_core_proto_rawDesc), len(file_client_v0_core_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   21,
+			NumMessages:   26,
 			NumExtensions: 1,
 			NumServices:   1,
 		},

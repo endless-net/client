@@ -20,6 +20,7 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	CoreService_Serve_FullMethodName               = "/client.v0.CoreService/Serve"
 	CoreService_ListDeviceResources_FullMethodName = "/client.v0.CoreService/ListDeviceResources"
 	CoreService_BindLaunch_FullMethodName          = "/client.v0.CoreService/BindLaunch"
 	CoreService_PrepareAccess_FullMethodName       = "/client.v0.CoreService/PrepareAccess"
@@ -34,6 +35,9 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type CoreServiceClient interface {
+	// One authenticated handler registration and at most one offer per channel.
+	// Never substitute a socket or another handler after a refusal or disconnect.
+	Serve(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ServeRequest, ServeResponse], error)
 	ListDeviceResources(ctx context.Context, in *ListDeviceResourcesRequest, opts ...grpc.CallOption) (*ListDeviceResourcesResponse, error)
 	BindLaunch(ctx context.Context, in *BindLaunchRequest, opts ...grpc.CallOption) (*BindLaunchResponse, error)
 	PrepareAccess(ctx context.Context, in *PrepareAccessRequest, opts ...grpc.CallOption) (*PrepareAccessResponse, error)
@@ -51,6 +55,19 @@ type coreServiceClient struct {
 func NewCoreServiceClient(cc grpc.ClientConnInterface) CoreServiceClient {
 	return &coreServiceClient{cc}
 }
+
+func (c *coreServiceClient) Serve(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ServeRequest, ServeResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &CoreService_ServiceDesc.Streams[0], CoreService_Serve_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ServeRequest, ServeResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CoreService_ServeClient = grpc.BidiStreamingClient[ServeRequest, ServeResponse]
 
 func (c *coreServiceClient) ListDeviceResources(ctx context.Context, in *ListDeviceResourcesRequest, opts ...grpc.CallOption) (*ListDeviceResourcesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
@@ -84,7 +101,7 @@ func (c *coreServiceClient) PrepareAccess(ctx context.Context, in *PrepareAccess
 
 func (c *coreServiceClient) WatchAccess(ctx context.Context, in *WatchAccessRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchAccessResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &CoreService_ServiceDesc.Streams[0], CoreService_WatchAccess_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &CoreService_ServiceDesc.Streams[1], CoreService_WatchAccess_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +140,7 @@ func (c *coreServiceClient) ConfirmAccess(ctx context.Context, in *ConfirmAccess
 
 func (c *coreServiceClient) OpenStream(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[OpenStreamRequest, OpenStreamResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &CoreService_ServiceDesc.Streams[1], CoreService_OpenStream_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &CoreService_ServiceDesc.Streams[2], CoreService_OpenStream_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -148,6 +165,9 @@ func (c *coreServiceClient) CloseAccess(ctx context.Context, in *CloseAccessRequ
 // All implementations must embed UnimplementedCoreServiceServer
 // for forward compatibility.
 type CoreServiceServer interface {
+	// One authenticated handler registration and at most one offer per channel.
+	// Never substitute a socket or another handler after a refusal or disconnect.
+	Serve(grpc.BidiStreamingServer[ServeRequest, ServeResponse]) error
 	ListDeviceResources(context.Context, *ListDeviceResourcesRequest) (*ListDeviceResourcesResponse, error)
 	BindLaunch(context.Context, *BindLaunchRequest) (*BindLaunchResponse, error)
 	PrepareAccess(context.Context, *PrepareAccessRequest) (*PrepareAccessResponse, error)
@@ -166,6 +186,9 @@ type CoreServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedCoreServiceServer struct{}
 
+func (UnimplementedCoreServiceServer) Serve(grpc.BidiStreamingServer[ServeRequest, ServeResponse]) error {
+	return status.Errorf(codes.Unimplemented, "method Serve not implemented")
+}
 func (UnimplementedCoreServiceServer) ListDeviceResources(context.Context, *ListDeviceResourcesRequest) (*ListDeviceResourcesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListDeviceResources not implemented")
 }
@@ -210,6 +233,13 @@ func RegisterCoreServiceServer(s grpc.ServiceRegistrar, srv CoreServiceServer) {
 	}
 	s.RegisterService(&CoreService_ServiceDesc, srv)
 }
+
+func _CoreService_Serve_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(CoreServiceServer).Serve(&grpc.GenericServerStream[ServeRequest, ServeResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CoreService_ServeServer = grpc.BidiStreamingServer[ServeRequest, ServeResponse]
 
 func _CoreService_ListDeviceResources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListDeviceResourcesRequest)
@@ -370,6 +400,12 @@ var CoreService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "Serve",
+			Handler:       _CoreService_Serve_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
+		},
 		{
 			StreamName:    "WatchAccess",
 			Handler:       _CoreService_WatchAccess_Handler,

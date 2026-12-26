@@ -15,11 +15,11 @@ import 'dart:core' as $core;
 import 'package:fixnum/fixnum.dart' as $fixnum;
 import 'package:protobuf/protobuf.dart' as $pb;
 import 'package:protobuf/well_known_types/google/protobuf/timestamp.pb.dart'
-    as $7;
+    as $6;
 
-import 'common.pb.dart' as $4;
-import 'features.pb.dart' as $6;
-import 'runtime.pb.dart' as $5;
+import 'common.pb.dart' as $3;
+import 'features.pb.dart' as $5;
+import 'runtime.pb.dart' as $4;
 import 'service.pbenum.dart';
 
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
@@ -67,7 +67,7 @@ class GetRuntimeInfoRequest extends $pb.GeneratedMessage {
 
 class GetRuntimeInfoResponse extends $pb.GeneratedMessage {
   factory GetRuntimeInfoResponse({
-    $4.RuntimeInfo? runtime,
+    $3.RuntimeInfo? runtime,
   }) {
     final result = create();
     if (runtime != null) result.runtime = runtime;
@@ -87,8 +87,8 @@ class GetRuntimeInfoResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetRuntimeInfoResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.RuntimeInfo>(1, _omitFieldNames ? '' : 'runtime',
-        subBuilder: $4.RuntimeInfo.create)
+    ..aOM<$3.RuntimeInfo>(1, _omitFieldNames ? '' : 'runtime',
+        subBuilder: $3.RuntimeInfo.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -112,15 +112,15 @@ class GetRuntimeInfoResponse extends $pb.GeneratedMessage {
   static GetRuntimeInfoResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.RuntimeInfo get runtime => $_getN(0);
+  $3.RuntimeInfo get runtime => $_getN(0);
   @$pb.TagNumber(1)
-  set runtime($4.RuntimeInfo value) => $_setField(1, value);
+  set runtime($3.RuntimeInfo value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasRuntime() => $_has(0);
   @$pb.TagNumber(1)
   void clearRuntime() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.RuntimeInfo ensureRuntime() => $_ensure(0);
+  $3.RuntimeInfo ensureRuntime() => $_ensure(0);
 }
 
 class GetStatusRequest extends $pb.GeneratedMessage {
@@ -163,7 +163,7 @@ class GetStatusRequest extends $pb.GeneratedMessage {
 
 class GetStatusResponse extends $pb.GeneratedMessage {
   factory GetStatusResponse({
-    $5.Status? status,
+    $4.Status? status,
   }) {
     final result = create();
     if (status != null) result.status = status;
@@ -183,8 +183,8 @@ class GetStatusResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetStatusResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$5.Status>(1, _omitFieldNames ? '' : 'status',
-        subBuilder: $5.Status.create)
+    ..aOM<$4.Status>(1, _omitFieldNames ? '' : 'status',
+        subBuilder: $4.Status.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -207,15 +207,15 @@ class GetStatusResponse extends $pb.GeneratedMessage {
   static GetStatusResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $5.Status get status => $_getN(0);
+  $4.Status get status => $_getN(0);
   @$pb.TagNumber(1)
-  set status($5.Status value) => $_setField(1, value);
+  set status($4.Status value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasStatus() => $_has(0);
   @$pb.TagNumber(1)
   void clearStatus() => $_clearField(1);
   @$pb.TagNumber(1)
-  $5.Status ensureStatus() => $_ensure(0);
+  $4.Status ensureStatus() => $_ensure(0);
 }
 
 class WatchEventsRequest extends $pb.GeneratedMessage {
@@ -258,9 +258,9 @@ class WatchEventsRequest extends $pb.GeneratedMessage {
 
 class EnrollRequest extends $pb.GeneratedMessage {
   factory EnrollRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
-    $5.EnrollmentMode? mode,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
+    $4.EnrollmentMode? mode,
     $core.String? hostname,
     $core.String? requestId,
     JoinTokenEnrollment? joinTokenEnrollment,
@@ -289,12 +289,12 @@ class EnrollRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'EnrollRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
-    ..aE<$5.EnrollmentMode>(3, _omitFieldNames ? '' : 'mode',
-        enumValues: $5.EnrollmentMode.values)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
+    ..aE<$4.EnrollmentMode>(3, _omitFieldNames ? '' : 'mode',
+        enumValues: $4.EnrollmentMode.values)
     ..aOS(4, _omitFieldNames ? '' : 'hostname')
     ..aOS(7, _omitFieldNames ? '' : 'requestId')
     ..aOM<JoinTokenEnrollment>(8, _omitFieldNames ? '' : 'joinTokenEnrollment',
@@ -321,31 +321,31 @@ class EnrollRequest extends $pb.GeneratedMessage {
   static EnrollRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 
   @$pb.TagNumber(3)
-  $5.EnrollmentMode get mode => $_getN(2);
+  $4.EnrollmentMode get mode => $_getN(2);
   @$pb.TagNumber(3)
-  set mode($5.EnrollmentMode value) => $_setField(3, value);
+  set mode($4.EnrollmentMode value) => $_setField(3, value);
   @$pb.TagNumber(3)
   $core.bool hasMode() => $_has(2);
   @$pb.TagNumber(3)
@@ -392,7 +392,7 @@ class EnrollRequest extends $pb.GeneratedMessage {
 
 class EnrollResponse extends $pb.GeneratedMessage {
   factory EnrollResponse({
-    $5.EnrollmentAttempt? attempt,
+    $4.EnrollmentAttempt? attempt,
   }) {
     final result = create();
     if (attempt != null) result.attempt = attempt;
@@ -412,8 +412,8 @@ class EnrollResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'EnrollResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$5.EnrollmentAttempt>(3, _omitFieldNames ? '' : 'attempt',
-        subBuilder: $5.EnrollmentAttempt.create)
+    ..aOM<$4.EnrollmentAttempt>(3, _omitFieldNames ? '' : 'attempt',
+        subBuilder: $4.EnrollmentAttempt.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -436,15 +436,15 @@ class EnrollResponse extends $pb.GeneratedMessage {
   static EnrollResponse? _defaultInstance;
 
   @$pb.TagNumber(3)
-  $5.EnrollmentAttempt get attempt => $_getN(0);
+  $4.EnrollmentAttempt get attempt => $_getN(0);
   @$pb.TagNumber(3)
-  set attempt($5.EnrollmentAttempt value) => $_setField(3, value);
+  set attempt($4.EnrollmentAttempt value) => $_setField(3, value);
   @$pb.TagNumber(3)
   $core.bool hasAttempt() => $_has(0);
   @$pb.TagNumber(3)
   void clearAttempt() => $_clearField(3);
   @$pb.TagNumber(3)
-  $5.EnrollmentAttempt ensureAttempt() => $_ensure(0);
+  $4.EnrollmentAttempt ensureAttempt() => $_ensure(0);
 }
 
 enum GetEnrollmentAttemptRequest_Selector {
@@ -456,7 +456,7 @@ enum GetEnrollmentAttemptRequest_Selector {
 
 class GetEnrollmentAttemptRequest extends $pb.GeneratedMessage {
   factory GetEnrollmentAttemptRequest({
-    $4.ProfileRef? profile,
+    $3.ProfileRef? profile,
     $core.String? attemptId,
     $core.String? requestId,
     $core.bool? current,
@@ -490,8 +490,8 @@ class GetEnrollmentAttemptRequest extends $pb.GeneratedMessage {
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
     ..oo(0, [2, 3, 4])
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOS(2, _omitFieldNames ? '' : 'attemptId')
     ..aOS(3, _omitFieldNames ? '' : 'requestId')
     ..aOB(4, _omitFieldNames ? '' : 'current')
@@ -532,15 +532,15 @@ class GetEnrollmentAttemptRequest extends $pb.GeneratedMessage {
   /// Empty profile means the active profile. OS owner authorization is mandatory;
   /// this read never claims an unowned installation or exports native grants.
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 
   @$pb.TagNumber(2)
   $core.String get attemptId => $_getSZ(1);
@@ -578,7 +578,7 @@ class GetEnrollmentAttemptRequest extends $pb.GeneratedMessage {
 
 class GetEnrollmentAttemptResponse extends $pb.GeneratedMessage {
   factory GetEnrollmentAttemptResponse({
-    $5.EnrollmentAttempt? attempt,
+    $4.EnrollmentAttempt? attempt,
   }) {
     final result = create();
     if (attempt != null) result.attempt = attempt;
@@ -598,8 +598,8 @@ class GetEnrollmentAttemptResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetEnrollmentAttemptResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$5.EnrollmentAttempt>(1, _omitFieldNames ? '' : 'attempt',
-        subBuilder: $5.EnrollmentAttempt.create)
+    ..aOM<$4.EnrollmentAttempt>(1, _omitFieldNames ? '' : 'attempt',
+        subBuilder: $4.EnrollmentAttempt.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -625,22 +625,22 @@ class GetEnrollmentAttemptResponse extends $pb.GeneratedMessage {
   static GetEnrollmentAttemptResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $5.EnrollmentAttempt get attempt => $_getN(0);
+  $4.EnrollmentAttempt get attempt => $_getN(0);
   @$pb.TagNumber(1)
-  set attempt($5.EnrollmentAttempt value) => $_setField(1, value);
+  set attempt($4.EnrollmentAttempt value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasAttempt() => $_has(0);
   @$pb.TagNumber(1)
   void clearAttempt() => $_clearField(1);
   @$pb.TagNumber(1)
-  $5.EnrollmentAttempt ensureAttempt() => $_ensure(0);
+  $4.EnrollmentAttempt ensureAttempt() => $_ensure(0);
 }
 
 class ListEnrollmentTargetsRequest extends $pb.GeneratedMessage {
   factory ListEnrollmentTargetsRequest({
-    $4.ProfileRef? profile,
+    $3.ProfileRef? profile,
     $core.String? attemptId,
-    $4.PageRequest? page,
+    $3.PageRequest? page,
   }) {
     final result = create();
     if (profile != null) result.profile = profile;
@@ -662,11 +662,11 @@ class ListEnrollmentTargetsRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListEnrollmentTargetsRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOS(2, _omitFieldNames ? '' : 'attemptId')
-    ..aOM<$4.PageRequest>(3, _omitFieldNames ? '' : 'page',
-        subBuilder: $4.PageRequest.create)
+    ..aOM<$3.PageRequest>(3, _omitFieldNames ? '' : 'page',
+        subBuilder: $3.PageRequest.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -692,15 +692,15 @@ class ListEnrollmentTargetsRequest extends $pb.GeneratedMessage {
   static ListEnrollmentTargetsRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 
   @$pb.TagNumber(2)
   $core.String get attemptId => $_getSZ(1);
@@ -712,22 +712,22 @@ class ListEnrollmentTargetsRequest extends $pb.GeneratedMessage {
   void clearAttemptId() => $_clearField(2);
 
   @$pb.TagNumber(3)
-  $4.PageRequest get page => $_getN(2);
+  $3.PageRequest get page => $_getN(2);
   @$pb.TagNumber(3)
-  set page($4.PageRequest value) => $_setField(3, value);
+  set page($3.PageRequest value) => $_setField(3, value);
   @$pb.TagNumber(3)
   $core.bool hasPage() => $_has(2);
   @$pb.TagNumber(3)
   void clearPage() => $_clearField(3);
   @$pb.TagNumber(3)
-  $4.PageRequest ensurePage() => $_ensure(2);
+  $3.PageRequest ensurePage() => $_ensure(2);
 }
 
 class ListEnrollmentTargetsResponse extends $pb.GeneratedMessage {
   factory ListEnrollmentTargetsResponse({
-    $core.Iterable<$5.EnrollmentTarget>? targets,
-    $4.PageResponse? page,
-    $4.SnapshotMetadata? metadata,
+    $core.Iterable<$4.EnrollmentTarget>? targets,
+    $3.PageResponse? page,
+    $3.SnapshotMetadata? metadata,
   }) {
     final result = create();
     if (targets != null) result.targets.addAll(targets);
@@ -749,12 +749,12 @@ class ListEnrollmentTargetsResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListEnrollmentTargetsResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..pPM<$5.EnrollmentTarget>(1, _omitFieldNames ? '' : 'targets',
-        subBuilder: $5.EnrollmentTarget.create)
-    ..aOM<$4.PageResponse>(2, _omitFieldNames ? '' : 'page',
-        subBuilder: $4.PageResponse.create)
-    ..aOM<$4.SnapshotMetadata>(3, _omitFieldNames ? '' : 'metadata',
-        subBuilder: $4.SnapshotMetadata.create)
+    ..pPM<$4.EnrollmentTarget>(1, _omitFieldNames ? '' : 'targets',
+        subBuilder: $4.EnrollmentTarget.create)
+    ..aOM<$3.PageResponse>(2, _omitFieldNames ? '' : 'page',
+        subBuilder: $3.PageResponse.create)
+    ..aOM<$3.SnapshotMetadata>(3, _omitFieldNames ? '' : 'metadata',
+        subBuilder: $3.SnapshotMetadata.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -780,35 +780,35 @@ class ListEnrollmentTargetsResponse extends $pb.GeneratedMessage {
   static ListEnrollmentTargetsResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $pb.PbList<$5.EnrollmentTarget> get targets => $_getList(0);
+  $pb.PbList<$4.EnrollmentTarget> get targets => $_getList(0);
 
   @$pb.TagNumber(2)
-  $4.PageResponse get page => $_getN(1);
+  $3.PageResponse get page => $_getN(1);
   @$pb.TagNumber(2)
-  set page($4.PageResponse value) => $_setField(2, value);
+  set page($3.PageResponse value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasPage() => $_has(1);
   @$pb.TagNumber(2)
   void clearPage() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.PageResponse ensurePage() => $_ensure(1);
+  $3.PageResponse ensurePage() => $_ensure(1);
 
   @$pb.TagNumber(3)
-  $4.SnapshotMetadata get metadata => $_getN(2);
+  $3.SnapshotMetadata get metadata => $_getN(2);
   @$pb.TagNumber(3)
-  set metadata($4.SnapshotMetadata value) => $_setField(3, value);
+  set metadata($3.SnapshotMetadata value) => $_setField(3, value);
   @$pb.TagNumber(3)
   $core.bool hasMetadata() => $_has(2);
   @$pb.TagNumber(3)
   void clearMetadata() => $_clearField(3);
   @$pb.TagNumber(3)
-  $4.SnapshotMetadata ensureMetadata() => $_ensure(2);
+  $3.SnapshotMetadata ensureMetadata() => $_ensure(2);
 }
 
 class SelectEnrollmentTargetRequest extends $pb.GeneratedMessage {
   factory SelectEnrollmentTargetRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
     $core.String? attemptId,
     $core.String? accountId,
     $core.String? networkId,
@@ -835,10 +835,10 @@ class SelectEnrollmentTargetRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'SelectEnrollmentTargetRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOS(3, _omitFieldNames ? '' : 'attemptId')
     ..aOS(4, _omitFieldNames ? '' : 'accountId')
     ..aOS(5, _omitFieldNames ? '' : 'networkId')
@@ -867,26 +867,26 @@ class SelectEnrollmentTargetRequest extends $pb.GeneratedMessage {
   static SelectEnrollmentTargetRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 
   @$pb.TagNumber(3)
   $core.String get attemptId => $_getSZ(2);
@@ -918,7 +918,7 @@ class SelectEnrollmentTargetRequest extends $pb.GeneratedMessage {
 
 class SelectEnrollmentTargetResponse extends $pb.GeneratedMessage {
   factory SelectEnrollmentTargetResponse({
-    $5.EnrollmentAttempt? attempt,
+    $4.EnrollmentAttempt? attempt,
   }) {
     final result = create();
     if (attempt != null) result.attempt = attempt;
@@ -938,8 +938,8 @@ class SelectEnrollmentTargetResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'SelectEnrollmentTargetResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$5.EnrollmentAttempt>(1, _omitFieldNames ? '' : 'attempt',
-        subBuilder: $5.EnrollmentAttempt.create)
+    ..aOM<$4.EnrollmentAttempt>(1, _omitFieldNames ? '' : 'attempt',
+        subBuilder: $4.EnrollmentAttempt.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -965,21 +965,21 @@ class SelectEnrollmentTargetResponse extends $pb.GeneratedMessage {
   static SelectEnrollmentTargetResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $5.EnrollmentAttempt get attempt => $_getN(0);
+  $4.EnrollmentAttempt get attempt => $_getN(0);
   @$pb.TagNumber(1)
-  set attempt($5.EnrollmentAttempt value) => $_setField(1, value);
+  set attempt($4.EnrollmentAttempt value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasAttempt() => $_has(0);
   @$pb.TagNumber(1)
   void clearAttempt() => $_clearField(1);
   @$pb.TagNumber(1)
-  $5.EnrollmentAttempt ensureAttempt() => $_ensure(0);
+  $4.EnrollmentAttempt ensureAttempt() => $_ensure(0);
 }
 
 class CancelEnrollmentAttemptRequest extends $pb.GeneratedMessage {
   factory CancelEnrollmentAttemptRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
     $core.String? attemptId,
   }) {
     final result = create();
@@ -1002,10 +1002,10 @@ class CancelEnrollmentAttemptRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'CancelEnrollmentAttemptRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOS(3, _omitFieldNames ? '' : 'attemptId')
     ..hasRequiredFields = false;
 
@@ -1032,26 +1032,26 @@ class CancelEnrollmentAttemptRequest extends $pb.GeneratedMessage {
   static CancelEnrollmentAttemptRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 
   @$pb.TagNumber(3)
   $core.String get attemptId => $_getSZ(2);
@@ -1065,7 +1065,7 @@ class CancelEnrollmentAttemptRequest extends $pb.GeneratedMessage {
 
 class CancelEnrollmentAttemptResponse extends $pb.GeneratedMessage {
   factory CancelEnrollmentAttemptResponse({
-    $5.EnrollmentAttempt? attempt,
+    $4.EnrollmentAttempt? attempt,
   }) {
     final result = create();
     if (attempt != null) result.attempt = attempt;
@@ -1085,8 +1085,8 @@ class CancelEnrollmentAttemptResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'CancelEnrollmentAttemptResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$5.EnrollmentAttempt>(1, _omitFieldNames ? '' : 'attempt',
-        subBuilder: $5.EnrollmentAttempt.create)
+    ..aOM<$4.EnrollmentAttempt>(1, _omitFieldNames ? '' : 'attempt',
+        subBuilder: $4.EnrollmentAttempt.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1113,21 +1113,21 @@ class CancelEnrollmentAttemptResponse extends $pb.GeneratedMessage {
   static CancelEnrollmentAttemptResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $5.EnrollmentAttempt get attempt => $_getN(0);
+  $4.EnrollmentAttempt get attempt => $_getN(0);
   @$pb.TagNumber(1)
-  set attempt($5.EnrollmentAttempt value) => $_setField(1, value);
+  set attempt($4.EnrollmentAttempt value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasAttempt() => $_has(0);
   @$pb.TagNumber(1)
   void clearAttempt() => $_clearField(1);
   @$pb.TagNumber(1)
-  $5.EnrollmentAttempt ensureAttempt() => $_ensure(0);
+  $4.EnrollmentAttempt ensureAttempt() => $_ensure(0);
 }
 
 class ConnectRequest extends $pb.GeneratedMessage {
   factory ConnectRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
     $core.bool? async,
   }) {
     final result = create();
@@ -1150,10 +1150,10 @@ class ConnectRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ConnectRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOB(3, _omitFieldNames ? '' : 'async')
     ..hasRequiredFields = false;
 
@@ -1177,26 +1177,26 @@ class ConnectRequest extends $pb.GeneratedMessage {
   static ConnectRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 
   /// False waits for a connected tunnel or failure; true returns after intent
   /// is accepted, with subsequent connection changes in GetStatus/WatchEvents.
@@ -1250,8 +1250,8 @@ class ConnectResponse extends $pb.GeneratedMessage {
 
 class DisconnectRequest extends $pb.GeneratedMessage {
   factory DisconnectRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
   }) {
     final result = create();
     if (mutation != null) result.mutation = mutation;
@@ -1272,10 +1272,10 @@ class DisconnectRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'DisconnectRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1298,31 +1298,31 @@ class DisconnectRequest extends $pb.GeneratedMessage {
   static DisconnectRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 }
 
 class DisconnectResponse extends $pb.GeneratedMessage {
   factory DisconnectResponse({
-    $4.ChangeResult? change,
+    $3.ChangeResult? change,
   }) {
     final result = create();
     if (change != null) result.change = change;
@@ -1342,8 +1342,8 @@ class DisconnectResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'DisconnectResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ChangeResult>(1, _omitFieldNames ? '' : 'change',
-        subBuilder: $4.ChangeResult.create)
+    ..aOM<$3.ChangeResult>(1, _omitFieldNames ? '' : 'change',
+        subBuilder: $3.ChangeResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1366,20 +1366,20 @@ class DisconnectResponse extends $pb.GeneratedMessage {
   static DisconnectResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ChangeResult get change => $_getN(0);
+  $3.ChangeResult get change => $_getN(0);
   @$pb.TagNumber(1)
-  set change($4.ChangeResult value) => $_setField(1, value);
+  set change($3.ChangeResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasChange() => $_has(0);
   @$pb.TagNumber(1)
   void clearChange() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ChangeResult ensureChange() => $_ensure(0);
+  $3.ChangeResult ensureChange() => $_ensure(0);
 }
 
 class GetServerIdentityRequest extends $pb.GeneratedMessage {
   factory GetServerIdentityRequest({
-    $4.ProfileRef? profile,
+    $3.ProfileRef? profile,
   }) {
     final result = create();
     if (profile != null) result.profile = profile;
@@ -1399,8 +1399,8 @@ class GetServerIdentityRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetServerIdentityRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1424,21 +1424,21 @@ class GetServerIdentityRequest extends $pb.GeneratedMessage {
   static GetServerIdentityRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 }
 
 class GetServerIdentityResponse extends $pb.GeneratedMessage {
   factory GetServerIdentityResponse({
-    $5.ServerIdentity? identity,
-    $4.SnapshotMetadata? metadata,
+    $4.ServerIdentity? identity,
+    $3.SnapshotMetadata? metadata,
   }) {
     final result = create();
     if (identity != null) result.identity = identity;
@@ -1459,10 +1459,10 @@ class GetServerIdentityResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetServerIdentityResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$5.ServerIdentity>(1, _omitFieldNames ? '' : 'identity',
-        subBuilder: $5.ServerIdentity.create)
-    ..aOM<$4.SnapshotMetadata>(2, _omitFieldNames ? '' : 'metadata',
-        subBuilder: $4.SnapshotMetadata.create)
+    ..aOM<$4.ServerIdentity>(1, _omitFieldNames ? '' : 'identity',
+        subBuilder: $4.ServerIdentity.create)
+    ..aOM<$3.SnapshotMetadata>(2, _omitFieldNames ? '' : 'metadata',
+        subBuilder: $3.SnapshotMetadata.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1486,32 +1486,32 @@ class GetServerIdentityResponse extends $pb.GeneratedMessage {
   static GetServerIdentityResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $5.ServerIdentity get identity => $_getN(0);
+  $4.ServerIdentity get identity => $_getN(0);
   @$pb.TagNumber(1)
-  set identity($5.ServerIdentity value) => $_setField(1, value);
+  set identity($4.ServerIdentity value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasIdentity() => $_has(0);
   @$pb.TagNumber(1)
   void clearIdentity() => $_clearField(1);
   @$pb.TagNumber(1)
-  $5.ServerIdentity ensureIdentity() => $_ensure(0);
+  $4.ServerIdentity ensureIdentity() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.SnapshotMetadata get metadata => $_getN(1);
+  $3.SnapshotMetadata get metadata => $_getN(1);
   @$pb.TagNumber(2)
-  set metadata($4.SnapshotMetadata value) => $_setField(2, value);
+  set metadata($3.SnapshotMetadata value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasMetadata() => $_has(1);
   @$pb.TagNumber(2)
   void clearMetadata() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.SnapshotMetadata ensureMetadata() => $_ensure(1);
+  $3.SnapshotMetadata ensureMetadata() => $_ensure(1);
 }
 
 class TrustServerIdentityRequest extends $pb.GeneratedMessage {
   factory TrustServerIdentityRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
     $core.String? confirmedControlOrigin,
     $core.String? confirmedKeyId,
     $core.String? confirmedAnnouncementId,
@@ -1540,10 +1540,10 @@ class TrustServerIdentityRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'TrustServerIdentityRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOS(3, _omitFieldNames ? '' : 'confirmedControlOrigin')
     ..aOS(4, _omitFieldNames ? '' : 'confirmedKeyId')
     ..aOS(5, _omitFieldNames ? '' : 'confirmedAnnouncementId')
@@ -1571,26 +1571,26 @@ class TrustServerIdentityRequest extends $pb.GeneratedMessage {
   static TrustServerIdentityRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 
   @$pb.TagNumber(3)
   $core.String get confirmedControlOrigin => $_getSZ(2);
@@ -1622,7 +1622,7 @@ class TrustServerIdentityRequest extends $pb.GeneratedMessage {
 
 class TrustServerIdentityResponse extends $pb.GeneratedMessage {
   factory TrustServerIdentityResponse({
-    $4.ChangeResult? change,
+    $3.ChangeResult? change,
   }) {
     final result = create();
     if (change != null) result.change = change;
@@ -1642,8 +1642,8 @@ class TrustServerIdentityResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'TrustServerIdentityResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ChangeResult>(1, _omitFieldNames ? '' : 'change',
-        subBuilder: $4.ChangeResult.create)
+    ..aOM<$3.ChangeResult>(1, _omitFieldNames ? '' : 'change',
+        subBuilder: $3.ChangeResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1669,21 +1669,21 @@ class TrustServerIdentityResponse extends $pb.GeneratedMessage {
   static TrustServerIdentityResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ChangeResult get change => $_getN(0);
+  $3.ChangeResult get change => $_getN(0);
   @$pb.TagNumber(1)
-  set change($4.ChangeResult value) => $_setField(1, value);
+  set change($3.ChangeResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasChange() => $_has(0);
   @$pb.TagNumber(1)
   void clearChange() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ChangeResult ensureChange() => $_ensure(0);
+  $3.ChangeResult ensureChange() => $_ensure(0);
 }
 
 class LogoutRequest extends $pb.GeneratedMessage {
   factory LogoutRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
   }) {
     final result = create();
     if (mutation != null) result.mutation = mutation;
@@ -1704,10 +1704,10 @@ class LogoutRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'LogoutRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1730,31 +1730,31 @@ class LogoutRequest extends $pb.GeneratedMessage {
   static LogoutRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 }
 
 class LogoutResponse extends $pb.GeneratedMessage {
   factory LogoutResponse({
-    $4.CleanupResult? cleanup,
+    $3.CleanupResult? cleanup,
   }) {
     final result = create();
     if (cleanup != null) result.cleanup = cleanup;
@@ -1774,8 +1774,8 @@ class LogoutResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'LogoutResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.CleanupResult>(1, _omitFieldNames ? '' : 'cleanup',
-        subBuilder: $4.CleanupResult.create)
+    ..aOM<$3.CleanupResult>(1, _omitFieldNames ? '' : 'cleanup',
+        subBuilder: $3.CleanupResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1798,21 +1798,21 @@ class LogoutResponse extends $pb.GeneratedMessage {
   static LogoutResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.CleanupResult get cleanup => $_getN(0);
+  $3.CleanupResult get cleanup => $_getN(0);
   @$pb.TagNumber(1)
-  set cleanup($4.CleanupResult value) => $_setField(1, value);
+  set cleanup($3.CleanupResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasCleanup() => $_has(0);
   @$pb.TagNumber(1)
   void clearCleanup() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.CleanupResult ensureCleanup() => $_ensure(0);
+  $3.CleanupResult ensureCleanup() => $_ensure(0);
 }
 
 class ForgetLocalEnrollmentRequest extends $pb.GeneratedMessage {
   factory ForgetLocalEnrollmentRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
     $core.bool? confirmed,
   }) {
     final result = create();
@@ -1835,10 +1835,10 @@ class ForgetLocalEnrollmentRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ForgetLocalEnrollmentRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOB(3, _omitFieldNames ? '' : 'confirmed')
     ..hasRequiredFields = false;
 
@@ -1865,26 +1865,26 @@ class ForgetLocalEnrollmentRequest extends $pb.GeneratedMessage {
   static ForgetLocalEnrollmentRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 
   @$pb.TagNumber(3)
   $core.bool get confirmed => $_getBF(2);
@@ -1898,7 +1898,7 @@ class ForgetLocalEnrollmentRequest extends $pb.GeneratedMessage {
 
 class ForgetLocalEnrollmentResponse extends $pb.GeneratedMessage {
   factory ForgetLocalEnrollmentResponse({
-    $4.CleanupResult? cleanup,
+    $3.CleanupResult? cleanup,
   }) {
     final result = create();
     if (cleanup != null) result.cleanup = cleanup;
@@ -1918,8 +1918,8 @@ class ForgetLocalEnrollmentResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ForgetLocalEnrollmentResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.CleanupResult>(1, _omitFieldNames ? '' : 'cleanup',
-        subBuilder: $4.CleanupResult.create)
+    ..aOM<$3.CleanupResult>(1, _omitFieldNames ? '' : 'cleanup',
+        subBuilder: $3.CleanupResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1945,21 +1945,21 @@ class ForgetLocalEnrollmentResponse extends $pb.GeneratedMessage {
   static ForgetLocalEnrollmentResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.CleanupResult get cleanup => $_getN(0);
+  $3.CleanupResult get cleanup => $_getN(0);
   @$pb.TagNumber(1)
-  set cleanup($4.CleanupResult value) => $_setField(1, value);
+  set cleanup($3.CleanupResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasCleanup() => $_has(0);
   @$pb.TagNumber(1)
   void clearCleanup() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.CleanupResult ensureCleanup() => $_ensure(0);
+  $3.CleanupResult ensureCleanup() => $_ensure(0);
 }
 
 class ListNetworksRequest extends $pb.GeneratedMessage {
   factory ListNetworksRequest({
-    $4.ProfileRef? profile,
-    $4.PageRequest? page,
+    $3.ProfileRef? profile,
+    $3.PageRequest? page,
   }) {
     final result = create();
     if (profile != null) result.profile = profile;
@@ -1980,10 +1980,10 @@ class ListNetworksRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListNetworksRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
-    ..aOM<$4.PageRequest>(2, _omitFieldNames ? '' : 'page',
-        subBuilder: $4.PageRequest.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
+    ..aOM<$3.PageRequest>(2, _omitFieldNames ? '' : 'page',
+        subBuilder: $3.PageRequest.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2006,33 +2006,33 @@ class ListNetworksRequest extends $pb.GeneratedMessage {
   static ListNetworksRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.PageRequest get page => $_getN(1);
+  $3.PageRequest get page => $_getN(1);
   @$pb.TagNumber(2)
-  set page($4.PageRequest value) => $_setField(2, value);
+  set page($3.PageRequest value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasPage() => $_has(1);
   @$pb.TagNumber(2)
   void clearPage() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.PageRequest ensurePage() => $_ensure(1);
+  $3.PageRequest ensurePage() => $_ensure(1);
 }
 
 class ListNetworksResponse extends $pb.GeneratedMessage {
   factory ListNetworksResponse({
-    $core.Iterable<$5.Network>? networks,
+    $core.Iterable<$4.Network>? networks,
     $core.String? selectedNetworkId,
-    $4.PageResponse? page,
+    $3.PageResponse? page,
   }) {
     final result = create();
     if (networks != null) result.networks.addAll(networks);
@@ -2054,11 +2054,11 @@ class ListNetworksResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListNetworksResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..pPM<$5.Network>(1, _omitFieldNames ? '' : 'networks',
-        subBuilder: $5.Network.create)
+    ..pPM<$4.Network>(1, _omitFieldNames ? '' : 'networks',
+        subBuilder: $4.Network.create)
     ..aOS(2, _omitFieldNames ? '' : 'selectedNetworkId')
-    ..aOM<$4.PageResponse>(3, _omitFieldNames ? '' : 'page',
-        subBuilder: $4.PageResponse.create)
+    ..aOM<$3.PageResponse>(3, _omitFieldNames ? '' : 'page',
+        subBuilder: $3.PageResponse.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2081,7 +2081,7 @@ class ListNetworksResponse extends $pb.GeneratedMessage {
   static ListNetworksResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $pb.PbList<$5.Network> get networks => $_getList(0);
+  $pb.PbList<$4.Network> get networks => $_getList(0);
 
   @$pb.TagNumber(2)
   $core.String get selectedNetworkId => $_getSZ(1);
@@ -2093,21 +2093,21 @@ class ListNetworksResponse extends $pb.GeneratedMessage {
   void clearSelectedNetworkId() => $_clearField(2);
 
   @$pb.TagNumber(3)
-  $4.PageResponse get page => $_getN(2);
+  $3.PageResponse get page => $_getN(2);
   @$pb.TagNumber(3)
-  set page($4.PageResponse value) => $_setField(3, value);
+  set page($3.PageResponse value) => $_setField(3, value);
   @$pb.TagNumber(3)
   $core.bool hasPage() => $_has(2);
   @$pb.TagNumber(3)
   void clearPage() => $_clearField(3);
   @$pb.TagNumber(3)
-  $4.PageResponse ensurePage() => $_ensure(2);
+  $3.PageResponse ensurePage() => $_ensure(2);
 }
 
 class SelectNetworkRequest extends $pb.GeneratedMessage {
   factory SelectNetworkRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
     $core.String? networkId,
   }) {
     final result = create();
@@ -2130,10 +2130,10 @@ class SelectNetworkRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'SelectNetworkRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOS(3, _omitFieldNames ? '' : 'networkId')
     ..hasRequiredFields = false;
 
@@ -2157,26 +2157,26 @@ class SelectNetworkRequest extends $pb.GeneratedMessage {
   static SelectNetworkRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 
   @$pb.TagNumber(3)
   $core.String get networkId => $_getSZ(2);
@@ -2190,8 +2190,8 @@ class SelectNetworkRequest extends $pb.GeneratedMessage {
 
 class SelectNetworkResponse extends $pb.GeneratedMessage {
   factory SelectNetworkResponse({
-    $4.SelectionResult? selection,
-    $4.ConnectionContinuity? continuity,
+    $3.SelectionResult? selection,
+    $3.ConnectionContinuity? continuity,
   }) {
     final result = create();
     if (selection != null) result.selection = selection;
@@ -2212,10 +2212,10 @@ class SelectNetworkResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'SelectNetworkResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.SelectionResult>(1, _omitFieldNames ? '' : 'selection',
-        subBuilder: $4.SelectionResult.create)
-    ..aE<$4.ConnectionContinuity>(2, _omitFieldNames ? '' : 'continuity',
-        enumValues: $4.ConnectionContinuity.values)
+    ..aOM<$3.SelectionResult>(1, _omitFieldNames ? '' : 'selection',
+        subBuilder: $3.SelectionResult.create)
+    ..aE<$3.ConnectionContinuity>(2, _omitFieldNames ? '' : 'continuity',
+        enumValues: $3.ConnectionContinuity.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2239,20 +2239,20 @@ class SelectNetworkResponse extends $pb.GeneratedMessage {
   static SelectNetworkResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.SelectionResult get selection => $_getN(0);
+  $3.SelectionResult get selection => $_getN(0);
   @$pb.TagNumber(1)
-  set selection($4.SelectionResult value) => $_setField(1, value);
+  set selection($3.SelectionResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasSelection() => $_has(0);
   @$pb.TagNumber(1)
   void clearSelection() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.SelectionResult ensureSelection() => $_ensure(0);
+  $3.SelectionResult ensureSelection() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ConnectionContinuity get continuity => $_getN(1);
+  $3.ConnectionContinuity get continuity => $_getN(1);
   @$pb.TagNumber(2)
-  set continuity($4.ConnectionContinuity value) => $_setField(2, value);
+  set continuity($3.ConnectionContinuity value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasContinuity() => $_has(1);
   @$pb.TagNumber(2)
@@ -2261,8 +2261,8 @@ class SelectNetworkResponse extends $pb.GeneratedMessage {
 
 class ListPeersRequest extends $pb.GeneratedMessage {
   factory ListPeersRequest({
-    $4.ProfileRef? profile,
-    $4.PageRequest? page,
+    $3.ProfileRef? profile,
+    $3.PageRequest? page,
     $core.String? search,
   }) {
     final result = create();
@@ -2285,10 +2285,10 @@ class ListPeersRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListPeersRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
-    ..aOM<$4.PageRequest>(2, _omitFieldNames ? '' : 'page',
-        subBuilder: $4.PageRequest.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
+    ..aOM<$3.PageRequest>(2, _omitFieldNames ? '' : 'page',
+        subBuilder: $3.PageRequest.create)
     ..aOS(3, _omitFieldNames ? '' : 'search')
     ..hasRequiredFields = false;
 
@@ -2312,26 +2312,26 @@ class ListPeersRequest extends $pb.GeneratedMessage {
   static ListPeersRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.PageRequest get page => $_getN(1);
+  $3.PageRequest get page => $_getN(1);
   @$pb.TagNumber(2)
-  set page($4.PageRequest value) => $_setField(2, value);
+  set page($3.PageRequest value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasPage() => $_has(1);
   @$pb.TagNumber(2)
   void clearPage() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.PageRequest ensurePage() => $_ensure(1);
+  $3.PageRequest ensurePage() => $_ensure(1);
 
   @$pb.TagNumber(3)
   $core.String get search => $_getSZ(2);
@@ -2345,9 +2345,9 @@ class ListPeersRequest extends $pb.GeneratedMessage {
 
 class ListPeersResponse extends $pb.GeneratedMessage {
   factory ListPeersResponse({
-    $core.Iterable<$5.Peer>? peers,
-    $4.PageResponse? page,
-    $5.AgentSnapshotState? snapshotState,
+    $core.Iterable<$4.Peer>? peers,
+    $3.PageResponse? page,
+    $4.AgentSnapshotState? snapshotState,
     $fixnum.Int64? mapRevision,
     $fixnum.Int64? targetMapRevision,
   }) {
@@ -2373,12 +2373,12 @@ class ListPeersResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListPeersResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..pPM<$5.Peer>(1, _omitFieldNames ? '' : 'peers',
-        subBuilder: $5.Peer.create)
-    ..aOM<$4.PageResponse>(2, _omitFieldNames ? '' : 'page',
-        subBuilder: $4.PageResponse.create)
-    ..aE<$5.AgentSnapshotState>(3, _omitFieldNames ? '' : 'snapshotState',
-        enumValues: $5.AgentSnapshotState.values)
+    ..pPM<$4.Peer>(1, _omitFieldNames ? '' : 'peers',
+        subBuilder: $4.Peer.create)
+    ..aOM<$3.PageResponse>(2, _omitFieldNames ? '' : 'page',
+        subBuilder: $3.PageResponse.create)
+    ..aE<$4.AgentSnapshotState>(3, _omitFieldNames ? '' : 'snapshotState',
+        enumValues: $4.AgentSnapshotState.values)
     ..a<$fixnum.Int64>(
         4, _omitFieldNames ? '' : 'mapRevision', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
@@ -2407,23 +2407,23 @@ class ListPeersResponse extends $pb.GeneratedMessage {
   static ListPeersResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $pb.PbList<$5.Peer> get peers => $_getList(0);
+  $pb.PbList<$4.Peer> get peers => $_getList(0);
 
   @$pb.TagNumber(2)
-  $4.PageResponse get page => $_getN(1);
+  $3.PageResponse get page => $_getN(1);
   @$pb.TagNumber(2)
-  set page($4.PageResponse value) => $_setField(2, value);
+  set page($3.PageResponse value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasPage() => $_has(1);
   @$pb.TagNumber(2)
   void clearPage() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.PageResponse ensurePage() => $_ensure(1);
+  $3.PageResponse ensurePage() => $_ensure(1);
 
   @$pb.TagNumber(3)
-  $5.AgentSnapshotState get snapshotState => $_getN(2);
+  $4.AgentSnapshotState get snapshotState => $_getN(2);
   @$pb.TagNumber(3)
-  set snapshotState($5.AgentSnapshotState value) => $_setField(3, value);
+  set snapshotState($4.AgentSnapshotState value) => $_setField(3, value);
   @$pb.TagNumber(3)
   $core.bool hasSnapshotState() => $_has(2);
   @$pb.TagNumber(3)
@@ -2450,7 +2450,7 @@ class ListPeersResponse extends $pb.GeneratedMessage {
 
 class GetDiagnosticsRequest extends $pb.GeneratedMessage {
   factory GetDiagnosticsRequest({
-    $4.ProfileRef? profile,
+    $3.ProfileRef? profile,
   }) {
     final result = create();
     if (profile != null) result.profile = profile;
@@ -2470,8 +2470,8 @@ class GetDiagnosticsRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetDiagnosticsRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2495,20 +2495,20 @@ class GetDiagnosticsRequest extends $pb.GeneratedMessage {
   static GetDiagnosticsRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 }
 
 class GetDiagnosticsResponse extends $pb.GeneratedMessage {
   factory GetDiagnosticsResponse({
-    $5.Diagnostics? diagnostics,
+    $4.Diagnostics? diagnostics,
   }) {
     final result = create();
     if (diagnostics != null) result.diagnostics = diagnostics;
@@ -2528,8 +2528,8 @@ class GetDiagnosticsResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetDiagnosticsResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$5.Diagnostics>(1, _omitFieldNames ? '' : 'diagnostics',
-        subBuilder: $5.Diagnostics.create)
+    ..aOM<$4.Diagnostics>(1, _omitFieldNames ? '' : 'diagnostics',
+        subBuilder: $4.Diagnostics.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2553,21 +2553,21 @@ class GetDiagnosticsResponse extends $pb.GeneratedMessage {
   static GetDiagnosticsResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $5.Diagnostics get diagnostics => $_getN(0);
+  $4.Diagnostics get diagnostics => $_getN(0);
   @$pb.TagNumber(1)
-  set diagnostics($5.Diagnostics value) => $_setField(1, value);
+  set diagnostics($4.Diagnostics value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasDiagnostics() => $_has(0);
   @$pb.TagNumber(1)
   void clearDiagnostics() => $_clearField(1);
   @$pb.TagNumber(1)
-  $5.Diagnostics ensureDiagnostics() => $_ensure(0);
+  $4.Diagnostics ensureDiagnostics() => $_ensure(0);
 }
 
 class CreateDiagnosticsBundleRequest extends $pb.GeneratedMessage {
   factory CreateDiagnosticsBundleRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
   }) {
     final result = create();
     if (mutation != null) result.mutation = mutation;
@@ -2588,10 +2588,10 @@ class CreateDiagnosticsBundleRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'CreateDiagnosticsBundleRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2617,31 +2617,31 @@ class CreateDiagnosticsBundleRequest extends $pb.GeneratedMessage {
   static CreateDiagnosticsBundleRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 }
 
 class CreateDiagnosticsBundleResponse extends $pb.GeneratedMessage {
   factory CreateDiagnosticsBundleResponse({
-    $4.BundleResult? bundle,
+    $3.BundleResult? bundle,
   }) {
     final result = create();
     if (bundle != null) result.bundle = bundle;
@@ -2661,8 +2661,8 @@ class CreateDiagnosticsBundleResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'CreateDiagnosticsBundleResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.BundleResult>(1, _omitFieldNames ? '' : 'bundle',
-        subBuilder: $4.BundleResult.create)
+    ..aOM<$3.BundleResult>(1, _omitFieldNames ? '' : 'bundle',
+        subBuilder: $3.BundleResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2689,15 +2689,15 @@ class CreateDiagnosticsBundleResponse extends $pb.GeneratedMessage {
   static CreateDiagnosticsBundleResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.BundleResult get bundle => $_getN(0);
+  $3.BundleResult get bundle => $_getN(0);
   @$pb.TagNumber(1)
-  set bundle($4.BundleResult value) => $_setField(1, value);
+  set bundle($3.BundleResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasBundle() => $_has(0);
   @$pb.TagNumber(1)
   void clearBundle() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.BundleResult ensureBundle() => $_ensure(0);
+  $3.BundleResult ensureBundle() => $_ensure(0);
 }
 
 class ReadDiagnosticsBundleRequest extends $pb.GeneratedMessage {
@@ -2868,8 +2868,8 @@ class ReadDiagnosticsBundleResponse extends $pb.GeneratedMessage {
 
 class ListRecentLogsRequest extends $pb.GeneratedMessage {
   factory ListRecentLogsRequest({
-    $4.ProfileRef? profile,
-    $4.PageRequest? page,
+    $3.ProfileRef? profile,
+    $3.PageRequest? page,
   }) {
     final result = create();
     if (profile != null) result.profile = profile;
@@ -2890,10 +2890,10 @@ class ListRecentLogsRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListRecentLogsRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
-    ..aOM<$4.PageRequest>(2, _omitFieldNames ? '' : 'page',
-        subBuilder: $4.PageRequest.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
+    ..aOM<$3.PageRequest>(2, _omitFieldNames ? '' : 'page',
+        subBuilder: $3.PageRequest.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2917,32 +2917,32 @@ class ListRecentLogsRequest extends $pb.GeneratedMessage {
   static ListRecentLogsRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.PageRequest get page => $_getN(1);
+  $3.PageRequest get page => $_getN(1);
   @$pb.TagNumber(2)
-  set page($4.PageRequest value) => $_setField(2, value);
+  set page($3.PageRequest value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasPage() => $_has(1);
   @$pb.TagNumber(2)
   void clearPage() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.PageRequest ensurePage() => $_ensure(1);
+  $3.PageRequest ensurePage() => $_ensure(1);
 }
 
 class ListRecentLogsResponse extends $pb.GeneratedMessage {
   factory ListRecentLogsResponse({
-    $core.Iterable<$5.LogEntry>? logs,
-    $4.PageResponse? page,
+    $core.Iterable<$4.LogEntry>? logs,
+    $3.PageResponse? page,
   }) {
     final result = create();
     if (logs != null) result.logs.addAll(logs);
@@ -2963,10 +2963,10 @@ class ListRecentLogsResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListRecentLogsResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..pPM<$5.LogEntry>(1, _omitFieldNames ? '' : 'logs',
-        subBuilder: $5.LogEntry.create)
-    ..aOM<$4.PageResponse>(2, _omitFieldNames ? '' : 'page',
-        subBuilder: $4.PageResponse.create)
+    ..pPM<$4.LogEntry>(1, _omitFieldNames ? '' : 'logs',
+        subBuilder: $4.LogEntry.create)
+    ..aOM<$3.PageResponse>(2, _omitFieldNames ? '' : 'page',
+        subBuilder: $3.PageResponse.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2990,23 +2990,23 @@ class ListRecentLogsResponse extends $pb.GeneratedMessage {
   static ListRecentLogsResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $pb.PbList<$5.LogEntry> get logs => $_getList(0);
+  $pb.PbList<$4.LogEntry> get logs => $_getList(0);
 
   @$pb.TagNumber(2)
-  $4.PageResponse get page => $_getN(1);
+  $3.PageResponse get page => $_getN(1);
   @$pb.TagNumber(2)
-  set page($4.PageResponse value) => $_setField(2, value);
+  set page($3.PageResponse value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasPage() => $_has(1);
   @$pb.TagNumber(2)
   void clearPage() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.PageResponse ensurePage() => $_ensure(1);
+  $3.PageResponse ensurePage() => $_ensure(1);
 }
 
 class ListProfilesRequest extends $pb.GeneratedMessage {
   factory ListProfilesRequest({
-    $4.PageRequest? page,
+    $3.PageRequest? page,
   }) {
     final result = create();
     if (page != null) result.page = page;
@@ -3026,8 +3026,8 @@ class ListProfilesRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListProfilesRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.PageRequest>(1, _omitFieldNames ? '' : 'page',
-        subBuilder: $4.PageRequest.create)
+    ..aOM<$3.PageRequest>(1, _omitFieldNames ? '' : 'page',
+        subBuilder: $3.PageRequest.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3050,22 +3050,22 @@ class ListProfilesRequest extends $pb.GeneratedMessage {
   static ListProfilesRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.PageRequest get page => $_getN(0);
+  $3.PageRequest get page => $_getN(0);
   @$pb.TagNumber(1)
-  set page($4.PageRequest value) => $_setField(1, value);
+  set page($3.PageRequest value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasPage() => $_has(0);
   @$pb.TagNumber(1)
   void clearPage() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.PageRequest ensurePage() => $_ensure(0);
+  $3.PageRequest ensurePage() => $_ensure(0);
 }
 
 class ListProfilesResponse extends $pb.GeneratedMessage {
   factory ListProfilesResponse({
-    $core.Iterable<$5.Profile>? profiles,
+    $core.Iterable<$4.Profile>? profiles,
     $core.String? activeProfileId,
-    $4.PageResponse? page,
+    $3.PageResponse? page,
   }) {
     final result = create();
     if (profiles != null) result.profiles.addAll(profiles);
@@ -3087,11 +3087,11 @@ class ListProfilesResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListProfilesResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..pPM<$5.Profile>(1, _omitFieldNames ? '' : 'profiles',
-        subBuilder: $5.Profile.create)
+    ..pPM<$4.Profile>(1, _omitFieldNames ? '' : 'profiles',
+        subBuilder: $4.Profile.create)
     ..aOS(2, _omitFieldNames ? '' : 'activeProfileId')
-    ..aOM<$4.PageResponse>(3, _omitFieldNames ? '' : 'page',
-        subBuilder: $4.PageResponse.create)
+    ..aOM<$3.PageResponse>(3, _omitFieldNames ? '' : 'page',
+        subBuilder: $3.PageResponse.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3114,7 +3114,7 @@ class ListProfilesResponse extends $pb.GeneratedMessage {
   static ListProfilesResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $pb.PbList<$5.Profile> get profiles => $_getList(0);
+  $pb.PbList<$4.Profile> get profiles => $_getList(0);
 
   @$pb.TagNumber(2)
   $core.String get activeProfileId => $_getSZ(1);
@@ -3126,20 +3126,20 @@ class ListProfilesResponse extends $pb.GeneratedMessage {
   void clearActiveProfileId() => $_clearField(2);
 
   @$pb.TagNumber(3)
-  $4.PageResponse get page => $_getN(2);
+  $3.PageResponse get page => $_getN(2);
   @$pb.TagNumber(3)
-  set page($4.PageResponse value) => $_setField(3, value);
+  set page($3.PageResponse value) => $_setField(3, value);
   @$pb.TagNumber(3)
   $core.bool hasPage() => $_has(2);
   @$pb.TagNumber(3)
   void clearPage() => $_clearField(3);
   @$pb.TagNumber(3)
-  $4.PageResponse ensurePage() => $_ensure(2);
+  $3.PageResponse ensurePage() => $_ensure(2);
 }
 
 class CreateProfileRequest extends $pb.GeneratedMessage {
   factory CreateProfileRequest({
-    $4.MutationContext? mutation,
+    $3.MutationContext? mutation,
     $core.String? displayName,
     $core.String? controlOrigin,
   }) {
@@ -3163,8 +3163,8 @@ class CreateProfileRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'CreateProfileRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
     ..aOS(2, _omitFieldNames ? '' : 'displayName')
     ..aOS(3, _omitFieldNames ? '' : 'controlOrigin')
     ..hasRequiredFields = false;
@@ -3189,15 +3189,15 @@ class CreateProfileRequest extends $pb.GeneratedMessage {
   static CreateProfileRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
   $core.String get displayName => $_getSZ(1);
@@ -3220,7 +3220,7 @@ class CreateProfileRequest extends $pb.GeneratedMessage {
 
 class CreateProfileResponse extends $pb.GeneratedMessage {
   factory CreateProfileResponse({
-    $4.ProfileResult? profile,
+    $3.ProfileResult? profile,
   }) {
     final result = create();
     if (profile != null) result.profile = profile;
@@ -3240,8 +3240,8 @@ class CreateProfileResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'CreateProfileResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ProfileResult>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileResult.create)
+    ..aOM<$3.ProfileResult>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3265,21 +3265,21 @@ class CreateProfileResponse extends $pb.GeneratedMessage {
   static CreateProfileResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ProfileResult get profile => $_getN(0);
+  $3.ProfileResult get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileResult value) => $_setField(1, value);
+  set profile($3.ProfileResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileResult ensureProfile() => $_ensure(0);
+  $3.ProfileResult ensureProfile() => $_ensure(0);
 }
 
 class SelectProfileRequest extends $pb.GeneratedMessage {
   factory SelectProfileRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
   }) {
     final result = create();
     if (mutation != null) result.mutation = mutation;
@@ -3300,10 +3300,10 @@ class SelectProfileRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'SelectProfileRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3326,32 +3326,32 @@ class SelectProfileRequest extends $pb.GeneratedMessage {
   static SelectProfileRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 }
 
 class SelectProfileResponse extends $pb.GeneratedMessage {
   factory SelectProfileResponse({
-    $4.SelectionResult? selection,
-    $4.ConnectionContinuity? continuity,
+    $3.SelectionResult? selection,
+    $3.ConnectionContinuity? continuity,
   }) {
     final result = create();
     if (selection != null) result.selection = selection;
@@ -3372,10 +3372,10 @@ class SelectProfileResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'SelectProfileResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.SelectionResult>(1, _omitFieldNames ? '' : 'selection',
-        subBuilder: $4.SelectionResult.create)
-    ..aE<$4.ConnectionContinuity>(2, _omitFieldNames ? '' : 'continuity',
-        enumValues: $4.ConnectionContinuity.values)
+    ..aOM<$3.SelectionResult>(1, _omitFieldNames ? '' : 'selection',
+        subBuilder: $3.SelectionResult.create)
+    ..aE<$3.ConnectionContinuity>(2, _omitFieldNames ? '' : 'continuity',
+        enumValues: $3.ConnectionContinuity.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3399,20 +3399,20 @@ class SelectProfileResponse extends $pb.GeneratedMessage {
   static SelectProfileResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.SelectionResult get selection => $_getN(0);
+  $3.SelectionResult get selection => $_getN(0);
   @$pb.TagNumber(1)
-  set selection($4.SelectionResult value) => $_setField(1, value);
+  set selection($3.SelectionResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasSelection() => $_has(0);
   @$pb.TagNumber(1)
   void clearSelection() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.SelectionResult ensureSelection() => $_ensure(0);
+  $3.SelectionResult ensureSelection() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ConnectionContinuity get continuity => $_getN(1);
+  $3.ConnectionContinuity get continuity => $_getN(1);
   @$pb.TagNumber(2)
-  set continuity($4.ConnectionContinuity value) => $_setField(2, value);
+  set continuity($3.ConnectionContinuity value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasContinuity() => $_has(1);
   @$pb.TagNumber(2)
@@ -3421,8 +3421,8 @@ class SelectProfileResponse extends $pb.GeneratedMessage {
 
 class RenameProfileRequest extends $pb.GeneratedMessage {
   factory RenameProfileRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
     $core.String? displayName,
   }) {
     final result = create();
@@ -3445,10 +3445,10 @@ class RenameProfileRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'RenameProfileRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOS(3, _omitFieldNames ? '' : 'displayName')
     ..hasRequiredFields = false;
 
@@ -3472,26 +3472,26 @@ class RenameProfileRequest extends $pb.GeneratedMessage {
   static RenameProfileRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 
   @$pb.TagNumber(3)
   $core.String get displayName => $_getSZ(2);
@@ -3505,7 +3505,7 @@ class RenameProfileRequest extends $pb.GeneratedMessage {
 
 class RenameProfileResponse extends $pb.GeneratedMessage {
   factory RenameProfileResponse({
-    $4.ChangeResult? change,
+    $3.ChangeResult? change,
   }) {
     final result = create();
     if (change != null) result.change = change;
@@ -3525,8 +3525,8 @@ class RenameProfileResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'RenameProfileResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ChangeResult>(1, _omitFieldNames ? '' : 'change',
-        subBuilder: $4.ChangeResult.create)
+    ..aOM<$3.ChangeResult>(1, _omitFieldNames ? '' : 'change',
+        subBuilder: $3.ChangeResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3550,21 +3550,21 @@ class RenameProfileResponse extends $pb.GeneratedMessage {
   static RenameProfileResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ChangeResult get change => $_getN(0);
+  $3.ChangeResult get change => $_getN(0);
   @$pb.TagNumber(1)
-  set change($4.ChangeResult value) => $_setField(1, value);
+  set change($3.ChangeResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasChange() => $_has(0);
   @$pb.TagNumber(1)
   void clearChange() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ChangeResult ensureChange() => $_ensure(0);
+  $3.ChangeResult ensureChange() => $_ensure(0);
 }
 
 class RemoveProfileRequest extends $pb.GeneratedMessage {
   factory RemoveProfileRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
   }) {
     final result = create();
     if (mutation != null) result.mutation = mutation;
@@ -3585,10 +3585,10 @@ class RemoveProfileRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'RemoveProfileRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3611,31 +3611,31 @@ class RemoveProfileRequest extends $pb.GeneratedMessage {
   static RemoveProfileRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 }
 
 class RemoveProfileResponse extends $pb.GeneratedMessage {
   factory RemoveProfileResponse({
-    $4.ChangeResult? change,
+    $3.ChangeResult? change,
   }) {
     final result = create();
     if (change != null) result.change = change;
@@ -3655,8 +3655,8 @@ class RemoveProfileResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'RemoveProfileResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ChangeResult>(1, _omitFieldNames ? '' : 'change',
-        subBuilder: $4.ChangeResult.create)
+    ..aOM<$3.ChangeResult>(1, _omitFieldNames ? '' : 'change',
+        subBuilder: $3.ChangeResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3680,20 +3680,20 @@ class RemoveProfileResponse extends $pb.GeneratedMessage {
   static RemoveProfileResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ChangeResult get change => $_getN(0);
+  $3.ChangeResult get change => $_getN(0);
   @$pb.TagNumber(1)
-  set change($4.ChangeResult value) => $_setField(1, value);
+  set change($3.ChangeResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasChange() => $_has(0);
   @$pb.TagNumber(1)
   void clearChange() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ChangeResult ensureChange() => $_ensure(0);
+  $3.ChangeResult ensureChange() => $_ensure(0);
 }
 
 class GetSessionRequest extends $pb.GeneratedMessage {
   factory GetSessionRequest({
-    $4.ProfileRef? profile,
+    $3.ProfileRef? profile,
   }) {
     final result = create();
     if (profile != null) result.profile = profile;
@@ -3713,8 +3713,8 @@ class GetSessionRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetSessionRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3737,22 +3737,22 @@ class GetSessionRequest extends $pb.GeneratedMessage {
   static GetSessionRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 }
 
 class GetSessionResponse extends $pb.GeneratedMessage {
   factory GetSessionResponse({
-    $5.Session? session,
-    $4.SnapshotMetadata? metadata,
-    $5.SessionLoginAttempt? loginAttempt,
+    $4.Session? session,
+    $3.SnapshotMetadata? metadata,
+    $4.SessionLoginAttempt? loginAttempt,
   }) {
     final result = create();
     if (session != null) result.session = session;
@@ -3774,12 +3774,12 @@ class GetSessionResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetSessionResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$5.Session>(1, _omitFieldNames ? '' : 'session',
-        subBuilder: $5.Session.create)
-    ..aOM<$4.SnapshotMetadata>(2, _omitFieldNames ? '' : 'metadata',
-        subBuilder: $4.SnapshotMetadata.create)
-    ..aOM<$5.SessionLoginAttempt>(3, _omitFieldNames ? '' : 'loginAttempt',
-        subBuilder: $5.SessionLoginAttempt.create)
+    ..aOM<$4.Session>(1, _omitFieldNames ? '' : 'session',
+        subBuilder: $4.Session.create)
+    ..aOM<$3.SnapshotMetadata>(2, _omitFieldNames ? '' : 'metadata',
+        subBuilder: $3.SnapshotMetadata.create)
+    ..aOM<$4.SessionLoginAttempt>(3, _omitFieldNames ? '' : 'loginAttempt',
+        subBuilder: $4.SessionLoginAttempt.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3802,46 +3802,46 @@ class GetSessionResponse extends $pb.GeneratedMessage {
   static GetSessionResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $5.Session get session => $_getN(0);
+  $4.Session get session => $_getN(0);
   @$pb.TagNumber(1)
-  set session($5.Session value) => $_setField(1, value);
+  set session($4.Session value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasSession() => $_has(0);
   @$pb.TagNumber(1)
   void clearSession() => $_clearField(1);
   @$pb.TagNumber(1)
-  $5.Session ensureSession() => $_ensure(0);
+  $4.Session ensureSession() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.SnapshotMetadata get metadata => $_getN(1);
+  $3.SnapshotMetadata get metadata => $_getN(1);
   @$pb.TagNumber(2)
-  set metadata($4.SnapshotMetadata value) => $_setField(2, value);
+  set metadata($3.SnapshotMetadata value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasMetadata() => $_has(1);
   @$pb.TagNumber(2)
   void clearMetadata() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.SnapshotMetadata ensureMetadata() => $_ensure(1);
+  $3.SnapshotMetadata ensureMetadata() => $_ensure(1);
 
   /// Current persisted attempt when present; reading never starts a login.
   @$pb.TagNumber(3)
-  $5.SessionLoginAttempt get loginAttempt => $_getN(2);
+  $4.SessionLoginAttempt get loginAttempt => $_getN(2);
   @$pb.TagNumber(3)
-  set loginAttempt($5.SessionLoginAttempt value) => $_setField(3, value);
+  set loginAttempt($4.SessionLoginAttempt value) => $_setField(3, value);
   @$pb.TagNumber(3)
   $core.bool hasLoginAttempt() => $_has(2);
   @$pb.TagNumber(3)
   void clearLoginAttempt() => $_clearField(3);
   @$pb.TagNumber(3)
-  $5.SessionLoginAttempt ensureLoginAttempt() => $_ensure(2);
+  $4.SessionLoginAttempt ensureLoginAttempt() => $_ensure(2);
 }
 
 class StartSessionLoginRequest extends $pb.GeneratedMessage {
   factory StartSessionLoginRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
     $core.String? requestId,
-    $5.SessionLoginPurpose? purpose,
+    $4.SessionLoginPurpose? purpose,
   }) {
     final result = create();
     if (mutation != null) result.mutation = mutation;
@@ -3864,13 +3864,13 @@ class StartSessionLoginRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'StartSessionLoginRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOS(3, _omitFieldNames ? '' : 'requestId')
-    ..aE<$5.SessionLoginPurpose>(4, _omitFieldNames ? '' : 'purpose',
-        enumValues: $5.SessionLoginPurpose.values)
+    ..aE<$4.SessionLoginPurpose>(4, _omitFieldNames ? '' : 'purpose',
+        enumValues: $4.SessionLoginPurpose.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3894,26 +3894,26 @@ class StartSessionLoginRequest extends $pb.GeneratedMessage {
   static StartSessionLoginRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 
   /// Canonical UUID persisted before dispatch; bound to owner/profile.
   /// Matching retry returns the original attempt before stale CAS rejection;
@@ -3929,9 +3929,9 @@ class StartSessionLoginRequest extends $pb.GeneratedMessage {
 
   /// USER_SESSION requires the original registered user; no migration purpose.
   @$pb.TagNumber(4)
-  $5.SessionLoginPurpose get purpose => $_getN(3);
+  $4.SessionLoginPurpose get purpose => $_getN(3);
   @$pb.TagNumber(4)
-  set purpose($5.SessionLoginPurpose value) => $_setField(4, value);
+  set purpose($4.SessionLoginPurpose value) => $_setField(4, value);
   @$pb.TagNumber(4)
   $core.bool hasPurpose() => $_has(3);
   @$pb.TagNumber(4)
@@ -3940,7 +3940,7 @@ class StartSessionLoginRequest extends $pb.GeneratedMessage {
 
 class StartSessionLoginResponse extends $pb.GeneratedMessage {
   factory StartSessionLoginResponse({
-    $5.SessionLoginAttempt? attempt,
+    $4.SessionLoginAttempt? attempt,
   }) {
     final result = create();
     if (attempt != null) result.attempt = attempt;
@@ -3960,8 +3960,8 @@ class StartSessionLoginResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'StartSessionLoginResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$5.SessionLoginAttempt>(1, _omitFieldNames ? '' : 'attempt',
-        subBuilder: $5.SessionLoginAttempt.create)
+    ..aOM<$4.SessionLoginAttempt>(1, _omitFieldNames ? '' : 'attempt',
+        subBuilder: $4.SessionLoginAttempt.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3985,22 +3985,22 @@ class StartSessionLoginResponse extends $pb.GeneratedMessage {
   static StartSessionLoginResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $5.SessionLoginAttempt get attempt => $_getN(0);
+  $4.SessionLoginAttempt get attempt => $_getN(0);
   @$pb.TagNumber(1)
-  set attempt($5.SessionLoginAttempt value) => $_setField(1, value);
+  set attempt($4.SessionLoginAttempt value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasAttempt() => $_has(0);
   @$pb.TagNumber(1)
   void clearAttempt() => $_clearField(1);
   @$pb.TagNumber(1)
-  $5.SessionLoginAttempt ensureAttempt() => $_ensure(0);
+  $4.SessionLoginAttempt ensureAttempt() => $_ensure(0);
 }
 
 enum GetSessionLoginRequest_Selector { attemptId, requestId, current, notSet }
 
 class GetSessionLoginRequest extends $pb.GeneratedMessage {
   factory GetSessionLoginRequest({
-    $4.ProfileRef? profile,
+    $3.ProfileRef? profile,
     $core.String? attemptId,
     $core.String? requestId,
     $core.bool? current,
@@ -4034,8 +4034,8 @@ class GetSessionLoginRequest extends $pb.GeneratedMessage {
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
     ..oo(0, [2, 3, 4])
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOS(2, _omitFieldNames ? '' : 'attemptId')
     ..aOS(3, _omitFieldNames ? '' : 'requestId')
     ..aOB(4, _omitFieldNames ? '' : 'current')
@@ -4072,15 +4072,15 @@ class GetSessionLoginRequest extends $pb.GeneratedMessage {
   void clearSelector() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 
   @$pb.TagNumber(2)
   $core.String get attemptId => $_getSZ(1);
@@ -4112,7 +4112,7 @@ class GetSessionLoginRequest extends $pb.GeneratedMessage {
 
 class GetSessionLoginResponse extends $pb.GeneratedMessage {
   factory GetSessionLoginResponse({
-    $5.SessionLoginAttempt? attempt,
+    $4.SessionLoginAttempt? attempt,
   }) {
     final result = create();
     if (attempt != null) result.attempt = attempt;
@@ -4132,8 +4132,8 @@ class GetSessionLoginResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetSessionLoginResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$5.SessionLoginAttempt>(1, _omitFieldNames ? '' : 'attempt',
-        subBuilder: $5.SessionLoginAttempt.create)
+    ..aOM<$4.SessionLoginAttempt>(1, _omitFieldNames ? '' : 'attempt',
+        subBuilder: $4.SessionLoginAttempt.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4157,21 +4157,21 @@ class GetSessionLoginResponse extends $pb.GeneratedMessage {
   static GetSessionLoginResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $5.SessionLoginAttempt get attempt => $_getN(0);
+  $4.SessionLoginAttempt get attempt => $_getN(0);
   @$pb.TagNumber(1)
-  set attempt($5.SessionLoginAttempt value) => $_setField(1, value);
+  set attempt($4.SessionLoginAttempt value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasAttempt() => $_has(0);
   @$pb.TagNumber(1)
   void clearAttempt() => $_clearField(1);
   @$pb.TagNumber(1)
-  $5.SessionLoginAttempt ensureAttempt() => $_ensure(0);
+  $4.SessionLoginAttempt ensureAttempt() => $_ensure(0);
 }
 
 class ListExitNodesRequest extends $pb.GeneratedMessage {
   factory ListExitNodesRequest({
-    $4.ProfileRef? profile,
-    $4.PageRequest? page,
+    $3.ProfileRef? profile,
+    $3.PageRequest? page,
   }) {
     final result = create();
     if (profile != null) result.profile = profile;
@@ -4192,10 +4192,10 @@ class ListExitNodesRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListExitNodesRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
-    ..aOM<$4.PageRequest>(2, _omitFieldNames ? '' : 'page',
-        subBuilder: $4.PageRequest.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
+    ..aOM<$3.PageRequest>(2, _omitFieldNames ? '' : 'page',
+        subBuilder: $3.PageRequest.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4218,32 +4218,32 @@ class ListExitNodesRequest extends $pb.GeneratedMessage {
   static ListExitNodesRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.PageRequest get page => $_getN(1);
+  $3.PageRequest get page => $_getN(1);
   @$pb.TagNumber(2)
-  set page($4.PageRequest value) => $_setField(2, value);
+  set page($3.PageRequest value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasPage() => $_has(1);
   @$pb.TagNumber(2)
   void clearPage() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.PageRequest ensurePage() => $_ensure(1);
+  $3.PageRequest ensurePage() => $_ensure(1);
 }
 
 class ListExitNodesResponse extends $pb.GeneratedMessage {
   factory ListExitNodesResponse({
-    $core.Iterable<$6.ExitNode>? exitNodes,
-    $4.PageResponse? page,
+    $core.Iterable<$5.ExitNode>? exitNodes,
+    $3.PageResponse? page,
   }) {
     final result = create();
     if (exitNodes != null) result.exitNodes.addAll(exitNodes);
@@ -4264,10 +4264,10 @@ class ListExitNodesResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListExitNodesResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..pPM<$6.ExitNode>(1, _omitFieldNames ? '' : 'exitNodes',
-        subBuilder: $6.ExitNode.create)
-    ..aOM<$4.PageResponse>(2, _omitFieldNames ? '' : 'page',
-        subBuilder: $4.PageResponse.create)
+    ..pPM<$5.ExitNode>(1, _omitFieldNames ? '' : 'exitNodes',
+        subBuilder: $5.ExitNode.create)
+    ..aOM<$3.PageResponse>(2, _omitFieldNames ? '' : 'page',
+        subBuilder: $3.PageResponse.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4291,23 +4291,23 @@ class ListExitNodesResponse extends $pb.GeneratedMessage {
   static ListExitNodesResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $pb.PbList<$6.ExitNode> get exitNodes => $_getList(0);
+  $pb.PbList<$5.ExitNode> get exitNodes => $_getList(0);
 
   @$pb.TagNumber(2)
-  $4.PageResponse get page => $_getN(1);
+  $3.PageResponse get page => $_getN(1);
   @$pb.TagNumber(2)
-  set page($4.PageResponse value) => $_setField(2, value);
+  set page($3.PageResponse value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasPage() => $_has(1);
   @$pb.TagNumber(2)
   void clearPage() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.PageResponse ensurePage() => $_ensure(1);
+  $3.PageResponse ensurePage() => $_ensure(1);
 }
 
 class GetExitNodeRequest extends $pb.GeneratedMessage {
   factory GetExitNodeRequest({
-    $4.ProfileRef? profile,
+    $3.ProfileRef? profile,
   }) {
     final result = create();
     if (profile != null) result.profile = profile;
@@ -4327,8 +4327,8 @@ class GetExitNodeRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetExitNodeRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4351,20 +4351,20 @@ class GetExitNodeRequest extends $pb.GeneratedMessage {
   static GetExitNodeRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 }
 
 class GetExitNodeResponse extends $pb.GeneratedMessage {
   factory GetExitNodeResponse({
-    $6.ExitNodeStatus? status,
+    $5.ExitNodeStatus? status,
   }) {
     final result = create();
     if (status != null) result.status = status;
@@ -4384,8 +4384,8 @@ class GetExitNodeResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetExitNodeResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$6.ExitNodeStatus>(1, _omitFieldNames ? '' : 'status',
-        subBuilder: $6.ExitNodeStatus.create)
+    ..aOM<$5.ExitNodeStatus>(1, _omitFieldNames ? '' : 'status',
+        subBuilder: $5.ExitNodeStatus.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4408,24 +4408,24 @@ class GetExitNodeResponse extends $pb.GeneratedMessage {
   static GetExitNodeResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $6.ExitNodeStatus get status => $_getN(0);
+  $5.ExitNodeStatus get status => $_getN(0);
   @$pb.TagNumber(1)
-  set status($6.ExitNodeStatus value) => $_setField(1, value);
+  set status($5.ExitNodeStatus value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasStatus() => $_has(0);
   @$pb.TagNumber(1)
   void clearStatus() => $_clearField(1);
   @$pb.TagNumber(1)
-  $6.ExitNodeStatus ensureStatus() => $_ensure(0);
+  $5.ExitNodeStatus ensureStatus() => $_ensure(0);
 }
 
 class SelectExitNodeRequest extends $pb.GeneratedMessage {
   factory SelectExitNodeRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
     $core.String? exitNodeId,
-    $6.LanAccess? lanAccess,
-    $6.ExitFamilyMode? familyMode,
+    $5.LanAccess? lanAccess,
+    $5.ExitFamilyMode? familyMode,
   }) {
     final result = create();
     if (mutation != null) result.mutation = mutation;
@@ -4449,15 +4449,15 @@ class SelectExitNodeRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'SelectExitNodeRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOS(3, _omitFieldNames ? '' : 'exitNodeId')
-    ..aE<$6.LanAccess>(4, _omitFieldNames ? '' : 'lanAccess',
-        enumValues: $6.LanAccess.values)
-    ..aE<$6.ExitFamilyMode>(5, _omitFieldNames ? '' : 'familyMode',
-        enumValues: $6.ExitFamilyMode.values)
+    ..aE<$5.LanAccess>(4, _omitFieldNames ? '' : 'lanAccess',
+        enumValues: $5.LanAccess.values)
+    ..aE<$5.ExitFamilyMode>(5, _omitFieldNames ? '' : 'familyMode',
+        enumValues: $5.ExitFamilyMode.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4481,26 +4481,26 @@ class SelectExitNodeRequest extends $pb.GeneratedMessage {
   static SelectExitNodeRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 
   @$pb.TagNumber(3)
   $core.String get exitNodeId => $_getSZ(2);
@@ -4512,9 +4512,9 @@ class SelectExitNodeRequest extends $pb.GeneratedMessage {
   void clearExitNodeId() => $_clearField(3);
 
   @$pb.TagNumber(4)
-  $6.LanAccess get lanAccess => $_getN(3);
+  $5.LanAccess get lanAccess => $_getN(3);
   @$pb.TagNumber(4)
-  set lanAccess($6.LanAccess value) => $_setField(4, value);
+  set lanAccess($5.LanAccess value) => $_setField(4, value);
   @$pb.TagNumber(4)
   $core.bool hasLanAccess() => $_has(3);
   @$pb.TagNumber(4)
@@ -4523,9 +4523,9 @@ class SelectExitNodeRequest extends $pb.GeneratedMessage {
   /// Must be explicitly listed in ExitNode.allowed_family_modes.
   /// UNSPECIFIED/NONE and unknown values fail INVALID_ARGUMENT; no downgrade.
   @$pb.TagNumber(5)
-  $6.ExitFamilyMode get familyMode => $_getN(4);
+  $5.ExitFamilyMode get familyMode => $_getN(4);
   @$pb.TagNumber(5)
-  set familyMode($6.ExitFamilyMode value) => $_setField(5, value);
+  set familyMode($5.ExitFamilyMode value) => $_setField(5, value);
   @$pb.TagNumber(5)
   $core.bool hasFamilyMode() => $_has(4);
   @$pb.TagNumber(5)
@@ -4534,8 +4534,8 @@ class SelectExitNodeRequest extends $pb.GeneratedMessage {
 
 class SelectExitNodeResponse extends $pb.GeneratedMessage {
   factory SelectExitNodeResponse({
-    $4.SelectionResult? selection,
-    $4.ConnectionContinuity? continuity,
+    $3.SelectionResult? selection,
+    $3.ConnectionContinuity? continuity,
   }) {
     final result = create();
     if (selection != null) result.selection = selection;
@@ -4556,10 +4556,10 @@ class SelectExitNodeResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'SelectExitNodeResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.SelectionResult>(1, _omitFieldNames ? '' : 'selection',
-        subBuilder: $4.SelectionResult.create)
-    ..aE<$4.ConnectionContinuity>(2, _omitFieldNames ? '' : 'continuity',
-        enumValues: $4.ConnectionContinuity.values)
+    ..aOM<$3.SelectionResult>(1, _omitFieldNames ? '' : 'selection',
+        subBuilder: $3.SelectionResult.create)
+    ..aE<$3.ConnectionContinuity>(2, _omitFieldNames ? '' : 'continuity',
+        enumValues: $3.ConnectionContinuity.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4583,20 +4583,20 @@ class SelectExitNodeResponse extends $pb.GeneratedMessage {
   static SelectExitNodeResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.SelectionResult get selection => $_getN(0);
+  $3.SelectionResult get selection => $_getN(0);
   @$pb.TagNumber(1)
-  set selection($4.SelectionResult value) => $_setField(1, value);
+  set selection($3.SelectionResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasSelection() => $_has(0);
   @$pb.TagNumber(1)
   void clearSelection() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.SelectionResult ensureSelection() => $_ensure(0);
+  $3.SelectionResult ensureSelection() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ConnectionContinuity get continuity => $_getN(1);
+  $3.ConnectionContinuity get continuity => $_getN(1);
   @$pb.TagNumber(2)
-  set continuity($4.ConnectionContinuity value) => $_setField(2, value);
+  set continuity($3.ConnectionContinuity value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasContinuity() => $_has(1);
   @$pb.TagNumber(2)
@@ -4605,8 +4605,8 @@ class SelectExitNodeResponse extends $pb.GeneratedMessage {
 
 class ClearExitNodeRequest extends $pb.GeneratedMessage {
   factory ClearExitNodeRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
   }) {
     final result = create();
     if (mutation != null) result.mutation = mutation;
@@ -4627,10 +4627,10 @@ class ClearExitNodeRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ClearExitNodeRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4653,32 +4653,32 @@ class ClearExitNodeRequest extends $pb.GeneratedMessage {
   static ClearExitNodeRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 }
 
 class ClearExitNodeResponse extends $pb.GeneratedMessage {
   factory ClearExitNodeResponse({
-    $4.SelectionResult? selection,
-    $4.ConnectionContinuity? continuity,
+    $3.SelectionResult? selection,
+    $3.ConnectionContinuity? continuity,
   }) {
     final result = create();
     if (selection != null) result.selection = selection;
@@ -4699,10 +4699,10 @@ class ClearExitNodeResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ClearExitNodeResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.SelectionResult>(1, _omitFieldNames ? '' : 'selection',
-        subBuilder: $4.SelectionResult.create)
-    ..aE<$4.ConnectionContinuity>(2, _omitFieldNames ? '' : 'continuity',
-        enumValues: $4.ConnectionContinuity.values)
+    ..aOM<$3.SelectionResult>(1, _omitFieldNames ? '' : 'selection',
+        subBuilder: $3.SelectionResult.create)
+    ..aE<$3.ConnectionContinuity>(2, _omitFieldNames ? '' : 'continuity',
+        enumValues: $3.ConnectionContinuity.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4726,20 +4726,20 @@ class ClearExitNodeResponse extends $pb.GeneratedMessage {
   static ClearExitNodeResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.SelectionResult get selection => $_getN(0);
+  $3.SelectionResult get selection => $_getN(0);
   @$pb.TagNumber(1)
-  set selection($4.SelectionResult value) => $_setField(1, value);
+  set selection($3.SelectionResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasSelection() => $_has(0);
   @$pb.TagNumber(1)
   void clearSelection() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.SelectionResult ensureSelection() => $_ensure(0);
+  $3.SelectionResult ensureSelection() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ConnectionContinuity get continuity => $_getN(1);
+  $3.ConnectionContinuity get continuity => $_getN(1);
   @$pb.TagNumber(2)
-  set continuity($4.ConnectionContinuity value) => $_setField(2, value);
+  set continuity($3.ConnectionContinuity value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasContinuity() => $_has(1);
   @$pb.TagNumber(2)
@@ -4748,7 +4748,7 @@ class ClearExitNodeResponse extends $pb.GeneratedMessage {
 
 class GetPreferencesRequest extends $pb.GeneratedMessage {
   factory GetPreferencesRequest({
-    $4.ProfileRef? profile,
+    $3.ProfileRef? profile,
   }) {
     final result = create();
     if (profile != null) result.profile = profile;
@@ -4768,8 +4768,8 @@ class GetPreferencesRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetPreferencesRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4793,20 +4793,20 @@ class GetPreferencesRequest extends $pb.GeneratedMessage {
   static GetPreferencesRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 }
 
 class GetPreferencesResponse extends $pb.GeneratedMessage {
   factory GetPreferencesResponse({
-    $6.Preferences? preferences,
+    $5.Preferences? preferences,
   }) {
     final result = create();
     if (preferences != null) result.preferences = preferences;
@@ -4826,8 +4826,8 @@ class GetPreferencesResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetPreferencesResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$6.Preferences>(1, _omitFieldNames ? '' : 'preferences',
-        subBuilder: $6.Preferences.create)
+    ..aOM<$5.Preferences>(1, _omitFieldNames ? '' : 'preferences',
+        subBuilder: $5.Preferences.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4851,22 +4851,22 @@ class GetPreferencesResponse extends $pb.GeneratedMessage {
   static GetPreferencesResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $6.Preferences get preferences => $_getN(0);
+  $5.Preferences get preferences => $_getN(0);
   @$pb.TagNumber(1)
-  set preferences($6.Preferences value) => $_setField(1, value);
+  set preferences($5.Preferences value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasPreferences() => $_has(0);
   @$pb.TagNumber(1)
   void clearPreferences() => $_clearField(1);
   @$pb.TagNumber(1)
-  $6.Preferences ensurePreferences() => $_ensure(0);
+  $5.Preferences ensurePreferences() => $_ensure(0);
 }
 
 class SetPreferencesRequest extends $pb.GeneratedMessage {
   factory SetPreferencesRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
-    $6.PreferencesPatch? patch,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
+    $5.PreferencesPatch? patch,
   }) {
     final result = create();
     if (mutation != null) result.mutation = mutation;
@@ -4888,12 +4888,12 @@ class SetPreferencesRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'SetPreferencesRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
-    ..aOM<$6.PreferencesPatch>(3, _omitFieldNames ? '' : 'patch',
-        subBuilder: $6.PreferencesPatch.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
+    ..aOM<$5.PreferencesPatch>(3, _omitFieldNames ? '' : 'patch',
+        subBuilder: $5.PreferencesPatch.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4917,42 +4917,42 @@ class SetPreferencesRequest extends $pb.GeneratedMessage {
   static SetPreferencesRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 
   @$pb.TagNumber(3)
-  $6.PreferencesPatch get patch => $_getN(2);
+  $5.PreferencesPatch get patch => $_getN(2);
   @$pb.TagNumber(3)
-  set patch($6.PreferencesPatch value) => $_setField(3, value);
+  set patch($5.PreferencesPatch value) => $_setField(3, value);
   @$pb.TagNumber(3)
   $core.bool hasPatch() => $_has(2);
   @$pb.TagNumber(3)
   void clearPatch() => $_clearField(3);
   @$pb.TagNumber(3)
-  $6.PreferencesPatch ensurePatch() => $_ensure(2);
+  $5.PreferencesPatch ensurePatch() => $_ensure(2);
 }
 
 class SetPreferencesResponse extends $pb.GeneratedMessage {
   factory SetPreferencesResponse({
-    $4.ChangeResult? change,
+    $3.ChangeResult? change,
   }) {
     final result = create();
     if (change != null) result.change = change;
@@ -4972,8 +4972,8 @@ class SetPreferencesResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'SetPreferencesResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ChangeResult>(1, _omitFieldNames ? '' : 'change',
-        subBuilder: $4.ChangeResult.create)
+    ..aOM<$3.ChangeResult>(1, _omitFieldNames ? '' : 'change',
+        subBuilder: $3.ChangeResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4997,22 +4997,22 @@ class SetPreferencesResponse extends $pb.GeneratedMessage {
   static SetPreferencesResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ChangeResult get change => $_getN(0);
+  $3.ChangeResult get change => $_getN(0);
   @$pb.TagNumber(1)
-  set change($4.ChangeResult value) => $_setField(1, value);
+  set change($3.ChangeResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasChange() => $_has(0);
   @$pb.TagNumber(1)
   void clearChange() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ChangeResult ensureChange() => $_ensure(0);
+  $3.ChangeResult ensureChange() => $_ensure(0);
 }
 
 class ResetPreferencesRequest extends $pb.GeneratedMessage {
   factory ResetPreferencesRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
-    $core.Iterable<$6.PreferenceKey>? keys,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
+    $core.Iterable<$5.PreferenceKey>? keys,
   }) {
     final result = create();
     if (mutation != null) result.mutation = mutation;
@@ -5034,14 +5034,14 @@ class ResetPreferencesRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ResetPreferencesRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
-    ..pc<$6.PreferenceKey>(3, _omitFieldNames ? '' : 'keys', $pb.PbFieldType.KE,
-        valueOf: $6.PreferenceKey.valueOf,
-        enumValues: $6.PreferenceKey.values,
-        defaultEnumValue: $6.PreferenceKey.PREFERENCE_KEY_UNSPECIFIED)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
+    ..pc<$5.PreferenceKey>(3, _omitFieldNames ? '' : 'keys', $pb.PbFieldType.KE,
+        valueOf: $5.PreferenceKey.valueOf,
+        enumValues: $5.PreferenceKey.values,
+        defaultEnumValue: $5.PreferenceKey.PREFERENCE_KEY_UNSPECIFIED)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5065,34 +5065,34 @@ class ResetPreferencesRequest extends $pb.GeneratedMessage {
   static ResetPreferencesRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 
   @$pb.TagNumber(3)
-  $pb.PbList<$6.PreferenceKey> get keys => $_getList(2);
+  $pb.PbList<$5.PreferenceKey> get keys => $_getList(2);
 }
 
 class ResetPreferencesResponse extends $pb.GeneratedMessage {
   factory ResetPreferencesResponse({
-    $4.ChangeResult? change,
+    $3.ChangeResult? change,
   }) {
     final result = create();
     if (change != null) result.change = change;
@@ -5112,8 +5112,8 @@ class ResetPreferencesResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ResetPreferencesResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ChangeResult>(1, _omitFieldNames ? '' : 'change',
-        subBuilder: $4.ChangeResult.create)
+    ..aOM<$3.ChangeResult>(1, _omitFieldNames ? '' : 'change',
+        subBuilder: $3.ChangeResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5137,20 +5137,20 @@ class ResetPreferencesResponse extends $pb.GeneratedMessage {
   static ResetPreferencesResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ChangeResult get change => $_getN(0);
+  $3.ChangeResult get change => $_getN(0);
   @$pb.TagNumber(1)
-  set change($4.ChangeResult value) => $_setField(1, value);
+  set change($3.ChangeResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasChange() => $_has(0);
   @$pb.TagNumber(1)
   void clearChange() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ChangeResult ensureChange() => $_ensure(0);
+  $3.ChangeResult ensureChange() => $_ensure(0);
 }
 
 class ListManagedSettingsRequest extends $pb.GeneratedMessage {
   factory ListManagedSettingsRequest({
-    $4.ProfileRef? profile,
+    $3.ProfileRef? profile,
     $core.bool? refresh,
   }) {
     final result = create();
@@ -5172,8 +5172,8 @@ class ListManagedSettingsRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListManagedSettingsRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOB(2, _omitFieldNames ? '' : 'refresh')
     ..hasRequiredFields = false;
 
@@ -5199,15 +5199,15 @@ class ListManagedSettingsRequest extends $pb.GeneratedMessage {
   static ListManagedSettingsRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 
   /// Re-read the trusted OS store and reconcile the runtime before answering.
   @$pb.TagNumber(2)
@@ -5222,9 +5222,9 @@ class ListManagedSettingsRequest extends $pb.GeneratedMessage {
 
 class ListManagedSettingsResponse extends $pb.GeneratedMessage {
   factory ListManagedSettingsResponse({
-    $core.Iterable<$6.ManagedSetting>? settings,
-    $4.SnapshotMetadata? metadata,
-    $6.DevicePolicyObservation? observation,
+    $core.Iterable<$5.ManagedSetting>? settings,
+    $3.SnapshotMetadata? metadata,
+    $5.DevicePolicyObservation? observation,
   }) {
     final result = create();
     if (settings != null) result.settings.addAll(settings);
@@ -5246,12 +5246,12 @@ class ListManagedSettingsResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListManagedSettingsResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..pPM<$6.ManagedSetting>(1, _omitFieldNames ? '' : 'settings',
-        subBuilder: $6.ManagedSetting.create)
-    ..aOM<$4.SnapshotMetadata>(2, _omitFieldNames ? '' : 'metadata',
-        subBuilder: $4.SnapshotMetadata.create)
-    ..aOM<$6.DevicePolicyObservation>(3, _omitFieldNames ? '' : 'observation',
-        subBuilder: $6.DevicePolicyObservation.create)
+    ..pPM<$5.ManagedSetting>(1, _omitFieldNames ? '' : 'settings',
+        subBuilder: $5.ManagedSetting.create)
+    ..aOM<$3.SnapshotMetadata>(2, _omitFieldNames ? '' : 'metadata',
+        subBuilder: $3.SnapshotMetadata.create)
+    ..aOM<$5.DevicePolicyObservation>(3, _omitFieldNames ? '' : 'observation',
+        subBuilder: $5.DevicePolicyObservation.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5277,37 +5277,37 @@ class ListManagedSettingsResponse extends $pb.GeneratedMessage {
   static ListManagedSettingsResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $pb.PbList<$6.ManagedSetting> get settings => $_getList(0);
+  $pb.PbList<$5.ManagedSetting> get settings => $_getList(0);
 
   @$pb.TagNumber(2)
-  $4.SnapshotMetadata get metadata => $_getN(1);
+  $3.SnapshotMetadata get metadata => $_getN(1);
   @$pb.TagNumber(2)
-  set metadata($4.SnapshotMetadata value) => $_setField(2, value);
+  set metadata($3.SnapshotMetadata value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasMetadata() => $_has(1);
   @$pb.TagNumber(2)
   void clearMetadata() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.SnapshotMetadata ensureMetadata() => $_ensure(1);
+  $3.SnapshotMetadata ensureMetadata() => $_ensure(1);
 
   @$pb.TagNumber(3)
-  $6.DevicePolicyObservation get observation => $_getN(2);
+  $5.DevicePolicyObservation get observation => $_getN(2);
   @$pb.TagNumber(3)
-  set observation($6.DevicePolicyObservation value) => $_setField(3, value);
+  set observation($5.DevicePolicyObservation value) => $_setField(3, value);
   @$pb.TagNumber(3)
   $core.bool hasObservation() => $_has(2);
   @$pb.TagNumber(3)
   void clearObservation() => $_clearField(3);
   @$pb.TagNumber(3)
-  $6.DevicePolicyObservation ensureObservation() => $_ensure(2);
+  $5.DevicePolicyObservation ensureObservation() => $_ensure(2);
 }
 
 class ListResourcesRequest extends $pb.GeneratedMessage {
   factory ListResourcesRequest({
-    $4.ProfileRef? profile,
-    $4.PageRequest? page,
+    $3.ProfileRef? profile,
+    $3.PageRequest? page,
     $core.String? search,
-    $core.Iterable<$6.ResourceKind>? kinds,
+    $core.Iterable<$5.ResourceKind>? kinds,
   }) {
     final result = create();
     if (profile != null) result.profile = profile;
@@ -5330,15 +5330,15 @@ class ListResourcesRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListResourcesRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
-    ..aOM<$4.PageRequest>(2, _omitFieldNames ? '' : 'page',
-        subBuilder: $4.PageRequest.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
+    ..aOM<$3.PageRequest>(2, _omitFieldNames ? '' : 'page',
+        subBuilder: $3.PageRequest.create)
     ..aOS(3, _omitFieldNames ? '' : 'search')
-    ..pc<$6.ResourceKind>(4, _omitFieldNames ? '' : 'kinds', $pb.PbFieldType.KE,
-        valueOf: $6.ResourceKind.valueOf,
-        enumValues: $6.ResourceKind.values,
-        defaultEnumValue: $6.ResourceKind.RESOURCE_KIND_UNSPECIFIED)
+    ..pc<$5.ResourceKind>(4, _omitFieldNames ? '' : 'kinds', $pb.PbFieldType.KE,
+        valueOf: $5.ResourceKind.valueOf,
+        enumValues: $5.ResourceKind.values,
+        defaultEnumValue: $5.ResourceKind.RESOURCE_KIND_UNSPECIFIED)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5361,26 +5361,26 @@ class ListResourcesRequest extends $pb.GeneratedMessage {
   static ListResourcesRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.PageRequest get page => $_getN(1);
+  $3.PageRequest get page => $_getN(1);
   @$pb.TagNumber(2)
-  set page($4.PageRequest value) => $_setField(2, value);
+  set page($3.PageRequest value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasPage() => $_has(1);
   @$pb.TagNumber(2)
   void clearPage() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.PageRequest ensurePage() => $_ensure(1);
+  $3.PageRequest ensurePage() => $_ensure(1);
 
   @$pb.TagNumber(3)
   $core.String get search => $_getSZ(2);
@@ -5392,13 +5392,13 @@ class ListResourcesRequest extends $pb.GeneratedMessage {
   void clearSearch() => $_clearField(3);
 
   @$pb.TagNumber(4)
-  $pb.PbList<$6.ResourceKind> get kinds => $_getList(3);
+  $pb.PbList<$5.ResourceKind> get kinds => $_getList(3);
 }
 
 class ListResourcesResponse extends $pb.GeneratedMessage {
   factory ListResourcesResponse({
-    $core.Iterable<$6.Resource>? resources,
-    $4.PageResponse? page,
+    $core.Iterable<$5.Resource>? resources,
+    $3.PageResponse? page,
   }) {
     final result = create();
     if (resources != null) result.resources.addAll(resources);
@@ -5419,10 +5419,10 @@ class ListResourcesResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListResourcesResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..pPM<$6.Resource>(1, _omitFieldNames ? '' : 'resources',
-        subBuilder: $6.Resource.create)
-    ..aOM<$4.PageResponse>(2, _omitFieldNames ? '' : 'page',
-        subBuilder: $4.PageResponse.create)
+    ..pPM<$5.Resource>(1, _omitFieldNames ? '' : 'resources',
+        subBuilder: $5.Resource.create)
+    ..aOM<$3.PageResponse>(2, _omitFieldNames ? '' : 'page',
+        subBuilder: $3.PageResponse.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5446,24 +5446,24 @@ class ListResourcesResponse extends $pb.GeneratedMessage {
   static ListResourcesResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $pb.PbList<$6.Resource> get resources => $_getList(0);
+  $pb.PbList<$5.Resource> get resources => $_getList(0);
 
   @$pb.TagNumber(2)
-  $4.PageResponse get page => $_getN(1);
+  $3.PageResponse get page => $_getN(1);
   @$pb.TagNumber(2)
-  set page($4.PageResponse value) => $_setField(2, value);
+  set page($3.PageResponse value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasPage() => $_has(1);
   @$pb.TagNumber(2)
   void clearPage() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.PageResponse ensurePage() => $_ensure(1);
+  $3.PageResponse ensurePage() => $_ensure(1);
 }
 
 class SetResourceEnabledRequest extends $pb.GeneratedMessage {
   factory SetResourceEnabledRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
     $core.String? resourceId,
     $core.bool? enabled,
   }) {
@@ -5488,10 +5488,10 @@ class SetResourceEnabledRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'SetResourceEnabledRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOS(3, _omitFieldNames ? '' : 'resourceId')
     ..aOB(4, _omitFieldNames ? '' : 'enabled')
     ..hasRequiredFields = false;
@@ -5517,26 +5517,26 @@ class SetResourceEnabledRequest extends $pb.GeneratedMessage {
   static SetResourceEnabledRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 
   @$pb.TagNumber(3)
   $core.String get resourceId => $_getSZ(2);
@@ -5559,7 +5559,7 @@ class SetResourceEnabledRequest extends $pb.GeneratedMessage {
 
 class SetResourceEnabledResponse extends $pb.GeneratedMessage {
   factory SetResourceEnabledResponse({
-    $4.ChangeResult? change,
+    $3.ChangeResult? change,
   }) {
     final result = create();
     if (change != null) result.change = change;
@@ -5579,8 +5579,8 @@ class SetResourceEnabledResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'SetResourceEnabledResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ChangeResult>(1, _omitFieldNames ? '' : 'change',
-        subBuilder: $4.ChangeResult.create)
+    ..aOM<$3.ChangeResult>(1, _omitFieldNames ? '' : 'change',
+        subBuilder: $3.ChangeResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5605,22 +5605,22 @@ class SetResourceEnabledResponse extends $pb.GeneratedMessage {
   static SetResourceEnabledResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ChangeResult get change => $_getN(0);
+  $3.ChangeResult get change => $_getN(0);
   @$pb.TagNumber(1)
-  set change($4.ChangeResult value) => $_setField(1, value);
+  set change($3.ChangeResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasChange() => $_has(0);
   @$pb.TagNumber(1)
   void clearChange() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ChangeResult ensureChange() => $_ensure(0);
+  $3.ChangeResult ensureChange() => $_ensure(0);
 }
 
 class NotifyLifecycleRequest extends $pb.GeneratedMessage {
   factory NotifyLifecycleRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
-    $6.LifecycleEvent? event,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
+    $5.LifecycleEvent? event,
   }) {
     final result = create();
     if (mutation != null) result.mutation = mutation;
@@ -5642,12 +5642,12 @@ class NotifyLifecycleRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'NotifyLifecycleRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
-    ..aE<$6.LifecycleEvent>(3, _omitFieldNames ? '' : 'event',
-        enumValues: $6.LifecycleEvent.values)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
+    ..aE<$5.LifecycleEvent>(3, _omitFieldNames ? '' : 'event',
+        enumValues: $5.LifecycleEvent.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5671,31 +5671,31 @@ class NotifyLifecycleRequest extends $pb.GeneratedMessage {
   static NotifyLifecycleRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 
   @$pb.TagNumber(3)
-  $6.LifecycleEvent get event => $_getN(2);
+  $5.LifecycleEvent get event => $_getN(2);
   @$pb.TagNumber(3)
-  set event($6.LifecycleEvent value) => $_setField(3, value);
+  set event($5.LifecycleEvent value) => $_setField(3, value);
   @$pb.TagNumber(3)
   $core.bool hasEvent() => $_has(2);
   @$pb.TagNumber(3)
@@ -5704,7 +5704,7 @@ class NotifyLifecycleRequest extends $pb.GeneratedMessage {
 
 class NotifyLifecycleResponse extends $pb.GeneratedMessage {
   factory NotifyLifecycleResponse({
-    $4.ChangeResult? change,
+    $3.ChangeResult? change,
   }) {
     final result = create();
     if (change != null) result.change = change;
@@ -5724,8 +5724,8 @@ class NotifyLifecycleResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'NotifyLifecycleResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ChangeResult>(1, _omitFieldNames ? '' : 'change',
-        subBuilder: $4.ChangeResult.create)
+    ..aOM<$3.ChangeResult>(1, _omitFieldNames ? '' : 'change',
+        subBuilder: $3.ChangeResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5749,20 +5749,20 @@ class NotifyLifecycleResponse extends $pb.GeneratedMessage {
   static NotifyLifecycleResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ChangeResult get change => $_getN(0);
+  $3.ChangeResult get change => $_getN(0);
   @$pb.TagNumber(1)
-  set change($4.ChangeResult value) => $_setField(1, value);
+  set change($3.ChangeResult value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasChange() => $_has(0);
   @$pb.TagNumber(1)
   void clearChange() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ChangeResult ensureChange() => $_ensure(0);
+  $3.ChangeResult ensureChange() => $_ensure(0);
 }
 
 class GetUpdateInfoRequest extends $pb.GeneratedMessage {
   factory GetUpdateInfoRequest({
-    $4.BuildIdentity? reportedUi,
+    $3.BuildIdentity? reportedUi,
   }) {
     final result = create();
     if (reportedUi != null) result.reportedUi = reportedUi;
@@ -5782,8 +5782,8 @@ class GetUpdateInfoRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetUpdateInfoRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.BuildIdentity>(1, _omitFieldNames ? '' : 'reportedUi',
-        subBuilder: $4.BuildIdentity.create)
+    ..aOM<$3.BuildIdentity>(1, _omitFieldNames ? '' : 'reportedUi',
+        subBuilder: $3.BuildIdentity.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5806,20 +5806,20 @@ class GetUpdateInfoRequest extends $pb.GeneratedMessage {
   static GetUpdateInfoRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.BuildIdentity get reportedUi => $_getN(0);
+  $3.BuildIdentity get reportedUi => $_getN(0);
   @$pb.TagNumber(1)
-  set reportedUi($4.BuildIdentity value) => $_setField(1, value);
+  set reportedUi($3.BuildIdentity value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasReportedUi() => $_has(0);
   @$pb.TagNumber(1)
   void clearReportedUi() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.BuildIdentity ensureReportedUi() => $_ensure(0);
+  $3.BuildIdentity ensureReportedUi() => $_ensure(0);
 }
 
 class GetUpdateInfoResponse extends $pb.GeneratedMessage {
   factory GetUpdateInfoResponse({
-    $6.UpdateInfo? info,
+    $5.UpdateInfo? info,
   }) {
     final result = create();
     if (info != null) result.info = info;
@@ -5839,8 +5839,8 @@ class GetUpdateInfoResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetUpdateInfoResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$6.UpdateInfo>(1, _omitFieldNames ? '' : 'info',
-        subBuilder: $6.UpdateInfo.create)
+    ..aOM<$5.UpdateInfo>(1, _omitFieldNames ? '' : 'info',
+        subBuilder: $5.UpdateInfo.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5864,15 +5864,15 @@ class GetUpdateInfoResponse extends $pb.GeneratedMessage {
   static GetUpdateInfoResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $6.UpdateInfo get info => $_getN(0);
+  $5.UpdateInfo get info => $_getN(0);
   @$pb.TagNumber(1)
-  set info($6.UpdateInfo value) => $_setField(1, value);
+  set info($5.UpdateInfo value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasInfo() => $_has(0);
   @$pb.TagNumber(1)
   void clearInfo() => $_clearField(1);
   @$pb.TagNumber(1)
-  $6.UpdateInfo ensureInfo() => $_ensure(0);
+  $5.UpdateInfo ensureInfo() => $_ensure(0);
 }
 
 class GetSupportInfoRequest extends $pb.GeneratedMessage {
@@ -5916,7 +5916,7 @@ class GetSupportInfoRequest extends $pb.GeneratedMessage {
 
 class GetSupportInfoResponse extends $pb.GeneratedMessage {
   factory GetSupportInfoResponse({
-    $6.SupportInfo? info,
+    $5.SupportInfo? info,
   }) {
     final result = create();
     if (info != null) result.info = info;
@@ -5936,8 +5936,8 @@ class GetSupportInfoResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetSupportInfoResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$6.SupportInfo>(1, _omitFieldNames ? '' : 'info',
-        subBuilder: $6.SupportInfo.create)
+    ..aOM<$5.SupportInfo>(1, _omitFieldNames ? '' : 'info',
+        subBuilder: $5.SupportInfo.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5961,15 +5961,15 @@ class GetSupportInfoResponse extends $pb.GeneratedMessage {
   static GetSupportInfoResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $6.SupportInfo get info => $_getN(0);
+  $5.SupportInfo get info => $_getN(0);
   @$pb.TagNumber(1)
-  set info($6.SupportInfo value) => $_setField(1, value);
+  set info($5.SupportInfo value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasInfo() => $_has(0);
   @$pb.TagNumber(1)
   void clearInfo() => $_clearField(1);
   @$pb.TagNumber(1)
-  $6.SupportInfo ensureInfo() => $_ensure(0);
+  $5.SupportInfo ensureInfo() => $_ensure(0);
 }
 
 enum WatchEventsResponse_Event {
@@ -5986,12 +5986,12 @@ enum WatchEventsResponse_Event {
 class WatchEventsResponse extends $pb.GeneratedMessage {
   factory WatchEventsResponse({
     $fixnum.Int64? sequence,
-    $4.SnapshotMetadata? metadata,
+    $3.SnapshotMetadata? metadata,
     SnapshotEvent? snapshot,
-    $5.Status? statusChanged,
+    $4.Status? statusChanged,
     DomainInvalidated? invalidated,
-    $4.Failure? failure,
-    $5.Session? sessionChanged,
+    $3.Failure? failure,
+    $4.Session? sessionChanged,
   }) {
     final result = create();
     if (sequence != null) result.sequence = sequence;
@@ -6030,18 +6030,18 @@ class WatchEventsResponse extends $pb.GeneratedMessage {
     ..a<$fixnum.Int64>(
         1, _omitFieldNames ? '' : 'sequence', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
-    ..aOM<$4.SnapshotMetadata>(2, _omitFieldNames ? '' : 'metadata',
-        subBuilder: $4.SnapshotMetadata.create)
+    ..aOM<$3.SnapshotMetadata>(2, _omitFieldNames ? '' : 'metadata',
+        subBuilder: $3.SnapshotMetadata.create)
     ..aOM<SnapshotEvent>(3, _omitFieldNames ? '' : 'snapshot',
         subBuilder: SnapshotEvent.create)
-    ..aOM<$5.Status>(4, _omitFieldNames ? '' : 'statusChanged',
-        subBuilder: $5.Status.create)
+    ..aOM<$4.Status>(4, _omitFieldNames ? '' : 'statusChanged',
+        subBuilder: $4.Status.create)
     ..aOM<DomainInvalidated>(5, _omitFieldNames ? '' : 'invalidated',
         subBuilder: DomainInvalidated.create)
-    ..aOM<$4.Failure>(7, _omitFieldNames ? '' : 'failure',
-        subBuilder: $4.Failure.create)
-    ..aOM<$5.Session>(8, _omitFieldNames ? '' : 'sessionChanged',
-        subBuilder: $5.Session.create)
+    ..aOM<$3.Failure>(7, _omitFieldNames ? '' : 'failure',
+        subBuilder: $3.Failure.create)
+    ..aOM<$4.Session>(8, _omitFieldNames ? '' : 'sessionChanged',
+        subBuilder: $4.Session.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6087,15 +6087,15 @@ class WatchEventsResponse extends $pb.GeneratedMessage {
   void clearSequence() => $_clearField(1);
 
   @$pb.TagNumber(2)
-  $4.SnapshotMetadata get metadata => $_getN(1);
+  $3.SnapshotMetadata get metadata => $_getN(1);
   @$pb.TagNumber(2)
-  set metadata($4.SnapshotMetadata value) => $_setField(2, value);
+  set metadata($3.SnapshotMetadata value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasMetadata() => $_has(1);
   @$pb.TagNumber(2)
   void clearMetadata() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.SnapshotMetadata ensureMetadata() => $_ensure(1);
+  $3.SnapshotMetadata ensureMetadata() => $_ensure(1);
 
   @$pb.TagNumber(3)
   SnapshotEvent get snapshot => $_getN(2);
@@ -6109,15 +6109,15 @@ class WatchEventsResponse extends $pb.GeneratedMessage {
   SnapshotEvent ensureSnapshot() => $_ensure(2);
 
   @$pb.TagNumber(4)
-  $5.Status get statusChanged => $_getN(3);
+  $4.Status get statusChanged => $_getN(3);
   @$pb.TagNumber(4)
-  set statusChanged($5.Status value) => $_setField(4, value);
+  set statusChanged($4.Status value) => $_setField(4, value);
   @$pb.TagNumber(4)
   $core.bool hasStatusChanged() => $_has(3);
   @$pb.TagNumber(4)
   void clearStatusChanged() => $_clearField(4);
   @$pb.TagNumber(4)
-  $5.Status ensureStatusChanged() => $_ensure(3);
+  $4.Status ensureStatusChanged() => $_ensure(3);
 
   @$pb.TagNumber(5)
   DomainInvalidated get invalidated => $_getN(4);
@@ -6131,32 +6131,32 @@ class WatchEventsResponse extends $pb.GeneratedMessage {
   DomainInvalidated ensureInvalidated() => $_ensure(4);
 
   @$pb.TagNumber(7)
-  $4.Failure get failure => $_getN(5);
+  $3.Failure get failure => $_getN(5);
   @$pb.TagNumber(7)
-  set failure($4.Failure value) => $_setField(7, value);
+  set failure($3.Failure value) => $_setField(7, value);
   @$pb.TagNumber(7)
   $core.bool hasFailure() => $_has(5);
   @$pb.TagNumber(7)
   void clearFailure() => $_clearField(7);
   @$pb.TagNumber(7)
-  $4.Failure ensureFailure() => $_ensure(5);
+  $3.Failure ensureFailure() => $_ensure(5);
 
   @$pb.TagNumber(8)
-  $5.Session get sessionChanged => $_getN(6);
+  $4.Session get sessionChanged => $_getN(6);
   @$pb.TagNumber(8)
-  set sessionChanged($5.Session value) => $_setField(8, value);
+  set sessionChanged($4.Session value) => $_setField(8, value);
   @$pb.TagNumber(8)
   $core.bool hasSessionChanged() => $_has(6);
   @$pb.TagNumber(8)
   void clearSessionChanged() => $_clearField(8);
   @$pb.TagNumber(8)
-  $5.Session ensureSessionChanged() => $_ensure(6);
+  $4.Session ensureSessionChanged() => $_ensure(6);
 }
 
 class SnapshotEvent extends $pb.GeneratedMessage {
   factory SnapshotEvent({
-    $4.RuntimeInfo? runtime,
-    $5.Status? status,
+    $3.RuntimeInfo? runtime,
+    $4.Status? status,
   }) {
     final result = create();
     if (runtime != null) result.runtime = runtime;
@@ -6177,10 +6177,10 @@ class SnapshotEvent extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'SnapshotEvent',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.RuntimeInfo>(1, _omitFieldNames ? '' : 'runtime',
-        subBuilder: $4.RuntimeInfo.create)
-    ..aOM<$5.Status>(2, _omitFieldNames ? '' : 'status',
-        subBuilder: $5.Status.create)
+    ..aOM<$3.RuntimeInfo>(1, _omitFieldNames ? '' : 'runtime',
+        subBuilder: $3.RuntimeInfo.create)
+    ..aOM<$4.Status>(2, _omitFieldNames ? '' : 'status',
+        subBuilder: $4.Status.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6203,26 +6203,26 @@ class SnapshotEvent extends $pb.GeneratedMessage {
   static SnapshotEvent? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.RuntimeInfo get runtime => $_getN(0);
+  $3.RuntimeInfo get runtime => $_getN(0);
   @$pb.TagNumber(1)
-  set runtime($4.RuntimeInfo value) => $_setField(1, value);
+  set runtime($3.RuntimeInfo value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasRuntime() => $_has(0);
   @$pb.TagNumber(1)
   void clearRuntime() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.RuntimeInfo ensureRuntime() => $_ensure(0);
+  $3.RuntimeInfo ensureRuntime() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $5.Status get status => $_getN(1);
+  $4.Status get status => $_getN(1);
   @$pb.TagNumber(2)
-  set status($5.Status value) => $_setField(2, value);
+  set status($4.Status value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasStatus() => $_has(1);
   @$pb.TagNumber(2)
   void clearStatus() => $_clearField(2);
   @$pb.TagNumber(2)
-  $5.Status ensureStatus() => $_ensure(1);
+  $4.Status ensureStatus() => $_ensure(1);
 }
 
 class DomainInvalidated extends $pb.GeneratedMessage {
@@ -6430,8 +6430,8 @@ class NodeRevocationResult extends $pb.GeneratedMessage {
     NodeRevocationTarget? target,
     $core.String? commandId,
     NodeRevocationPhase? phase,
-    $7.Timestamp? acceptedAt,
-    $7.Timestamp? enforceBy,
+    $6.Timestamp? acceptedAt,
+    $6.Timestamp? enforceBy,
     $fixnum.Int64? committedNetworkRevision,
   }) {
     final result = create();
@@ -6465,10 +6465,10 @@ class NodeRevocationResult extends $pb.GeneratedMessage {
     ..aOS(3, _omitFieldNames ? '' : 'commandId')
     ..aE<NodeRevocationPhase>(4, _omitFieldNames ? '' : 'phase',
         enumValues: NodeRevocationPhase.values)
-    ..aOM<$7.Timestamp>(5, _omitFieldNames ? '' : 'acceptedAt',
-        subBuilder: $7.Timestamp.create)
-    ..aOM<$7.Timestamp>(6, _omitFieldNames ? '' : 'enforceBy',
-        subBuilder: $7.Timestamp.create)
+    ..aOM<$6.Timestamp>(5, _omitFieldNames ? '' : 'acceptedAt',
+        subBuilder: $6.Timestamp.create)
+    ..aOM<$6.Timestamp>(6, _omitFieldNames ? '' : 'enforceBy',
+        subBuilder: $6.Timestamp.create)
     ..a<$fixnum.Int64>(7, _omitFieldNames ? '' : 'committedNetworkRevision',
         $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
@@ -6532,26 +6532,26 @@ class NodeRevocationResult extends $pb.GeneratedMessage {
   void clearPhase() => $_clearField(4);
 
   @$pb.TagNumber(5)
-  $7.Timestamp get acceptedAt => $_getN(4);
+  $6.Timestamp get acceptedAt => $_getN(4);
   @$pb.TagNumber(5)
-  set acceptedAt($7.Timestamp value) => $_setField(5, value);
+  set acceptedAt($6.Timestamp value) => $_setField(5, value);
   @$pb.TagNumber(5)
   $core.bool hasAcceptedAt() => $_has(4);
   @$pb.TagNumber(5)
   void clearAcceptedAt() => $_clearField(5);
   @$pb.TagNumber(5)
-  $7.Timestamp ensureAcceptedAt() => $_ensure(4);
+  $6.Timestamp ensureAcceptedAt() => $_ensure(4);
 
   @$pb.TagNumber(6)
-  $7.Timestamp get enforceBy => $_getN(5);
+  $6.Timestamp get enforceBy => $_getN(5);
   @$pb.TagNumber(6)
-  set enforceBy($7.Timestamp value) => $_setField(6, value);
+  set enforceBy($6.Timestamp value) => $_setField(6, value);
   @$pb.TagNumber(6)
   $core.bool hasEnforceBy() => $_has(5);
   @$pb.TagNumber(6)
   void clearEnforceBy() => $_clearField(6);
   @$pb.TagNumber(6)
-  $7.Timestamp ensureEnforceBy() => $_ensure(5);
+  $6.Timestamp ensureEnforceBy() => $_ensure(5);
 
   @$pb.TagNumber(7)
   $fixnum.Int64 get committedNetworkRevision => $_getI64(6);
@@ -6565,7 +6565,7 @@ class NodeRevocationResult extends $pb.GeneratedMessage {
 
 class ListNodeRevocationTargetsRequest extends $pb.GeneratedMessage {
   factory ListNodeRevocationTargetsRequest({
-    $4.ProfileRef? profile,
+    $3.ProfileRef? profile,
   }) {
     final result = create();
     if (profile != null) result.profile = profile;
@@ -6586,8 +6586,8 @@ class ListNodeRevocationTargetsRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ListNodeRevocationTargetsRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6614,21 +6614,21 @@ class ListNodeRevocationTargetsRequest extends $pb.GeneratedMessage {
   static ListNodeRevocationTargetsRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 }
 
 class ListNodeRevocationTargetsResponse extends $pb.GeneratedMessage {
   factory ListNodeRevocationTargetsResponse({
     $core.Iterable<NodeRevocationTarget>? targets,
-    $4.SnapshotMetadata? metadata,
+    $3.SnapshotMetadata? metadata,
   }) {
     final result = create();
     if (targets != null) result.targets.addAll(targets);
@@ -6652,8 +6652,8 @@ class ListNodeRevocationTargetsResponse extends $pb.GeneratedMessage {
       createEmptyInstance: create)
     ..pPM<NodeRevocationTarget>(1, _omitFieldNames ? '' : 'targets',
         subBuilder: NodeRevocationTarget.create)
-    ..aOM<$4.SnapshotMetadata>(2, _omitFieldNames ? '' : 'metadata',
-        subBuilder: $4.SnapshotMetadata.create)
+    ..aOM<$3.SnapshotMetadata>(2, _omitFieldNames ? '' : 'metadata',
+        subBuilder: $3.SnapshotMetadata.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6683,21 +6683,21 @@ class ListNodeRevocationTargetsResponse extends $pb.GeneratedMessage {
   $pb.PbList<NodeRevocationTarget> get targets => $_getList(0);
 
   @$pb.TagNumber(2)
-  $4.SnapshotMetadata get metadata => $_getN(1);
+  $3.SnapshotMetadata get metadata => $_getN(1);
   @$pb.TagNumber(2)
-  set metadata($4.SnapshotMetadata value) => $_setField(2, value);
+  set metadata($3.SnapshotMetadata value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasMetadata() => $_has(1);
   @$pb.TagNumber(2)
   void clearMetadata() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.SnapshotMetadata ensureMetadata() => $_ensure(1);
+  $3.SnapshotMetadata ensureMetadata() => $_ensure(1);
 }
 
 class RevokeNodeAccessRequest extends $pb.GeneratedMessage {
   factory RevokeNodeAccessRequest({
-    $4.MutationContext? mutation,
-    $4.ProfileRef? profile,
+    $3.MutationContext? mutation,
+    $3.ProfileRef? profile,
     NodeRevocationTarget? target,
     $core.String? commandId,
   }) {
@@ -6722,10 +6722,10 @@ class RevokeNodeAccessRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'RevokeNodeAccessRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
-        subBuilder: $4.MutationContext.create)
-    ..aOM<$4.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.MutationContext>(1, _omitFieldNames ? '' : 'mutation',
+        subBuilder: $3.MutationContext.create)
+    ..aOM<$3.ProfileRef>(2, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOM<NodeRevocationTarget>(3, _omitFieldNames ? '' : 'target',
         subBuilder: NodeRevocationTarget.create)
     ..aOS(4, _omitFieldNames ? '' : 'commandId')
@@ -6752,26 +6752,26 @@ class RevokeNodeAccessRequest extends $pb.GeneratedMessage {
   static RevokeNodeAccessRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.MutationContext get mutation => $_getN(0);
+  $3.MutationContext get mutation => $_getN(0);
   @$pb.TagNumber(1)
-  set mutation($4.MutationContext value) => $_setField(1, value);
+  set mutation($3.MutationContext value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasMutation() => $_has(0);
   @$pb.TagNumber(1)
   void clearMutation() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.MutationContext ensureMutation() => $_ensure(0);
+  $3.MutationContext ensureMutation() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $4.ProfileRef get profile => $_getN(1);
+  $3.ProfileRef get profile => $_getN(1);
   @$pb.TagNumber(2)
-  set profile($4.ProfileRef value) => $_setField(2, value);
+  set profile($3.ProfileRef value) => $_setField(2, value);
   @$pb.TagNumber(2)
   $core.bool hasProfile() => $_has(1);
   @$pb.TagNumber(2)
   void clearProfile() => $_clearField(2);
   @$pb.TagNumber(2)
-  $4.ProfileRef ensureProfile() => $_ensure(1);
+  $3.ProfileRef ensureProfile() => $_ensure(1);
 
   @$pb.TagNumber(3)
   NodeRevocationTarget get target => $_getN(2);
@@ -6856,7 +6856,7 @@ class RevokeNodeAccessResponse extends $pb.GeneratedMessage {
 
 class GetNodeRevocationRequest extends $pb.GeneratedMessage {
   factory GetNodeRevocationRequest({
-    $4.ProfileRef? profile,
+    $3.ProfileRef? profile,
     $core.String? commandId,
   }) {
     final result = create();
@@ -6878,8 +6878,8 @@ class GetNodeRevocationRequest extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'GetNodeRevocationRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'client.v0'),
       createEmptyInstance: create)
-    ..aOM<$4.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
-        subBuilder: $4.ProfileRef.create)
+    ..aOM<$3.ProfileRef>(1, _omitFieldNames ? '' : 'profile',
+        subBuilder: $3.ProfileRef.create)
     ..aOS(2, _omitFieldNames ? '' : 'commandId')
     ..hasRequiredFields = false;
 
@@ -6904,15 +6904,15 @@ class GetNodeRevocationRequest extends $pb.GeneratedMessage {
   static GetNodeRevocationRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $4.ProfileRef get profile => $_getN(0);
+  $3.ProfileRef get profile => $_getN(0);
   @$pb.TagNumber(1)
-  set profile($4.ProfileRef value) => $_setField(1, value);
+  set profile($3.ProfileRef value) => $_setField(1, value);
   @$pb.TagNumber(1)
   $core.bool hasProfile() => $_has(0);
   @$pb.TagNumber(1)
   void clearProfile() => $_clearField(1);
   @$pb.TagNumber(1)
-  $4.ProfileRef ensureProfile() => $_ensure(0);
+  $3.ProfileRef ensureProfile() => $_ensure(0);
 
   @$pb.TagNumber(2)
   $core.String get commandId => $_getSZ(1);

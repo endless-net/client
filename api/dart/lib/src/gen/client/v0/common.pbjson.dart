@@ -23,13 +23,15 @@ const Access$json = {
     {'1': 'ACCESS_OBSERVER', '2': 1},
     {'1': 'ACCESS_OWNER', '2': 2},
     {'1': 'ACCESS_ADMINISTRATOR', '2': 3},
+    {'1': 'ACCESS_HANDLER', '2': 4},
   ],
 };
 
 /// Descriptor for `Access`. Decode as a `google.protobuf.EnumDescriptorProto`.
 final $typed_data.Uint8List accessDescriptor = $convert.base64Decode(
     'CgZBY2Nlc3MSFgoSQUNDRVNTX1VOU1BFQ0lGSUVEEAASEwoPQUNDRVNTX09CU0VSVkVSEAESEA'
-    'oMQUNDRVNTX09XTkVSEAISGAoUQUNDRVNTX0FETUlOSVNUUkFUT1IQAw==');
+    'oMQUNDRVNTX09XTkVSEAISGAoUQUNDRVNTX0FETUlOSVNUUkFUT1IQAxISCg5BQ0NFU1NfSEFO'
+    'RExFUhAE');
 
 @$core.Deprecated('Use platformDescriptor instead')
 const Platform$json = {

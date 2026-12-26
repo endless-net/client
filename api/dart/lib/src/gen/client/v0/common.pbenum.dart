@@ -24,15 +24,20 @@ class Access extends $pb.ProtobufEnum {
   static const Access ACCESS_ADMINISTRATOR =
       Access._(3, _omitEnumNames ? '' : 'ACCESS_ADMINISTRATOR');
 
+  /// Independent, non-inheritable permission for an installed handler process.
+  static const Access ACCESS_HANDLER =
+      Access._(4, _omitEnumNames ? '' : 'ACCESS_HANDLER');
+
   static const $core.List<Access> values = <Access>[
     ACCESS_UNSPECIFIED,
     ACCESS_OBSERVER,
     ACCESS_OWNER,
     ACCESS_ADMINISTRATOR,
+    ACCESS_HANDLER,
   ];
 
   static final $core.List<Access?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 3);
+      $pb.ProtobufEnum.$_initByValueList(values, 4);
   static Access? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

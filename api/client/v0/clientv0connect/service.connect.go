@@ -36,9 +36,6 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// ClientServiceWatchRemoteAssistanceProcedure is the fully-qualified name of the ClientService's
-	// WatchRemoteAssistance RPC.
-	ClientServiceWatchRemoteAssistanceProcedure = "/client.v0.ClientService/WatchRemoteAssistance"
 	// ClientServiceStartFileTransferProcedure is the fully-qualified name of the ClientService's
 	// StartFileTransfer RPC.
 	ClientServiceStartFileTransferProcedure = "/client.v0.ClientService/StartFileTransfer"
@@ -215,7 +212,6 @@ const (
 
 // ClientServiceClient is a client for the client.v0.ClientService service.
 type ClientServiceClient interface {
-	WatchRemoteAssistance(context.Context) *connect.BidiStreamForClient[v0.WatchRemoteAssistanceRequest, v0.WatchRemoteAssistanceResponse]
 	// File operations are always bound to the local OS owner and current profile.
 	StartFileTransfer(context.Context, *connect.Request[v0.StartFileTransferRequest]) (*connect.Response[v0.StartFileTransferResponse], error)
 	AcceptFileTransfer(context.Context, *connect.Request[v0.AcceptFileTransferRequest]) (*connect.Response[v0.AcceptFileTransferResponse], error)
@@ -339,12 +335,6 @@ func NewClientServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 	baseURL = strings.TrimRight(baseURL, "/")
 	clientServiceMethods := v0.File_client_v0_service_proto.Services().ByName("ClientService").Methods()
 	return &clientServiceClient{
-		watchRemoteAssistance: connect.NewClient[v0.WatchRemoteAssistanceRequest, v0.WatchRemoteAssistanceResponse](
-			httpClient,
-			baseURL+ClientServiceWatchRemoteAssistanceProcedure,
-			connect.WithSchema(clientServiceMethods.ByName("WatchRemoteAssistance")),
-			connect.WithClientOptions(opts...),
-		),
 		startFileTransfer: connect.NewClient[v0.StartFileTransferRequest, v0.StartFileTransferResponse](
 			httpClient,
 			baseURL+ClientServiceStartFileTransferProcedure,
@@ -704,7 +694,6 @@ func NewClientServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // clientServiceClient implements ClientServiceClient.
 type clientServiceClient struct {
-	watchRemoteAssistance     *connect.Client[v0.WatchRemoteAssistanceRequest, v0.WatchRemoteAssistanceResponse]
 	startFileTransfer         *connect.Client[v0.StartFileTransferRequest, v0.StartFileTransferResponse]
 	acceptFileTransfer        *connect.Client[v0.AcceptFileTransferRequest, v0.AcceptFileTransferResponse]
 	getFileTransfer           *connect.Client[v0.GetFileTransferRequest, v0.GetFileTransferResponse]
@@ -764,11 +753,6 @@ type clientServiceClient struct {
 	listDashboardSpaces       *connect.Client[v0.ListDashboardSpacesRequest, v0.ListDashboardSpacesResponse]
 	getDashboardBoard         *connect.Client[v0.GetDashboardBoardRequest, v0.GetDashboardBoardResponse]
 	replaceDashboardBoard     *connect.Client[v0.ReplaceDashboardBoardRequest, v0.ReplaceDashboardBoardResponse]
-}
-
-// WatchRemoteAssistance calls client.v0.ClientService.WatchRemoteAssistance.
-func (c *clientServiceClient) WatchRemoteAssistance(ctx context.Context) *connect.BidiStreamForClient[v0.WatchRemoteAssistanceRequest, v0.WatchRemoteAssistanceResponse] {
-	return c.watchRemoteAssistance.CallBidiStream(ctx)
 }
 
 // StartFileTransfer calls client.v0.ClientService.StartFileTransfer.
@@ -1068,7 +1052,6 @@ func (c *clientServiceClient) ReplaceDashboardBoard(ctx context.Context, req *co
 
 // ClientServiceHandler is an implementation of the client.v0.ClientService service.
 type ClientServiceHandler interface {
-	WatchRemoteAssistance(context.Context, *connect.BidiStream[v0.WatchRemoteAssistanceRequest, v0.WatchRemoteAssistanceResponse]) error
 	// File operations are always bound to the local OS owner and current profile.
 	StartFileTransfer(context.Context, *connect.Request[v0.StartFileTransferRequest]) (*connect.Response[v0.StartFileTransferResponse], error)
 	AcceptFileTransfer(context.Context, *connect.Request[v0.AcceptFileTransferRequest]) (*connect.Response[v0.AcceptFileTransferResponse], error)
@@ -1188,12 +1171,6 @@ type ClientServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewClientServiceHandler(svc ClientServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	clientServiceMethods := v0.File_client_v0_service_proto.Services().ByName("ClientService").Methods()
-	clientServiceWatchRemoteAssistanceHandler := connect.NewBidiStreamHandler(
-		ClientServiceWatchRemoteAssistanceProcedure,
-		svc.WatchRemoteAssistance,
-		connect.WithSchema(clientServiceMethods.ByName("WatchRemoteAssistance")),
-		connect.WithHandlerOptions(opts...),
-	)
 	clientServiceStartFileTransferHandler := connect.NewUnaryHandler(
 		ClientServiceStartFileTransferProcedure,
 		svc.StartFileTransfer,
@@ -1550,8 +1527,6 @@ func NewClientServiceHandler(svc ClientServiceHandler, opts ...connect.HandlerOp
 	)
 	return "/client.v0.ClientService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case ClientServiceWatchRemoteAssistanceProcedure:
-			clientServiceWatchRemoteAssistanceHandler.ServeHTTP(w, r)
 		case ClientServiceStartFileTransferProcedure:
 			clientServiceStartFileTransferHandler.ServeHTTP(w, r)
 		case ClientServiceAcceptFileTransferProcedure:
@@ -1678,10 +1653,6 @@ func NewClientServiceHandler(svc ClientServiceHandler, opts ...connect.HandlerOp
 
 // UnimplementedClientServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedClientServiceHandler struct{}
-
-func (UnimplementedClientServiceHandler) WatchRemoteAssistance(context.Context, *connect.BidiStream[v0.WatchRemoteAssistanceRequest, v0.WatchRemoteAssistanceResponse]) error {
-	return connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.WatchRemoteAssistance is not implemented"))
-}
 
 func (UnimplementedClientServiceHandler) StartFileTransfer(context.Context, *connect.Request[v0.StartFileTransferRequest]) (*connect.Response[v0.StartFileTransferResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("client.v0.ClientService.StartFileTransfer is not implemented"))

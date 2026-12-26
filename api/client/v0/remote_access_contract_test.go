@@ -12,12 +12,8 @@ import (
 
 func TestRemoteAccessRequiresEstablishedOwner(t *testing.T) {
 	local := clientv0.File_client_v0_service_proto.Services().ByName("ClientService")
-	for _, name := range []protoreflect.Name{"WatchRemoteAssistance"} {
-		method := local.Methods().ByName(name)
-		if method == nil || proto.GetExtension(method.Options(), clientv0.E_Access) != clientv0.Access_ACCESS_OWNER ||
-			proto.GetExtension(method.Options(), clientv0.E_AllowsInitialOwnershipClaim) != false {
-			t.Errorf("%s must require the established owner", name)
-		}
+	if local.Methods().ByName("WatchRemoteAssistance") != nil {
+		t.Fatal("application-specific receiver in ClientService")
 	}
 	peer := remotev1.File_client_remote_v1_remote_access_proto.Services().ByName("RemoteAccessPeerService")
 	exchange := peer.Methods().ByName("ExchangeRemoteAccess")
@@ -35,7 +31,7 @@ func TestCoreBoundary(t *testing.T) {
 		both  = clientv0.LaunchCaller_LAUNCH_CALLER_PARTICIPANT
 	)
 	want := map[protoreflect.Name]clientv0.LaunchCaller{
-		"ListDeviceResources": shell, "BindLaunch": shell, "PrepareAccess": app, "WatchAccess": both,
+		"Serve": clientv0.LaunchCaller_LAUNCH_CALLER_HANDLER, "ListDeviceResources": shell, "BindLaunch": shell, "PrepareAccess": app, "WatchAccess": both,
 		"GetConfirmation": shell, "ConfirmAccess": shell, "OpenStream": app, "CloseAccess": both,
 	}
 	if core.Methods().Len() != len(want) {
@@ -43,9 +39,14 @@ func TestCoreBoundary(t *testing.T) {
 	}
 	for name, role := range want {
 		m := core.Methods().ByName(name)
+		access := clientv0.Access_ACCESS_OWNER
+		if name == "Serve" {
+			access = clientv0.Access_ACCESS_HANDLER
+		}
+		bidi := name == "OpenStream" || name == "Serve"
 		if m == nil || proto.GetExtension(m.Options(), clientv0.E_LaunchCaller) != role ||
-			proto.GetExtension(m.Options(), clientv0.E_Access) != clientv0.Access_ACCESS_OWNER ||
-			m.IsStreamingClient() != (name == "OpenStream") || m.IsStreamingServer() != (name == "OpenStream" || name == "WatchAccess") {
+			proto.GetExtension(m.Options(), clientv0.E_Access) != access || proto.GetExtension(m.Options(), clientv0.E_AllowsInitialOwnershipClaim) != false ||
+			m.IsStreamingClient() != bidi || m.IsStreamingServer() != (bidi || name == "WatchAccess") {
 			t.Errorf("unsafe boundary: %s", name)
 		}
 	}

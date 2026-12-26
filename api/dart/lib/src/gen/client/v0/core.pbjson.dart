@@ -23,6 +23,7 @@ const LaunchCaller$json = {
     {'1': 'LAUNCH_CALLER_SHELL', '2': 1},
     {'1': 'LAUNCH_CALLER_APPLICATION', '2': 2},
     {'1': 'LAUNCH_CALLER_PARTICIPANT', '2': 3},
+    {'1': 'LAUNCH_CALLER_HANDLER', '2': 4},
   ],
 };
 
@@ -30,7 +31,7 @@ const LaunchCaller$json = {
 final $typed_data.Uint8List launchCallerDescriptor = $convert.base64Decode(
     'CgxMYXVuY2hDYWxsZXISHQoZTEFVTkNIX0NBTExFUl9VTlNQRUNJRklFRBAAEhcKE0xBVU5DSF'
     '9DQUxMRVJfU0hFTEwQARIdChlMQVVOQ0hfQ0FMTEVSX0FQUExJQ0FUSU9OEAISHQoZTEFVTkNI'
-    'X0NBTExFUl9QQVJUSUNJUEFOVBAD');
+    'X0NBTExFUl9QQVJUSUNJUEFOVBADEhkKFUxBVU5DSF9DQUxMRVJfSEFORExFUhAE');
 
 @$core.Deprecated('Use accessPhaseDescriptor instead')
 const AccessPhase$json = {
@@ -690,3 +691,165 @@ const CloseAccessResponse$json = {
 final $typed_data.Uint8List closeAccessResponseDescriptor = $convert.base64Decode(
     'ChNDbG9zZUFjY2Vzc1Jlc3BvbnNlEjUKCHNuYXBzaG90GAEgASgLMhkuY2xpZW50LnYwLkFjY2'
     'Vzc1NuYXBzaG90UghzbmFwc2hvdA==');
+
+@$core.Deprecated('Use handlerRegistrationDescriptor instead')
+const HandlerRegistration$json = {
+  '1': 'HandlerRegistration',
+  '2': [
+    {
+      '1': 'profile',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.ProfileRef',
+      '10': 'profile'
+    },
+    {'1': 'handler_id', '3': 2, '4': 1, '5': 9, '10': 'handlerId'},
+  ],
+};
+
+/// Descriptor for `HandlerRegistration`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List handlerRegistrationDescriptor = $convert.base64Decode(
+    'ChNIYW5kbGVyUmVnaXN0cmF0aW9uEi8KB3Byb2ZpbGUYASABKAsyFS5jbGllbnQudjAuUHJvZm'
+    'lsZVJlZlIHcHJvZmlsZRIdCgpoYW5kbGVyX2lkGAIgASgJUgloYW5kbGVySWQ=');
+
+@$core.Deprecated('Use handlerOfferDescriptor instead')
+const HandlerOffer$json = {
+  '1': 'HandlerOffer',
+  '2': [
+    {'1': 'session_id', '3': 1, '4': 1, '5': 9, '10': 'sessionId'},
+    {'1': 'operator_user_id', '3': 2, '4': 1, '5': 9, '10': 'operatorUserId'},
+    {'1': 'source_node_id', '3': 3, '4': 1, '5': 9, '10': 'sourceNodeId'},
+    {
+      '1': 'source_registration_id',
+      '3': 4,
+      '4': 1,
+      '5': 9,
+      '10': 'sourceRegistrationId'
+    },
+    {
+      '1': 'resource',
+      '3': 5,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.ResourceRef',
+      '10': 'resource'
+    },
+    {'1': 'action_id', '3': 6, '4': 1, '5': 9, '10': 'actionId'},
+    {
+      '1': 'access_until',
+      '3': 7,
+      '4': 1,
+      '5': 11,
+      '6': '.google.protobuf.Timestamp',
+      '10': 'accessUntil'
+    },
+    {'1': 'challenge', '3': 8, '4': 1, '5': 12, '10': 'challenge'},
+    {'1': 'handler_id', '3': 9, '4': 1, '5': 9, '10': 'handlerId'},
+  ],
+};
+
+/// Descriptor for `HandlerOffer`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List handlerOfferDescriptor = $convert.base64Decode(
+    'CgxIYW5kbGVyT2ZmZXISHQoKc2Vzc2lvbl9pZBgBIAEoCVIJc2Vzc2lvbklkEigKEG9wZXJhdG'
+    '9yX3VzZXJfaWQYAiABKAlSDm9wZXJhdG9yVXNlcklkEiQKDnNvdXJjZV9ub2RlX2lkGAMgASgJ'
+    'Ugxzb3VyY2VOb2RlSWQSNAoWc291cmNlX3JlZ2lzdHJhdGlvbl9pZBgEIAEoCVIUc291cmNlUm'
+    'VnaXN0cmF0aW9uSWQSMgoIcmVzb3VyY2UYBSABKAsyFi5jbGllbnQudjAuUmVzb3VyY2VSZWZS'
+    'CHJlc291cmNlEhsKCWFjdGlvbl9pZBgGIAEoCVIIYWN0aW9uSWQSPQoMYWNjZXNzX3VudGlsGA'
+    'cgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFILYWNjZXNzVW50aWwSHAoJY2hhbGxl'
+    'bmdlGAggASgMUgljaGFsbGVuZ2USHQoKaGFuZGxlcl9pZBgJIAEoCVIJaGFuZGxlcklk');
+
+@$core.Deprecated('Use handlerDecisionDescriptor instead')
+const HandlerDecision$json = {
+  '1': 'HandlerDecision',
+  '2': [
+    {'1': 'session_id', '3': 1, '4': 1, '5': 9, '10': 'sessionId'},
+    {'1': 'challenge', '3': 2, '4': 1, '5': 12, '10': 'challenge'},
+    {
+      '1': 'accepted_action_id',
+      '3': 3,
+      '4': 1,
+      '5': 9,
+      '10': 'acceptedActionId'
+    },
+  ],
+};
+
+/// Descriptor for `HandlerDecision`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List handlerDecisionDescriptor = $convert.base64Decode(
+    'Cg9IYW5kbGVyRGVjaXNpb24SHQoKc2Vzc2lvbl9pZBgBIAEoCVIJc2Vzc2lvbklkEhwKCWNoYW'
+    'xsZW5nZRgCIAEoDFIJY2hhbGxlbmdlEiwKEmFjY2VwdGVkX2FjdGlvbl9pZBgDIAEoCVIQYWNj'
+    'ZXB0ZWRBY3Rpb25JZA==');
+
+@$core.Deprecated('Use serveRequestDescriptor instead')
+const ServeRequest$json = {
+  '1': 'ServeRequest',
+  '2': [
+    {
+      '1': 'register',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.HandlerRegistration',
+      '9': 0,
+      '10': 'register'
+    },
+    {
+      '1': 'decision',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.HandlerDecision',
+      '9': 0,
+      '10': 'decision'
+    },
+    {'1': 'data', '3': 3, '4': 1, '5': 12, '9': 0, '10': 'data'},
+    {'1': 'stop', '3': 4, '4': 1, '5': 8, '9': 0, '10': 'stop'},
+  ],
+  '8': [
+    {'1': 'frame'},
+  ],
+};
+
+/// Descriptor for `ServeRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List serveRequestDescriptor = $convert.base64Decode(
+    'CgxTZXJ2ZVJlcXVlc3QSPAoIcmVnaXN0ZXIYASABKAsyHi5jbGllbnQudjAuSGFuZGxlclJlZ2'
+    'lzdHJhdGlvbkgAUghyZWdpc3RlchI4CghkZWNpc2lvbhgCIAEoCzIaLmNsaWVudC52MC5IYW5k'
+    'bGVyRGVjaXNpb25IAFIIZGVjaXNpb24SFAoEZGF0YRgDIAEoDEgAUgRkYXRhEhQKBHN0b3AYBC'
+    'ABKAhIAFIEc3RvcEIHCgVmcmFtZQ==');
+
+@$core.Deprecated('Use serveResponseDescriptor instead')
+const ServeResponse$json = {
+  '1': 'ServeResponse',
+  '2': [
+    {
+      '1': 'offer',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.HandlerOffer',
+      '9': 0,
+      '10': 'offer'
+    },
+    {'1': 'ready', '3': 2, '4': 1, '5': 8, '9': 0, '10': 'ready'},
+    {'1': 'data', '3': 3, '4': 1, '5': 12, '9': 0, '10': 'data'},
+    {
+      '1': 'end',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.client.v0.AccessReason',
+      '9': 0,
+      '10': 'end'
+    },
+  ],
+  '8': [
+    {'1': 'frame'},
+  ],
+};
+
+/// Descriptor for `ServeResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List serveResponseDescriptor = $convert.base64Decode(
+    'Cg1TZXJ2ZVJlc3BvbnNlEi8KBW9mZmVyGAEgASgLMhcuY2xpZW50LnYwLkhhbmRsZXJPZmZlck'
+    'gAUgVvZmZlchIWCgVyZWFkeRgCIAEoCEgAUgVyZWFkeRIUCgRkYXRhGAMgASgMSABSBGRhdGES'
+    'KwoDZW5kGAQgASgOMhcuY2xpZW50LnYwLkFjY2Vzc1JlYXNvbkgAUgNlbmRCBwoFZnJhbWU=');

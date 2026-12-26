@@ -35,6 +35,8 @@ const (
 	Access_ACCESS_OBSERVER      Access = 1
 	Access_ACCESS_OWNER         Access = 2
 	Access_ACCESS_ADMINISTRATOR Access = 3
+	// Independent, non-inheritable permission for an installed handler process.
+	Access_ACCESS_HANDLER Access = 4
 )
 
 // Enum value maps for Access.
@@ -44,12 +46,14 @@ var (
 		1: "ACCESS_OBSERVER",
 		2: "ACCESS_OWNER",
 		3: "ACCESS_ADMINISTRATOR",
+		4: "ACCESS_HANDLER",
 	}
 	Access_value = map[string]int32{
 		"ACCESS_UNSPECIFIED":   0,
 		"ACCESS_OBSERVER":      1,
 		"ACCESS_OWNER":         2,
 		"ACCESS_ADMINISTRATOR": 3,
+		"ACCESS_HANDLER":       4,
 	}
 )
 
@@ -1613,12 +1617,13 @@ const file_client_v0_common_proto_rawDesc = "" +
 	"page_token\x18\x02 \x01(\tR\tpageToken\"o\n" +
 	"\fPageResponse\x12&\n" +
 	"\x0fnext_page_token\x18\x01 \x01(\tR\rnextPageToken\x127\n" +
-	"\bmetadata\x18\x02 \x01(\v2\x1b.client.v0.SnapshotMetadataR\bmetadata*a\n" +
+	"\bmetadata\x18\x02 \x01(\v2\x1b.client.v0.SnapshotMetadataR\bmetadata*u\n" +
 	"\x06Access\x12\x16\n" +
 	"\x12ACCESS_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fACCESS_OBSERVER\x10\x01\x12\x10\n" +
 	"\fACCESS_OWNER\x10\x02\x12\x18\n" +
-	"\x14ACCESS_ADMINISTRATOR\x10\x03*\x8a\x01\n" +
+	"\x14ACCESS_ADMINISTRATOR\x10\x03\x12\x12\n" +
+	"\x0eACCESS_HANDLER\x10\x04*\x8a\x01\n" +
 	"\bPlatform\x12\x18\n" +
 	"\x14PLATFORM_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10PLATFORM_WINDOWS\x10\x01\x12\x12\n" +
