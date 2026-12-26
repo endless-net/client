@@ -361,6 +361,24 @@ func (r runner) buildEntries(ctx context.Context, a artifact, sha, version strin
 		}
 		entries = append(entries, archiveEntry{name: "packaging/check-updates", content: updateHelper, mode: 0o755})
 	}
+	if client && a.Target.OS == "darwin" {
+		console := filepath.Join(tmp, "endlessnet")
+		if _, err := r.run(ctx, r.root, env, "go", "build", "-trimpath", "-buildvcs=false", "-o", console, "./cmd/endlessnet"); err != nil {
+			return nil, err
+		}
+		data, err := os.ReadFile(console)
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, archiveEntry{name: "endlessnet", content: data, mode: 0755})
+		for _, file := range []string{"install.sh", "keychain.c", "resolver.c", "ru.endlessnet.client.plist"} {
+			data, err := os.ReadFile(filepath.Join(r.root, "packaging", "macos", file))
+			if err != nil {
+				return nil, err
+			}
+			entries = append(entries, archiveEntry{name: file, content: data, mode: 0644})
+		}
+	}
 	if !windowsClient {
 		return entries, nil
 	}

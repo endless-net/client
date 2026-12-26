@@ -70,7 +70,7 @@ type fileTransfers struct {
 }
 
 func newFileTransfers(store *state.Store, control transferControl, routes connectivity.ObservationSource, sources *fileexchange.Sources, open fileexchange.OpenDestination, inspect fileexchange.RecoverDestination, retry time.Duration, pages, active int, notifyReceipt func()) *fileTransfers {
-	f := &fileTransfers{openLoggedInDirectory: fileexchange.RestoreLoggedInDirectory, openDestination: open, store: store, control: control, routes: routes, sources: sources, destinations: fileexchange.NewDestinations(store, active, open, time.Now), inspect: inspect, retry: retry, maxPages: pages, maxActive: active, now: time.Now, wake: make(chan struct{}, 1), sending: map[string]bool{}, notifyReceipt: notifyReceipt}
+	f := &fileTransfers{openDestination: open, store: store, control: control, routes: routes, sources: sources, destinations: fileexchange.NewDestinations(store, active, open, time.Now), inspect: inspect, retry: retry, maxPages: pages, maxActive: active, now: time.Now, wake: make(chan struct{}, 1), sending: map[string]bool{}, notifyReceipt: notifyReceipt}
 	f.handler = &fileexchange.Handler{Writes: f, Folders: f, Readers: f, Directory: f.listDirectory, Inbox: &fileexchange.Inbox{Store: store, Resolve: f.resolveOffer, Now: f.now}, Publish: f.publish, Begin: f.begin}
 	return f
 }

@@ -1,0 +1,92 @@
+name: macOS Client
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+env:
+  GOWORK: 'off'
+  GOPRIVATE: github.com/endless-net/*
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: amd64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Reject untrusted private API build context
+        if: github.actor == 'dependabot[bot]' && !startsWith(github.ref, 'refs/tags/api/')
+        run: |
+          echo 'Private producer API credentials are unavailable in this build context' >&2
+          exit 1
+      - name: Create scoped producer API read token
+        if: ${{ !startsWith(github.ref, 'refs/tags/api/') }}
+        id: api-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        with:
+          app-id: ${{ vars.FIRST_PARTY_API_APP_ID }}
+          private-key: ${{ secrets.FIRST_PARTY_API_APP_PRIVATE_KEY }}
+          owner: endless-net
+          repositories: billing,coordinator,identity,signing,client,relay,management,tunnel-go
+          permission-contents: read
+      - name: Fetch pinned producer APIs and tunnel-go with protected read-only access
+        if: ${{ !startsWith(github.ref, 'refs/tags/api/') }}
+        env:
+          ENDLESSNET_API_READ_TOKEN: ${{ steps.api-token.outputs.token }}
+        run: |
+          bash scripts/fetch-private-api.sh
+          git diff --exit-code -- go.mod go.sum
+      - name: Build native test package
+        env:
+          ARCH: ${{ matrix.arch }}
+          ENDLESSNET_CLIENT_BOOTSTRAP_PUBLIC_KEY: ${{ vars.CLIENT_BOOTSTRAP_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          test "$(go env GOARCH)" = "$ARCH"
+          mkdir -p .artifacts
+          jq --arg arch "$ARCH" '.artifacts |= map(select(.target.os == "darwin" and .target.arch == $arch))' .ci/profile.json > .artifacts/mac.json
+          go run ./scripts/ci build --go-only --profile .artifacts/mac.json --out "$RUNNER_TEMP/package"
+          go test -c ./internal/dataplane -o "$RUNNER_TEMP/link.test"
+          mkdir "$RUNNER_TEMP/native"
+          cd "$RUNNER_TEMP/native"
+          tar -xzf "$RUNNER_TEMP/package"/client-*.tar.gz
+          xcrun clang -O2 -Wno-deprecated-declarations keychain.c -framework Security -framework CoreFoundation -o keychain
+          xcrun clang -O2 resolver.c -framework SystemConfiguration -framework CoreFoundation -o resolver
+      - name: Check launchd, Keychain, IPC and utun
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/native"
+          trap 'if [ -f /private/var/db/endlessnet-client/service.log ] || sudo test -f /private/var/db/endlessnet-client/service.log; then sudo grep -E "client application stopped|client state|client workers" /private/var/db/endlessnet-client/service.log | tail -10 || true; fi' ERR
+          bash install.sh
+          /Library/EndlessNet/endlessnet status | grep NEEDS_ENROLLMENT
+          if sudo -u nobody /Library/EndlessNet/endlessnet status; then exit 1; fi
+          sudo "$RUNNER_TEMP/link.test" -test.v -test.run '^TestDarwinNativeLink$' -test.timeout=30s
+          old=$(cat /private/var/run/endlessnet-client/instance)
+          sudo launchctl kickstart -k system/ru.endlessnet.client
+          for _ in {1..30}; do
+            if /Library/EndlessNet/endlessnet status && test "$old" != "$(cat /private/var/run/endlessnet-client/instance)"; then break; fi
+            sleep 1
+          done
+          test "$old" != "$(cat /private/var/run/endlessnet-client/instance)"
+          /Library/EndlessNet/endlessnet status
+          sudo launchctl bootout system/ru.endlessnet.client
+          tar -czf "$RUNNER_TEMP/client-macos.tar.gz" client endlessnet keychain resolver install.sh ru.endlessnet.client.plist licenses crypto-sources.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: client-darwin-${{ matrix.arch }}
+          path: ${{ runner.temp }}/client-macos.tar.gz
+          if-no-files-found: error
+          retention-days: 1

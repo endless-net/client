@@ -245,6 +245,7 @@ func composeLinux(lc fx.Lifecycle, shutdown fx.Shutdowner, t *Telemetry, store *
 	receipts := newFileReceipts(store, fileGrants, executor.RetryInterval)
 	sources := fileexchange.NewSources(linuxMaxConnections, fileexchange.OpenLinuxSource)
 	transfers := newFileTransfers(store, fileGrants, connections, sources, fileexchange.OpenLinuxDestination, fileexchange.RecoverLinuxDestination, executor.RetryInterval, tcpConfig.MaxCalls, linuxMaxConnections, receipts.notify)
+	transfers.openLoggedInDirectory = fileexchange.RestoreLoggedInDirectory
 	var pageKey [32]byte
 	if _, err := rand.Read(pageKey[:]); err != nil {
 		return err

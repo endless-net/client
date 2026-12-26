@@ -1,3 +1,5 @@
+//go:build android || darwin
+
 package androidvpn
 
 import (
@@ -7,9 +9,9 @@ import (
 	"github.com/endless-net/tunnel-go/wireguard/tun"
 )
 
-// FilteredTunnel applies the Android userspace permissions at the OS boundary.
+// FilteredTunnel applies the userspace permissions at the OS boundary.
 type FilteredTunnel struct {
-	*Tunnel
+	tun.Device
 	mu      sync.Mutex
 	filter  *DatagramFilter
 	managed *InboundPolicy
@@ -18,7 +20,7 @@ type FilteredTunnel struct {
 
 var _ tun.Device = (*FilteredTunnel)(nil)
 
-func NewFilteredTunnel(device *Tunnel, value connectivity.Map, lease *connectivity.Lease, clock connectivity.Clock) (*FilteredTunnel, error) {
+func NewFilteredTunnel(device tun.Device, value connectivity.Map, lease *connectivity.Lease, clock connectivity.Clock) (*FilteredTunnel, error) {
 	if device == nil || clock == nil {
 		return nil, connectivity.ErrConfig
 	}
@@ -26,7 +28,7 @@ func NewFilteredTunnel(device *Tunnel, value connectivity.Map, lease *connectivi
 	if err != nil {
 		return nil, err
 	}
-	return &FilteredTunnel{Tunnel: device, filter: filter, clock: clock}, nil
+	return &FilteredTunnel{Device: device, filter: filter, clock: clock}, nil
 }
 
 // UpdateMap drops reply state from the previous policy before the next packet.
@@ -66,7 +68,7 @@ func (t *FilteredTunnel) allowed(payload []byte, outbound bool) bool {
 
 func (t *FilteredTunnel) Read(slab []byte, packets []tun.ReadPacket) (int, error) {
 	for {
-		n, err := t.Tunnel.Read(slab, packets)
+		n, err := t.Device.Read(slab, packets)
 		if n == 0 {
 			return n, err
 		}
@@ -93,7 +95,7 @@ func (t *FilteredTunnel) Write(packets [][]byte, offset int) (int, error) {
 			return index, connectivity.ErrConfig
 		}
 		if t.allowed(packet[offset:], false) {
-			if _, err := t.Tunnel.Write(packets[index:index+1], offset); err != nil {
+			if _, err := t.Device.Write(packets[index:index+1], offset); err != nil {
 				return index, err
 			}
 		}
