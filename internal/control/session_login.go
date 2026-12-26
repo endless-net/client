@@ -17,6 +17,7 @@ import (
 )
 
 type SessionLoginWorker struct {
+	sameUserOnly     bool
 	disconnect       func(context.Context, string, uint64) error
 	enroll           func(context.Context, string, string) error
 	store            *state.Store
@@ -40,6 +41,10 @@ func NewSessionLoginWorker(store *state.Store, native *Native, config LoginConfi
 	}
 	return &SessionLoginWorker{store: store, native: native, config: validated.config, telemetry: telemetry, jobs: map[string]loginJob{}, paused: map[string]string{}, notify: make(chan struct{}, 1)}, nil
 }
+
+// RestrictToRegisteredUser disables account migration during session recovery.
+// Configure before Run, just like SetAccountSwitch.
+func (w *SessionLoginWorker) RestrictToRegisteredUser() { w.sameUserOnly = true }
 
 // SetAccountSwitch wires the two existing workers before Run starts.
 func (w *SessionLoginWorker) SetAccountSwitch(disconnect func(context.Context, string, uint64) error, enroll func(context.Context, string, string) error) {
@@ -264,7 +269,7 @@ func (w *SessionLoginWorker) Reconcile(ctx context.Context, profile, attempt str
 		if !ok || latest.SessionLogin == nil || latest.SessionLogin.Binding != l.Binding || latest.SessionLogin.Terminal() {
 			return time.Time{}, nil
 		}
-		if callErr == nil && tx.GetResult() != nil && tx.GetResult().GetSession().GetUserId() != latest.Secrets.UserID {
+		if !w.sameUserOnly && callErr == nil && tx.GetResult() != nil && tx.GetResult().GetSession().GetUserId() != latest.Secrets.UserID {
 			raw, err := proto.Marshal(tx)
 			if err != nil {
 				return time.Time{}, err

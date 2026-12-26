@@ -124,6 +124,33 @@ func TestSessionLoginWorkerLostStartRestartAndUnknownRefresh(t *testing.T) {
 	}
 }
 
+func TestSessionLoginWithoutAccountSwitchKeepsRegistration(t *testing.T) {
+	w, server, clock := sessionWorkerFixture(t)
+	w.RestrictToRegisteredUser()
+	if _, err := w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); err != nil {
+		t.Fatal(err)
+	}
+	before, err := w.store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.authorized, server.foreignUser = true, true
+	*clock = clock.Add(2 * time.Second)
+	if _, err = w.Reconcile(t.Context(), loginProfile, sessionLoginAttempt); err != nil {
+		t.Fatal(err)
+	}
+	after, err := w.store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, p := before.Profiles[loginProfile], after.Profiles[loginProfile]
+	if p.SessionLogin == nil || p.SessionLogin.Phase != state.SessionLoginFailed ||
+		!reflect.DeepEqual(old.Keys, p.Keys) || !reflect.DeepEqual(old.Attempt, p.Attempt) ||
+		old.Secrets != p.Secrets || !reflect.DeepEqual(old.SessionRefresh, p.SessionRefresh) {
+		t.Fatal("foreign login must fail without replacing the registered user")
+	}
+}
+
 func TestSessionLoginWorkerSwitchesAccount(t *testing.T) {
 	w, server, clock := sessionWorkerFixture(t)
 	wakes := 0

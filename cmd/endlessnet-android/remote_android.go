@@ -55,6 +55,9 @@ func serveRemote(dir string, store *state.Store, c *localapi.Controller) (func()
 	}
 	server := grpc.NewServer(grpc.MaxConcurrentStreams(8), grpc.UnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
 		switch info.FullMethod {
+		case api.ClientService_GetRuntimeInfo_FullMethodName, api.ClientService_GetStatus_FullMethodName,
+			api.ClientService_GetSession_FullMethodName, api.ClientService_StartSessionLogin_FullMethodName,
+			api.ClientService_GetSessionLogin_FullMethodName:
 		case api.ClientService_ListRemoteAccessOptions_FullMethodName, api.ClientService_PrepareRemoteAccess_FullMethodName, api.ClientService_SubmitRemoteAccessCode_FullMethodName, api.ClientService_ActivateRemoteAccess_FullMethodName, api.ClientService_GetRemoteAccessState_FullMethodName, api.ClientService_CloseRemoteAccess_FullMethodName:
 		default:
 			return nil, status.Error(codes.PermissionDenied, "unsupported Android operation")

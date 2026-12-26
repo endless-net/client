@@ -101,7 +101,8 @@ func run() error {
 		logStep("native_login", e)
 		return e
 	}
-	login, e := control.NewLoginExecutor(store, nat, control.LoginConfig{MaxPending: 4, MaxCommitRetries: 3, RetryInterval: time.Second, WriteBudget: time.Second, Now: time.Now})
+	loginConfig := control.LoginConfig{MaxPending: 4, MaxCommitRetries: 3, RetryInterval: time.Second, WriteBudget: time.Second, Now: time.Now}
+	login, e := control.NewLoginExecutor(store, nat, loginConfig)
 	if e != nil {
 		logStep("login_executor", e)
 		return e
@@ -159,6 +160,19 @@ func run() error {
 	}
 	config := localapi.Config{LogPageKey: pageKey, ConnectionObservations: observations, Managed: managed, WatchInterval: 100 * time.Millisecond, Announcements: boot, RuntimeID: uuid.NewString(), DefaultControlOrigin: "https://api.endlessnet.ru", DefaultProfileDisplayName: "EndlessNet", ContractDigest: digest, Build: &v.BuildIdentity{Version: version, Commit: commit, Platform: v.Platform_PLATFORM_ANDROID, Architecture: runtime.GOARCH}, MaxRegistrationBytes: 65536, MaxDisplayNameBytes: 128, MaxHostnameBytes: 128, Now: time.Now}
 	if mode == "connect" {
+		sessions, err := control.NewSessionLoginWorker(store, nat, loginConfig, otel.Tracer("mobile"), otel.Meter("mobile"), slog.New(slog.NewTextHandler(io.Discard, nil)))
+		if err != nil {
+			return err
+		}
+		sessions.RestrictToRegisteredUser()
+		config.SessionLogins = sessions
+		config.MaxSessionLogins = loginConfig.MaxPending
+		go func() {
+			if err := sessions.Run(ctx); err != nil && ctx.Err() == nil {
+				logStep("session_login", err)
+				stop()
+			}
+		}()
 		// ListPeers shares the bounded local response budget even without a log reader.
 		config.LogResponseBytes = 32 << 10
 		config.RemoteAccess, e = control.NewRemoteAccess(h, boot, 65536, time.Now)
