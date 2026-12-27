@@ -338,6 +338,59 @@ func TestConnectionWorkerDuplicateWaitDoesNotOwnSessionLifetime(t *testing.T) {
 	}
 }
 
+func TestConnectionWorkerKeepsPendingOwnerAcrossPollReadTimeout(t *testing.T) {
+	s, backend := workerStore(t)
+	if err := workerIntent(t, s, state.IntentConnected, time.Now().UTC(), workerRuntime); err != nil {
+		t.Fatal(err)
+	}
+	gate := make(chan struct{})
+	h := &workerHarness{created: make(chan *workerSession, 8), setup: func(s *workerSession) { s.connectGate = gate }}
+	w := testConnectionWorker(t, s, h)
+	w.config.ReadTimeout = 10 * time.Millisecond
+	startConnectionWorker(t, w)
+	owner := awaitWorkerSession(t, h)
+	backend.readTimeout.Store(true)
+	defer backend.readTimeout.Store(false)
+	until := time.Now().Add(time.Second)
+	for backend.timedOutReads.Load() < 2 {
+		if time.Now().After(until) || owner.lifetime.Err() != nil {
+			t.Fatal("temporary state failure interrupted a pending connect")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	backend.readTimeout.Store(false)
+	close(gate)
+	awaitWorkerView(t, w, func(v ConnectionObservation) bool { return v.Phase == ConnectionConnected })
+	if owner.lifetime.Err() != nil || len(h.created) != 0 {
+		t.Fatal("connection replaced during read recovery")
+	}
+}
+
+func TestConnectionWorkerStorageRetryPreservesConnectDeadline(t *testing.T) {
+	s, backend := workerStore(t)
+	accepted := time.Now().UTC().Add(-30*time.Second + 300*time.Millisecond)
+	if err := workerIntent(t, s, state.IntentConnected, accepted, workerRuntime); err != nil {
+		t.Fatal(err)
+	}
+	gate := make(chan struct{})
+	h := &workerHarness{created: make(chan *workerSession, 8), setup: func(s *workerSession) { s.connectGate = gate }}
+	w := testConnectionWorker(t, s, h)
+	w.config.ReadTimeout = 20 * time.Millisecond
+	startConnectionWorker(t, w)
+	owner := awaitWorkerSession(t, h)
+	backend.readTimeout.Store(true)
+	defer backend.readTimeout.Store(false)
+	view := awaitWorkerView(t, w, func(v ConnectionObservation) bool { return v.Phase == ConnectionFailed })
+	if !errors.Is(view.Failure, context.DeadlineExceeded) || backend.timedOutReads.Load() < 2 || owner.lifetime.Err() == nil {
+		t.Fatal("poll failures bypassed the original deadline", view.Failure)
+	}
+	backend.readTimeout.Store(false)
+	if err := workerIntent(t, s, state.IntentDisconnected, time.Now().UTC(), workerRuntime); err != nil {
+		t.Fatal(err)
+	}
+	awaitWorkerView(t, w, func(v ConnectionObservation) bool { return v.Phase == ConnectionDisconnected })
+}
+
 func TestConnectionWorkerKeepsOnlineOwnerAcrossPollReadTimeout(t *testing.T) {
 	s, backend := workerStore(t)
 	if err := workerIntent(t, s, state.IntentConnected, time.Now().UTC(), workerRuntime); err != nil {

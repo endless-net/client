@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -83,13 +84,19 @@ func (d *DPAPI) Open(data []byte) ([]byte, error) {
 // permissions or initializes state at startup. All file operations are relative
 // to held directory handles, including atomic same-directory rename.
 type WindowsBackend struct {
-	// WriteLogger receives bounded failure diagnostics. Set it before using the backend.
+	// WriteLogger receives bounded access diagnostics. Set it before using the backend.
 	WriteLogger *slog.Logger
 	root        *os.Root
 	directory   *os.File
 	serviceSID  string
 	retry       time.Duration
 	pin         *pinnedStateFile // guarded by Exclusive
+	holder      atomic.Pointer[lockHolder]
+}
+
+type lockHolder struct {
+	worker string
+	since  time.Time
 }
 
 func OpenWindows(directory, serviceSID string, retry time.Duration) (*WindowsBackend, error) {
@@ -258,20 +265,21 @@ func (b *WindowsBackend) Exclusive(ctx context.Context, fn func(Slot) error) (er
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	if b.check(b.directory, true) != nil {
-		return ErrCorrupt
+	start := time.Now()
+	if err := b.check(b.directory, true); err != nil {
+		return b.accessFailure(ctx, "check_directory", err, ErrCorrupt, start)
 	}
 	f, err := b.openLock()
 	if err != nil {
-		return ErrCorrupt
+		return b.accessFailure(ctx, "open_lock", err, openFailure(err), start)
 	}
 	defer func() {
 		if e := f.Close(); err == nil && e != nil {
 			err = ErrCorrupt
 		}
 	}()
-	if b.check(f, false) != nil {
-		return ErrCorrupt
+	if err := b.check(f, false); err != nil {
+		return b.accessFailure(ctx, "check_lock", err, ErrCorrupt, start)
 	}
 	var overlapped windows.Overlapped
 	for {
@@ -280,23 +288,25 @@ func (b *WindowsBackend) Exclusive(ctx context.Context, fn func(Slot) error) (er
 			break
 		}
 		if !errors.Is(err, windows.ERROR_LOCK_VIOLATION) {
-			return ErrCorrupt
+			return b.accessFailure(ctx, "acquire_lock", err, ErrCorrupt, start)
 		}
 		timer := time.NewTimer(b.retry)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return ctx.Err()
+			return b.accessFailure(ctx, "wait_lock", ctx.Err(), ctx.Err(), start)
 		case <-timer.C:
 		}
 	}
+	b.holder.Store(&lockHolder{worker: workerName(ctx), since: time.Now()})
 	defer func() {
+		b.holder.Store(nil)
 		if e := windows.UnlockFileEx(windows.Handle(f.Fd()), 0, 1, 0, &overlapped); err == nil && e != nil {
 			err = ErrCorrupt
 		}
 	}()
 	if err = ctx.Err(); err != nil {
-		return err
+		return b.accessFailure(ctx, "after_lock", err, err, start)
 	}
 	return fn(windowsSlot{backend: b, ctx: ctx})
 }
@@ -307,20 +317,54 @@ type windowsSlot struct {
 }
 
 func (s windowsSlot) Read(limit int64) ([]byte, error) {
+	start := time.Now()
 	f, err := s.backend.root.Open("state.bin")
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, ErrMissing
+		return nil, s.backend.accessFailure(s.ctx, "open_state", err, ErrMissing, start)
 	}
 	if err != nil {
-		return nil, ErrCorrupt
+		return nil, s.backend.accessFailure(s.ctx, "open_state", err, openFailure(err), start)
 	}
 	defer func() { _ = f.Close() }()
 	var info windows.ByHandleFileInformation
-	if s.backend.checkInfo(f, false, &info) != nil {
-		return nil, ErrCorrupt
+	if err := s.backend.checkInfo(f, false, &info); err != nil {
+		return nil, s.backend.accessFailure(s.ctx, "check_state", err, ErrCorrupt, start)
 	}
 	size := uint64(info.FileSizeHigh)<<32 | uint64(info.FileSizeLow)
-	return readSizedSlot(f, size, limit)
+	data, err := readSizedSlot(f, size, limit)
+	if err != nil {
+		return nil, s.backend.accessFailure(s.ctx, "read_state", err, err, start)
+	}
+	return data, nil
+}
+
+func openFailure(err error) error {
+	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION) || errors.Is(err, windows.STATUS_SHARING_VIOLATION) {
+		return ErrBusy
+	}
+	return ErrCorrupt
+}
+
+func (b *WindowsBackend) accessFailure(ctx context.Context, stage string, cause, result error, start time.Time) error {
+	if b.WriteLogger != nil && !errors.Is(cause, context.Canceled) {
+		fields := []any{"component", "state", "worker", workerName(ctx), "operation", stage, "reason", AccessReason(result), "elapsed_ms", time.Since(start).Milliseconds()}
+		if stage == "wait_lock" {
+			// A lock held outside this backend has no known local owner.
+			if holder := b.holder.Load(); holder != nil {
+				fields = append(fields, "holder_worker", holder.worker, "held_ms", time.Since(holder.since).Milliseconds())
+			}
+		}
+		var status windows.NTStatus
+		var errno windows.Errno
+		switch {
+		case errors.As(cause, &status):
+			fields = append(fields, "ntstatus", uint32(status), "win32_code", uint32(status.Errno()))
+		case errors.As(cause, &errno):
+			fields = append(fields, "win32_code", uint32(errno))
+		}
+		b.WriteLogger.WarnContext(ctx, "client.state.access_failed", fields...)
+	}
+	return result
 }
 
 // The checked handle already gives us the size. Require EOF after exactly that
@@ -333,14 +377,14 @@ func readSizedSlot(r io.Reader, size uint64, limit int64) ([]byte, error) {
 	n, err := io.ReadFull(r, data)
 	if n != int(size) || err != io.ErrUnexpectedEOF {
 		clear(data)
-		return nil, ErrCorrupt
+		return nil, openFailure(err)
 	}
 	return data[:n], nil
 }
 func (s windowsSlot) writeFailure(stage string, cause, result error) error {
 	if logger := s.backend.WriteLogger; logger != nil {
 		reason := "io_error"
-		fields := []any{"component", "state", "operation", stage}
+		fields := []any{"component", "state", "operation", stage, "worker", workerName(s.ctx)}
 		var status windows.NTStatus
 		var errno windows.Errno
 		switch {

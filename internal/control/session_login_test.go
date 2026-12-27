@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
@@ -16,6 +17,91 @@ import (
 
 const sessionLoginRequest = "01235942-1452-427f-bcd7-5cec8a211f47"
 const sessionLoginAttempt = "2800c45a-10e6-483c-b0bf-ea31c686a228"
+
+func TestLoginWorkersRecoverStorageWithoutUIWake(t *testing.T) {
+	for _, name := range []string{"enrollment", "session_login"} {
+		t.Run(name, func(t *testing.T) {
+			var logs bytes.Buffer
+			logger := slog.New(slog.NewJSONHandler(&logs, nil))
+			var run func(context.Context) error
+			var server *nativeFixtureServer
+			if name == "enrollment" {
+				e, s, _ := loginFixture(t)
+				server = s
+				e.config.RetryInterval = time.Millisecond
+				w, err := NewLoginWorker(e, workerTracer(), workerMeter(), logger)
+				if err != nil {
+					t.Fatal(err)
+				}
+				run = w.Run
+			} else {
+				w, s, _ := sessionWorkerFixture(t)
+				server = s
+				w.config.RetryInterval = time.Millisecond
+				w.telemetry.logger = logger
+				run = w.Run
+			}
+			// Fail the scan, then the second read inside wake.
+			server.memory.readErrors = []error{context.DeadlineExceeded, nil, state.ErrBusy}
+			server.started = make(chan struct{}, 1)
+			ctx, cancel := context.WithTimeout(state.WithWorker(t.Context(), name), 2*time.Second)
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- run(ctx) }()
+			select {
+			case err := <-done:
+				t.Fatal("worker exited before recovery", err)
+			case <-server.started:
+				cancel()
+			case <-ctx.Done():
+				t.Fatal("did not recover")
+			}
+			select {
+			case err := <-done:
+				if err != context.Canceled {
+					t.Fatal(err)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("shutdown stalled")
+			}
+			for _, want := range []string{name + ".recover", "deadline", "busy", "recovered", `"attempt":3`} {
+				if !strings.Contains(logs.String(), want) {
+					t.Fatalf("missing %s: %s", want, logs.String())
+				}
+			}
+			if strings.Contains(logs.String(), loginProfile) || server.starts != 1 {
+				t.Fatal("identity leak or duplicate start")
+			}
+		})
+	}
+}
+
+func TestSessionLoginRecoveryCorruptionIsFatal(t *testing.T) {
+	w, server, _ := sessionWorkerFixture(t)
+	server.memory.readErrors = []error{state.ErrCorrupt}
+	err := w.Run(t.Context())
+	if !errors.Is(err, ErrSessionRecovery) || !errors.Is(err, state.ErrCorrupt) {
+		t.Fatalf("fatal recovery failure lost its origin: %v", err)
+	}
+}
+
+func TestSessionLoginIdleRecoveryKeepsPolling(t *testing.T) {
+	e, server, _ := loginFixture(t)
+	e.config.RetryInterval = time.Millisecond
+	w, err := NewSessionLoginWorker(e.store, e.native, e.config, workerTracer(), workerMeter(), workerLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// No session login or UI wake. A successful idle pass must be followed
+	// by a new scan after the timeout, and the next fatal error must surface.
+	server.memory.readErrors = []error{nil, context.DeadlineExceeded, nil, state.ErrCorrupt}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	err = w.Run(ctx)
+	if !errors.Is(err, state.ErrCorrupt) || len(server.memory.readErrors) != 0 || server.starts != 0 {
+		t.Fatal("idle scan stopped on contention or started login", err)
+	}
+}
 
 func sessionWorkerFixture(t *testing.T) (*SessionLoginWorker, *nativeFixtureServer, *time.Time) {
 	t.Helper()

@@ -8,8 +8,46 @@ import (
 	"time"
 
 	ipc "github.com/endless-net/client/api/client/v0"
+	"github.com/endless-net/client/internal/fileexchange"
 	"github.com/endless-net/client/internal/state"
 )
+
+type busyFileBackend struct {
+	calls  int
+	cancel context.CancelFunc
+}
+
+func (b *busyFileBackend) Exclusive(ctx context.Context, _ func(state.Slot) error) error {
+	b.calls++
+	if b.calls == 1 {
+		return state.ErrBusy
+	}
+	b.cancel()
+	return ctx.Err()
+}
+
+func TestFileWorkersRetryBusyState(t *testing.T) {
+	for _, name := range []string{"file_receipts", "file_transfers"} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			backend := &busyFileBackend{cancel: cancel}
+			store, err := state.New(backend, workerCodec{}, workerInstallation, 1<<20, 2<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			receipts := newFileReceipts(store, nil, time.Millisecond)
+			run := receipts.run
+			if name == "file_transfers" {
+				routes := testConnectionWorker(t, store, &workerHarness{})
+				run = newFileTransfers(store, nil, routes, fileexchange.NewSources(1, nil), nil, nil, time.Millisecond, 1, 1, receipts.notify).Run
+			}
+			if err := run(ctx); err != context.Canceled || backend.calls != 2 {
+				t.Fatalf("calls=%d err=%v", backend.calls, err)
+			}
+		})
+	}
+}
 
 type receiptMemory struct {
 	s        state.State

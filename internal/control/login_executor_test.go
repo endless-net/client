@@ -31,9 +31,10 @@ const loginProfile = "972ad9d8-5193-40c6-b932-9bf0c0af97d8"
 const loginAttempt = "993659c4-2182-4fa0-9d3e-0165b98bc661"
 
 type memory struct {
-	mu   sync.Mutex
-	data []byte
-	lose bool
+	readErrors []error
+	mu         sync.Mutex
+	data       []byte
+	lose       bool
 }
 
 func (m *memory) Exclusive(ctx context.Context, fn func(state.Slot) error) error {
@@ -45,6 +46,13 @@ func (m *memory) Exclusive(ctx context.Context, fn func(state.Slot) error) error
 	return fn(m)
 }
 func (m *memory) Read(limit int64) ([]byte, error) {
+	if len(m.readErrors) > 0 {
+		err := m.readErrors[0]
+		m.readErrors = m.readErrors[1:]
+		if err != nil {
+			return nil, err
+		}
+	}
 	if m.data == nil {
 		return nil, state.ErrMissing
 	}

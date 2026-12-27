@@ -181,21 +181,28 @@ func (w *LoginWorker) wake(ctx context.Context, profile, attempt string, recover
 	return nil
 }
 
-func (w *LoginWorker) Run(ctx context.Context) error {
-	if !w.run.TryLock() {
-		return ErrLoginWorkerRunning
-	}
-	defer w.run.Unlock()
+func (w *LoginWorker) recover(ctx context.Context) error {
 	s, err := w.executor.store.Load(ctx)
 	if err != nil {
 		return err
 	}
 	for id, p := range s.Profiles {
 		if w.startable(p) && p.Trust.KeyID != "" {
-			if err = w.wake(ctx, id, p.Attempt.AttemptID, true); err != nil {
+			if err = w.wake(ctx, id, p.Attempt.AttemptID, true); err != nil && !errors.Is(err, state.ErrStale) {
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+func (w *LoginWorker) Run(ctx context.Context) error {
+	if !w.run.TryLock() {
+		return ErrLoginWorkerRunning
+	}
+	defer w.run.Unlock()
+	if err := state.RetryScan(ctx, w.telemetry.logger, "enrollment.recover", w.executor.config.RetryInterval, w.recover); err != nil {
+		return err
 	}
 	for {
 		if ctx.Err() != nil {
@@ -236,7 +243,7 @@ func (w *LoginWorker) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if errors.Is(err, state.ErrStale) || errors.Is(err, state.ErrUncertain) {
+		if errors.Is(err, state.ErrStale) || errors.Is(err, state.ErrUncertain) || state.TemporaryAccess(err) {
 			due = w.executor.config.Now().Add(w.executor.config.RetryInterval)
 		} else if err != nil {
 			return err

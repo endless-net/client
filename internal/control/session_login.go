@@ -16,6 +16,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+var ErrSessionRecovery = errors.New("session login recovery failed")
+
 type SessionLoginWorker struct {
 	sameUserOnly     bool
 	disconnect       func(context.Context, string, uint64) error
@@ -125,8 +127,11 @@ func (w *SessionLoginWorker) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err := w.recover(ctx); err != nil {
-			return err
+		if err := state.RetryScan(ctx, w.telemetry.logger, "session_login.recover", w.config.RetryInterval, w.recover); err != nil {
+			if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+				return ctx.Err()
+			}
+			return errors.Join(ErrSessionRecovery, err)
 		}
 		w.mu.Lock()
 		var selected loginJob
@@ -165,7 +170,7 @@ func (w *SessionLoginWorker) Run(ctx context.Context) error {
 			w.mu.Unlock()
 			continue
 		}
-		if errors.Is(err, state.ErrStale) || errors.Is(err, state.ErrUncertain) || errors.Is(err, context.DeadlineExceeded) {
+		if errors.Is(err, state.ErrStale) || errors.Is(err, state.ErrUncertain) || state.TemporaryAccess(err) {
 			due = w.config.Now().Add(w.config.RetryInterval)
 		} else if err != nil {
 			return err

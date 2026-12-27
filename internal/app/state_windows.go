@@ -21,10 +21,11 @@ var ErrProtectedState = errors.New("client protected state unavailable")
 // after shutdown begins. Startup checks the current format without conversion.
 // Unsupported data is retained unchanged; startup never initializes over it.
 type ProtectedState struct {
-	logger *slog.Logger
-	store  *state.Store
-	gate   *stateGate
-	config Config
+	startupOwner string
+	logger       *slog.Logger
+	store        *state.Store
+	gate         *stateGate
+	config       Config
 }
 
 func NewProtectedState(lifecycle fx.Lifecycle, signals *Signals, config Config) (*ProtectedState, error) {
@@ -97,6 +98,7 @@ func (s *ProtectedState) start(ctx context.Context) error {
 		return ErrProtectedState
 	}
 	g.backend = backend
+	s.startupOwner = snapshot.OwnerSID
 	g.life, g.cancel = context.WithCancel(context.Background())
 	g.admitting = true
 	return nil

@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -36,6 +37,7 @@ func (s pinnedSlot) Read(limit int64) ([]byte, error) {
 }
 
 func (s windowsSlot) observation() (Slot, *ObservationVersion, error) {
+	start := time.Now()
 	if err := checkServiceThread(); err != nil {
 		return nil, nil, err
 	}
@@ -54,16 +56,16 @@ func (s windowsSlot) observation() (Slot, *ObservationVersion, error) {
 	runtime.KeepAlive(name)
 	runtime.KeepAlive(b.directory)
 	if err == windows.STATUS_OBJECT_NAME_NOT_FOUND {
-		return nil, nil, ErrMissing
+		return nil, nil, b.accessFailure(s.ctx, "open_observation", err, ErrMissing, start)
 	}
 	if err != nil {
-		return nil, nil, ErrCorrupt
+		return nil, nil, b.accessFailure(s.ctx, "open_observation", err, openFailure(err), start)
 	}
 	f := os.NewFile(uintptr(handle), "state.bin")
 	var info windows.ByHandleFileInformation
-	if b.checkInfo(f, false, &info) != nil {
+	if err := b.checkInfo(f, false, &info); err != nil {
 		_ = f.Close()
-		return nil, nil, ErrCorrupt
+		return nil, nil, b.accessFailure(s.ctx, "check_observation", err, ErrCorrupt, start)
 	}
 	var identity fileIdentity
 	if windows.GetFileInformationByHandleEx(handle, windows.FileIdInfo, (*byte)(unsafe.Pointer(&identity)), uint32(unsafe.Sizeof(identity))) != nil || identity.id == [16]byte{} {

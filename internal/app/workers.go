@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/performance"
+	"github.com/endless-net/client/internal/state"
 
 	"go.uber.org/fx"
 )
@@ -39,6 +40,7 @@ type Workers struct {
 	used, running, stopping     bool
 	failed                      bool
 	failedComponent             string
+	onFailure                   func(string, error)
 }
 
 // NewWorkers starts nothing and copies no private application implementation.
@@ -97,7 +99,7 @@ func (w *Workers) start(ctx context.Context) error {
 		go func() {
 			defer joined.Done()
 			_ = w.signals.observe(runCtx, worker.component, "run", func(ctx context.Context) error {
-				err := worker.run(ctx)
+				err := worker.run(state.WithWorker(ctx, worker.component))
 				w.mu.Lock()
 				unexpected := !w.stopping && !w.failed
 				// A joined cancellation/cleanup error still means failed teardown.
@@ -116,6 +118,9 @@ func (w *Workers) start(ctx context.Context) error {
 					// Health/cancellation/shutdown must precede telemetry delivery.
 					// Only one worker may call Fx's concurrency-unsafe ExitCode.
 					_ = w.shutdown.Shutdown(fx.ExitCode(1))
+					if w.onFailure != nil {
+						w.onFailure(worker.component, err)
+					}
 					return ErrWorkers
 				}
 				if cleanupFailed {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"runtime"
 	"sync"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/endless-net/client/internal/dataplane"
 	"github.com/endless-net/client/internal/localapi"
 	ms "github.com/endless-net/client/internal/managedsettings"
+	"github.com/endless-net/client/internal/state"
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sys/windows"
 )
@@ -42,8 +44,8 @@ func (w *windowsManagedSettings) backend() *localapi.ManagedBackend {
 		}}
 }
 
-func runWithMachinePolicy(ctx context.Context, controller *localapi.Controller, run func(context.Context) error) error {
-	if err := controller.RefreshMachine(ctx); err != nil {
+func runWithMachinePolicy(ctx context.Context, controller *localapi.Controller, run func(context.Context) error, logger *slog.Logger, retry time.Duration) error {
+	if err := state.RetryScan(ctx, logger, "machine_policy.initial", retry, controller.RefreshMachine); err != nil {
 		return err
 	}
 	group, ctx := errgroup.WithContext(ctx)

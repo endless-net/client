@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
@@ -38,6 +39,61 @@ func protectedDirectory(t *testing.T) (string, string) {
 		t.Fatal(err)
 	}
 	return directory, sid
+}
+
+func TestWindowsBackgroundScanRecoversFromLock(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Windows lock fixture")
+	}
+	dir, sid := protectedDirectory(t)
+	b, err := OpenWindows(dir, sid, time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = b.Close() }()
+	var logs bytes.Buffer
+	b.WriteLogger = slog.New(slog.NewJSONHandler(&logs, nil))
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- b.Exclusive(WithWorker(ctx, "connection"), func(Slot) error {
+			close(entered)
+			select {
+			case <-release:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		})
+	}()
+	select {
+	case <-entered:
+	case err := <-done:
+		t.Fatal(err)
+	}
+	attempts := 0
+	err = RetryScan(WithWorker(ctx, "session_login"), b.WriteLogger, "session_login.recover", time.Millisecond, func(ctx context.Context) error {
+		attempts++
+		read, stop := context.WithTimeout(ctx, 50*time.Millisecond)
+		defer stop()
+		result := b.Exclusive(read, func(Slot) error { return nil })
+		if attempts == 1 {
+			close(release)
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		}
+		return result
+	})
+	if err != nil || attempts != 2 {
+		t.Fatalf("attempts=%d err=%v", attempts, err)
+	}
+	for _, want := range []string{`"worker":"session_login"`, `"operation":"wait_lock"`, `"holder_worker":"connection"`, `"reason":"recovered"`} {
+		if !bytes.Contains(logs.Bytes(), []byte(want)) {
+			t.Fatalf("missing %s: %s", want, logs.String())
+		}
+	}
 }
 
 func TestWindowsProtectedState(t *testing.T) {

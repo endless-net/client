@@ -95,7 +95,7 @@ func (t *workerTelemetry) start(ctx context.Context, job loginJob) (context.Cont
 		}
 		if err != nil {
 			switch {
-			case errors.Is(err, state.ErrStale), errors.Is(err, state.ErrUncertain):
+			case errors.Is(err, state.ErrStale), errors.Is(err, state.ErrUncertain), errors.Is(err, state.ErrBusy):
 				outcome = "retry"
 			case errors.Is(err, context.Canceled):
 				outcome = "cancelled"
@@ -117,6 +117,9 @@ func (t *workerTelemetry) start(ctx context.Context, job loginJob) (context.Cont
 			level = slog.LevelWarn
 		}
 		fields := []any{"component", t.component, "outcome", outcome, "recovered", job.recovered}
+		if state.TemporaryAccess(err) || errors.Is(err, state.ErrCorrupt) || errors.Is(err, state.ErrMissing) {
+			fields = append(fields, "reason", state.AccessReason(err), "elapsed_ms", time.Since(started).Milliseconds())
+		}
 		if sc := span.SpanContext(); sc.IsValid() {
 			fields = append(fields, "trace_id", sc.TraceID().String(), "span_id", sc.SpanID().String())
 		}

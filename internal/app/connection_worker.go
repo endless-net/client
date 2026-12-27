@@ -746,6 +746,7 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 		}
 	}()
 	load := true
+	var readFailures int
 	for {
 		if operationOpen && desired != nil {
 			if err := desired.budget.Check(); err != nil {
@@ -779,17 +780,21 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 				}
 			}
 			if err != nil {
-				if !operationOpen && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+				if ctx.Err() == nil && state.TemporaryAccess(err) && (!operationOpen || desired != nil && time.Now().Before(desired.deadline)) {
 					// A bounded background read can time out under local contention.
 					// Keep the existing owner; its signed lease still bounds authority.
 					// The next poll rechecks durable intent, including Disconnect.
+					readFailures++
+					if w.config.Logger != nil && readFailures&(readFailures-1) == 0 {
+						w.config.Logger.WarnContext(ctx, "client.state.scan", "component", "connection", "operation", "poll_intent", "outcome", "retry", "reason", state.AccessReason(err), "attempt", readFailures, "operation_open", operationOpen, "retry_ms", w.config.PollInterval.Milliseconds())
+					}
 					load = false
 					if retryDue {
 						retryAt = time.Now().Add(w.config.PollInterval)
 					}
 					continue
 				}
-				if operationOpen && desired != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) && !time.Now().Before(desired.deadline) {
+				if operationOpen && desired != nil && ctx.Err() == nil && state.TemporaryAccess(err) && !time.Now().Before(desired.deadline) {
 					if current != nil {
 						current.cancel()
 					}
@@ -807,6 +812,10 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 				}
 				return connectionOperationError(err)
 			}
+			if readFailures > 0 && w.config.Logger != nil {
+				w.config.Logger.InfoContext(ctx, "client.state.scan", "component", "connection", "operation", "poll_intent", "outcome", "success", "reason", "recovered", "attempt", readFailures+1)
+			}
+			readFailures = 0
 			if t == nil && desired != nil || t != nil && (desired == nil || !sameConnectionTarget(*t, *desired)) {
 				if maintenance != nil {
 					maintenance.cancel()
@@ -857,7 +866,7 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 				w.markRetryScheduled()
 			}
 		}
-		if current == nil && pending != nil {
+		if current == nil && pending != nil && readFailures == 0 {
 			t := *pending
 			pending = nil
 			lifetime, cancel := context.WithCancel(ctx)

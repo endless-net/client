@@ -175,7 +175,7 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 					return r.connection.RunWindows(ctx, c.MaxInventoryRows, c.MaxInterfaces)
 				}
 				if managed != nil {
-					return runWithMachinePolicy(ctx, r.controller, run)
+					return runWithMachinePolicy(ctx, r.controller, run, t.Signals().logger, c.RetryInterval)
 				}
 				return run(ctx)
 			}, sessionLogin.Run)
@@ -184,6 +184,9 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 				r.workers.fileTransfers = transfers.Run
 			}
 			if err == nil && c.RuntimeInstanceFile != "" {
+				r.workers.onFailure = func(component string, cause error) {
+					t.recordWorkerFailure(c, r.state.startupOwner, component, cause)
+				}
 				lc.Append(t.Signals().hook("ipc", func(ctx context.Context) error {
 					return publishRuntimeInstance(ctx, c.RuntimeInstanceFile, instance, c.StateLockRetry)
 				}, func(context.Context) error {
