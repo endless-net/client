@@ -77,6 +77,9 @@ message ResourceOption {
   string kind = 2;
   string label = 3;
   google.protobuf.Timestamp valid_until = 4;
+  // Required server-selected variant within kind, [a-z0-9][a-z0-9._-]{0,63}.
+  // Immutable for this resource. Never parse label or dial from this field.
+  string variant_id = 5;
 }
 
 message ListDeviceResourcesRequest {
@@ -151,6 +154,9 @@ message PrepareAccessResponse {
   AccessSnapshot snapshot = 1;
   // Private to the authenticated initiating process. Never log or persist.
   bytes attach_secret = 2;
+  // Required copy of the authoritative option verified at BindLaunch.
+  // Match its resource against StreamReady. Listing expiry is not a lease.
+  ResourceOption selection = 3;
 }
 message WatchAccessRequest {
   string launch_id = 1;

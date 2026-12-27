@@ -138,3 +138,23 @@ func TestDashboardOperationsRequireOSOwner(t *testing.T) {
 		t.Fatalf("explicit initial revision lost: %v", err)
 	}
 }
+
+func TestPreparedSelectionTransport(t *testing.T) {
+	for _, variant := range []string{"view", "control", "tcp.3389", "unattended"} {
+		in := &clientv0.PrepareAccessResponse{Selection: &clientv0.ResourceOption{Resource: &clientv0.ResourceRef{ResourceId: "opaque", Revision: 1}, Kind: "example", Label: "same display text", VariantId: variant}}
+		raw, err := proto.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out clientv0.PrepareAccessResponse
+		if err = proto.Unmarshal(raw, &out); err != nil || !proto.Equal(in, &out) || out.GetSelection().GetVariantId() != variant {
+			t.Fatal("selection lost", err)
+		}
+	}
+	for _, request := range []proto.Message{&clientv0.BindLaunchRequest{}, &clientv0.PrepareAccessRequest{}} {
+		fields := request.ProtoReflect().Descriptor().Fields()
+		if fields.ByName("variant_id") != nil || fields.ByName("selection") != nil {
+			t.Fatal("caller can inject selection")
+		}
+	}
+}

@@ -151,6 +151,7 @@ const ResourceOption$json = {
       '6': '.google.protobuf.Timestamp',
       '10': 'validUntil'
     },
+    {'1': 'variant_id', '3': 5, '4': 1, '5': 9, '10': 'variantId'},
   ],
 };
 
@@ -159,7 +160,7 @@ final $typed_data.Uint8List resourceOptionDescriptor = $convert.base64Decode(
     'Cg5SZXNvdXJjZU9wdGlvbhIyCghyZXNvdXJjZRgBIAEoCzIWLmNsaWVudC52MC5SZXNvdXJjZV'
     'JlZlIIcmVzb3VyY2USEgoEa2luZBgCIAEoCVIEa2luZBIUCgVsYWJlbBgDIAEoCVIFbGFiZWwS'
     'OwoLdmFsaWRfdW50aWwYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wUgp2YWxpZF'
-    'VudGls');
+    'VudGlsEh0KCnZhcmlhbnRfaWQYBSABKAlSCXZhcmlhbnRJZA==');
 
 @$core.Deprecated('Use listDeviceResourcesRequestDescriptor instead')
 const ListDeviceResourcesRequest$json = {
@@ -364,6 +365,14 @@ const PrepareAccessResponse$json = {
       '10': 'snapshot'
     },
     {'1': 'attach_secret', '3': 2, '4': 1, '5': 12, '10': 'attachSecret'},
+    {
+      '1': 'selection',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.client.v0.ResourceOption',
+      '10': 'selection'
+    },
   ],
 };
 
@@ -371,7 +380,8 @@ const PrepareAccessResponse$json = {
 final $typed_data.Uint8List prepareAccessResponseDescriptor = $convert.base64Decode(
     'ChVQcmVwYXJlQWNjZXNzUmVzcG9uc2USNQoIc25hcHNob3QYASABKAsyGS5jbGllbnQudjAuQW'
     'NjZXNzU25hcHNob3RSCHNuYXBzaG90EiMKDWF0dGFjaF9zZWNyZXQYAiABKAxSDGF0dGFjaFNl'
-    'Y3JldA==');
+    'Y3JldBI3CglzZWxlY3Rpb24YAyABKAsyGS5jbGllbnQudjAuUmVzb3VyY2VPcHRpb25SCXNlbG'
+    'VjdGlvbg==');
 
 @$core.Deprecated('Use watchAccessRequestDescriptor instead')
 const WatchAccessRequest$json = {

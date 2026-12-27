@@ -358,11 +358,14 @@ func (x *ResourceRef) GetRevision() uint64 {
 }
 
 type ResourceOption struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Resource      *ResourceRef           `protobuf:"bytes,1,opt,name=resource,proto3" json:"resource,omitempty"`
-	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
-	Label         string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
-	ValidUntil    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=valid_until,json=validUntil,proto3" json:"valid_until,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Resource   *ResourceRef           `protobuf:"bytes,1,opt,name=resource,proto3" json:"resource,omitempty"`
+	Kind       string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	Label      string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
+	ValidUntil *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=valid_until,json=validUntil,proto3" json:"valid_until,omitempty"`
+	// Required server-selected variant within kind, [a-z0-9][a-z0-9._-]{0,63}.
+	// Immutable for this resource. Never parse label or dial from this field.
+	VariantId     string `protobuf:"bytes,5,opt,name=variant_id,json=variantId,proto3" json:"variant_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -423,6 +426,13 @@ func (x *ResourceOption) GetValidUntil() *timestamppb.Timestamp {
 		return x.ValidUntil
 	}
 	return nil
+}
+
+func (x *ResourceOption) GetVariantId() string {
+	if x != nil {
+		return x.VariantId
+	}
+	return ""
 }
 
 type ListDeviceResourcesRequest struct {
@@ -856,7 +866,10 @@ type PrepareAccessResponse struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Snapshot *AccessSnapshot        `protobuf:"bytes,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
 	// Private to the authenticated initiating process. Never log or persist.
-	AttachSecret  []byte `protobuf:"bytes,2,opt,name=attach_secret,json=attachSecret,proto3" json:"attach_secret,omitempty"`
+	AttachSecret []byte `protobuf:"bytes,2,opt,name=attach_secret,json=attachSecret,proto3" json:"attach_secret,omitempty"`
+	// Required copy of the authoritative option verified at BindLaunch.
+	// Match its resource against StreamReady. Listing expiry is not a lease.
+	Selection     *ResourceOption `protobuf:"bytes,3,opt,name=selection,proto3" json:"selection,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -901,6 +914,13 @@ func (x *PrepareAccessResponse) GetSnapshot() *AccessSnapshot {
 func (x *PrepareAccessResponse) GetAttachSecret() []byte {
 	if x != nil {
 		return x.AttachSecret
+	}
+	return nil
+}
+
+func (x *PrepareAccessResponse) GetSelection() *ResourceOption {
+	if x != nil {
+		return x.Selection
 	}
 	return nil
 }
@@ -2211,13 +2231,15 @@ const file_client_v0_core_proto_rawDesc = "" +
 	"\x16target_registration_id\x18\x04 \x01(\tR\x14targetRegistrationId\x12\x1f\n" +
 	"\vresource_id\x18\x05 \x01(\tR\n" +
 	"resourceId\x12\x1a\n" +
-	"\brevision\x18\x06 \x01(\x04R\brevision\"\xab\x01\n" +
+	"\brevision\x18\x06 \x01(\x04R\brevision\"\xca\x01\n" +
 	"\x0eResourceOption\x122\n" +
 	"\bresource\x18\x01 \x01(\v2\x16.client.v0.ResourceRefR\bresource\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n" +
 	"\x05label\x18\x03 \x01(\tR\x05label\x12;\n" +
 	"\vvalid_until\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"validUntil\"\xb1\x01\n" +
+	"validUntil\x12\x1d\n" +
+	"\n" +
+	"variant_id\x18\x05 \x01(\tR\tvariantId\"\xb1\x01\n" +
 	"\x1aListDeviceResourcesRequest\x12/\n" +
 	"\aprofile\x18\x01 \x01(\v2\x15.client.v0.ProfileRefR\aprofile\x12\x1d\n" +
 	"\n" +
@@ -2256,10 +2278,11 @@ const file_client_v0_core_proto_rawDesc = "" +
 	"\x14PrepareAccessRequest\x12\x1b\n" +
 	"\tlaunch_id\x18\x01 \x01(\tR\blaunchId\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x02 \x01(\tR\trequestId\"s\n" +
+	"request_id\x18\x02 \x01(\tR\trequestId\"\xac\x01\n" +
 	"\x15PrepareAccessResponse\x125\n" +
 	"\bsnapshot\x18\x01 \x01(\v2\x19.client.v0.AccessSnapshotR\bsnapshot\x12#\n" +
-	"\rattach_secret\x18\x02 \x01(\fR\fattachSecret\"X\n" +
+	"\rattach_secret\x18\x02 \x01(\fR\fattachSecret\x127\n" +
+	"\tselection\x18\x03 \x01(\v2\x19.client.v0.ResourceOptionR\tselection\"X\n" +
 	"\x12WatchAccessRequest\x12\x1b\n" +
 	"\tlaunch_id\x18\x01 \x01(\tR\blaunchId\x12%\n" +
 	"\x0eafter_revision\x18\x02 \x01(\x04R\rafterRevision\"L\n" +
@@ -2458,49 +2481,50 @@ var file_client_v0_core_proto_depIdxs = []int32{
 	30, // 11: client.v0.AccessSnapshot.close_accepted_at:type_name -> google.protobuf.Timestamp
 	30, // 12: client.v0.AccessSnapshot.stop_confirmed_at:type_name -> google.protobuf.Timestamp
 	10, // 13: client.v0.PrepareAccessResponse.snapshot:type_name -> client.v0.AccessSnapshot
-	10, // 14: client.v0.WatchAccessResponse.snapshot:type_name -> client.v0.AccessSnapshot
-	10, // 15: client.v0.GetConfirmationResponse.snapshot:type_name -> client.v0.AccessSnapshot
-	4,  // 16: client.v0.GetConfirmationResponse.resource:type_name -> client.v0.ResourceRef
-	10, // 17: client.v0.ConfirmAccessResponse.snapshot:type_name -> client.v0.AccessSnapshot
-	31, // 18: client.v0.StreamAttachment.profile:type_name -> client.v0.ProfileRef
-	19, // 19: client.v0.OpenStreamRequest.attach:type_name -> client.v0.StreamAttachment
-	3,  // 20: client.v0.OpenStreamRequest.outcome:type_name -> client.v0.ApplicationOutcome
-	4,  // 21: client.v0.StreamReady.resource:type_name -> client.v0.ResourceRef
-	21, // 22: client.v0.OpenStreamResponse.ready:type_name -> client.v0.StreamReady
-	10, // 23: client.v0.OpenStreamResponse.end:type_name -> client.v0.AccessSnapshot
-	10, // 24: client.v0.CloseAccessResponse.snapshot:type_name -> client.v0.AccessSnapshot
-	31, // 25: client.v0.HandlerRegistration.profile:type_name -> client.v0.ProfileRef
-	4,  // 26: client.v0.HandlerOffer.resource:type_name -> client.v0.ResourceRef
-	30, // 27: client.v0.HandlerOffer.access_until:type_name -> google.protobuf.Timestamp
-	25, // 28: client.v0.ServeRequest.register:type_name -> client.v0.HandlerRegistration
-	27, // 29: client.v0.ServeRequest.decision:type_name -> client.v0.HandlerDecision
-	26, // 30: client.v0.ServeResponse.offer:type_name -> client.v0.HandlerOffer
-	2,  // 31: client.v0.ServeResponse.end:type_name -> client.v0.AccessReason
-	32, // 32: client.v0.launch_caller:extendee -> google.protobuf.MethodOptions
-	0,  // 33: client.v0.launch_caller:type_name -> client.v0.LaunchCaller
-	28, // 34: client.v0.CoreService.Serve:input_type -> client.v0.ServeRequest
-	6,  // 35: client.v0.CoreService.ListDeviceResources:input_type -> client.v0.ListDeviceResourcesRequest
-	8,  // 36: client.v0.CoreService.BindLaunch:input_type -> client.v0.BindLaunchRequest
-	11, // 37: client.v0.CoreService.PrepareAccess:input_type -> client.v0.PrepareAccessRequest
-	13, // 38: client.v0.CoreService.WatchAccess:input_type -> client.v0.WatchAccessRequest
-	15, // 39: client.v0.CoreService.GetConfirmation:input_type -> client.v0.GetConfirmationRequest
-	17, // 40: client.v0.CoreService.ConfirmAccess:input_type -> client.v0.ConfirmAccessRequest
-	20, // 41: client.v0.CoreService.OpenStream:input_type -> client.v0.OpenStreamRequest
-	23, // 42: client.v0.CoreService.CloseAccess:input_type -> client.v0.CloseAccessRequest
-	29, // 43: client.v0.CoreService.Serve:output_type -> client.v0.ServeResponse
-	7,  // 44: client.v0.CoreService.ListDeviceResources:output_type -> client.v0.ListDeviceResourcesResponse
-	9,  // 45: client.v0.CoreService.BindLaunch:output_type -> client.v0.BindLaunchResponse
-	12, // 46: client.v0.CoreService.PrepareAccess:output_type -> client.v0.PrepareAccessResponse
-	14, // 47: client.v0.CoreService.WatchAccess:output_type -> client.v0.WatchAccessResponse
-	16, // 48: client.v0.CoreService.GetConfirmation:output_type -> client.v0.GetConfirmationResponse
-	18, // 49: client.v0.CoreService.ConfirmAccess:output_type -> client.v0.ConfirmAccessResponse
-	22, // 50: client.v0.CoreService.OpenStream:output_type -> client.v0.OpenStreamResponse
-	24, // 51: client.v0.CoreService.CloseAccess:output_type -> client.v0.CloseAccessResponse
-	43, // [43:52] is the sub-list for method output_type
-	34, // [34:43] is the sub-list for method input_type
-	33, // [33:34] is the sub-list for extension type_name
-	32, // [32:33] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	5,  // 14: client.v0.PrepareAccessResponse.selection:type_name -> client.v0.ResourceOption
+	10, // 15: client.v0.WatchAccessResponse.snapshot:type_name -> client.v0.AccessSnapshot
+	10, // 16: client.v0.GetConfirmationResponse.snapshot:type_name -> client.v0.AccessSnapshot
+	4,  // 17: client.v0.GetConfirmationResponse.resource:type_name -> client.v0.ResourceRef
+	10, // 18: client.v0.ConfirmAccessResponse.snapshot:type_name -> client.v0.AccessSnapshot
+	31, // 19: client.v0.StreamAttachment.profile:type_name -> client.v0.ProfileRef
+	19, // 20: client.v0.OpenStreamRequest.attach:type_name -> client.v0.StreamAttachment
+	3,  // 21: client.v0.OpenStreamRequest.outcome:type_name -> client.v0.ApplicationOutcome
+	4,  // 22: client.v0.StreamReady.resource:type_name -> client.v0.ResourceRef
+	21, // 23: client.v0.OpenStreamResponse.ready:type_name -> client.v0.StreamReady
+	10, // 24: client.v0.OpenStreamResponse.end:type_name -> client.v0.AccessSnapshot
+	10, // 25: client.v0.CloseAccessResponse.snapshot:type_name -> client.v0.AccessSnapshot
+	31, // 26: client.v0.HandlerRegistration.profile:type_name -> client.v0.ProfileRef
+	4,  // 27: client.v0.HandlerOffer.resource:type_name -> client.v0.ResourceRef
+	30, // 28: client.v0.HandlerOffer.access_until:type_name -> google.protobuf.Timestamp
+	25, // 29: client.v0.ServeRequest.register:type_name -> client.v0.HandlerRegistration
+	27, // 30: client.v0.ServeRequest.decision:type_name -> client.v0.HandlerDecision
+	26, // 31: client.v0.ServeResponse.offer:type_name -> client.v0.HandlerOffer
+	2,  // 32: client.v0.ServeResponse.end:type_name -> client.v0.AccessReason
+	32, // 33: client.v0.launch_caller:extendee -> google.protobuf.MethodOptions
+	0,  // 34: client.v0.launch_caller:type_name -> client.v0.LaunchCaller
+	28, // 35: client.v0.CoreService.Serve:input_type -> client.v0.ServeRequest
+	6,  // 36: client.v0.CoreService.ListDeviceResources:input_type -> client.v0.ListDeviceResourcesRequest
+	8,  // 37: client.v0.CoreService.BindLaunch:input_type -> client.v0.BindLaunchRequest
+	11, // 38: client.v0.CoreService.PrepareAccess:input_type -> client.v0.PrepareAccessRequest
+	13, // 39: client.v0.CoreService.WatchAccess:input_type -> client.v0.WatchAccessRequest
+	15, // 40: client.v0.CoreService.GetConfirmation:input_type -> client.v0.GetConfirmationRequest
+	17, // 41: client.v0.CoreService.ConfirmAccess:input_type -> client.v0.ConfirmAccessRequest
+	20, // 42: client.v0.CoreService.OpenStream:input_type -> client.v0.OpenStreamRequest
+	23, // 43: client.v0.CoreService.CloseAccess:input_type -> client.v0.CloseAccessRequest
+	29, // 44: client.v0.CoreService.Serve:output_type -> client.v0.ServeResponse
+	7,  // 45: client.v0.CoreService.ListDeviceResources:output_type -> client.v0.ListDeviceResourcesResponse
+	9,  // 46: client.v0.CoreService.BindLaunch:output_type -> client.v0.BindLaunchResponse
+	12, // 47: client.v0.CoreService.PrepareAccess:output_type -> client.v0.PrepareAccessResponse
+	14, // 48: client.v0.CoreService.WatchAccess:output_type -> client.v0.WatchAccessResponse
+	16, // 49: client.v0.CoreService.GetConfirmation:output_type -> client.v0.GetConfirmationResponse
+	18, // 50: client.v0.CoreService.ConfirmAccess:output_type -> client.v0.ConfirmAccessResponse
+	22, // 51: client.v0.CoreService.OpenStream:output_type -> client.v0.OpenStreamResponse
+	24, // 52: client.v0.CoreService.CloseAccess:output_type -> client.v0.CloseAccessResponse
+	44, // [44:53] is the sub-list for method output_type
+	35, // [35:44] is the sub-list for method input_type
+	34, // [34:35] is the sub-list for extension type_name
+	33, // [33:34] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_client_v0_core_proto_init() }

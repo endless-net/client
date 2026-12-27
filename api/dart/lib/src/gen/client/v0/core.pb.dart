@@ -147,12 +147,14 @@ class ResourceOption extends $pb.GeneratedMessage {
     $core.String? kind,
     $core.String? label,
     $1.Timestamp? validUntil,
+    $core.String? variantId,
   }) {
     final result = create();
     if (resource != null) result.resource = resource;
     if (kind != null) result.kind = kind;
     if (label != null) result.label = label;
     if (validUntil != null) result.validUntil = validUntil;
+    if (variantId != null) result.variantId = variantId;
     return result;
   }
 
@@ -175,6 +177,7 @@ class ResourceOption extends $pb.GeneratedMessage {
     ..aOS(3, _omitFieldNames ? '' : 'label')
     ..aOM<$1.Timestamp>(4, _omitFieldNames ? '' : 'validUntil',
         subBuilder: $1.Timestamp.create)
+    ..aOS(5, _omitFieldNames ? '' : 'variantId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -235,6 +238,17 @@ class ResourceOption extends $pb.GeneratedMessage {
   void clearValidUntil() => $_clearField(4);
   @$pb.TagNumber(4)
   $1.Timestamp ensureValidUntil() => $_ensure(3);
+
+  /// Required server-selected variant within kind, [a-z0-9][a-z0-9._-]{0,63}.
+  /// Immutable for this resource. Never parse label or dial from this field.
+  @$pb.TagNumber(5)
+  $core.String get variantId => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set variantId($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasVariantId() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearVariantId() => $_clearField(5);
 }
 
 class ListDeviceResourcesRequest extends $pb.GeneratedMessage {
@@ -837,10 +851,12 @@ class PrepareAccessResponse extends $pb.GeneratedMessage {
   factory PrepareAccessResponse({
     AccessSnapshot? snapshot,
     $core.List<$core.int>? attachSecret,
+    ResourceOption? selection,
   }) {
     final result = create();
     if (snapshot != null) result.snapshot = snapshot;
     if (attachSecret != null) result.attachSecret = attachSecret;
+    if (selection != null) result.selection = selection;
     return result;
   }
 
@@ -861,6 +877,8 @@ class PrepareAccessResponse extends $pb.GeneratedMessage {
         subBuilder: AccessSnapshot.create)
     ..a<$core.List<$core.int>>(
         2, _omitFieldNames ? '' : 'attachSecret', $pb.PbFieldType.OY)
+    ..aOM<ResourceOption>(3, _omitFieldNames ? '' : 'selection',
+        subBuilder: ResourceOption.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -903,6 +921,19 @@ class PrepareAccessResponse extends $pb.GeneratedMessage {
   $core.bool hasAttachSecret() => $_has(1);
   @$pb.TagNumber(2)
   void clearAttachSecret() => $_clearField(2);
+
+  /// Required copy of the authoritative option verified at BindLaunch.
+  /// Match its resource against StreamReady. Listing expiry is not a lease.
+  @$pb.TagNumber(3)
+  ResourceOption get selection => $_getN(2);
+  @$pb.TagNumber(3)
+  set selection(ResourceOption value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSelection() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSelection() => $_clearField(3);
+  @$pb.TagNumber(3)
+  ResourceOption ensureSelection() => $_ensure(2);
 }
 
 class WatchAccessRequest extends $pb.GeneratedMessage {
