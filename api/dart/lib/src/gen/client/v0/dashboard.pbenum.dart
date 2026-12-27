@@ -36,9 +36,6 @@ class DashboardWidgetKind extends $pb.ProtobufEnum {
   static const DashboardWidgetKind DASHBOARD_WIDGET_KIND_TUNNEL =
       DashboardWidgetKind._(
           6, _omitEnumNames ? '' : 'DASHBOARD_WIDGET_KIND_TUNNEL');
-  static const DashboardWidgetKind DASHBOARD_WIDGET_KIND_APPLICATION =
-      DashboardWidgetKind._(
-          7, _omitEnumNames ? '' : 'DASHBOARD_WIDGET_KIND_APPLICATION');
 
   static const $core.List<DashboardWidgetKind> values = <DashboardWidgetKind>[
     DASHBOARD_WIDGET_KIND_UNSPECIFIED,
@@ -48,11 +45,10 @@ class DashboardWidgetKind extends $pb.ProtobufEnum {
     DASHBOARD_WIDGET_KIND_PERIPHERALS,
     DASHBOARD_WIDGET_KIND_COMPUTER,
     DASHBOARD_WIDGET_KIND_TUNNEL,
-    DASHBOARD_WIDGET_KIND_APPLICATION,
   ];
 
   static final $core.List<DashboardWidgetKind?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 7);
+      $pb.ProtobufEnum.$_initByValueList(values, 6);
   static DashboardWidgetKind? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

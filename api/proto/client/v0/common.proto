@@ -15,8 +15,6 @@ enum Access {
   ACCESS_OBSERVER = 1;
   ACCESS_OWNER = 2;
   ACCESS_ADMINISTRATOR = 3;
-  // Independent, non-inheritable permission for an installed handler process.
-  ACCESS_HANDLER = 4;
 }
 
 extend google.protobuf.MethodOptions {
@@ -59,8 +57,8 @@ enum Capability {
   CAPABILITY_DASHBOARD = 19;
   CAPABILITY_FILE_TRANSFER = 20;
   CAPABILITY_SHARED_FOLDERS = 21;
-  reserved 22, 23;
-  CAPABILITY_RESOURCE_STREAM = 24;
+  CAPABILITY_REMOTE_SSH = 22;
+  CAPABILITY_REMOTE_RDP = 23;
 }
 
 enum Availability {

@@ -24,20 +24,15 @@ class Access extends $pb.ProtobufEnum {
   static const Access ACCESS_ADMINISTRATOR =
       Access._(3, _omitEnumNames ? '' : 'ACCESS_ADMINISTRATOR');
 
-  /// Independent, non-inheritable permission for an installed handler process.
-  static const Access ACCESS_HANDLER =
-      Access._(4, _omitEnumNames ? '' : 'ACCESS_HANDLER');
-
   static const $core.List<Access> values = <Access>[
     ACCESS_UNSPECIFIED,
     ACCESS_OBSERVER,
     ACCESS_OWNER,
     ACCESS_ADMINISTRATOR,
-    ACCESS_HANDLER,
   ];
 
   static final $core.List<Access?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 4);
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
   static Access? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -122,8 +117,10 @@ class Capability extends $pb.ProtobufEnum {
       Capability._(20, _omitEnumNames ? '' : 'CAPABILITY_FILE_TRANSFER');
   static const Capability CAPABILITY_SHARED_FOLDERS =
       Capability._(21, _omitEnumNames ? '' : 'CAPABILITY_SHARED_FOLDERS');
-  static const Capability CAPABILITY_RESOURCE_STREAM =
-      Capability._(24, _omitEnumNames ? '' : 'CAPABILITY_RESOURCE_STREAM');
+  static const Capability CAPABILITY_REMOTE_SSH =
+      Capability._(22, _omitEnumNames ? '' : 'CAPABILITY_REMOTE_SSH');
+  static const Capability CAPABILITY_REMOTE_RDP =
+      Capability._(23, _omitEnumNames ? '' : 'CAPABILITY_REMOTE_RDP');
 
   static const $core.List<Capability> values = <Capability>[
     CAPABILITY_UNSPECIFIED,
@@ -148,11 +145,12 @@ class Capability extends $pb.ProtobufEnum {
     CAPABILITY_DASHBOARD,
     CAPABILITY_FILE_TRANSFER,
     CAPABILITY_SHARED_FOLDERS,
-    CAPABILITY_RESOURCE_STREAM,
+    CAPABILITY_REMOTE_SSH,
+    CAPABILITY_REMOTE_RDP,
   ];
 
   static final $core.List<Capability?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 24);
+      $pb.ProtobufEnum.$_initByValueList(values, 23);
   static Capability? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

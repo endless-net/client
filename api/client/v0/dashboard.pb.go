@@ -32,7 +32,6 @@ const (
 	DashboardWidgetKind_DASHBOARD_WIDGET_KIND_PERIPHERALS DashboardWidgetKind = 4
 	DashboardWidgetKind_DASHBOARD_WIDGET_KIND_COMPUTER    DashboardWidgetKind = 5
 	DashboardWidgetKind_DASHBOARD_WIDGET_KIND_TUNNEL      DashboardWidgetKind = 6
-	DashboardWidgetKind_DASHBOARD_WIDGET_KIND_APPLICATION DashboardWidgetKind = 7
 )
 
 // Enum value maps for DashboardWidgetKind.
@@ -45,7 +44,6 @@ var (
 		4: "DASHBOARD_WIDGET_KIND_PERIPHERALS",
 		5: "DASHBOARD_WIDGET_KIND_COMPUTER",
 		6: "DASHBOARD_WIDGET_KIND_TUNNEL",
-		7: "DASHBOARD_WIDGET_KIND_APPLICATION",
 	}
 	DashboardWidgetKind_value = map[string]int32{
 		"DASHBOARD_WIDGET_KIND_UNSPECIFIED": 0,
@@ -55,7 +53,6 @@ var (
 		"DASHBOARD_WIDGET_KIND_PERIPHERALS": 4,
 		"DASHBOARD_WIDGET_KIND_COMPUTER":    5,
 		"DASHBOARD_WIDGET_KIND_TUNNEL":      6,
-		"DASHBOARD_WIDGET_KIND_APPLICATION": 7,
 	}
 )
 
@@ -242,82 +239,17 @@ func (x *DashboardSpace) GetDisplayName() string {
 	return ""
 }
 
-// Shared placement only. Never include a target, credentials or a launch grant.
-// A missing local package does not invalidate this link.
-type DashboardApplicationRef struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
-	WidgetId      string                 `protobuf:"bytes,2,opt,name=widget_id,json=widgetId,proto3" json:"widget_id,omitempty"`
-	InstanceId    string                 `protobuf:"bytes,3,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DashboardApplicationRef) Reset() {
-	*x = DashboardApplicationRef{}
-	mi := &file_client_v0_dashboard_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DashboardApplicationRef) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DashboardApplicationRef) ProtoMessage() {}
-
-func (x *DashboardApplicationRef) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_dashboard_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DashboardApplicationRef.ProtoReflect.Descriptor instead.
-func (*DashboardApplicationRef) Descriptor() ([]byte, []int) {
-	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *DashboardApplicationRef) GetAppId() string {
-	if x != nil {
-		return x.AppId
-	}
-	return ""
-}
-
-func (x *DashboardApplicationRef) GetWidgetId() string {
-	if x != nil {
-		return x.WidgetId
-	}
-	return ""
-}
-
-func (x *DashboardApplicationRef) GetInstanceId() string {
-	if x != nil {
-		return x.InstanceId
-	}
-	return ""
-}
-
 type DashboardWidget struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Kind  DashboardWidgetKind    `protobuf:"varint,1,opt,name=kind,proto3,enum=client.v0.DashboardWidgetKind" json:"kind,omitempty"`
-	Size  DashboardWidgetSize    `protobuf:"varint,2,opt,name=size,proto3,enum=client.v0.DashboardWidgetSize" json:"size,omitempty"`
-	// Required only for APPLICATION. Unique instance and (app_id, widget_id)
-	// per board. At most 16 application widgets plus the six built-in kinds.
-	Application   *DashboardApplicationRef `protobuf:"bytes,3,opt,name=application,proto3" json:"application,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          DashboardWidgetKind    `protobuf:"varint,1,opt,name=kind,proto3,enum=client.v0.DashboardWidgetKind" json:"kind,omitempty"`
+	Size          DashboardWidgetSize    `protobuf:"varint,2,opt,name=size,proto3,enum=client.v0.DashboardWidgetSize" json:"size,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DashboardWidget) Reset() {
 	*x = DashboardWidget{}
-	mi := &file_client_v0_dashboard_proto_msgTypes[2]
+	mi := &file_client_v0_dashboard_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -329,7 +261,7 @@ func (x *DashboardWidget) String() string {
 func (*DashboardWidget) ProtoMessage() {}
 
 func (x *DashboardWidget) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_dashboard_proto_msgTypes[2]
+	mi := &file_client_v0_dashboard_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -342,7 +274,7 @@ func (x *DashboardWidget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DashboardWidget.ProtoReflect.Descriptor instead.
 func (*DashboardWidget) Descriptor() ([]byte, []int) {
-	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{2}
+	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *DashboardWidget) GetKind() DashboardWidgetKind {
@@ -359,13 +291,6 @@ func (x *DashboardWidget) GetSize() DashboardWidgetSize {
 	return DashboardWidgetSize_DASHBOARD_WIDGET_SIZE_UNSPECIFIED
 }
 
-func (x *DashboardWidget) GetApplication() *DashboardApplicationRef {
-	if x != nil {
-		return x.Application
-	}
-	return nil
-}
-
 type DashboardLayout struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Image         DashboardImage         `protobuf:"varint,1,opt,name=image,proto3,enum=client.v0.DashboardImage" json:"image,omitempty"`
@@ -376,7 +301,7 @@ type DashboardLayout struct {
 
 func (x *DashboardLayout) Reset() {
 	*x = DashboardLayout{}
-	mi := &file_client_v0_dashboard_proto_msgTypes[3]
+	mi := &file_client_v0_dashboard_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -388,7 +313,7 @@ func (x *DashboardLayout) String() string {
 func (*DashboardLayout) ProtoMessage() {}
 
 func (x *DashboardLayout) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_dashboard_proto_msgTypes[3]
+	mi := &file_client_v0_dashboard_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -401,7 +326,7 @@ func (x *DashboardLayout) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DashboardLayout.ProtoReflect.Descriptor instead.
 func (*DashboardLayout) Descriptor() ([]byte, []int) {
-	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{3}
+	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *DashboardLayout) GetImage() DashboardImage {
@@ -431,7 +356,7 @@ type DashboardBoard struct {
 
 func (x *DashboardBoard) Reset() {
 	*x = DashboardBoard{}
-	mi := &file_client_v0_dashboard_proto_msgTypes[4]
+	mi := &file_client_v0_dashboard_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -443,7 +368,7 @@ func (x *DashboardBoard) String() string {
 func (*DashboardBoard) ProtoMessage() {}
 
 func (x *DashboardBoard) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_dashboard_proto_msgTypes[4]
+	mi := &file_client_v0_dashboard_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -456,7 +381,7 @@ func (x *DashboardBoard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DashboardBoard.ProtoReflect.Descriptor instead.
 func (*DashboardBoard) Descriptor() ([]byte, []int) {
-	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{4}
+	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *DashboardBoard) GetAccountId() string {
@@ -496,7 +421,7 @@ type ListDashboardSpacesRequest struct {
 
 func (x *ListDashboardSpacesRequest) Reset() {
 	*x = ListDashboardSpacesRequest{}
-	mi := &file_client_v0_dashboard_proto_msgTypes[5]
+	mi := &file_client_v0_dashboard_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -508,7 +433,7 @@ func (x *ListDashboardSpacesRequest) String() string {
 func (*ListDashboardSpacesRequest) ProtoMessage() {}
 
 func (x *ListDashboardSpacesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_dashboard_proto_msgTypes[5]
+	mi := &file_client_v0_dashboard_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -521,7 +446,7 @@ func (x *ListDashboardSpacesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDashboardSpacesRequest.ProtoReflect.Descriptor instead.
 func (*ListDashboardSpacesRequest) Descriptor() ([]byte, []int) {
-	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{5}
+	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ListDashboardSpacesRequest) GetProfile() *ProfileRef {
@@ -542,7 +467,7 @@ type ListDashboardSpacesResponse struct {
 
 func (x *ListDashboardSpacesResponse) Reset() {
 	*x = ListDashboardSpacesResponse{}
-	mi := &file_client_v0_dashboard_proto_msgTypes[6]
+	mi := &file_client_v0_dashboard_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -554,7 +479,7 @@ func (x *ListDashboardSpacesResponse) String() string {
 func (*ListDashboardSpacesResponse) ProtoMessage() {}
 
 func (x *ListDashboardSpacesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_dashboard_proto_msgTypes[6]
+	mi := &file_client_v0_dashboard_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -567,7 +492,7 @@ func (x *ListDashboardSpacesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDashboardSpacesResponse.ProtoReflect.Descriptor instead.
 func (*ListDashboardSpacesResponse) Descriptor() ([]byte, []int) {
-	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{6}
+	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListDashboardSpacesResponse) GetSpaces() []*DashboardSpace {
@@ -594,7 +519,7 @@ type GetDashboardBoardRequest struct {
 
 func (x *GetDashboardBoardRequest) Reset() {
 	*x = GetDashboardBoardRequest{}
-	mi := &file_client_v0_dashboard_proto_msgTypes[7]
+	mi := &file_client_v0_dashboard_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -606,7 +531,7 @@ func (x *GetDashboardBoardRequest) String() string {
 func (*GetDashboardBoardRequest) ProtoMessage() {}
 
 func (x *GetDashboardBoardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_dashboard_proto_msgTypes[7]
+	mi := &file_client_v0_dashboard_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -619,7 +544,7 @@ func (x *GetDashboardBoardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDashboardBoardRequest.ProtoReflect.Descriptor instead.
 func (*GetDashboardBoardRequest) Descriptor() ([]byte, []int) {
-	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{7}
+	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetDashboardBoardRequest) GetProfile() *ProfileRef {
@@ -645,7 +570,7 @@ type GetDashboardBoardResponse struct {
 
 func (x *GetDashboardBoardResponse) Reset() {
 	*x = GetDashboardBoardResponse{}
-	mi := &file_client_v0_dashboard_proto_msgTypes[8]
+	mi := &file_client_v0_dashboard_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -657,7 +582,7 @@ func (x *GetDashboardBoardResponse) String() string {
 func (*GetDashboardBoardResponse) ProtoMessage() {}
 
 func (x *GetDashboardBoardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_dashboard_proto_msgTypes[8]
+	mi := &file_client_v0_dashboard_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -670,7 +595,7 @@ func (x *GetDashboardBoardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDashboardBoardResponse.ProtoReflect.Descriptor instead.
 func (*GetDashboardBoardResponse) Descriptor() ([]byte, []int) {
-	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{8}
+	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetDashboardBoardResponse) GetBoard() *DashboardBoard {
@@ -692,7 +617,7 @@ type ReplaceDashboardBoardRequest struct {
 
 func (x *ReplaceDashboardBoardRequest) Reset() {
 	*x = ReplaceDashboardBoardRequest{}
-	mi := &file_client_v0_dashboard_proto_msgTypes[9]
+	mi := &file_client_v0_dashboard_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -704,7 +629,7 @@ func (x *ReplaceDashboardBoardRequest) String() string {
 func (*ReplaceDashboardBoardRequest) ProtoMessage() {}
 
 func (x *ReplaceDashboardBoardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_dashboard_proto_msgTypes[9]
+	mi := &file_client_v0_dashboard_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -717,7 +642,7 @@ func (x *ReplaceDashboardBoardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplaceDashboardBoardRequest.ProtoReflect.Descriptor instead.
 func (*ReplaceDashboardBoardRequest) Descriptor() ([]byte, []int) {
-	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{9}
+	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ReplaceDashboardBoardRequest) GetProfile() *ProfileRef {
@@ -757,7 +682,7 @@ type ReplaceDashboardBoardResponse struct {
 
 func (x *ReplaceDashboardBoardResponse) Reset() {
 	*x = ReplaceDashboardBoardResponse{}
-	mi := &file_client_v0_dashboard_proto_msgTypes[10]
+	mi := &file_client_v0_dashboard_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -769,7 +694,7 @@ func (x *ReplaceDashboardBoardResponse) String() string {
 func (*ReplaceDashboardBoardResponse) ProtoMessage() {}
 
 func (x *ReplaceDashboardBoardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_client_v0_dashboard_proto_msgTypes[10]
+	mi := &file_client_v0_dashboard_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -782,7 +707,7 @@ func (x *ReplaceDashboardBoardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplaceDashboardBoardResponse.ProtoReflect.Descriptor instead.
 func (*ReplaceDashboardBoardResponse) Descriptor() ([]byte, []int) {
-	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{10}
+	return file_client_v0_dashboard_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ReplaceDashboardBoardResponse) GetBoard() *DashboardBoard {
@@ -800,16 +725,10 @@ const file_client_v0_dashboard_proto_rawDesc = "" +
 	"\x0eDashboardSpace\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12!\n" +
-	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\"n\n" +
-	"\x17DashboardApplicationRef\x12\x15\n" +
-	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x1b\n" +
-	"\twidget_id\x18\x02 \x01(\tR\bwidgetId\x12\x1f\n" +
-	"\vinstance_id\x18\x03 \x01(\tR\n" +
-	"instanceId\"\xbf\x01\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\"y\n" +
 	"\x0fDashboardWidget\x122\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1e.client.v0.DashboardWidgetKindR\x04kind\x122\n" +
-	"\x04size\x18\x02 \x01(\x0e2\x1e.client.v0.DashboardWidgetSizeR\x04size\x12D\n" +
-	"\vapplication\x18\x03 \x01(\v2\".client.v0.DashboardApplicationRefR\vapplication\"x\n" +
+	"\x04size\x18\x02 \x01(\x0e2\x1e.client.v0.DashboardWidgetSizeR\x04size\"x\n" +
 	"\x0fDashboardLayout\x12/\n" +
 	"\x05image\x18\x01 \x01(\x0e2\x19.client.v0.DashboardImageR\x05image\x124\n" +
 	"\awidgets\x18\x02 \x03(\v2\x1a.client.v0.DashboardWidgetR\awidgets\"\x9a\x01\n" +
@@ -838,7 +757,7 @@ const file_client_v0_dashboard_proto_rawDesc = "" +
 	"\x06layout\x18\x04 \x01(\v2\x1a.client.v0.DashboardLayoutR\x06layoutB\x14\n" +
 	"\x12_expected_revision\"P\n" +
 	"\x1dReplaceDashboardBoardResponse\x12/\n" +
-	"\x05board\x18\x01 \x01(\v2\x19.client.v0.DashboardBoardR\x05board*\xb7\x02\n" +
+	"\x05board\x18\x01 \x01(\v2\x19.client.v0.DashboardBoardR\x05board*\x90\x02\n" +
 	"\x13DashboardWidgetKind\x12%\n" +
 	"!DASHBOARD_WIDGET_KIND_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eDASHBOARD_WIDGET_KIND_HARDWARE\x10\x01\x12!\n" +
@@ -846,8 +765,7 @@ const file_client_v0_dashboard_proto_rawDesc = "" +
 	"\x1aDASHBOARD_WIDGET_KIND_DISK\x10\x03\x12%\n" +
 	"!DASHBOARD_WIDGET_KIND_PERIPHERALS\x10\x04\x12\"\n" +
 	"\x1eDASHBOARD_WIDGET_KIND_COMPUTER\x10\x05\x12 \n" +
-	"\x1cDASHBOARD_WIDGET_KIND_TUNNEL\x10\x06\x12%\n" +
-	"!DASHBOARD_WIDGET_KIND_APPLICATION\x10\a*\x9f\x01\n" +
+	"\x1cDASHBOARD_WIDGET_KIND_TUNNEL\x10\x06*\x9f\x01\n" +
 	"\x13DashboardWidgetSize\x12%\n" +
 	"!DASHBOARD_WIDGET_SIZE_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cDASHBOARD_WIDGET_SIZE_SQUARE\x10\x01\x12\x1e\n" +
@@ -872,43 +790,41 @@ func file_client_v0_dashboard_proto_rawDescGZIP() []byte {
 }
 
 var file_client_v0_dashboard_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_client_v0_dashboard_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_client_v0_dashboard_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_client_v0_dashboard_proto_goTypes = []any{
 	(DashboardWidgetKind)(0),              // 0: client.v0.DashboardWidgetKind
 	(DashboardWidgetSize)(0),              // 1: client.v0.DashboardWidgetSize
 	(DashboardImage)(0),                   // 2: client.v0.DashboardImage
 	(*DashboardSpace)(nil),                // 3: client.v0.DashboardSpace
-	(*DashboardApplicationRef)(nil),       // 4: client.v0.DashboardApplicationRef
-	(*DashboardWidget)(nil),               // 5: client.v0.DashboardWidget
-	(*DashboardLayout)(nil),               // 6: client.v0.DashboardLayout
-	(*DashboardBoard)(nil),                // 7: client.v0.DashboardBoard
-	(*ListDashboardSpacesRequest)(nil),    // 8: client.v0.ListDashboardSpacesRequest
-	(*ListDashboardSpacesResponse)(nil),   // 9: client.v0.ListDashboardSpacesResponse
-	(*GetDashboardBoardRequest)(nil),      // 10: client.v0.GetDashboardBoardRequest
-	(*GetDashboardBoardResponse)(nil),     // 11: client.v0.GetDashboardBoardResponse
-	(*ReplaceDashboardBoardRequest)(nil),  // 12: client.v0.ReplaceDashboardBoardRequest
-	(*ReplaceDashboardBoardResponse)(nil), // 13: client.v0.ReplaceDashboardBoardResponse
-	(*ProfileRef)(nil),                    // 14: client.v0.ProfileRef
+	(*DashboardWidget)(nil),               // 4: client.v0.DashboardWidget
+	(*DashboardLayout)(nil),               // 5: client.v0.DashboardLayout
+	(*DashboardBoard)(nil),                // 6: client.v0.DashboardBoard
+	(*ListDashboardSpacesRequest)(nil),    // 7: client.v0.ListDashboardSpacesRequest
+	(*ListDashboardSpacesResponse)(nil),   // 8: client.v0.ListDashboardSpacesResponse
+	(*GetDashboardBoardRequest)(nil),      // 9: client.v0.GetDashboardBoardRequest
+	(*GetDashboardBoardResponse)(nil),     // 10: client.v0.GetDashboardBoardResponse
+	(*ReplaceDashboardBoardRequest)(nil),  // 11: client.v0.ReplaceDashboardBoardRequest
+	(*ReplaceDashboardBoardResponse)(nil), // 12: client.v0.ReplaceDashboardBoardResponse
+	(*ProfileRef)(nil),                    // 13: client.v0.ProfileRef
 }
 var file_client_v0_dashboard_proto_depIdxs = []int32{
 	0,  // 0: client.v0.DashboardWidget.kind:type_name -> client.v0.DashboardWidgetKind
 	1,  // 1: client.v0.DashboardWidget.size:type_name -> client.v0.DashboardWidgetSize
-	4,  // 2: client.v0.DashboardWidget.application:type_name -> client.v0.DashboardApplicationRef
-	2,  // 3: client.v0.DashboardLayout.image:type_name -> client.v0.DashboardImage
-	5,  // 4: client.v0.DashboardLayout.widgets:type_name -> client.v0.DashboardWidget
-	6,  // 5: client.v0.DashboardBoard.layout:type_name -> client.v0.DashboardLayout
-	14, // 6: client.v0.ListDashboardSpacesRequest.profile:type_name -> client.v0.ProfileRef
-	3,  // 7: client.v0.ListDashboardSpacesResponse.spaces:type_name -> client.v0.DashboardSpace
-	14, // 8: client.v0.GetDashboardBoardRequest.profile:type_name -> client.v0.ProfileRef
-	7,  // 9: client.v0.GetDashboardBoardResponse.board:type_name -> client.v0.DashboardBoard
-	14, // 10: client.v0.ReplaceDashboardBoardRequest.profile:type_name -> client.v0.ProfileRef
-	6,  // 11: client.v0.ReplaceDashboardBoardRequest.layout:type_name -> client.v0.DashboardLayout
-	7,  // 12: client.v0.ReplaceDashboardBoardResponse.board:type_name -> client.v0.DashboardBoard
-	13, // [13:13] is the sub-list for method output_type
-	13, // [13:13] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	2,  // 2: client.v0.DashboardLayout.image:type_name -> client.v0.DashboardImage
+	4,  // 3: client.v0.DashboardLayout.widgets:type_name -> client.v0.DashboardWidget
+	5,  // 4: client.v0.DashboardBoard.layout:type_name -> client.v0.DashboardLayout
+	13, // 5: client.v0.ListDashboardSpacesRequest.profile:type_name -> client.v0.ProfileRef
+	3,  // 6: client.v0.ListDashboardSpacesResponse.spaces:type_name -> client.v0.DashboardSpace
+	13, // 7: client.v0.GetDashboardBoardRequest.profile:type_name -> client.v0.ProfileRef
+	6,  // 8: client.v0.GetDashboardBoardResponse.board:type_name -> client.v0.DashboardBoard
+	13, // 9: client.v0.ReplaceDashboardBoardRequest.profile:type_name -> client.v0.ProfileRef
+	5,  // 10: client.v0.ReplaceDashboardBoardRequest.layout:type_name -> client.v0.DashboardLayout
+	6,  // 11: client.v0.ReplaceDashboardBoardResponse.board:type_name -> client.v0.DashboardBoard
+	12, // [12:12] is the sub-list for method output_type
+	12, // [12:12] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_client_v0_dashboard_proto_init() }
@@ -917,14 +833,14 @@ func file_client_v0_dashboard_proto_init() {
 		return
 	}
 	file_client_v0_common_proto_init()
-	file_client_v0_dashboard_proto_msgTypes[9].OneofWrappers = []any{}
+	file_client_v0_dashboard_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_client_v0_dashboard_proto_rawDesc), len(file_client_v0_dashboard_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   11,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

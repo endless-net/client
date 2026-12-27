@@ -4,16 +4,23 @@ import 'package:protobuf/protobuf.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test('handler decisions bind the exact session and offered action', () {
-    final decision = HandlerDecision(
-      sessionId: 'session',
-      challenge: List.filled(32, 1),
-      acceptedActionId: 'view',
-    );
-    final frame = ServeRequest(decision: decision);
-    final copy = ServeRequest.fromBuffer(frame.writeToBuffer());
-    expect(copy.decision, decision);
-    expect(copy.hasData(), isFalse);
+  test('assistance decisions preserve the exact session and mode', () {
+    for (final mode in [
+      RemoteAccessProtocol.REMOTE_ACCESS_PROTOCOL_VNC_VIEW,
+      RemoteAccessProtocol.REMOTE_ACCESS_PROTOCOL_VNC_CONTROL,
+    ]) {
+      final decision = RemoteAssistanceDecision(
+        sessionId: 'session',
+        challenge: List.filled(32, 1),
+        acceptedProtocol: mode,
+      );
+      final frame = WatchRemoteAssistanceRequest(decision: decision);
+      final copy = WatchRemoteAssistanceRequest.fromBuffer(
+        frame.writeToBuffer(),
+      );
+      expect(copy.decision, decision);
+      expect(copy.hasData(), isFalse);
+    }
   });
 
   test(
@@ -36,35 +43,61 @@ void main() {
     },
   );
 
-  test('access snapshots are independent of application login', () {
-    final snapshot = AccessSnapshot(
-      launchId: 'launch',
-      attemptId: 'attempt',
-      phase: AccessPhase.ACCESS_PHASE_OPEN,
-      revision: Int64(7),
-    );
-    final decoded = AccessSnapshot.fromBuffer(snapshot.writeToBuffer());
-    expect(decoded, snapshot);
-    expect(decoded.hasStopConfirmedAt(), isFalse);
+  test('SSH and RDP retain the exact target and separate login from stop', () {
+    for (final protocol in [
+      RemoteAccessProtocol.REMOTE_ACCESS_PROTOCOL_SSH,
+      RemoteAccessProtocol.REMOTE_ACCESS_PROTOCOL_RDP,
+    ]) {
+      final target = RemoteAccessTarget(
+        accountId: 'account',
+        networkId: 'network',
+        nodeId: 'target',
+        protocol: protocol,
+        port: protocol == RemoteAccessProtocol.REMOTE_ACCESS_PROTOCOL_SSH
+            ? 22
+            : 3389,
+      );
+      final snapshot = RemoteAccessSnapshot(
+        attemptId: 'attempt',
+        target: target,
+        targetServerName: 'host.example',
+        phase: RemoteAccessPhase.REMOTE_ACCESS_PHASE_TARGET_LOGIN,
+      );
+      final restored = RemoteAccessSnapshot.fromBuffer(
+        snapshot.writeToBuffer(),
+      );
+      expect(restored.target, target);
+      expect(restored.targetServerName, 'host.example');
+      expect(
+        restored.phase,
+        RemoteAccessPhase.REMOTE_ACCESS_PHASE_TARGET_LOGIN,
+      );
+      expect(restored.hasStopConfirmedAt(), isFalse);
+    }
   });
 
   test('widget stream distinguishes attach, payload, and presence', () {
-    final frame = OpenStreamRequest(
-      attach: StreamAttachment(
+    final frame = OpenRemoteAccessStreamRequest(
+      attach: RemoteAccessView(
         profile: ProfileRef(profileId: 'profile'),
         attemptId: 'attempt',
-        attachSecret: List.filled(32, 7),
+        viewSecret: List.filled(32, 7),
       ),
     );
     expect(
-      OpenStreamRequest.fromBuffer(frame.writeToBuffer()).attach,
+      OpenRemoteAccessStreamRequest.fromBuffer(frame.writeToBuffer()).attach,
       frame.attach,
     );
     frame.data = [1, 2, 3];
     expect(frame.hasAttach(), isFalse);
     frame.presenceReply = [4, 5];
-    final decoded = OpenStreamRequest.fromBuffer(frame.writeToBuffer());
-    expect(decoded.whichFrame(), OpenStreamRequest_Frame.presenceReply);
+    final decoded = OpenRemoteAccessStreamRequest.fromBuffer(
+      frame.writeToBuffer(),
+    );
+    expect(
+      decoded.whichFrame(),
+      OpenRemoteAccessStreamRequest_Frame.presenceReply,
+    );
     expect(decoded.hasData(), isFalse);
     expect(decoded.presenceReply, [4, 5]);
   });

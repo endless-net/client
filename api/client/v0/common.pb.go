@@ -35,8 +35,6 @@ const (
 	Access_ACCESS_OBSERVER      Access = 1
 	Access_ACCESS_OWNER         Access = 2
 	Access_ACCESS_ADMINISTRATOR Access = 3
-	// Independent, non-inheritable permission for an installed handler process.
-	Access_ACCESS_HANDLER Access = 4
 )
 
 // Enum value maps for Access.
@@ -46,14 +44,12 @@ var (
 		1: "ACCESS_OBSERVER",
 		2: "ACCESS_OWNER",
 		3: "ACCESS_ADMINISTRATOR",
-		4: "ACCESS_HANDLER",
 	}
 	Access_value = map[string]int32{
 		"ACCESS_UNSPECIFIED":   0,
 		"ACCESS_OBSERVER":      1,
 		"ACCESS_OWNER":         2,
 		"ACCESS_ADMINISTRATOR": 3,
-		"ACCESS_HANDLER":       4,
 	}
 )
 
@@ -164,11 +160,12 @@ const (
 	Capability_CAPABILITY_UPDATE_DISCOVERY  Capability = 16
 	Capability_CAPABILITY_SUPPORT_INFO      Capability = 17
 	// Explicit same-user browser login, separate from seamless renewal.
-	Capability_CAPABILITY_SESSION_LOGIN   Capability = 18
-	Capability_CAPABILITY_DASHBOARD       Capability = 19
-	Capability_CAPABILITY_FILE_TRANSFER   Capability = 20
-	Capability_CAPABILITY_SHARED_FOLDERS  Capability = 21
-	Capability_CAPABILITY_RESOURCE_STREAM Capability = 24
+	Capability_CAPABILITY_SESSION_LOGIN  Capability = 18
+	Capability_CAPABILITY_DASHBOARD      Capability = 19
+	Capability_CAPABILITY_FILE_TRANSFER  Capability = 20
+	Capability_CAPABILITY_SHARED_FOLDERS Capability = 21
+	Capability_CAPABILITY_REMOTE_SSH     Capability = 22
+	Capability_CAPABILITY_REMOTE_RDP     Capability = 23
 )
 
 // Enum value maps for Capability.
@@ -196,7 +193,8 @@ var (
 		19: "CAPABILITY_DASHBOARD",
 		20: "CAPABILITY_FILE_TRANSFER",
 		21: "CAPABILITY_SHARED_FOLDERS",
-		24: "CAPABILITY_RESOURCE_STREAM",
+		22: "CAPABILITY_REMOTE_SSH",
+		23: "CAPABILITY_REMOTE_RDP",
 	}
 	Capability_value = map[string]int32{
 		"CAPABILITY_UNSPECIFIED":       0,
@@ -221,7 +219,8 @@ var (
 		"CAPABILITY_DASHBOARD":         19,
 		"CAPABILITY_FILE_TRANSFER":     20,
 		"CAPABILITY_SHARED_FOLDERS":    21,
-		"CAPABILITY_RESOURCE_STREAM":   24,
+		"CAPABILITY_REMOTE_SSH":        22,
+		"CAPABILITY_REMOTE_RDP":        23,
 	}
 )
 
@@ -1617,20 +1616,19 @@ const file_client_v0_common_proto_rawDesc = "" +
 	"page_token\x18\x02 \x01(\tR\tpageToken\"o\n" +
 	"\fPageResponse\x12&\n" +
 	"\x0fnext_page_token\x18\x01 \x01(\tR\rnextPageToken\x127\n" +
-	"\bmetadata\x18\x02 \x01(\v2\x1b.client.v0.SnapshotMetadataR\bmetadata*u\n" +
+	"\bmetadata\x18\x02 \x01(\v2\x1b.client.v0.SnapshotMetadataR\bmetadata*a\n" +
 	"\x06Access\x12\x16\n" +
 	"\x12ACCESS_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fACCESS_OBSERVER\x10\x01\x12\x10\n" +
 	"\fACCESS_OWNER\x10\x02\x12\x18\n" +
-	"\x14ACCESS_ADMINISTRATOR\x10\x03\x12\x12\n" +
-	"\x0eACCESS_HANDLER\x10\x04*\x8a\x01\n" +
+	"\x14ACCESS_ADMINISTRATOR\x10\x03*\x8a\x01\n" +
 	"\bPlatform\x12\x18\n" +
 	"\x14PLATFORM_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10PLATFORM_WINDOWS\x10\x01\x12\x12\n" +
 	"\x0ePLATFORM_MACOS\x10\x02\x12\x12\n" +
 	"\x0ePLATFORM_LINUX\x10\x03\x12\x14\n" +
 	"\x10PLATFORM_ANDROID\x10\x04\x12\x10\n" +
-	"\fPLATFORM_IOS\x10\x05*\xb3\x05\n" +
+	"\fPLATFORM_IOS\x10\x05*\xbd\x05\n" +
 	"\n" +
 	"Capability\x12\x1a\n" +
 	"\x16CAPABILITY_UNSPECIFIED\x10\x00\x12\x19\n" +
@@ -1655,8 +1653,9 @@ const file_client_v0_common_proto_rawDesc = "" +
 	"\x18CAPABILITY_SESSION_LOGIN\x10\x12\x12\x18\n" +
 	"\x14CAPABILITY_DASHBOARD\x10\x13\x12\x1c\n" +
 	"\x18CAPABILITY_FILE_TRANSFER\x10\x14\x12\x1d\n" +
-	"\x19CAPABILITY_SHARED_FOLDERS\x10\x15\x12\x1e\n" +
-	"\x1aCAPABILITY_RESOURCE_STREAM\x10\x18\"\x04\b\x16\x10\x16\"\x04\b\x17\x10\x17*\xd7\x01\n" +
+	"\x19CAPABILITY_SHARED_FOLDERS\x10\x15\x12\x19\n" +
+	"\x15CAPABILITY_REMOTE_SSH\x10\x16\x12\x19\n" +
+	"\x15CAPABILITY_REMOTE_RDP\x10\x17*\xd7\x01\n" +
 	"\fAvailability\x12\x1c\n" +
 	"\x18AVAILABILITY_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16AVAILABILITY_AVAILABLE\x10\x01\x12\x1c\n" +

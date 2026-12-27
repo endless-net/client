@@ -23,15 +23,13 @@ const Access$json = {
     {'1': 'ACCESS_OBSERVER', '2': 1},
     {'1': 'ACCESS_OWNER', '2': 2},
     {'1': 'ACCESS_ADMINISTRATOR', '2': 3},
-    {'1': 'ACCESS_HANDLER', '2': 4},
   ],
 };
 
 /// Descriptor for `Access`. Decode as a `google.protobuf.EnumDescriptorProto`.
 final $typed_data.Uint8List accessDescriptor = $convert.base64Decode(
     'CgZBY2Nlc3MSFgoSQUNDRVNTX1VOU1BFQ0lGSUVEEAASEwoPQUNDRVNTX09CU0VSVkVSEAESEA'
-    'oMQUNDRVNTX09XTkVSEAISGAoUQUNDRVNTX0FETUlOSVNUUkFUT1IQAxISCg5BQ0NFU1NfSEFO'
-    'RExFUhAE');
+    'oMQUNDRVNTX09XTkVSEAISGAoUQUNDRVNTX0FETUlOSVNUUkFUT1IQAw==');
 
 @$core.Deprecated('Use platformDescriptor instead')
 const Platform$json = {
@@ -78,11 +76,8 @@ const Capability$json = {
     {'1': 'CAPABILITY_DASHBOARD', '2': 19},
     {'1': 'CAPABILITY_FILE_TRANSFER', '2': 20},
     {'1': 'CAPABILITY_SHARED_FOLDERS', '2': 21},
-    {'1': 'CAPABILITY_RESOURCE_STREAM', '2': 24},
-  ],
-  '4': [
-    {'1': 22, '2': 22},
-    {'1': 23, '2': 23},
+    {'1': 'CAPABILITY_REMOTE_SSH', '2': 22},
+    {'1': 'CAPABILITY_REMOTE_RDP', '2': 23},
   ],
 };
 
@@ -99,8 +94,8 @@ final $typed_data.Uint8List capabilityDescriptor = $convert.base64Decode(
     'TElUWV9SVU5USU1FX0xJRkVDWUNMRRAPEh8KG0NBUEFCSUxJVFlfVVBEQVRFX0RJU0NPVkVSWR'
     'AQEhsKF0NBUEFCSUxJVFlfU1VQUE9SVF9JTkZPEBESHAoYQ0FQQUJJTElUWV9TRVNTSU9OX0xP'
     'R0lOEBISGAoUQ0FQQUJJTElUWV9EQVNIQk9BUkQQExIcChhDQVBBQklMSVRZX0ZJTEVfVFJBTl'
-    'NGRVIQFBIdChlDQVBBQklMSVRZX1NIQVJFRF9GT0xERVJTEBUSHgoaQ0FQQUJJTElUWV9SRVNP'
-    'VVJDRV9TVFJFQU0QGCIECBYQFiIECBcQFw==');
+    'NGRVIQFBIdChlDQVBBQklMSVRZX1NIQVJFRF9GT0xERVJTEBUSGQoVQ0FQQUJJTElUWV9SRU1P'
+    'VEVfU1NIEBYSGQoVQ0FQQUJJTElUWV9SRU1PVEVfUkRQEBc=');
 
 @$core.Deprecated('Use availabilityDescriptor instead')
 const Availability$json = {

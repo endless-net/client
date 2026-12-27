@@ -12,7 +12,7 @@ import (
 
 func TestDescriptorAccessAndInitialClaim(t *testing.T) {
 	service := clientv0.File_client_v0_service_proto.Services().ByName("ClientService")
-	if service.Methods().Len() != 59 {
+	if service.Methods().Len() != 67 {
 		t.Fatalf("unexpected RPC inventory: %d", service.Methods().Len())
 	}
 	claims := map[string]bool{"CreateProfile": true, "Enroll": true}
@@ -29,7 +29,8 @@ func TestDescriptorAccessAndInitialClaim(t *testing.T) {
 		if initial != claims[string(method.Name())] {
 			t.Fatalf("%s initial claim=%v", method.Name(), initial)
 		}
-		if method.IsStreamingClient() || method.IsStreamingServer() != (method.Name() == "WatchEvents") {
+		bidi := method.Name() == "OpenRemoteAccessStream" || method.Name() == "WatchRemoteAssistance"
+		if method.IsStreamingClient() != bidi || method.IsStreamingServer() != (bidi || method.Name() == "WatchEvents") {
 			t.Fatalf("%s changed streaming shape", method.Name())
 		}
 	}
@@ -136,25 +137,5 @@ func TestDashboardOperationsRequireOSOwner(t *testing.T) {
 	var decoded clientv0.ReplaceDashboardBoardRequest
 	if err := proto.Unmarshal(wire, &decoded); err != nil || decoded.ExpectedRevision == nil {
 		t.Fatalf("explicit initial revision lost: %v", err)
-	}
-}
-
-func TestPreparedSelectionTransport(t *testing.T) {
-	for _, variant := range []string{"view", "control", "tcp.3389", "unattended"} {
-		in := &clientv0.PrepareAccessResponse{Selection: &clientv0.ResourceOption{Resource: &clientv0.ResourceRef{ResourceId: "opaque", Revision: 1}, Kind: "example", Label: "same display text", VariantId: variant}}
-		raw, err := proto.Marshal(in)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var out clientv0.PrepareAccessResponse
-		if err = proto.Unmarshal(raw, &out); err != nil || !proto.Equal(in, &out) || out.GetSelection().GetVariantId() != variant {
-			t.Fatal("selection lost", err)
-		}
-	}
-	for _, request := range []proto.Message{&clientv0.BindLaunchRequest{}, &clientv0.PrepareAccessRequest{}} {
-		fields := request.ProtoReflect().Descriptor().Fields()
-		if fields.ByName("variant_id") != nil || fields.ByName("selection") != nil {
-			t.Fatal("caller can inject selection")
-		}
 	}
 }
