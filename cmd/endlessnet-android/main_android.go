@@ -29,7 +29,6 @@ import (
 	"github.com/endless-net/client/internal/enrollment"
 	"github.com/endless-net/client/internal/localapi"
 	"github.com/endless-net/client/internal/localipc"
-	"github.com/endless-net/client/internal/remotechannel"
 	"github.com/endless-net/client/internal/state"
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
@@ -175,29 +174,11 @@ func run() error {
 		}()
 		// ListPeers shares the bounded local response budget even without a log reader.
 		config.LogResponseBytes = 32 << 10
-		config.RemoteAccess, e = control.NewRemoteAccess(h, boot, 65536, time.Now)
-		if e != nil {
-			logStep("remote_access", e)
-			return e
-		}
-		config.RemotePaths = observations
-		config.RemotePeerDial = remotechannel.DialCarrier
 		config.ConnectionClock, e = connectivity.NewLinuxClock(config.RuntimeID)
 		if e != nil {
 			logStep("clock", e)
 			return e
 		}
-		files, err := app.AndroidFiles(&config, store, h, boot, observations, filepath.Join(filepath.Dir(dir), "exchange"))
-		if err != nil {
-			logStep("files", err)
-			return err
-		}
-		go func() {
-			if err := files(ctx); err != nil && ctx.Err() == nil {
-				logStep("files_worker", err)
-				stop()
-			}
-		}()
 	}
 	c, e := localapi.New(store, worker, config)
 	if e != nil {
@@ -230,12 +211,6 @@ func run() error {
 	}
 	go serveSettings(ctx, c, managed != nil)
 	if mode == "connect" {
-		shutdown, err := serveRemote(dir, store, c)
-		if err != nil {
-			logStep("remote_listener", err)
-			return err
-		}
-		defer shutdown()
 		credentials, err := control.NewCredentials(store, h, boot, rc, ex)
 		if err != nil {
 			logStep("credentials", err)
