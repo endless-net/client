@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"net/netip"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -618,13 +617,7 @@ func (g *transportSupervisor) discoverSTUN() {
 	if !g.applied || !g.mapAvailable(g.current) {
 		return
 	}
-	var servers []netip.AddrPort
-	for _, endpoint := range g.snapshot.STUNEndpoints {
-		if server, err := netip.ParseAddrPort(endpoint.Addr); err == nil {
-			servers = append(servers, server)
-		}
-	}
-	socket.discover(servers...)
+	socket.discoverEndpoints(g.ctx, g.snapshot.STUNEndpoints)
 }
 
 func (g *transportSupervisor) pendingSignals(first *transport.Control) []transport.Control {

@@ -12,8 +12,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -700,11 +702,25 @@ func persistMapCursor(ctx context.Context, store *state.Store, generation uint64
 func validSTUNEndpoints(endpoints []coordinator.STUNEndpoint) bool {
 	ids, addresses := map[string]bool{}, map[string]bool{}
 	for _, e := range endpoints {
-		a, err := netip.ParseAddrPort(e.Addr)
-		if err != nil || !a.Addr().Is4() || !a.Addr().IsGlobalUnicast() || a.Port() == 0 || a.String() != e.Addr || e.ID == "" || strings.TrimSpace(e.ID) != e.ID || ids[e.ID] || addresses[e.Addr] {
+		if !validSTUNAddress(e.Addr) || e.ID == "" || strings.TrimSpace(e.ID) != e.ID || ids[e.ID] || addresses[e.Addr] {
 			return false
 		}
 		ids[e.ID], addresses[e.Addr] = true, true
 	}
 	return true
+}
+
+func validSTUNAddress(raw string) bool {
+	if addr, err := netip.ParseAddrPort(raw); err == nil {
+		return addr.Addr().Is4() && addr.Addr().IsGlobalUnicast() && addr.Port() != 0 && addr.String() == raw
+	}
+	host, port, err := net.SplitHostPort(raw)
+	n, portErr := strconv.ParseUint(port, 10, 16)
+	if err != nil || portErr != nil || n == 0 || strconv.FormatUint(n, 10) != port || net.JoinHostPort(host, port) != raw {
+		return false
+	}
+	// Require a qualified DNS name, excluding malformed numeric IPv4 literals.
+	_, valid := dnsDomain(host)
+	last := strings.LastIndexByte(host, '.')
+	return valid && last > 0 && strings.Trim(host[last+1:], "0123456789") != ""
 }

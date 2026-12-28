@@ -24,6 +24,7 @@ type sessionUDP struct {
 	port          uint16
 	preferredPort uint16
 	discoveries   map[netip.AddrPort]*stunObservation
+	stunDNS       stunResolver
 }
 
 type stunObservation struct {
@@ -35,7 +36,10 @@ type stunObservation struct {
 	public              netip.AddrPort
 }
 
-const stunMappingTTL = 30 * time.Second
+const (
+	stunMappingTTL = 30 * time.Second
+	stunRefresh    = stunMappingTTL / 2
+)
 
 var errUDPPortUnavailable = errors.New("UDP listen port unavailable")
 
@@ -151,6 +155,10 @@ func (s *sessionUDP) acceptSTUN(endpoint conn.Endpoint, packet []byte) bool {
 func (s *sessionUDP) discover(servers ...netip.AddrPort) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.discoverLocked(servers)
+}
+
+func (s *sessionUDP) discoverLocked(servers []netip.AddrPort) {
 	for addr := range s.discoveries {
 		if !slices.Contains(servers, addr) {
 			s.logMappingRemoved(addr, s.discoveries[addr], "server_removed")
@@ -176,7 +184,7 @@ func (s *sessionUDP) discover(servers ...netip.AddrPort) {
 			o.transaction = stunTransaction{}
 			s.bindingOutcome(o, "timeout")
 		}
-		if time.Since(o.requested) < 15*time.Second {
+		if time.Since(o.requested) < stunRefresh {
 			continue
 		}
 		o.requested = time.Now()
@@ -237,6 +245,7 @@ func (s *sessionUDP) networkChanged(previous, current any) {
 // Called with s.mu held. One server losing its observation need not remove a
 // candidate still observed by another STUN server.
 func (s *sessionUDP) clearMappings(reason string) {
+	s.stunDNS.clear()
 	for server, o := range s.discoveries {
 		s.logMappingRemoved(server, o, reason)
 	}
