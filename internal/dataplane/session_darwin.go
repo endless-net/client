@@ -381,8 +381,16 @@ func (s *DarwinSession) verify() error {
 	}
 	return s.link.verify()
 }
-func (s *DarwinSession) ProbePaths(ctx context.Context) (retErr error) {
-	steps := diagnostics.StartProbe(ctx, s.generation)
+func (s *DarwinSession) UnderlayChanged() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.stopped {
+		underlayMoved(s.supervisor, s.dns.proxy)
+	}
+}
+
+func (s *DarwinSession) CheckNetwork(ctx context.Context) (retErr error) {
+	steps := diagnostics.Start(ctx, "network.verify", "preflight", "generation", s.generation)
 	defer func() { steps.End(retErr) }()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -395,17 +403,69 @@ func (s *DarwinSession) ProbePaths(ctx context.Context) (retErr error) {
 		return err
 	}
 	steps.Next("check_underlay")
-	addr, err := DarwinUnderlay(ctx)
+	addresses, err := s.underlayAddresses()
 	if err != nil {
-		steps.End(err)
-	} else if len(s.lanAddresses) > 0 && s.lanAddresses[0] != addr {
+		return errors.Join(ErrNetworkInventory, err)
+	}
+	if !slices.Equal(s.lanAddresses, addresses) {
+		if s.supervisor != nil && s.supervisor.config.sessionUDP != nil {
+			s.supervisor.config.sessionUDP.networkChanged(s.lanAddresses, addresses)
+			s.supervisor.notify()
+		}
+		s.lanAddresses = addresses
 		select {
 		case s.advertisements <- struct{}{}:
 		default:
 		}
 	}
+	return nil
+}
+
+func (s *DarwinSession) ProbePaths(ctx context.Context) (retErr error) {
+	steps := diagnostics.StartProbe(ctx, s.generation)
+	defer func() { steps.End(retErr) }()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.engine == nil {
+		return ErrClosed
+	}
+	steps.Next("check_packet_io")
+	if err := s.packets.Err(); err != nil {
+		s.lease.Revoke()
+		return err
+	}
+	steps.Next("check_resolver")
+	if !s.dns.alive() {
+		s.lease.Revoke()
+		return ErrPolicyOwnership
+	}
 	steps.Next("probe_direct")
 	return s.engine.ProbeDirect(ctx)
+}
+
+func (s *DarwinSession) underlayAddresses() ([]netip.Addr, error) {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return nil, err
+	}
+	addresses := make([]netip.Addr, 0)
+	for _, iface := range interfaces {
+		if iface.Index == s.link.index || iface.Flags&net.FlagUp == 0 || iface.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 {
+			continue
+		}
+		rows, err := iface.Addrs()
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			prefix, err := netip.ParsePrefix(row.String())
+			if err == nil && prefix.Addr().Is4() && prefix.Addr().IsGlobalUnicast() {
+				addresses = append(addresses, prefix.Addr())
+			}
+		}
+	}
+	slices.SortFunc(addresses, netip.Addr.Compare)
+	return slices.Compact(addresses), nil
 }
 
 func DarwinUnderlay(ctx context.Context) (netip.Addr, error) {
@@ -436,14 +496,14 @@ func (s *DarwinSession) TransportAdvertisement(addr netip.Addr, sources *state.E
 	if s.supervisor == nil {
 		return coordinator.TransportAdvertisement{}, ErrClosed
 	}
-	addresses := []netip.Addr{addr}
-	if s.lanAddresses != nil && !slices.Equal(addresses, s.lanAddresses) {
-		if socket := s.supervisor.config.sessionUDP; socket != nil {
-			socket.networkChanged(s.lanAddresses, addresses)
-			s.supervisor.notify()
+	if s.lanAddresses == nil {
+		addresses, err := s.underlayAddresses()
+		if err != nil {
+			return coordinator.TransportAdvertisement{}, err
 		}
+		s.lanAddresses = addresses
 	}
-	s.lanAddresses = addresses
+	addresses := s.lanAddresses
 	listeners := s.supervisor.advertisedListeners()
 	ad := listenerAdvertisement(s.generation, listeners, addresses...)
 	if sources != nil {

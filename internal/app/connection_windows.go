@@ -49,7 +49,7 @@ func NewWindowsConnectionFactory(store *state.Store, transport *connectivity.Tra
 	if err != nil {
 		return nil, err
 	}
-	f := &connectionFactory{diagnostics: diagnostics.New(c.Logger, operationFailureCode), store: store, transport: transport, config: c.shared(), stream: transport.StreamSnapshot}
+	f := &connectionFactory{network: windowsNetwork(c.Native.MaxInventoryRows, c.Native.MaxInterfaces), diagnostics: diagnostics.New(c.Logger, operationFailureCode), store: store, transport: transport, config: c.shared(), stream: transport.StreamSnapshot}
 	f.endpoint = func() (netip.AddrPort, error) {
 		return underlayEndpoint(c.Endpoint, c.Native.MaxInventoryRows, c.Native.MaxInterfaces)
 	}
@@ -64,7 +64,9 @@ func NewWindowsConnectionFactory(store *state.Store, transport *connectivity.Tra
 		return session, nil
 	}
 	f.cleanup = func(ctx context.Context, profile string) error {
+		steps := diagnostics.Start(ctx, "windows.cleanup", "cleanup_lookup")
 		value, err := store.Load(ctx)
+		steps.End(err)
 		if err != nil {
 			return err
 		}

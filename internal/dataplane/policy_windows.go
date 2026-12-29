@@ -32,7 +32,6 @@ import (
 var ErrPolicy = errors.New("packet policy failed")
 var ErrPolicyUncertain = errors.New("packet policy outcome uncertain")
 var ErrPolicyLimit = errors.New("packet policy scope limit exceeded")
-var ErrPolicyCleanupRequired = errors.New("native cleanup not confirmed")
 
 func canonicalGUID(value string) (windows.GUID, error) {
 	id, err := uuid.Parse(value)

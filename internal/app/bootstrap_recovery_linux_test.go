@@ -484,7 +484,7 @@ func runLinuxObserverFixture(t *testing.T, kernelFlow bool, checkFlow func(*test
 	if err != nil {
 		t.Fatal(err)
 	}
-	factory := connectionFactory{
+	factory := connectionFactory{network: networkSource{subscribe: subscribeNetwork, snapshot: networkSnapshot},
 		store: store, transport: transport, stream: transport.StreamSnapshot,
 		cleanup: func(ctx context.Context, _ string) error { return dataplane.CleanLinuxNetwork(ctx, ledger) },
 		config: connectionConfig{

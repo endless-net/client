@@ -303,7 +303,7 @@ func linuxConnections(store *state.Store, ledger state.LinuxNetworkLedger, clock
 	if publications != nil {
 		publications.Diagnostics = reporter
 	}
-	factory := connectionFactory{diagnostics: reporter,
+	factory := connectionFactory{network: networkSource{subscribe: subscribeNetwork, snapshot: networkSnapshot}, diagnostics: reporter,
 		store: store, transport: transport, stream: transport.StreamSnapshot,
 		cleanup:  func(ctx context.Context, _ string) error { return dataplane.CleanLinuxNetwork(ctx, ledger) },
 		endpoint: linuxUnderlayEndpoint,
@@ -341,16 +341,24 @@ func linuxUnderlayEndpoint() (netip.AddrPort, error) {
 	// another UDP port during each endpoint renewal.
 	ctx, cancel := context.WithTimeout(context.Background(), linuxWriteBudget)
 	defer cancel()
+	r, err := linuxRoute(ctx)
+	if err != nil {
+		return netip.AddrPort{}, err
+	}
+	return netip.AddrPortFrom(r.Source, DefaultListenPort), nil
+}
+
+type linuxRouteInfo struct {
+	Source  netip.Addr `json:"prefsrc"`
+	Device  string     `json:"dev"`
+	Gateway string     `json:"gateway"`
+}
+
+func linuxRoute(ctx context.Context) (linuxRouteInfo, error) {
 	raw, err := exec.CommandContext(ctx, "/usr/sbin/ip", "-j", "-4", "route", "get", "192.0.2.1", "mark", strconv.Itoa(underlay.Mark)).Output()
-	var routes []struct {
-		Source netip.Addr `json:"prefsrc"`
+	var routes []linuxRouteInfo
+	if err != nil || json.Unmarshal(raw, &routes) != nil || len(routes) != 1 || !routes[0].Source.Is4() || !routes[0].Source.IsGlobalUnicast() {
+		return linuxRouteInfo{}, connectivity.FailurePath
 	}
-	if err != nil || json.Unmarshal(raw, &routes) != nil || len(routes) != 1 {
-		return netip.AddrPort{}, connectivity.FailurePath
-	}
-	address := routes[0].Source
-	if !address.Is4() || !address.IsGlobalUnicast() {
-		return netip.AddrPort{}, connectivity.FailurePath
-	}
-	return netip.AddrPortFrom(address, DefaultListenPort), nil
+	return routes[0], nil
 }

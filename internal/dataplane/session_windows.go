@@ -670,7 +670,7 @@ func (s *WindowsSession) releaseHandles() error {
 func (s *WindowsSession) Stop(ctx context.Context) (err error) {
 	s.lease.Revoke() // before waiting for an in-flight Start's native call
 	s.cancel()
-	steps := diagnostics.Start(ctx, "connection.stop", "mark_journal", "generation", s.generation)
+	steps := diagnostics.Start(ctx, "connection.stop", "mark_journal", "generation", s.generation, "interface_guid", s.id)
 	defer func() { steps.End(err) }()
 	s.mu.Lock()
 	defer s.mu.Unlock()

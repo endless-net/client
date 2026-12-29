@@ -11,14 +11,12 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 	"unsafe"
 
 	"github.com/endless-net/client/internal/diagnostics"
 
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/dataplane"
-	"github.com/endless-net/client/internal/state"
 	"golang.org/x/sys/windows"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 )
@@ -54,7 +52,7 @@ func underlaySnapshot(maxRows, maxInterfaces int) (string, error) {
 		return "", nil
 	}
 	// InterfaceByIndex and Interface.Addrs each enumerate every adapter.
-	// Read one table per poll, retaining IPv6 and anycast for the row limit.
+	// Read one table per notification, retaining IPv6 and anycast for the row limit.
 	const flags = winipcfg.GAAFlagSkipMulticast | winipcfg.GAAFlagSkipDNSServer | winipcfg.GAAFlagSkipFriendlyName | winipcfg.GAAFlagSkipDNSInfo
 	adapters, err := winipcfg.GetAdaptersAddresses(windows.AF_UNSPEC, flags)
 	if err != nil {
@@ -208,37 +206,5 @@ func (w *ConnectionWorker) RunWindows(ctx context.Context, maxRows, maxInterface
 		}
 		runtime.KeepAlive(parameters)
 	}()
-	previous, err := underlaySnapshot(maxRows, maxInterfaces)
-	if err != nil {
-		return err
-	}
-	run, cancel := context.WithCancel(ctx)
-	defer cancel()
-	done := make(chan error, 1)
-	go func() { done <- w.Run(run) }()
-	poll := time.NewTicker(w.config.PollInterval)
-	defer poll.Stop()
-	for {
-		select {
-		case err := <-done:
-			return err
-		case <-poll.C:
-			current, err := underlaySnapshot(maxRows, maxInterfaces)
-			if err != nil {
-				diagnostics.Report(ctx, "underlay.snapshot", err)
-				// A changing native table is unknown, never a fabricated event.
-				continue
-			}
-			if current != previous {
-				if w.config.Logger != nil {
-					w.config.Logger.InfoContext(ctx, "client.connection.underlay_changed")
-				}
-				previous = current
-				v := w.Observe()
-				if v.Intent == state.IntentConnected {
-					w.recoveryHint(v.Profile, v.Generation, true)
-				}
-			}
-		}
-	}
+	return w.Run(ctx)
 }

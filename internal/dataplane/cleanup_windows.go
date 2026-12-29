@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/state"
 )
 
@@ -187,23 +188,31 @@ func (c *WindowsCleanup) retire(ctx context.Context, profileID string, expected 
 // Connect context. A lost ACK keeps the remaining journal for explicit recovery;
 // it never proves rollback or triggers a hidden repeat of native deletions.
 func (c *WindowsCleanup) Run(ctx context.Context, profileID, sessionID string, generation uint64) (result error) {
-	stage := "cleanup_journal"
+	var steps *diagnostics.Steps
 	defer func() {
+		stage := "cleanup_journal"
+		if steps != nil {
+			stage = steps.Stage
+			steps.End(result)
+		}
 		if result != nil && c.reportFailure != nil {
 			c.reportFailure(generation, stage, result)
 		}
 	}()
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	if ctx == nil || c.store == nil || c.ip == nil || c.adapter == nil || c.guards == nil || generation == 0 {
 		return ErrConfiguration
 	}
 	if _, err := canonicalGUID(sessionID); err != nil {
 		return err
 	}
-	if _, bounded := ctx.Deadline(); !bounded {
+	deadline, bounded := ctx.Deadline()
+	if !bounded {
 		return ErrConfiguration
 	}
+	steps = diagnostics.Start(ctx, "windows.cleanup", "cleanup_lock", "interface_guid", sessionID, "generation", generation, "budget_ms", max(0, time.Until(deadline).Milliseconds()))
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	steps.Next("cleanup_journal")
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -216,23 +225,24 @@ func (c *WindowsCleanup) Run(ctx context.Context, profileID, sessionID string, g
 		return err
 	}
 	if j.Adapter == nil {
+		steps.Next("cleanup_retire")
 		return c.retire(ctx, profileID, *j)
 	}
-	stage = "cleanup_adapter_absence"
-	if err := c.waitAdapterAbsent(ctx, *j.Adapter); err != nil {
+	steps.Next("cleanup_adapter_absence")
+	if err := c.waitAdapterAbsent(ctx, *j.Adapter, generation, steps.Stage); err != nil {
 		return err
 	}
-	stage = "cleanup_journal"
+	steps.Next("cleanup_mark_removing")
 	j, err = c.change(ctx, profileID, *j, markJournalRemoving)
 	if err != nil {
 		return err
 	}
 	for len(j.DNSRules) > 0 {
-		stage = "cleanup_dns_rule"
+		steps.Next("cleanup_dns_rule")
 		if err := c.dnsRules.remove(ctx, j.DNSRules[0]); err != nil {
 			return err
 		}
-		stage = "cleanup_journal"
+		steps.Next("cleanup_dns_ack")
 		j, err = c.change(ctx, profileID, *j, func(next *state.ResourceJournal) {
 			next.DNSRules = next.DNSRules[1:]
 			if len(next.DNSRules) == 0 {
@@ -244,7 +254,7 @@ func (c *WindowsCleanup) Run(ctx context.Context, profileID, sessionID string, g
 		}
 	}
 	for len(j.Routes) > 0 {
-		stage = "cleanup_route"
+		steps.Next("cleanup_route")
 		r := j.Routes[0]
 		p, err := prepareAdapterCleanup(j.ID, j.Adapter.LUID)
 		if err != nil {
@@ -253,14 +263,14 @@ func (c *WindowsCleanup) Run(ctx context.Context, profileID, sessionID string, g
 		if err := c.ip.RemoveRoute(ctx, p, r); err != nil {
 			return err
 		}
-		stage = "cleanup_journal"
+		steps.Next("cleanup_route_ack")
 		j, err = c.change(ctx, profileID, *j, func(j *state.ResourceJournal) { j.Routes = j.Routes[1:] })
 		if err != nil {
 			return err
 		}
 	}
 	for len(j.Addresses) > 0 {
-		stage = "cleanup_address"
+		steps.Next("cleanup_address")
 		a := j.Addresses[0]
 		p, err := PrepareIPCleanup(j.ID, j.Adapter.LUID, a.Prefix)
 		if err != nil {
@@ -269,7 +279,7 @@ func (c *WindowsCleanup) Run(ctx context.Context, profileID, sessionID string, g
 		if err := c.ip.RemoveAddress(ctx, p, a); err != nil {
 			return err
 		}
-		stage = "cleanup_journal"
+		steps.Next("cleanup_address_ack")
 		j, err = c.change(ctx, profileID, *j, func(j *state.ResourceJournal) { j.Addresses = j.Addresses[1:] })
 		if err != nil {
 			return err
@@ -277,24 +287,24 @@ func (c *WindowsCleanup) Run(ctx context.Context, profileID, sessionID string, g
 	}
 	// Recheck after row reconciliation: a recycled identity never becomes
 	// permission to remove the old persistent guards.
-	stage = "cleanup_adapter_recheck"
-	if err := c.waitAdapterAbsent(ctx, *j.Adapter); err != nil {
+	steps.Next("cleanup_adapter_recheck")
+	if err := c.waitAdapterAbsent(ctx, *j.Adapter, generation, steps.Stage); err != nil {
 		return err
 	}
 	if j.Adapter.LUID != 0 {
-		stage = "cleanup_wfp_preflight"
+		steps.Next("cleanup_wfp_preflight")
 		key, _ := canonicalGUID(j.ID)
 		if err := c.ip.confirmFilterCleanup(ctx, FilterPlan{session: key, luid: j.Adapter.LUID}); err != nil {
 			return err
 		}
 	}
 	if len(j.Filters) > 0 {
-		stage = "cleanup_wfp_open"
+		steps.Next("cleanup_wfp_open")
 		guards, err := c.guards(ctx, *j)
 		if err != nil {
 			return err
 		}
-		stage = "cleanup_wfp_remove"
+		steps.Next("cleanup_wfp_remove")
 		if err := guards.CloseAfterIPCleanup(ctx, c.ip); err != nil {
 			// Close only this recovery handle/unfinished transaction. Persistent
 			// denies survive; this is not an acknowledgment of native cleanup.
@@ -307,17 +317,18 @@ func (c *WindowsCleanup) Run(ctx context.Context, profileID, sessionID string, g
 			}
 			return err
 		}
-		stage = "cleanup_journal"
+		steps.Next("cleanup_filters_ack")
 		j, err = c.change(ctx, profileID, *j, func(j *state.ResourceJournal) { j.Filters = nil })
 		if err != nil {
 			return err
 		}
 	}
-	stage = "cleanup_journal"
+	steps.Next("cleanup_adapter_ack")
 	j, err = c.change(ctx, profileID, *j, func(j *state.ResourceJournal) { j.Adapter = nil })
 	if err != nil {
 		return err
 	}
+	steps.Next("cleanup_retire")
 	return c.retire(ctx, profileID, *j)
 }
 
@@ -336,11 +347,26 @@ func CanRetryCleanup(err error) bool {
 // Close releases the original creation handle; Windows may finish removing the
 // interface asynchronously. Observe only exact-owned presence until absence,
 // within the original context. Never delete/adopt an existing adapter here.
-func (c *WindowsCleanup) waitAdapterAbsent(ctx context.Context, record state.AdapterRecord) error {
+func (c *WindowsCleanup) waitAdapterAbsent(ctx context.Context, record state.AdapterRecord, generation uint64, stage string) (result error) {
+	started := time.Now()
+	attempts := 0
+	defer func() {
+		if attempts > 1 || errors.Is(result, ErrAdapterCleanupRequired) {
+			outcome := "absent"
+			if result != nil {
+				outcome = "interrupted"
+			}
+			diagnostics.Event(ctx, "windows.cleanup.wait", outcome, result, "stage", stage, "interface_guid", record.ID, "generation", generation, "interface_luid", record.LUID, "attempts", attempts, "elapsed_ms", time.Since(started).Milliseconds())
+		}
+	}()
 	for {
+		attempts++
 		err := c.adapter.ConfirmAbsent(ctx, record)
 		if !errors.Is(err, ErrAdapterCleanupRequired) {
 			return err
+		}
+		if attempts == 1 {
+			diagnostics.Event(ctx, "windows.cleanup.wait", "waiting", nil, "stage", stage, "interface_guid", record.ID, "generation", generation, "interface_luid", record.LUID, "reason", "adapter_still_present", "retry_ms", c.poll.Milliseconds())
 		}
 		if c.poll <= 0 {
 			return ErrConfiguration

@@ -132,7 +132,7 @@ func syncForward(ctx context.Context, owner state.LinuxNetworkReceipt, enable bo
 	return nil
 }
 
-// Drain notifications from the existing path probe under LinuxSession.mu.
+// Drain the host-specific notification queue on network change under LinuxSession.mu.
 // No extra timer, worker, or nft process when the host rules haven't changed.
 type forwardWatch struct{ fd int }
 

@@ -369,8 +369,8 @@ func (s *WindowsSession) tunnelReadinessIssue() string {
 	return ""
 }
 
-func (s *WindowsSession) ProbePaths(parent context.Context) (retErr error) {
-	steps := diagnostics.StartProbe(parent, s.generation)
+func (s *WindowsSession) CheckNetwork(parent context.Context) (retErr error) {
+	steps := diagnostics.Start(parent, "network.verify", "preflight", "generation", s.generation)
 	defer func() { steps.End(retErr) }()
 	ctx, finish, err := s.updateContext(parent)
 	if err != nil {
@@ -393,8 +393,32 @@ func (s *WindowsSession) ProbePaths(parent context.Context) (retErr error) {
 	if s.supervisor != nil {
 		steps.Next("check_underlay")
 		if err := s.checkLANChanges(); err != nil {
-			steps.End(err)
+			return errors.Join(ErrNetworkInventory, err)
 		}
+	}
+	return nil
+}
+
+func (s *WindowsSession) ProbePaths(parent context.Context) (retErr error) {
+	steps := diagnostics.StartProbe(parent, s.generation)
+	defer func() { steps.End(retErr) }()
+	ctx, finish, err := s.updateContext(parent)
+	if err != nil {
+		return err
+	}
+	defer finish()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopped || s.engine == nil {
+		return ErrClosed
+	}
+	steps.Next("check_packet_io")
+	if err := s.packets.Err(); err != nil {
+		return err
+	}
+	steps.Next("verify_activation")
+	if err := s.activationFence(ctx, s.current); err != nil {
+		return err
 	}
 	steps.Next("probe_direct")
 	if err := s.engine.ProbeDirect(ctx); err != nil {

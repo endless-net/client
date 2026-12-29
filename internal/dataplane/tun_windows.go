@@ -15,11 +15,7 @@ import (
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 )
 
-var (
-	ErrAdapter                = errors.New("tunnel adapter failed")
-	ErrAdapterLimit           = errors.New("interface inventory limit exceeded")
-	ErrAdapterCleanupRequired = errors.New("tunnel adapter cleanup required")
-)
+var ErrAdapter = errors.New("tunnel adapter failed")
 
 type nativeTUNDevice interface {
 	tun.Device

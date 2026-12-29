@@ -63,6 +63,15 @@ func (r *Reporter) log(ctx context.Context, level slog.Level, message string, fi
 	r.logger.Log(ctx, level, message, fields...)
 }
 
+// Event uses the reporter already bound to this worker.
+func Event(ctx context.Context, operation, outcome string, err error, fields ...any) {
+	if ctx == nil {
+		return
+	}
+	r, _ := ctx.Value(key{}).(*Reporter)
+	r.Event(ctx, operation, outcome, err, fields...)
+}
+
 func Report(ctx context.Context, operation string, err error) {
 	if err == nil || ctx == nil {
 		return

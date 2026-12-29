@@ -60,6 +60,14 @@ func operationFailureCode(err error) string {
 		return "unix_socket_inaccessible"
 	case errors.Is(err, dataplane.ErrIPConflict):
 		return "ip_conflict"
+	case errors.Is(err, dataplane.ErrAdapterCleanupRequired):
+		return "adapter_still_present"
+	case errors.Is(err, dataplane.ErrPolicyCleanupRequired):
+		return "policy_cleanup_required"
+	case errors.Is(err, dataplane.ErrAdapterLimit):
+		return "adapter_inventory_limit"
+	case errors.Is(err, dataplane.ErrAdapterPermission):
+		return "adapter_permission"
 	case errors.Is(err, dataplane.ErrAdapterConflict):
 		return "adapter_conflict"
 	case errors.Is(err, dataplane.ErrIPOwnership):

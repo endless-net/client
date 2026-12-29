@@ -43,6 +43,7 @@ type nativeConnectionSession interface {
 	Stop(context.Context) error
 	CheckReady(context.Context) error
 	ProbePaths(context.Context) error
+	CheckNetwork(context.Context) error
 	BoundPort() (uint16, error)
 	TransportAdvertisement(netip.Addr, *state.EndpointSources) (coordinator.TransportAdvertisement, error)
 	AdvertisementSignal() <-chan struct{}
@@ -53,6 +54,7 @@ type nativeConnectionSession interface {
 }
 
 type connectionFactory struct {
+	network     networkSource
 	diagnostics *diagnostics.Reporter
 	store       *state.Store
 	transport   *connectivity.Transport
@@ -90,6 +92,8 @@ type connectionDriver struct {
 
 	native             nativeConnectionSession
 	mapSequence        uint64
+	routeEpoch         uint64
+	underlay           netip.AddrPort
 	sourceFailed       bool
 	apiLastReply       time.Time
 	apiReplyWindow     time.Duration
@@ -707,6 +711,12 @@ func (d *connectionDriver) rebuildMap(ctx context.Context, native nativeConnecti
 }
 
 func (d *connectionDriver) applyMaps(initial context.Context, restore bool, native nativeConnectionSession) error {
+	network, err := d.monitorNetwork()
+	if err != nil {
+		native.RevokeSource()
+		return nativeConnectionFailure(err, connectivity.FailurePath)
+	}
+	defer network.stop(d)
 	renew := time.NewTicker(d.factory.config.RenewalInterval)
 	defer renew.Stop()
 	probe := time.NewTicker(d.factory.config.ProbeInterval)
@@ -750,6 +760,14 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 	}
 	waitingForReady := initial.Done()
 	for {
+		var changes <-chan struct{}
+		var retryNetwork <-chan time.Time
+		if started && waitingForReady == nil {
+			changes = network.wake
+			if network.retry != nil {
+				retryNetwork = network.retry.C
+			}
+		}
 		var renewal <-chan time.Time
 		var advertisements <-chan struct{}
 		if started && waitingForReady == nil && refreshDone == nil {
@@ -759,6 +777,16 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 		select {
 		case <-waitingForReady:
 			return initial.Err()
+		case failure := <-network.failed:
+			native.RevokeSource()
+			d.event("network.watch", "failed", failure)
+			return nativeConnectionFailure(failure, connectivity.FailurePath)
+		case <-retryNetwork:
+			network.signal(false)
+		case <-changes:
+			if err := network.reconcile(d, native); err != nil {
+				return err
+			}
 		case <-d.lifetime.Done():
 			return d.lifetime.Err()
 		case err := <-d.fatal:
@@ -863,6 +891,9 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 			}
 			if !started {
 				started = true
+				if network.closeSource != nil {
+					network.signal(false)
+				}
 				d.recovering.Store(false)
 				if waitingForReady != nil {
 					if err := d.announce(initial, renewEndpoint, native); err != nil {
@@ -896,6 +927,7 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 			}
 		case <-d.redial:
 			if started && waitingForReady == nil {
+				d.invalidateUnderlay()
 				if mover, ok := native.(interface{ UnderlayChanged() }); ok {
 					mover.UnderlayChanged()
 				}
@@ -1010,7 +1042,7 @@ func (d *connectionDriver) announce(ctx context.Context, mode endpointAnnounceme
 	endpoint := d.factory.config.Endpoint
 	if online && d.factory.endpoint != nil {
 		var err error
-		endpoint, err = d.factory.endpoint()
+		endpoint, err = d.underlayEndpoint()
 		if err != nil {
 			return errors.Join(connectivity.FailurePath, errUnderlayPending)
 		}

@@ -29,6 +29,7 @@ import (
 
 var ErrConfiguration = errors.New("invalid WireGuard configuration")
 var ErrEngine = errors.New("WireGuard engine failed")
+var ErrNetworkInventory = errors.New("underlay inventory unavailable")
 var ErrClosed = errors.New("WireGuard engine closed")
 
 type wireGuardDevice interface {

@@ -74,7 +74,12 @@ func (b *connectionStreamBody) Close() error { b.once.Do(func() { close(b.closed
 
 func (n *connectionNativeFixture) UnderlayChanged() { n.moves.Add(1) }
 
+func fixtureNetwork() networkSource {
+	return networkSource{subscribe: func(*networkEvents) (func() error, error) { return func() error { return nil }, nil }, snapshot: func(context.Context) (string, error) { return "route", nil }}
+}
+
 type connectionNativeFixture struct {
+	networkChecks                 atomic.Uint64
 	moves                         atomic.Uint64
 	store                         *state.Store
 	started, bound, revoked       atomic.Bool
@@ -141,6 +146,10 @@ func (n *connectionNativeFixture) CheckReady(ctx context.Context) error {
 	if n.readyHook != nil {
 		return n.readyHook()
 	}
+	return nil
+}
+func (n *connectionNativeFixture) CheckNetwork(context.Context) error {
+	n.networkChecks.Add(1)
 	return nil
 }
 func (n *connectionNativeFixture) ProbePaths(context.Context) error { n.probes.Add(1); return nil }
@@ -488,7 +497,7 @@ func newConnectionBackendFixturePrepared(t *testing.T, prepare func(*state.Profi
 	}
 	fixture.transport = transport
 	fixture.config = WindowsConnectionConfig{Verifier: connectivity.VerifierConfig{Announcements: connectionAnnouncement{announcement}, Now: time.Now, Clock: workerFixtureClock{}, CallTimeout: time.Second, MaxBytes: 65536, MaxPeers: 8, MaxRules: 16, MaxCredentialBytes: 8192}, Native: dataplane.WindowsSessionConfig{MaxPeers: 8, MaxGrants: 16, MaxProtected: 16, MaxInventoryRows: 256, MaxInterfaces: 256, MTU: 1420, ListenPort: 51820, RouteMetric: 7, DADPollInterval: time.Millisecond, TransactionWait: 100 * time.Millisecond, ApplyTimeout: time.Second, RelayDialTimeout: time.Second, RelayIOTimeout: 3 * time.Second, RelayHeartbeatInterval: time.Second, ProbeInterval: 10 * time.Millisecond, RelayRetryInterval: 20 * time.Millisecond}, Endpoint: netip.MustParseAddrPort("192.0.2.1:51820"), EndpointTTL: 200 * time.Millisecond, RenewalInterval: 20 * time.Millisecond, RetryInterval: 20 * time.Millisecond, ProbeInterval: 10 * time.Millisecond, WriteBudget: time.Second, MaxQueuedMaps: 8}
-	fixture.factory = &connectionFactory{store: fixture.store, transport: transport, config: fixture.config.shared(), stream: transport.StreamSnapshot, cleanup: func(context.Context, string) error { return nil }, makeNative: func(context.Context, string, uint64) (nativeConnectionSession, error) { return fixture.native, nil }}
+	fixture.factory = &connectionFactory{network: fixtureNetwork(), store: fixture.store, transport: transport, config: fixture.config.shared(), stream: transport.StreamSnapshot, cleanup: func(context.Context, string) error { return nil }, makeNative: func(context.Context, string, uint64) (nativeConnectionSession, error) { return fixture.native, nil }}
 	return fixture
 }
 

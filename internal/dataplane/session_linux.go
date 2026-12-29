@@ -777,8 +777,16 @@ func (s *LinuxSession) CheckReady(ctx context.Context) error {
 	return err
 }
 
-func (s *LinuxSession) ProbePaths(ctx context.Context) (retErr error) {
-	steps := diagnostics.StartProbe(ctx, s.generation)
+func (s *LinuxSession) UnderlayChanged() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.stopped {
+		underlayMoved(s.supervisor, s.dns.proxy)
+	}
+}
+
+func (s *LinuxSession) CheckNetwork(ctx context.Context) (retErr error) {
+	steps := diagnostics.Start(ctx, "network.verify", "preflight", "generation", s.generation)
 	defer func() { steps.End(retErr) }()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -812,15 +820,11 @@ func (s *LinuxSession) ProbePaths(ctx context.Context) (retErr error) {
 			return err
 		}
 	}
-	steps.Next("probe_direct")
-	if err := s.engine.ProbeDirect(ctx); err != nil {
-		return err
-	}
 	if s.supervisor != nil {
 		steps.Next("check_underlay")
 		addresses, err := s.underlayAddresses()
 		if err != nil {
-			steps.End(err)
+			return errors.Join(ErrNetworkInventory, err)
 		} else if !slices.Equal(addresses, s.lanAddresses) {
 			if socket := s.supervisor.config.sessionUDP; socket != nil {
 				socket.networkChanged(s.lanAddresses, addresses)
@@ -832,6 +836,35 @@ func (s *LinuxSession) ProbePaths(ctx context.Context) (retErr error) {
 			default:
 			}
 		}
+	}
+	return nil
+}
+
+func (s *LinuxSession) ProbePaths(ctx context.Context) (retErr error) {
+	steps := diagnostics.StartProbe(ctx, s.generation)
+	defer func() { steps.End(retErr) }()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.engine == nil {
+		return ErrClosed
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	steps.Next("check_packet_io")
+	if err := s.packets.Err(); err != nil {
+		return err
+	}
+	if s.policy.transitCount > 0 {
+		steps.Next("verify_router_forwarding")
+		if err := s.link.routerForwarding(false); err != nil {
+			s.lease.Revoke()
+			return err
+		}
+	}
+	steps.Next("probe_direct")
+	if err := s.engine.ProbeDirect(ctx); err != nil {
+		return err
 	}
 	steps.Next("reconcile_resource_routes")
 	return s.reconcileResourcePaths(ctx)
@@ -861,17 +894,14 @@ func (s *LinuxSession) TransportAdvertisement(addr netip.Addr, sources *state.En
 	if s.supervisor == nil {
 		return coordinator.TransportAdvertisement{}, ErrClosed
 	}
-	addresses, err := s.underlayAddresses()
-	if err != nil {
-		return coordinator.TransportAdvertisement{}, err
-	}
-	if s.lanAddresses != nil && !slices.Equal(addresses, s.lanAddresses) {
-		if socket := s.supervisor.config.sessionUDP; socket != nil {
-			socket.networkChanged(s.lanAddresses, addresses)
-			s.supervisor.notify()
+	if s.lanAddresses == nil {
+		addresses, err := s.underlayAddresses()
+		if err != nil {
+			return coordinator.TransportAdvertisement{}, err
 		}
+		s.lanAddresses = addresses
 	}
-	s.lanAddresses = addresses
+	addresses := s.lanAddresses
 	listeners := s.supervisor.advertisedListeners()
 	ad := listenerAdvertisement(s.generation, listeners, addresses...)
 	if sources != nil {

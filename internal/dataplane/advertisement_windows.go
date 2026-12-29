@@ -27,10 +27,14 @@ func (s *WindowsSession) TransportAdvertisement(underlay netip.Addr, sources *st
 		return coordinator.TransportAdvertisement{}, ErrClosed
 	}
 	if s.supervisor != nil {
-		interfaces, err := LANIPv4Interfaces()
-		if err != nil {
-			return coordinator.TransportAdvertisement{}, err
+		if s.lanInterfaces == nil {
+			interfaces, err := LANIPv4Interfaces()
+			if err != nil {
+				return coordinator.TransportAdvertisement{}, err
+			}
+			s.lanInterfaces = interfaces
 		}
+		interfaces := s.lanInterfaces
 		if len(interfaces) > s.config.MaxInventoryRows {
 			return coordinator.TransportAdvertisement{}, ErrTransportCapacity
 		}
@@ -39,13 +43,6 @@ func (s *WindowsSession) TransportAdvertisement(underlay netip.Addr, sources *st
 			addresses = append(addresses, address)
 		}
 		sort.Slice(addresses, func(i, j int) bool { return addresses[i].Less(addresses[j]) })
-		if s.lanInterfaces != nil && !maps.Equal(interfaces, s.lanInterfaces) {
-			if socket := s.supervisor.config.sessionUDP; socket != nil {
-				socket.networkChanged(s.lanInterfaces, interfaces)
-				s.supervisor.notify()
-			}
-		}
-		s.lanInterfaces = interfaces
 		s.supervisor.mu.Lock()
 		listeners := append([]preparedListener(nil), s.supervisor.listeners...)
 		s.supervisor.mu.Unlock()
@@ -95,7 +92,7 @@ func LANIPv4Interfaces() (map[netip.Addr]uint32, error) {
 	return addresses, nil
 }
 
-// Check secondary LANs on the existing probe tick. A changed inventory only
+// Check secondary LANs after a native notification. A changed inventory only
 // requests a new announcement; it does not restart the session or drop Relay.
 func (s *WindowsSession) checkLANChanges() error {
 	interfaces, err := LANIPv4Interfaces()
@@ -138,18 +135,9 @@ func (s *WindowsSession) UnderlayChanged() {
 	if !s.started || s.stopped {
 		return
 	}
-	if s.dns != nil && s.dns.proxy != nil {
-		if r := s.dns.proxy.routes.Load(); r != nil {
-			r.ResetServerHealth()
-		}
+	var proxy *sessionDNSProxy
+	if s.dns != nil {
+		proxy = s.dns.proxy
 	}
-	if g := s.supervisor; g != nil {
-		if socket := g.config.sessionUDP; socket != nil {
-			socket.mu.Lock()
-			socket.clearMappings("network_changed")
-			socket.mu.Unlock()
-		}
-		g.moved.Store(true)
-		g.notify()
-	}
+	underlayMoved(s.supervisor, proxy)
 }

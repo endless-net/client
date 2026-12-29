@@ -290,7 +290,7 @@ func darwinConnections(store *state.Store, clock connectivity.Clock, instance, c
 		}},
 	}
 	reporter := diagnostics.New(signals.logger, operationFailureCode)
-	factory := connectionFactory{diagnostics: reporter,
+	factory := connectionFactory{network: networkSource{subscribe: subscribeNetwork, snapshot: networkSnapshot}, diagnostics: reporter,
 		store: store, transport: transport, stream: transport.StreamSnapshot,
 		cleanup:  func(ctx context.Context, _ string) error { return ctx.Err() },
 		endpoint: darwinUnderlayEndpoint,
