@@ -1,4 +1,4 @@
-//go:build windows || (linux && !android) || darwin
+//go:build windows || linux || darwin
 
 package dataplane
 
