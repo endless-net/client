@@ -3,12 +3,16 @@
 package dataplane
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
@@ -135,8 +139,24 @@ func TestWindowsOptimisticDADRevokesReadySessionOnLateDuplicate(t *testing.T) {
 	}
 
 	ip.addrs[0].DadState = winipcfg.DadStateDuplicate
-	if err := s.ProbePaths(parent); !errors.Is(err, ErrIPConflict) {
+	var logs bytes.Buffer
+	reporter := diagnostics.New(slog.New(slog.NewJSONHandler(&logs, nil)), func(error) string { return "native_error" })
+	if err := s.ProbePaths(reporter.Context(parent)); !errors.Is(err, ErrIPConflict) {
 		t.Fatal("late duplicate did not fail the session", err)
+	}
+	decoder := json.NewDecoder(&logs)
+	var stages []string
+	for decoder.More() {
+		var event struct{ Operation, Stage, Outcome, Level string }
+		if err := decoder.Decode(&event); err != nil {
+			t.Fatal(err)
+		}
+		if event.Operation == "connection.probe" && event.Stage == "verify_activation" {
+			stages = append(stages, event.Level+" "+event.Outcome)
+		}
+	}
+	if len(stages) != 2 || stages[0] != "INFO started" || stages[1] != "WARN failed" {
+		t.Fatalf("activation events: %v", stages)
 	}
 	local := s.ConnectionLocal()
 	if local.SoleNodeReady || local.Permission.NewFlows || local.Permission.ExistingFlows {

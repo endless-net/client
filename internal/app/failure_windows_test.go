@@ -23,7 +23,7 @@ func TestFailureFileOwnerCanRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "failure.json")
-	page := failurePage(time.Now(), "session_login", "deadline", nil)
+	page := failurePage(time.Now(), "session_login", "deadline", nil, telemetryBuild().Version, telemetryBuild().Commit)
 	if err = writeFailureFile(path, user.User.Sid.String(), page); err != nil {
 		t.Fatal(err)
 	}
@@ -74,8 +74,8 @@ func TestFailurePage(t *testing.T) {
 	for range 100 {
 		logs = append(logs, localapi.RecentLog{Time: now, Message: "{\"msg\":\"" + strings.Repeat("x", 1800) + "\"}"})
 	}
-	page := failurePage(now, "session_login", "recovery_deadline", logs)
-	if !json.Valid(page) || len(page) > 32768 || bytes.Contains(page, []byte("expired")) || !bytes.Contains(page, []byte("recovery_deadline")) || len(page) < 1800 {
+	page := failurePage(now, "session_login", "recovery_deadline", logs, telemetryBuild().Version, telemetryBuild().Commit)
+	if !bytes.Contains(page, []byte(telemetryBuild().Commit)) || !json.Valid(page) || len(page) > 32768 || bytes.Contains(page, []byte("expired")) || !bytes.Contains(page, []byte("recovery_deadline")) || len(page) < 1800 {
 		t.Fatal("incorrect failure snapshot")
 	}
 	if writeFailureFile("ignored", "invalid", page) == nil {

@@ -84,6 +84,15 @@ func (s *Signals) observe(ctx context.Context, component, phase string, operatio
 	ctx, span := s.tracer.Start(ctx, "client.lifecycle", trace.WithAttributes(attributes...))
 	defer span.End()
 	started := time.Now()
+	fields := []any{"component", component, "phase", phase}
+	if sc := span.SpanContext(); sc.IsValid() {
+		fields = append(fields, "trace_id", sc.TraceID().String(), "span_id", sc.SpanID().String())
+	}
+	// A worker must be able to signal a fatal exit even with a stalled handler.
+	// Its enclosing workers/start hook already records launch.
+	if phase != "run" {
+		s.logger.InfoContext(ctx, "client.lifecycle", append(fields, "outcome", "started")...)
+	}
 	err := operation(ctx)
 	outcome, level := "success", slog.LevelInfo
 	if err != nil {
@@ -102,12 +111,9 @@ func (s *Signals) observe(ctx context.Context, component, phase string, operatio
 	span.SetAttributes(attribute.String("outcome", outcome))
 	s.count.Add(ctx, 1, metric.WithAttributes(attributes...))
 	s.duration.Record(ctx, time.Since(started).Seconds(), metric.WithAttributes(attributes...))
-	fields := []any{"component", component, "phase", phase, "outcome", outcome}
+	fields = append(fields, "outcome", outcome, "elapsed_ms", time.Since(started).Milliseconds())
 	if err != nil && outcome != "cancelled" {
-		fields = append(fields, "error_code", "client.component.unavailable")
-	}
-	if sc := span.SpanContext(); sc.IsValid() {
-		fields = append(fields, "trace_id", sc.TraceID().String(), "span_id", sc.SpanID().String())
+		fields = append(fields, "error_code", "client.component.unavailable", "code", operationFailureCode(err))
 	}
 	// Do not RecordError(err) or log err: transport/backend diagnostics can
 	// contain plaintext credentials, usernames, paths or cryptographic input.

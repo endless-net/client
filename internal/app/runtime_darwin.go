@@ -152,7 +152,7 @@ func newDarwinApp(build *clientv0.BuildIdentity, digest [32]byte, output io.Writ
 			if err != nil {
 				return nil, err
 			}
-			t, err := NewTelemetry(lc, config, output)
+			t, err := NewTelemetry(lc, config, output, build)
 			if err == nil {
 				t.bindJournal(lc, stateDir)
 				err = t.bindClientMetrics(lc, config, store)

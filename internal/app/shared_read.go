@@ -8,6 +8,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	"connectrpc.com/connect"
 	files "github.com/endless-net/client/api/client/files/v1"
 	ipc "github.com/endless-net/client/api/client/v0"
@@ -249,7 +251,7 @@ func (f *fileTransfers) runSharedRead(ctx context.Context, k sharedKey, old stat
 		failed.Error = readFailure(err)
 		local, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		_ = f.updateShared(local, k, old, failed, nil)
+		diagnostics.Report(local, "file.shared_read.persist", f.updateShared(local, k, old, failed, nil))
 	}
 }
 
@@ -304,5 +306,5 @@ func (f *fileTransfers) reconcileShared(ctx context.Context, p state.Profile, k 
 	}
 	next := r
 	next.Reported = true
-	_ = f.updateShared(ctx, k, r, next, nil)
+	diagnostics.Report(ctx, "file.shared_read.persist", f.updateShared(ctx, k, r, next, nil))
 }

@@ -370,7 +370,7 @@ func (s *WindowsSession) tunnelReadinessIssue() string {
 }
 
 func (s *WindowsSession) ProbePaths(parent context.Context) (retErr error) {
-	steps := diagnostics.StartProbe(parent, "preflight", "generation", s.generation)
+	steps := diagnostics.StartProbe(parent, s.generation)
 	defer func() { steps.End(retErr) }()
 	ctx, finish, err := s.updateContext(parent)
 	if err != nil {
@@ -392,7 +392,9 @@ func (s *WindowsSession) ProbePaths(parent context.Context) (retErr error) {
 	}
 	if s.supervisor != nil {
 		steps.Next("check_underlay")
-		s.checkLANChanges()
+		if err := s.checkLANChanges(); err != nil {
+			steps.End(err)
+		}
 	}
 	steps.Next("probe_direct")
 	if err := s.engine.ProbeDirect(ctx); err != nil {

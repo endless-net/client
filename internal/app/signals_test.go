@@ -182,7 +182,7 @@ func TestSignalsCorrelateAndRedactRawFailures(t *testing.T) {
 		t.Fatal("sensitive input disclosed")
 	}
 	decoder := json.NewDecoder(&logs)
-	for range 3 {
+	for range 5 {
 		var event map[string]any
 		if err := decoder.Decode(&event); err != nil {
 			t.Fatal(err)

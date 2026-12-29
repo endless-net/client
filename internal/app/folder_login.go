@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	"github.com/endless-net/client/internal/fileexchange"
 	"github.com/endless-net/client/internal/state"
 )
@@ -56,9 +58,10 @@ func (f *fileTransfers) restoreSavedDirectories(ctx context.Context, p state.Pro
 			dir.Close()
 		}
 		attempt, cancel := context.WithTimeout(ctx, 5*time.Second)
-		_ = f.restoreDirectory(attempt, p, resource, func() (*fileexchange.Directory, error) {
+		restoreErr := f.restoreDirectory(attempt, p, resource, func() (*fileexchange.Directory, error) {
 			return f.openLoggedInDirectory(attempt, root)
 		})
+		diagnostics.Report(ctx, "file.folder.restore", restoreErr)
 		cancel()
 	}
 }

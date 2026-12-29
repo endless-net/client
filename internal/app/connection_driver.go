@@ -174,7 +174,7 @@ func (f *connectionFactory) newOwner(lifetime context.Context, profile string, g
 		return nil, ErrConnectionWorker
 	}
 	ctx, cancel := context.WithCancel(f.diagnostics.Context(lifetime))
-	return &connectionDriver{redial: make(chan struct{}, 1), retryNow: make(chan struct{}, 1), factory: f, dnsReports: connectivity.NewDNSReportQueue(f.config.MaxQueuedMaps, f.config.Verifier.Now), verifier: f.config.Verifier, profile: profile, generation: generation, lifetime: ctx, cancel: cancel, frames: make(chan connectionFrame, f.config.MaxQueuedMaps), fatal: make(chan error, 1), applied: make(chan struct{}, 1)}, nil
+	return &connectionDriver{redial: make(chan struct{}, 1), retryNow: make(chan struct{}, 1), factory: f, dnsReports: connectivity.NewDNSReportQueue(f.config.MaxQueuedMaps, f.config.Verifier.Now, f.diagnostics), verifier: f.config.Verifier, profile: profile, generation: generation, lifetime: ctx, cancel: cancel, frames: make(chan connectionFrame, f.config.MaxQueuedMaps), fatal: make(chan error, 1), applied: make(chan struct{}, 1)}, nil
 }
 
 func (d *connectionDriver) profileAt(ctx context.Context) (state.State, state.Profile, error) {
@@ -323,6 +323,13 @@ func transientMapError(err error) bool {
 	return errors.Is(err, connectivity.ErrUnavailable) || errors.Is(err, connectivity.ErrResync) || errors.Is(err, context.DeadlineExceeded)
 }
 
+func (d *connectionDriver) event(operation, outcome string, err error, fields ...any) {
+	if d.factory == nil || d.factory.diagnostics == nil {
+		return
+	}
+	d.factory.diagnostics.Event(d.lifetime, operation, outcome, err, append([]any{"generation", d.generation}, fields...)...)
+}
+
 func (d *connectionDriver) failSource(native nativeConnectionSession, err error) {
 	d.mu.Lock()
 	d.sourceFailed = true
@@ -331,6 +338,7 @@ func (d *connectionDriver) failSource(native nativeConnectionSession, err error)
 	}
 	native.RevokeSource()
 	d.mu.Unlock()
+	d.event("map.source", "revoked", err)
 	select {
 	case d.fatal <- err:
 	default:
@@ -345,6 +353,7 @@ func (d *connectionDriver) invalidateTransportHints() {
 	for ctx.Err() == nil {
 		value, _, err := d.profileAt(ctx)
 		if err != nil {
+			d.event("transport.invalidate_hints", "read_failed", err)
 			return
 		}
 		err = d.factory.store.Update(ctx, value.Revision, func(next *state.State) error {
@@ -363,9 +372,16 @@ func (d *connectionDriver) invalidateTransportHints() {
 		})
 		clearConnectionKeys(value)
 		if !errors.Is(err, state.ErrStale) && !errors.Is(err, state.ErrUncertain) {
+			if err != nil {
+				d.event("transport.invalidate_hints", "failed", err)
+			} else {
+				d.event("transport.invalidate_hints", "success", nil)
+			}
 			return
 		}
+		d.event("transport.invalidate_hints", "retry", err)
 	}
+	d.event("transport.invalidate_hints", "interrupted", ctx.Err())
 }
 
 func (d *connectionDriver) enqueue(native nativeConnectionSession, frame connectionFrame) error {
@@ -383,6 +399,7 @@ func (d *connectionDriver) enqueue(native nativeConnectionSession, frame connect
 			d.failSource(native, connectivity.FailureMapQueue)
 			return connectivity.FailureMapQueue
 		}
+		d.event("map.queue", "superseded", nil, "sequence", pending.sequence, "candidate", pending.value.CandidateSerial() != 0)
 	default: // The applier already drained the queue.
 	}
 	d.frames <- frame
@@ -471,6 +488,7 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 			if resumeCursor && cursor != nil && d.factory.transport != nil {
 				stream = d.factory.transport.Stream
 			}
+			d.event("map.stream", "opening", nil, "resume", resumeCursor && cursor != nil && d.factory.transport != nil)
 			err = stream(streamContext, verifier, cursor, func(ctx context.Context, m connectivity.Map) error {
 				if m.CandidateSerial() != 0 {
 					select {
@@ -480,7 +498,9 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 						return ctx.Err()
 					}
 				}
-				d.mapOffline.Store(false)
+				if d.mapOffline.Swap(false) {
+					d.event("map.stream", "resumed", nil, "network_revision", m.Cursor().Revision.Network)
+				}
 				if m.Denied() {
 					d.revokedMap.Store(true)
 					d.failSource(native, connectivity.ErrRevoked)
@@ -571,6 +591,7 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 		if rotating {
 			// Ask for a complete signed snapshot after a move. A queued frame from
 			// the old stream may have been cancelled before application.
+			d.event("map.stream", "rotating", nil, "underlay_changed", moved)
 			resumeCursor = !moved
 			continue
 		}
@@ -599,12 +620,14 @@ func (d *connectionDriver) readMaps(native nativeConnectionSession) {
 		}
 		var delay time.Duration
 		retryBase, delay = retryBackoff(retryBase, d.factory.config.RetryInterval)
+		d.event("map.stream", "retry", err, "retry_ms", delay.Milliseconds())
 		timer := time.NewTimer(delay)
 		select {
 		case <-d.lifetime.Done():
 			timer.Stop()
 			return
 		case <-d.retryNow:
+			d.event("map.stream", "retry_now", nil)
 			timer.Stop()
 		case <-timer.C:
 		}
@@ -714,7 +737,9 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 	dnsPathLost := false
 	needsReplacement := false
 	replaceNative := func() bool {
+		steps := diagnostics.Start(d.lifetime, "map.replace_session", "replace", "generation", d.generation)
 		next, err := d.replaceMapSession(native)
+		steps.End(err)
 		needsReplacement = err != nil
 		if err != nil {
 			d.reportNativeFailure("cleanup_map_session", err)
@@ -741,11 +766,12 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 			return err
 		case frame := <-d.frames:
 			if frame.ctx != nil && frame.ctx.Err() != nil {
+				d.event("map.queue", "expired", frame.ctx.Err(), "sequence", frame.sequence)
 				continue
 			}
 			if frame.value.CandidateSerial() != 0 {
 				if started {
-					err := native.Refresh(frame.ctx, frame.value)
+					err := native.Refresh(d.factory.diagnostics.Context(frame.ctx), frame.value)
 					if err != nil {
 						d.reportNativeFailure("apply_pair_candidates", err)
 						return err
@@ -766,6 +792,7 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 				}
 				d.mu.Unlock()
 				if !current {
+					d.event("map.queue", "stale_owner", nil, "sequence", frame.sequence)
 					continue
 				}
 			}
@@ -784,7 +811,9 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 			if frame.err != nil {
 				var err error
 				if started {
+					steps := diagnostics.Start(ctx, "map.offline", "apply", "generation", d.generation)
 					err = native.Offline(ctx)
+					steps.End(err)
 				}
 				cancel()
 				if err != nil {
@@ -842,7 +871,10 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 				}
 			}
 			if waitingForReady != nil {
-				err := native.CheckReady(dataplane.WithSourceEpoch(initial, frame.epoch))
+				readyCtx := dataplane.WithSourceEpoch(d.factory.diagnostics.Context(initial), frame.epoch)
+				steps := diagnostics.Start(readyCtx, "map.ready", "verify", "generation", d.generation)
+				err := native.CheckReady(readyCtx)
+				steps.End(err)
 				if errors.Is(err, connectivity.ErrSourceChanged) {
 					continue
 				}
@@ -867,6 +899,7 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 				if mover, ok := native.(interface{ UnderlayChanged() }); ok {
 					mover.UnderlayChanged()
 				}
+				d.event("connection.underlay", "redial", nil)
 				d.redialControl()
 				// Do not interrupt an in-flight signed announcement. Its frozen
 				// request must resolve before publishing the latest endpoint.
@@ -900,18 +933,24 @@ func (d *connectionDriver) applyMaps(initial context.Context, restore bool, nati
 					CheckDNSFilterPath(context.Context, connectivity.Map) error
 				}); ok && err == nil && !appliedDNSMap.DNSFilterSource().Until.IsZero() {
 					check, finish := context.WithTimeout(d.lifetime, d.factory.config.WriteBudget)
+					steps := diagnostics.Start(check, "dns.filter_path", "verify", "generation", d.generation)
 					pathErr := probe.CheckDNSFilterPath(check, appliedDNSMap)
+					steps.End(pathErr)
 					finish()
 					lost := pathErr != nil
 					if !errors.Is(pathErr, connectivity.ErrSourceChanged) && dnsPathLost != lost {
 						if lost {
+							d.event("dns.filter_path", "lost", pathErr)
 							pathErr = errors.Join(connectivity.ErrDNSUnsupported, pathErr)
+						} else {
+							d.event("dns.filter_path", "recovered", nil)
 						}
 						d.observeDNS(native, appliedDNSMap, pathErr)
 						dnsPathLost = lost
 					}
 				}
 				if errors.Is(err, context.DeadlineExceeded) && d.lifetime.Err() == nil {
+					d.event("connection.probe", "deferred", err)
 					// Unknown on this tick; signed lease/packet guards remain strict.
 					continue
 				}
@@ -951,7 +990,16 @@ const (
 	withdrawEndpoint
 )
 
-func (d *connectionDriver) announce(ctx context.Context, mode endpointAnnouncementMode, native nativeConnectionSession) error {
+func (d *connectionDriver) announce(ctx context.Context, mode endpointAnnouncementMode, native nativeConnectionSession) (retErr error) {
+	stage := "renew"
+	switch mode {
+	case publishChangedEndpoint:
+		stage = "publish_change"
+	case withdrawEndpoint:
+		stage = "withdraw"
+	}
+	steps := diagnostics.Start(d.factory.diagnostics.Context(ctx), "endpoint.announce", stage, "generation", d.generation)
+	defer func() { steps.End(retErr) }()
 	online := mode != withdrawEndpoint
 	want := state.IntentDisconnected
 	status := "offline"
@@ -970,6 +1018,7 @@ func (d *connectionDriver) announce(ctx context.Context, mode endpointAnnounceme
 	var sources state.EndpointSources
 	var desired *coordinator.TransportAdvertisement
 	if online {
+		steps.Next("advertisement")
 		ad, err := native.TransportAdvertisement(endpoint.Addr(), &sources)
 		if errors.Is(err, dataplane.ErrTransportCapacity) {
 			return err
@@ -1045,6 +1094,7 @@ func (d *connectionDriver) announce(ctx context.Context, mode endpointAnnounceme
 				}
 			}
 			write, cancelWrite := context.WithTimeout(ctx, d.factory.config.WriteBudget)
+			steps.Next("prepare_endpoint")
 			err := connectivity.PrepareEndpoint(write, d.factory.store, d.profile, d.generation, current, sources)
 			cancelWrite()
 			if err != nil {
@@ -1058,6 +1108,7 @@ func (d *connectionDriver) announce(ctx context.Context, mode endpointAnnounceme
 		if online {
 			verifier = d.verifier
 		}
+		steps.Next("publish_endpoint")
 		receipt, err := connectivity.SendEndpoint(ctx, d.factory.config.WriteBudget, d.factory.store, d.factory.transport, verifier, d.profile, d.generation, endpointGeneration)
 		if err != nil {
 			return err

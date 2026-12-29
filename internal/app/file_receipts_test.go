@@ -1,11 +1,15 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/endless-net/client/internal/diagnostics"
 
 	ipc "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/fileexchange"
@@ -31,6 +35,8 @@ func TestFileWorkersRetryBusyState(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			defer cancel()
+			var journal bytes.Buffer
+			ctx = diagnostics.New(slog.New(slog.NewJSONHandler(&journal, nil)), operationFailureCode).Context(ctx)
 			backend := &busyFileBackend{cancel: cancel}
 			store, err := state.New(backend, workerCodec{}, workerInstallation, 1<<20, 2<<20)
 			if err != nil {
@@ -44,6 +50,9 @@ func TestFileWorkersRetryBusyState(t *testing.T) {
 			}
 			if err := run(ctx); err != context.Canceled || backend.calls != 2 {
 				t.Fatalf("calls=%d err=%v", backend.calls, err)
+			}
+			if !bytes.Contains(journal.Bytes(), []byte("state_busy")) {
+				t.Fatal("missing contention event", journal.String())
 			}
 		})
 	}

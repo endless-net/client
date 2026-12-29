@@ -1,14 +1,18 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"time"
 	"unsafe"
+
+	"github.com/endless-net/client/internal/diagnostics"
 
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/localapi"
@@ -56,16 +60,19 @@ func (t *Telemetry) recordWorkerFailure(c Config, owner, component string, cause
 		logs = nil
 	}
 	path := filepath.Join(filepath.Dir(c.RuntimeInstanceFile), "last-worker-failure.json")
-	if writeFailureFile(path, owner, failurePage(now, component, reason, logs)) != nil {
+	if writeFailureFile(path, owner, failurePage(now, component, reason, logs, t.logs.loss.version, t.logs.loss.commit)) != nil {
 		t.signals.logger.Warn("client.logs.failure_snapshot_unavailable")
 	}
 }
 
-func failurePage(now time.Time, component, reason string, logs []localapi.RecentLog) []byte {
-	first, _ := json.Marshal(map[string]any{"time": now, "msg": "client.worker.failed", "component": component, "reason": reason})
+func failurePage(now time.Time, component, reason string, logs []localapi.RecentLog, version, commit string) []byte {
+	var buf bytes.Buffer
+	logger := diagnostics.WithBuild(slog.New(slog.NewJSONHandler(&buf, nil)), version, commit)
+	logger.Error("client.worker.failed", "service", "client", "component", component, "reason", reason)
+	first := bytes.TrimSpace(buf.Bytes())
 	page := append([]byte{'['}, first...)
 	for _, entry := range logs {
-		if entry.Time.Before(now.Add(-logRetention)) || entry.Time.After(now) || len(entry.Message) > 2048 || !json.Valid([]byte(entry.Message)) {
+		if entry.Time.Before(now.Add(-logRetention)) || entry.Time.After(now) || len(entry.Message) > journalRecordBytes || !json.Valid([]byte(entry.Message)) {
 			continue
 		}
 		if len(page)+len(entry.Message)+2 > 32*1024 {

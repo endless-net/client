@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/control"
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/fileexchange"
 	"github.com/endless-net/client/internal/state"
 	wire "github.com/endless-net/coordinator/api/publicquery/v1"
@@ -79,13 +80,19 @@ func (f *fileTransfers) applyGrant(ctx context.Context, p state.Profile, g *wire
 		if f.store != nil {
 			s, e := f.store.Load(ctx)
 			defer clearConnectionKeys(s)
+			diagnostics.Report(ctx, "file.grant.load", e)
 			if e != nil || s.ActiveProfileID != p.ID {
 				return
 			}
 			for id, m := range s.Profiles[p.ID].FolderMutations {
 				if m.Attempted && !m.Confirmed && stopsRevision(g, m.Grant, m.Revision, f.now()) {
 					d := f.directory(p, m.Resource)
-					if d == nil || d.Drain == nil || d.Drain(ctx, id) != nil {
+					if d == nil || d.Drain == nil {
+						diagnostics.Report(ctx, "file.grant.drain", fileexchange.ErrAccess)
+						return
+					}
+					if err := d.Drain(ctx, id); err != nil {
+						diagnostics.Report(ctx, "file.grant.drain", err)
 						return
 					}
 				}
@@ -94,18 +101,19 @@ func (f *fileTransfers) applyGrant(ctx context.Context, p state.Profile, g *wire
 		if g.RevokedAt == nil && (g.ExpiresAt == nil || f.now().Before(g.ExpiresAt.AsTime())) && f.directory(p, g.ResourceId) == nil {
 			return
 		}
-		_ = f.control.AckFileGrant(ctx, p, g)
+		diagnostics.Report(ctx, "file.grant.ack", f.control.AckFileGrant(ctx, p, g))
 		return
 	}
 	for _, r := range p.IncomingFiles {
 		if !stopsOffer(g, r.Offer, f.now()) || r.Publication != "" || r.State != state.FilePending && r.State != state.FileAccepted {
 			continue
 		}
-		if f.stopReceipt(ctx, p.ID, r) != nil {
+		if err := f.stopReceipt(ctx, p.ID, r); err != nil {
+			diagnostics.Report(ctx, "file.grant.stop_receipt", err)
 			return
 		}
 	}
-	_ = f.control.AckFileGrant(ctx, p, g)
+	diagnostics.Report(ctx, "file.grant.ack", f.control.AckFileGrant(ctx, p, g))
 }
 
 func (f *fileTransfers) stopReceipt(ctx context.Context, profile string, r state.FileReceipt) error {

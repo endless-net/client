@@ -10,6 +10,7 @@ import (
 	api "github.com/endless-net/client/api/client/v0"
 	peer "github.com/endless-net/client/api/remote/v1"
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/state"
 	wire "github.com/endless-net/coordinator/api/publicquery/v1"
 	limits "github.com/endless-net/coordinator/api/remoteaccess"
@@ -26,7 +27,9 @@ var ErrSignedOut = errors.New("remote access login ended")
 
 // Serve closes the overlay connection before returning. Returning also releases
 // outstanding gRPC view I/O; the receipt waits for those calls to finish.
-func (s SourceSession) Serve(ctx context.Context, raw net.Conn, v SourceView) error {
+func (s SourceSession) Serve(ctx context.Context, raw net.Conn, v SourceView) (retErr error) {
+	steps := diagnostics.Start(ctx, "remote.source", "validate")
+	defer func() { steps.End(retErr) }()
 	if s.Authority == nil || s.Stop == nil || s.Clock == nil || s.Permit == nil || s.Permit.Remaining() <= 0 || s.Activated.GetAttempt() == nil {
 		if raw != nil {
 			_ = raw.Close()
@@ -34,10 +37,12 @@ func (s SourceSession) Serve(ctx context.Context, raw net.Conn, v SourceView) er
 		return errChannel
 	}
 	m := s.Activated.GetAttempt()
+	steps.Next("open_peer")
 	p, err := OpenSourcePeer(ctx, raw, s.Profile.Keys.IdentityPrivate, m.GetSessionId(), m.GetStreamId(), m.GetTarget().GetTargetNodeId())
 	if err != nil {
 		return err
 	}
+	steps.Next("stream")
 	return s.runAndReport(ctx, p, v)
 }
 
@@ -51,9 +56,10 @@ func (s SourceSession) runAndReport(ctx context.Context, p *SourcePeer, v Source
 	// A gRPC Send or Recv can need the handler to return before it unblocks.
 	// Keep only the device reporter and public channel binding for the receipt.
 	stop, binding := s.Stop, p.binding
+	receiptCtx := diagnostics.DetachedContext(ctx)
 	go func() {
 		frames.Wait()
-		_ = sendStopReceipt(context.Background(), stop, binding, reason)
+		_ = sendStopReceipt(receiptCtx, stop, binding, reason)
 	}()
 	return err
 }

@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestJournalKeepsNewCausesAndIgnoresShutdown(t *testing.T) {
+func TestJournalKeepsRepeatedFailuresAndClassifiesShutdown(t *testing.T) {
 	var buf bytes.Buffer
 	cause := errors.New("private-fixture")
 	ctx, cancel := context.WithCancel(New(slog.New(slog.NewJSONHandler(&buf, nil)), func(e error) string {
@@ -26,10 +26,13 @@ func TestJournalKeepsNewCausesAndIgnoresShutdown(t *testing.T) {
 	cancel()
 	Report(ctx, "broker.send", net.ErrClosed)
 	lines := bytes.Split(bytes.TrimSpace(buf.Bytes()), []byte("\n"))
-	if len(lines) != 2 || bytes.Contains(buf.Bytes(), []byte("private-fixture")) {
+	if len(lines) != 4 || bytes.Contains(buf.Bytes(), []byte("private-fixture")) {
 		t.Fatal(buf.String())
 	}
-	for i, want := range []string{"socket_io", "closed"} {
+	if !bytes.Contains(lines[3], []byte("\"outcome\":\"cancelled\"")) || !bytes.Contains(lines[3], []byte("broker.send")) {
+		t.Fatal(buf.String())
+	}
+	for i, want := range []string{"socket_io", "socket_io", "closed"} {
 		var event struct{ Operation, Code string }
 		if json.Unmarshal(lines[i], &event) != nil || event.Operation != "broker.receive" || event.Code != want {
 			t.Fatal(string(lines[i]))
@@ -65,10 +68,24 @@ func TestProbeLogLevels(t *testing.T) {
 	for _, level := range []slog.Level{slog.LevelDebug, slog.LevelInfo} {
 		var buf bytes.Buffer
 		ctx := New(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: level})), func(error) string { return "probe_failed" }).Context(t.Context())
-		s := StartProbe(ctx, "preflight", "generation", 7)
+		s := StartProbe(ctx, 7)
 		s.Next("verify_activation")
 		s.End(errors.New("sensitive"))
-		if bytes.Count(buf.Bytes(), []byte("DEBUG")) != map[slog.Level]int{slog.LevelDebug: 3, slog.LevelInfo: 0}[level] || bytes.Count(buf.Bytes(), []byte("WARN")) != 1 || !bytes.Contains(buf.Bytes(), []byte("verify_activation")) || !bytes.Contains(buf.Bytes(), []byte("probe_failed")) || bytes.Contains(buf.Bytes(), []byte("sensitive")) {
+		if bytes.Count(buf.Bytes(), []byte("INFO")) != 3 || bytes.Count(buf.Bytes(), []byte("WARN")) != 1 || !bytes.Contains(buf.Bytes(), []byte("verify_activation")) || !bytes.Contains(buf.Bytes(), []byte("probe_failed")) || bytes.Contains(buf.Bytes(), []byte("sensitive")) {
+			t.Fatal(buf.String())
+		}
+	}
+}
+
+func TestHTTPDiagnosticExcludesRequestAndPanicDetails(t *testing.T) {
+	var buf bytes.Buffer
+	ctx := New(slog.New(slog.NewJSONHandler(&buf, nil)), func(err error) string { return err.Error() }).Context(t.Context())
+	logger := HTTPErrorLog(ctx, "file.server")
+	logger.Print("http: TLS handshake error from private")
+	logger.Print("http: panic serving private")
+	logger.Print("private")
+	for _, code := range []string{"tls_handshake", "http_handler_panic", "http_server"} {
+		if !bytes.Contains(buf.Bytes(), []byte(code)) || bytes.Contains(buf.Bytes(), []byte("private")) {
 			t.Fatal(buf.String())
 		}
 	}

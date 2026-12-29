@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/state"
@@ -50,7 +52,13 @@ func (w *ConnectionWorker) startSessionMaintenance(ctx context.Context, target c
 			<-previous.done
 		}
 		if ctx.Err() == nil {
-			_ = w.maintainSession(ctx, target)
+			err := w.maintainSession(ctx, target)
+			if !errors.Is(err, context.Canceled) {
+				diagnostics.Report(ctx, "session.maintenance", err)
+			}
+			if w.config.Logger != nil && errors.Is(err, context.Canceled) {
+				w.config.Logger.InfoContext(ctx, "client.session.maintenance_stopped", "generation", target.generation, "outcome", "cancelled")
+			}
 		}
 	}()
 	return m
@@ -73,6 +81,9 @@ func (w *ConnectionWorker) maintainSession(ctx context.Context, target connectio
 				return err
 			}
 			delay = w.config.SessionRetryInterval
+			if w.config.Logger != nil {
+				w.config.Logger.WarnContext(ctx, "client.session.retry", "generation", target.generation, "retry_ms", delay.Milliseconds(), "code", operationFailureCode(err))
+			}
 		}
 		timer.Reset(delay)
 	}
@@ -104,8 +115,13 @@ func (w *ConnectionWorker) maintainSessionOnce(ctx context.Context, target conne
 	}
 	call, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	steps := diagnostics.Start(call, "session.refresh", "renew", "generation", target.generation)
 	err = w.config.RefreshSession(call, target.profile, target.generation)
+	steps.End(err)
 	if errors.Is(err, control.ErrCredentialsLogin) {
+		if w.config.Logger != nil {
+			w.config.Logger.WarnContext(ctx, "client.session.login_required", "generation", target.generation)
+		}
 		*rejected = schedule.key
 		return w.config.PollInterval, nil
 	}

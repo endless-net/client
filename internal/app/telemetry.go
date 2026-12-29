@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/caarlos0/env/v11"
+	clientv0 "github.com/endless-net/client/api/client/v0"
+	"github.com/endless-net/client/internal/diagnostics"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -67,11 +69,11 @@ type Telemetry struct {
 	closed    chan struct{}
 }
 
-func NewTelemetry(lifecycle fx.Lifecycle, c TelemetryConfig, output io.Writer) (*Telemetry, error) {
-	if lifecycle == nil || output == nil || c.Validate() != nil {
+func NewTelemetry(lifecycle fx.Lifecycle, c TelemetryConfig, output io.Writer, build *clientv0.BuildIdentity) (*Telemetry, error) {
+	if lifecycle == nil || output == nil || build.GetVersion() == "" || build.GetCommit() == "" || c.Validate() != nil {
 		return nil, ErrSignals
 	}
-	r := resource.NewSchemaless(attribute.String("service.name", "client"))
+	r := resource.NewSchemaless(attribute.String("service.name", "client"), attribute.String("service.version", build.Version), attribute.String("vcs.ref.head.revision", build.Commit))
 	tp := sdktrace.NewTracerProvider(sdktrace.WithResource(r), sdktrace.WithSampler(sdktrace.TraceIDRatioBased(c.SampleRatio)))
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithResource(r), sdkmetric.WithReader(reader))
@@ -81,16 +83,26 @@ func NewTelemetry(lifecycle fx.Lifecycle, c TelemetryConfig, output io.Writer) (
 		_ = mp.Shutdown(context.Background())
 		return nil, ErrSignals
 	}
-	q := &logQueue{output: output, queue: make(chan []byte, c.LogQueueSize), archive: make(chan []byte, max(256, c.LogQueueSize)), archiveDone: make(chan struct{}), done: make(chan struct{}), max: c.MaxLogBytes, dropped: dropped}
+	// Reserve one extra disk batch for WARN/ERROR when regular traffic
+	// fills the journal. Both priorities share a single ordered FIFO.
+	q := &logQueue{
+		loss:   logLoss{version: build.Version, commit: build.Commit, wake: make(chan struct{}, 1)},
+		output: output, queue: make(chan []byte, c.LogQueueSize), outputDone: make(chan struct{}),
+		archive: make(chan []byte, max(256, c.LogQueueSize)+journalBatchSize), archiveDone: make(chan struct{}),
+		done: make(chan struct{}), max: c.MaxLogBytes, dropped: dropped,
+	}
 	level := map[string]slog.Level{"debug": slog.LevelDebug, "info": slog.LevelInfo, "warn": slog.LevelWarn, "error": slog.LevelError}[c.LogLevel]
-	logger := slog.New(slog.NewJSONHandler(q, &slog.HandlerOptions{Level: level}))
+	newLogger := func(opts *slog.HandlerOptions) *slog.Logger {
+		return diagnostics.WithBuild(slog.New(slog.NewJSONHandler(q, opts)), build.Version, build.Commit)
+	}
+	logger := newLogger(&slog.HandlerOptions{Level: level})
 	signals, err := NewSignals(logger, tp.Tracer("endlessnet/client"), mp.Meter("endlessnet/client"))
 	if err != nil {
 		_ = tp.Shutdown(context.Background())
 		_ = mp.Shutdown(context.Background())
 		return nil, ErrSignals
 	}
-	signals.httpLogger = slog.New(slog.NewJSONHandler(q, nil)).With("service", "client")
+	signals.httpLogger = newLogger(nil).With("service", "client")
 	t := &Telemetry{signals: signals, traces: tp, metrics: mp, reader: reader, logs: q, closed: make(chan struct{})}
 	// Register first: other components stop before their signal sink/providers.
 	lifecycle.Append(fx.Hook{OnStart: t.start, OnStop: t.stop})
@@ -110,7 +122,7 @@ func (t *Telemetry) start(ctx context.Context) error {
 
 func (t *Telemetry) stop(ctx context.Context) error {
 	t.closeOnce.Do(func() {
-		t.logs.closeAdmission()
+		t.logs.closeAdmission(ctx)
 		go func() {
 			err := t.logs.stop(ctx)
 			if e := t.traces.Shutdown(ctx); e != nil {
@@ -147,7 +159,11 @@ func (t *Telemetry) stop(ctx context.Context) error {
 
 func (t *Telemetry) failStop() error { t.mu.Lock(); t.failed = true; t.mu.Unlock(); return ErrSignals }
 
+const journalBatchSize = 64
+
 type logQueue struct {
+	outputDone      chan struct{}
+	stopDeadline    <-chan struct{}
 	mu              sync.Mutex
 	output          io.Writer
 	queue           chan []byte
@@ -159,30 +175,42 @@ type logQueue struct {
 	dropped         metric.Int64Counter
 	total           atomic.Uint64
 	journal         recentJournal
-}
-
-func (q *logQueue) drop(reason string) {
-	q.total.Add(1)
-	q.dropped.Add(context.Background(), 1, metric.WithAttributes(attribute.String("reason", reason)))
+	loss            logLoss
 }
 
 func (q *logQueue) Write(data []byte) (int, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if !q.started || q.closed {
+	if q.closed {
 		q.drop("inactive")
 		return len(data), nil
 	}
-	if len(data) > q.max {
-		q.drop("too_large")
-		return len(data), nil
+	line := data
+	if len(line) > q.max {
+		line = compactLog(data, q.max)
+		if line == nil {
+			q.drop("too_large")
+			return len(data), nil
+		}
+	} else {
+		line = append([]byte(nil), data...)
 	}
-	line := append([]byte(nil), data...)
-	if retainedLog(line) {
-		select {
-		case q.archive <- line:
-		default:
+	archived := line
+	if len(archived) > journalRecordBytes {
+		archived = compactLog(line, journalRecordBytes)
+		if archived == nil {
+			q.drop("journal_too_large")
+		}
+	}
+	if retain, priority := archivePolicy(archived); retain {
+		if !priority && len(q.archive) >= cap(q.archive)-journalBatchSize {
 			q.drop("journal_queue_full")
+		} else {
+			select {
+			case q.archive <- archived:
+			default:
+				q.drop("journal_queue_full")
+			}
 		}
 	}
 	select {
@@ -214,6 +242,7 @@ func (q *logQueue) drainOutput() {
 			q.drop("sink_failure")
 		}
 	}
+	close(q.outputDone)
 	<-q.archiveDone
 	close(q.done)
 }
@@ -245,6 +274,8 @@ func (q *logQueue) drainJournal() {
 		}
 		q.mu.Unlock()
 		select {
+		case <-q.loss.wake:
+			q.flushLoss()
 		case <-ticker.C:
 			scheduleMaintenance()
 		case <-work:
@@ -256,16 +287,27 @@ func (q *logQueue) drainJournal() {
 			}
 		case data, ok := <-q.archive:
 			if !ok {
+				// Include short writes during shutdown, but never let a stalled
+				// output extend the lifecycle's deadline for the local journal.
+				if q.stopDeadline != nil {
+					select {
+					case <-q.outputDone:
+					case <-q.stopDeadline:
+					}
+				}
+				q.flushLoss()
 				return
 			}
 			batch := [][]byte{data}
 			// Amortize disk commits over the records already waiting in the queue.
-			n := min(len(q.archive), 63)
+			n := min(len(q.archive), journalBatchSize-1)
 			for range n {
 				batch = append(batch, <-q.archive)
 			}
 			if err := q.journal.write(batch, time.Now()); err != nil {
-				q.drop("journal_failure")
+				q.dropN("journal_failure", len(batch))
+			} else {
+				q.flushLoss()
 			}
 			scheduleMaintenance()
 		}
@@ -273,7 +315,7 @@ func (q *logQueue) drainJournal() {
 }
 
 func (q *logQueue) stop(ctx context.Context) error {
-	q.closeAdmission()
+	q.closeAdmission(ctx)
 	q.mu.Lock()
 	started := q.started
 	q.mu.Unlock()
@@ -294,11 +336,14 @@ func (q *logQueue) stop(ctx context.Context) error {
 	}
 }
 
-func (q *logQueue) closeAdmission() {
+func (q *logQueue) closeAdmission(ctx context.Context) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if !q.closed {
 		q.closed = true
+		if _, bounded := ctx.Deadline(); bounded {
+			q.stopDeadline = ctx.Done()
+		}
 		close(q.queue)
 		close(q.archive)
 	}

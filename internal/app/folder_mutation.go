@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	files "github.com/endless-net/client/api/client/files/v1"
 	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/fileexchange"
@@ -186,7 +188,7 @@ func (f *fileTransfers) reconcileFolderMutation(ctx context.Context, p state.Pro
 		}
 		next := m
 		next.Cleaned = true
-		_ = f.saveMutation(ctx, k, m, next)
+		diagnostics.Report(ctx, "file.folder_mutation.persist", f.saveMutation(ctx, k, m, next))
 	}
 }
 

@@ -3,18 +3,57 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"math"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	clientv0 "github.com/endless-net/client/api/client/v0"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxevent"
 )
+
+func telemetryBuild() *clientv0.BuildIdentity {
+	return &clientv0.BuildIdentity{Version: "v0.45.0", Commit: strings.Repeat("abcdef12", 5)}
+}
+
+func TestTelemetryBinaryIdentity(t *testing.T) {
+	var output bytes.Buffer
+	h := &hooks{}
+	build := telemetryBuild()
+	tel, err := NewTelemetry(h, telemetryConfig(), &output, build)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.hook.OnStart(budget(t)); err != nil {
+		t.Fatal(err)
+	}
+	tel.Signals().logger.Info("client.operation.step")
+	tel.Signals().httpLogger.Info("client.http")
+	if err := h.hook.OnStop(budget(t)); err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.Split(bytes.TrimSpace(output.Bytes()), []byte("\n"))
+	if len(lines) != 2 {
+		t.Fatal(output.String())
+	}
+	for _, line := range lines {
+		var record struct{ Resource map[string]string }
+		if err := json.Unmarshal(line, &record); err != nil {
+			t.Fatal(err)
+		}
+		r := record.Resource
+		if r["service.name"] != "client" || r["service.version"] != build.Version || r["vcs.ref.head.revision"] != build.Commit || r["os.type"] != runtime.GOOS || r["host.arch"] != runtime.GOARCH {
+			t.Fatal(string(line))
+		}
+	}
+}
 
 func telemetryConfig() TelemetryConfig {
 	return TelemetryConfig{LogLevel: "info", LogQueueSize: 16, MaxLogBytes: 2048, SampleRatio: 1, Export: "disabled"}
@@ -28,19 +67,19 @@ func TestTelemetryValidatesWithoutStartingOutput(t *testing.T) {
 	} {
 		c := telemetryConfig()
 		mutate(&c)
-		if _, err := NewTelemetry(&hooks{}, c, io.Discard); err != ErrSignals {
+		if _, err := NewTelemetry(&hooks{}, c, io.Discard, telemetryBuild()); err != ErrSignals {
 			t.Fatal(err)
 		}
 	}
-	if _, err := NewTelemetry(nil, telemetryConfig(), io.Discard); err != ErrSignals {
+	if _, err := NewTelemetry(nil, telemetryConfig(), io.Discard, telemetryBuild()); err != ErrSignals {
 		t.Fatal(err)
 	}
-	if _, err := NewTelemetry(&hooks{}, telemetryConfig(), nil); err != ErrSignals {
+	if _, err := NewTelemetry(&hooks{}, telemetryConfig(), nil, telemetryBuild()); err != ErrSignals {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
 	h := &hooks{}
-	tel, err := NewTelemetry(h, telemetryConfig(), &output)
+	tel, err := NewTelemetry(h, telemetryConfig(), &output, telemetryBuild())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +119,7 @@ func TestTelemetryQueueOverflowNeverBlocksOperationsAndStopFailureIsRetained(t *
 	c := telemetryConfig()
 	c.LogQueueSize = 1
 	h := &hooks{}
-	tel, err := NewTelemetry(h, c, writer)
+	tel, err := NewTelemetry(h, c, writer, telemetryBuild())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +190,7 @@ func (failedWriter) Write([]byte) (int, error) { return 0, errors.New("synthetic
 
 func TestTelemetrySinkFailureDoesNotChangeDomainResult(t *testing.T) {
 	h := &hooks{}
-	tel, err := NewTelemetry(h, telemetryConfig(), failedWriter{})
+	tel, err := NewTelemetry(h, telemetryConfig(), failedWriter{}, telemetryBuild())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +204,7 @@ func TestTelemetrySinkFailureDoesNotChangeDomainResult(t *testing.T) {
 	if err := h.hook.OnStop(budget(t)); err != nil {
 		t.Fatal(err)
 	}
-	if tel.DroppedLogs() != 1 {
+	if tel.DroppedLogs() != 2 {
 		t.Fatal("sink failure not counted")
 	}
 }
@@ -175,7 +214,7 @@ func TestTelemetryActualFxRollbackSanitizesEvents(t *testing.T) {
 	var tel *Telemetry
 	app := fx.New(fx.Provide(func(lc fx.Lifecycle) (*Telemetry, error) {
 		var err error
-		tel, err = NewTelemetry(lc, telemetryConfig(), &output)
+		tel, err = NewTelemetry(lc, telemetryConfig(), &output, telemetryBuild())
 		return tel, err
 	}),
 		fx.WithLogger(func(t *Telemetry) fxevent.Logger { return t.FXLogger() }),
@@ -200,7 +239,7 @@ func TestTelemetryActualFxRollbackSanitizesEvents(t *testing.T) {
 
 func TestConcurrentTelemetryStopsJoinOneCleanup(t *testing.T) {
 	h := &hooks{}
-	tel, err := NewTelemetry(h, telemetryConfig(), io.Discard)
+	tel, err := NewTelemetry(h, telemetryConfig(), io.Discard, telemetryBuild())
 	if err != nil {
 		t.Fatal(err)
 	}

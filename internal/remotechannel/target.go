@@ -4,8 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"io"
-	"log"
 	"net"
 	"net/http"
 	"strconv"
@@ -19,6 +17,7 @@ import (
 	rpc "github.com/endless-net/client/api/remote/v1/remotev1connect"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/state"
 	wire "github.com/endless-net/coordinator/api/publicquery/v1"
 	limits "github.com/endless-net/coordinator/api/remoteaccess"
@@ -38,7 +37,9 @@ type targetFrames interface {
 // ServeTarget owns exactly one connection accepted by the active overlay.
 // Resolve the source identity from its applied overlay address assignment.
 // No application payload or target address is taken from the handshake.
-func ServeTarget(ctx context.Context, raw net.Conn, p state.Profile, paths connectivity.RemotePaths, clock connectivity.Clock, current func() bool, authority DeviceAuthority, assist Assistance) error {
+func ServeTarget(ctx context.Context, raw net.Conn, p state.Profile, paths connectivity.RemotePaths, clock connectivity.Clock, current func() bool, authority DeviceAuthority, assist Assistance) (retErr error) {
+	steps := diagnostics.Start(ctx, "remote.target", "serve")
+	defer func() { steps.End(retErr) }()
 	if raw == nil {
 		return errChannel
 	}
@@ -102,7 +103,7 @@ func ServeTarget(ctx context.Context, raw net.Conn, p state.Profile, paths conne
 	closed := make(chan struct{})
 	listener := &peerListener{conn: conn}
 	server := &http.Server{Handler: tracked, Protocols: protocols, TLSConfig: config, ReadHeaderTimeout: limits.PresenceLifetime,
-		BaseContext: func(net.Listener) context.Context { return ctx }, ErrorLog: log.New(io.Discard, "", 0),
+		BaseContext: func(net.Listener) context.Context { return ctx }, ErrorLog: diagnostics.HTTPErrorLog(ctx, "remote.server"),
 		HTTP2: &http.HTTP2Config{MaxConcurrentStreams: 1, MaxReceiveBufferPerStream: 2 * peer.MaxDataBytes, MaxReceiveBufferPerConnection: 2 * peer.MaxDataBytes},
 		ConnState: func(_ net.Conn, state http.ConnState) {
 			if state == http.StateClosed {

@@ -619,11 +619,13 @@ func (s *LinuxSession) Offline(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (s *LinuxSession) Stop(ctx context.Context) error {
+func (s *LinuxSession) Stop(ctx context.Context) (retErr error) {
 	s.lease.Revoke()
 	s.cancel()
 	s.stopMu.Lock()
 	defer s.stopMu.Unlock()
+	steps := diagnostics.Start(ctx, "connection.stop", "detach", "generation", s.generation)
+	defer func() { steps.End(retErr) }()
 	s.mu.Lock()
 	s.stopped = true
 	s.stopForwardWatch()
@@ -632,31 +634,39 @@ func (s *LinuxSession) Stop(ctx context.Context) error {
 	s.supervisor = nil
 	s.mu.Unlock()
 	if supervisor != nil {
+		steps.Next("stop_supervisor")
 		supervisor.Close()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var publicationErr error
 	if s.publication != nil {
+		steps.Next("stop_publication")
 		publicationErr = s.publication.Stop(ctx)
+		steps.End(publicationErr)
 	}
 	if s.engine != nil {
+		steps.Next("stop_engine")
 		s.engine.Close()
 		s.engine = nil
 	}
 	var closeErr error
 	if s.packets != nil {
+		steps.Next("close_packets")
 		closeErr = s.packets.Close()
 		if closeErr == nil {
 			s.drainedPackets = s.packets
 		}
 		s.packets, s.link = nil, nil
 	} else if s.link != nil {
+		steps.Next("close_link")
 		closeErr = s.link.device.Close()
 		s.link = nil
 	}
+	steps.End(closeErr)
 	if prior := s.dnsResult.Load(); prior != nil {
 		// Removing the owned TUN also removes its resolved link configuration.
+		steps.Next("verify_dns_removal")
 		interfaces, err := net.Interfaces()
 		for _, iface := range interfaces {
 			if iface.Name == s.identity.tunnel {
@@ -668,16 +678,20 @@ func (s *LinuxSession) Stop(ctx context.Context) error {
 		if closeErr == nil {
 			closeErr = waitResolvedRemoval(ctx, s.receipt)
 			if closeErr == nil {
+				steps.Next("stop_dns")
 				s.dns.stop()
 			}
 		}
+		steps.End(closeErr)
 		s.finishDNS(prior, true, closeErr)
 	}
 	if s.prepared {
+		steps.Next("cleanup_network")
 		if err := CleanLinuxNetwork(ctx, s.ledger); err != nil {
 			return err
 		}
 		s.prepared = false
+		steps.End(nil)
 	}
 	return errors.Join(publicationErr, closeErr)
 }
@@ -764,7 +778,7 @@ func (s *LinuxSession) CheckReady(ctx context.Context) error {
 }
 
 func (s *LinuxSession) ProbePaths(ctx context.Context) (retErr error) {
-	steps := diagnostics.Start(ctx, "connection.probe", "preflight", "generation", s.generation)
+	steps := diagnostics.StartProbe(ctx, s.generation)
 	defer func() { steps.End(retErr) }()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -791,9 +805,12 @@ func (s *LinuxSession) ProbePaths(ctx context.Context) (retErr error) {
 		s.lease.Revoke()
 		return ErrPolicyOwnership
 	}
-	if err := s.reconcileForward(ctx); err != nil {
-		s.lease.Revoke()
-		return err
+	if s.forward != nil {
+		steps.Next("reconcile_forward")
+		if err := s.reconcileForward(ctx); err != nil {
+			s.lease.Revoke()
+			return err
+		}
 	}
 	steps.Next("probe_direct")
 	if err := s.engine.ProbeDirect(ctx); err != nil {
@@ -802,7 +819,9 @@ func (s *LinuxSession) ProbePaths(ctx context.Context) (retErr error) {
 	if s.supervisor != nil {
 		steps.Next("check_underlay")
 		addresses, err := s.underlayAddresses()
-		if err == nil && !slices.Equal(addresses, s.lanAddresses) {
+		if err != nil {
+			steps.End(err)
+		} else if !slices.Equal(addresses, s.lanAddresses) {
 			if socket := s.supervisor.config.sessionUDP; socket != nil {
 				socket.networkChanged(s.lanAddresses, addresses)
 				s.supervisor.notify()

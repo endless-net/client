@@ -670,6 +670,8 @@ func (s *WindowsSession) releaseHandles() error {
 func (s *WindowsSession) Stop(ctx context.Context) (err error) {
 	s.lease.Revoke() // before waiting for an in-flight Start's native call
 	s.cancel()
+	steps := diagnostics.Start(ctx, "connection.stop", "mark_journal", "generation", s.generation)
+	defer func() { steps.End(err) }()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.stopped = true
@@ -697,7 +699,10 @@ func (s *WindowsSession) Stop(ctx context.Context) (err error) {
 			clearSessionKeys(value)
 		}
 	}
+	steps.End(markErr)
+	steps.Next("release_handles")
 	releaseErr := s.releaseHandles()
+	steps.End(releaseErr)
 	if s.config.ReportFailure != nil {
 		if markErr != nil {
 			s.config.ReportFailure(s.generation, "cleanup_journal", markErr)
@@ -709,10 +714,12 @@ func (s *WindowsSession) Stop(ctx context.Context) (err error) {
 	if err := errors.Join(markErr, releaseErr); err != nil {
 		return err
 	}
+	steps.Next("cleanup_network")
 	if err := s.cleanup.Run(ctx, s.profileID, s.id, s.generation); err != nil {
 		return err
 	}
 	if s.releaseUnderlay != nil {
+		steps.Next("release_underlay")
 		s.releaseUnderlay()
 		s.releaseUnderlay = nil
 	}

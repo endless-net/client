@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	files "github.com/endless-net/client/api/client/files/v1"
 	ipc "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/control"
@@ -29,6 +31,7 @@ func (f *fileTransfers) saveSend(ctx context.Context, profile string, before, af
 
 func (f *fileTransfers) send(ctx context.Context, profile string, send state.FileSend) {
 	s, err := f.store.Load(ctx)
+	diagnostics.Report(ctx, "file.send.load", err)
 	defer clearConnectionKeys(s)
 	p := s.Profiles[profile]
 	if err != nil || s.ActiveProfileID != profile || !p.FileSender(send.Offer, f.now()) || p.OutgoingFiles[send.Offer.Operation] != send {
@@ -37,7 +40,9 @@ func (f *fileTransfers) send(ctx context.Context, profile string, send state.Fil
 	advance := func(next ipc.FileDeliveryState) {
 		old := send
 		send.State = next
-		if f.saveSend(ctx, profile, old, send) == nil && send.Terminal() {
+		err := f.saveSend(ctx, profile, old, send)
+		diagnostics.Report(ctx, "file.send.advance", err)
+		if err == nil && send.Terminal() {
 			f.sources.Release(profile, send.Offer.Operation)
 		}
 	}
@@ -49,18 +54,21 @@ func (f *fileTransfers) send(ctx context.Context, profile string, send state.Fil
 	if !send.Dispatched {
 		old := send
 		send.Dispatched = true
-		if f.saveSend(ctx, profile, old, send) != nil {
+		if err := f.saveSend(ctx, profile, old, send); err != nil {
+			diagnostics.Report(ctx, "file.send.dispatch", err)
 			return
 		}
 		f.notifyReceipt()
 	}
 	if err = f.control.PrepareSend(ctx, p, send); err != nil {
+		diagnostics.Report(ctx, "file.send.prepare", err)
 		if errors.Is(err, control.ErrTargetDenied) || errors.Is(err, control.ErrTargetProtocol) {
 			advance(state.FileFailed)
 		}
 		return
 	}
 	key, lease, err := f.authority(ctx, p, send.Offer)
+	diagnostics.Report(ctx, "file.send.authority", err)
 	if err != nil {
 		if errors.Is(err, control.ErrTargetDenied) || errors.Is(err, fileexchange.ErrAccess) {
 			advance(state.FileFailed)
@@ -69,6 +77,7 @@ func (f *fileTransfers) send(ctx context.Context, profile string, send state.Fil
 	}
 	defer clear(key)
 	peer, closeClient, err := fileexchange.PeerClient(key, lease, local, remote, f.now)
+	diagnostics.Report(ctx, "file.send.peer", err)
 	if err != nil {
 		return
 	}
@@ -105,7 +114,9 @@ func (f *fileTransfers) send(ctx context.Context, profile string, send state.Fil
 	o := send.Offer
 	h := &files.FileWriteHeader{Binding: &files.FileOperationBinding{OperationId: o.Operation, ResourceId: o.Resource, GrantId: o.Grant, GrantRevision: o.Revision},
 		SizeBytes: o.Size, Target: &files.FileWriteHeader_Transfer{Transfer: &files.OfferedFile{DisplayName: o.Name}}}
+	steps := diagnostics.Start(opCtx, "file.send", "transfer")
 	out, err := fileexchange.SendTransfer(opCtx, peer, h, open, check)
+	steps.End(err)
 	if out != 0 {
 		advance(out)
 		f.notifyReceipt()

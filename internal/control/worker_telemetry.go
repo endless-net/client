@@ -58,6 +58,15 @@ func newNamedWorkerTelemetry(tracer trace.Tracer, meter metric.Meter, logger *sl
 func (t *workerTelemetry) queued(ctx context.Context, outcome string, depth int) {
 	t.events.Add(ctx, 1, metric.WithAttributes(attribute.String("outcome", outcome)))
 	t.depth.Record(ctx, int64(depth))
+	fields := []any{"component", t.component, "outcome", outcome, "depth", depth}
+	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
+		fields = append(fields, "trace_id", sc.TraceID().String(), "span_id", sc.SpanID().String())
+	}
+	level := slog.LevelInfo
+	if outcome == "full" || outcome == "paused" || outcome == "stale" {
+		level = slog.LevelWarn
+	}
+	t.logger.Log(ctx, level, "client."+t.component+".queue", fields...)
 }
 
 func jobCause(ctx context.Context) trace.SpanContext {
@@ -84,6 +93,14 @@ func (t *workerTelemetry) start(ctx context.Context, job loginJob) (context.Cont
 		loginDone = performance.Begin(ctx, job.profile, performance.Login)
 	}
 	started := time.Now()
+	base := []any{"component", t.component, "recovered", job.recovered, "generation", job.generation}
+	if sc := span.SpanContext(); sc.IsValid() {
+		base = append(base, "trace_id", sc.TraceID().String(), "span_id", sc.SpanID().String())
+	}
+	if job.cause.IsValid() {
+		base = append(base, "cause_trace_id", job.cause.TraceID().String(), "cause_span_id", job.cause.SpanID().String())
+	}
+	t.logger.InfoContext(ctx, "client."+t.component+".job", append(base, "outcome", "started")...)
 	return ctx, func(due time.Time, err error) {
 		defer span.End()
 		if loginDone != nil {
@@ -116,12 +133,12 @@ func (t *workerTelemetry) start(ctx context.Context, job loginJob) (context.Cont
 		if outcome == "failure" || outcome == "deadline" {
 			level = slog.LevelWarn
 		}
-		fields := []any{"component", t.component, "outcome", outcome, "recovered", job.recovered}
-		if state.TemporaryAccess(err) || errors.Is(err, state.ErrCorrupt) || errors.Is(err, state.ErrMissing) {
-			fields = append(fields, "reason", state.AccessReason(err), "elapsed_ms", time.Since(started).Milliseconds())
+		fields := append(base, "outcome", outcome, "elapsed_ms", time.Since(started).Milliseconds())
+		if !due.IsZero() {
+			fields = append(fields, "next_attempt_at", due.UTC())
 		}
-		if sc := span.SpanContext(); sc.IsValid() {
-			fields = append(fields, "trace_id", sc.TraceID().String(), "span_id", sc.SpanID().String())
+		if state.TemporaryAccess(err) || errors.Is(err, state.ErrCorrupt) || errors.Is(err, state.ErrMissing) {
+			fields = append(fields, "reason", state.AccessReason(err))
 		}
 		t.logger.Log(ctx, level, "client."+t.component+".job", fields...)
 	}

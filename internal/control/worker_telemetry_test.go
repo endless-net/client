@@ -121,6 +121,12 @@ func TestWorkerJobsLinkWakeWithoutExtendingRequestOrPersistingTrace(t *testing.T
 			if bytes.Contains(raw, []byte(jobID.TraceID().String())) || bytes.Contains(raw, []byte(parentID.TraceID().String())) {
 				t.Fatal("telemetry entered protected enrollment state")
 			}
+			if !strings.Contains(logs.String(), "client.enrollment.queue") || !strings.Contains(logs.String(), "\"outcome\":\"started\"") || !strings.Contains(logs.String(), "\"elapsed_ms\"") {
+				t.Fatal("missing queue or job boundaries")
+			}
+			if !recovered && !strings.Contains(logs.String(), parentID.SpanID().String()) {
+				t.Fatal("missing wake correlation")
+			}
 			credential := snapshot.Profiles[f.p.ID].Secrets.Access
 			if !strings.Contains(logs.String(), jobID.TraceID().String()) || strings.Contains(logs.String(), f.p.ID) || strings.Contains(logs.String(), loginAttempt) || (credential != "" && strings.Contains(logs.String(), credential)) {
 				t.Fatal("job correlation missing or protected input logged")

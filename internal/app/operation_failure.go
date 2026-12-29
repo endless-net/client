@@ -13,8 +13,10 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/control"
 	"github.com/endless-net/client/internal/dataplane"
 	"github.com/endless-net/client/internal/diagnostics"
+	"github.com/endless-net/client/internal/fileexchange"
 	"github.com/endless-net/client/internal/localapi"
 	"github.com/endless-net/client/internal/localipc"
 	"github.com/endless-net/client/internal/state"
@@ -109,6 +111,30 @@ func operationFailureCode(err error) string {
 		return "timeout"
 	case errors.As(err, &errno):
 		return "os_" + strconv.FormatUint(uint64(errno), 10)
+	case errors.Is(err, control.ErrCredentialsLogin):
+		return "login_required"
+	case errors.Is(err, errUnderlayPending):
+		return "underlay_pending"
+	case errors.Is(err, errEndpointReceiptNotCurrent):
+		return "endpoint_receipt_not_current"
+	case errors.Is(err, connectivity.ErrSourceChanged):
+		return "source_changed"
+	case errors.Is(err, connectivity.ErrReplay):
+		return "map_replay"
+	case errors.Is(err, state.ErrBusy):
+		return "state_busy"
+	case errors.Is(err, control.ErrTargetDenied):
+		return "target_denied"
+	case errors.Is(err, control.ErrTargetProtocol):
+		return "target_protocol"
+	case errors.Is(err, control.ErrRemoteUnavailable):
+		return "remote_unavailable"
+	case errors.Is(err, fileexchange.ErrAccess):
+		return "file_access_denied"
+	case errors.Is(err, fileexchange.ErrStorage):
+		return "file_storage"
+	case errors.Is(err, fileexchange.ErrSize):
+		return "file_size"
 	case errors.Is(err, state.ErrMissing):
 		return "state_missing"
 	case errors.Is(err, state.ErrCorrupt):

@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	"github.com/endless-net/client/internal/performance"
 
 	"github.com/endless-net/client/internal/connectivity"
@@ -139,12 +141,17 @@ func (w *ConnectionWorker) recoveryHint(profile string, generation uint64, under
 	w.mu.Lock()
 	attempt, phase := w.attempt, w.view.Phase
 	w.mu.Unlock()
-	if phase == ConnectionConnecting || phase == ConnectionDisconnecting {
-		return
+	outcome := "busy"
+	if phase != ConnectionConnecting && phase != ConnectionDisconnecting {
+		select {
+		case w.recovery <- connectionTarget{underlayChanged: underlayChanged, profile: profile, generation: generation, attempt: attempt}:
+			outcome = "queued"
+		default:
+			outcome = "queue_full"
+		}
 	}
-	select {
-	case w.recovery <- connectionTarget{underlayChanged: underlayChanged, profile: profile, generation: generation, attempt: attempt}:
-	default:
+	if w.config.Logger != nil {
+		w.config.Logger.Info("client.connection.recovery_hint", "generation", generation, "attempt", attempt, "underlay_changed", underlayChanged, "outcome", outcome)
 	}
 }
 
@@ -218,6 +225,9 @@ func (w *ConnectionWorker) enqueueObservationLocked(changes chan ConnectionObser
 	default:
 		delete(w.watchers, changes)
 		close(changes)
+		if w.config.Logger != nil {
+			w.config.Logger.Warn("client.connection.subscription_closed", "generation", w.view.Generation, "code", "queue_full")
+		}
 	}
 }
 
@@ -785,7 +795,7 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 					// Keep the existing owner; its signed lease still bounds authority.
 					// The next poll rechecks durable intent, including Disconnect.
 					readFailures++
-					if w.config.Logger != nil && readFailures&(readFailures-1) == 0 {
+					if w.config.Logger != nil {
 						w.config.Logger.WarnContext(ctx, "client.state.scan", "component", "connection", "operation", "poll_intent", "outcome", "retry", "reason", state.AccessReason(err), "attempt", readFailures, "operation_open", operationOpen, "retry_ms", w.config.PollInterval.Milliseconds())
 					}
 					load = false
@@ -864,6 +874,9 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 				backoffBase, delay = reconnectBackoff(backoffBase)
 				retryAt = time.Now().Add(delay)
 				w.markRetryScheduled()
+				if w.config.Logger != nil {
+					w.config.Logger.InfoContext(ctx, "client.connection.retry_scheduled", "generation", desired.generation, "retry_ms", delay.Milliseconds(), "code", operationFailureCode(view.Failure))
+				}
 			}
 		}
 		if current == nil && pending != nil && readFailures == 0 {
@@ -899,10 +912,20 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 					driver, ok := w.observer.(interface{ requestRedial() bool })
 					w.mu.Unlock()
 					if ok && driver.requestRedial() {
+						if w.config.Logger != nil {
+							w.config.Logger.InfoContext(ctx, "client.connection.recovery", "generation", hint.generation, "outcome", "redial")
+						}
 						continue
 					}
 				}
+				if w.config.Logger != nil {
+					w.config.Logger.InfoContext(ctx, "client.connection.recovery", "generation", hint.generation, "outcome", "restart")
+				}
 				beginRecovery()
+			} else if err != nil {
+				diagnostics.Report(ctx, "connection.recovery.read_intent", err)
+			} else if w.config.Logger != nil {
+				w.config.Logger.InfoContext(ctx, "client.connection.recovery", "generation", hint.generation, "attempt", hint.attempt, "outcome", "ignored", "operation_open", operationOpen, "retry_scheduled", !retryAt.IsZero())
 			}
 			load = true
 		case <-poll.C:
@@ -965,6 +988,9 @@ func (w *ConnectionWorker) Run(ctx context.Context) (runErr error) {
 					r.budgetErr = desired.budget.Check()
 				}
 				w.result(r)
+				if w.config.Logger != nil && r.ready {
+					w.config.Logger.InfoContext(ctx, "client.connection.ready", "generation", current.target.generation, "attempt", current.target.attempt, "restore", current.target.restore)
+				}
 			}
 			if r.finished {
 				w.retired = r.retained

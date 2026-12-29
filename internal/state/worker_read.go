@@ -67,7 +67,7 @@ func RetryScan(ctx context.Context, logger *slog.Logger, operation string, inter
 			return nil
 		}
 		retry := TemporaryAccess(err) && interval > 0
-		if logger != nil && (!retry || attempt&(attempt-1) == 0) {
+		if logger != nil {
 			reason := AccessReason(err)
 			level, outcome := slog.LevelError, "failure"
 			if retry {

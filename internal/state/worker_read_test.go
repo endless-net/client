@@ -1,8 +1,10 @@
 package state
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 )
@@ -37,5 +39,21 @@ func TestRetryScanCancellationAndFatalErrors(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("scan ignored cancellation")
+	}
+}
+
+func TestRetryScanRecordsEveryAttempt(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	attempts := 0
+	err := RetryScan(t.Context(), logger, "recover", time.Millisecond, func(context.Context) error {
+		attempts++
+		if attempts <= 5 {
+			return ErrBusy
+		}
+		return nil
+	})
+	if err != nil || bytes.Count(logs.Bytes(), []byte("\"outcome\":\"retry\"")) != 5 || !bytes.Contains(logs.Bytes(), []byte("\"outcome\":\"success\"")) {
+		t.Fatal(err, logs.String())
 	}
 }

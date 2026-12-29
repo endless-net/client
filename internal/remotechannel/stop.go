@@ -7,6 +7,7 @@ import (
 
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/state"
 	wire "github.com/endless-net/coordinator/api/publicquery/v1"
 	limits "github.com/endless-net/coordinator/api/remoteaccess"
@@ -37,7 +38,9 @@ func reportStopped(parent context.Context, authority DeviceAuthority, profile st
 // StopSender sends a receipt as the original device after its data path ends.
 type StopSender func(context.Context, *wire.ReportRemoteAccessStopRequest) (*wire.ReportRemoteAccessStopResponse, error)
 
-func sendStopReceipt(parent context.Context, send StopSender, channel *wire.RemoteAccessChannelBinding, reason wire.RemoteAccessStopReason) error {
+func sendStopReceipt(parent context.Context, send StopSender, channel *wire.RemoteAccessChannelBinding, reason wire.RemoteAccessStopReason) (retErr error) {
+	steps := diagnostics.Start(parent, "remote.stop_receipt", "send", "stop_reason", reason.String())
+	defer func() { steps.End(retErr) }()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), limits.LeaseLifetime)
 	defer cancel()
 	req := &wire.ReportRemoteAccessStopRequest{Channel: channel, Reason: reason}
@@ -63,6 +66,8 @@ func sendStopReceipt(parent context.Context, send StopSender, channel *wire.Remo
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-time.After(delay):
+			steps.End(err)
+			steps.Next("retry")
 		}
 	}
 }

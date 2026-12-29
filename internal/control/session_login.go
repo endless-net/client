@@ -79,11 +79,13 @@ func (w *SessionLoginWorker) wake(ctx context.Context, profile, attempt string, 
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.paused[profile] == attempt {
+		w.telemetry.queued(ctx, "paused", len(w.jobs))
 		return state.ErrCapacity
 	}
 	delete(w.paused, profile)
 	job, exists := w.jobs[profile]
 	if exists && job.attempt == attempt {
+		w.telemetry.queued(ctx, "coalesced", len(w.jobs))
 		return nil
 	}
 	if !exists && len(w.jobs) >= w.config.MaxPending {

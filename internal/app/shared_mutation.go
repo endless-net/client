@@ -5,6 +5,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	"connectrpc.com/connect"
 	files "github.com/endless-net/client/api/client/files/v1"
 	ipc "github.com/endless-net/client/api/client/v0"
@@ -72,7 +74,7 @@ func (f *fileTransfers) runSharedMutation(ctx context.Context, k sharedKey, r st
 		next.Confirmed, next.Error = true, readFailure(err)
 		local, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		_ = f.updateShared(local, k, r, next, nil)
+		diagnostics.Report(local, "file.shared_mutation.persist", f.updateShared(local, k, r, next, nil))
 		return
 	}
 	f.reconcileRemoteMutation(ctx, p, k, r)
@@ -105,5 +107,5 @@ func (f *fileTransfers) reconcileRemoteMutation(ctx context.Context, p state.Pro
 		}
 	}
 	next.Confirmed = true
-	_ = f.updateShared(ctx, k, r, next, nil)
+	diagnostics.Report(ctx, "file.shared_mutation.persist", f.updateShared(ctx, k, r, next, nil))
 }

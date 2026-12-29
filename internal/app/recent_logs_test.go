@@ -1,15 +1,21 @@
 package app
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/state"
 	bolt "go.etcd.io/bbolt"
 )
+
+func retainForTest(line []byte) bool { keep, _ := archivePolicy(line); return keep }
 
 func TestRecentLogsSurviveRestartAndExpireAfterDay(t *testing.T) {
 	dir := t.TempDir()
@@ -24,7 +30,7 @@ func TestRecentLogsSurviveRestartAndExpireAfterDay(t *testing.T) {
 		}
 	})
 	old := []byte(fmt.Sprintf("{\"time\":%q,\"msg\":\"old\"}", now.Format(time.RFC3339Nano)))
-	if !retainedLog(old) || retainedLog([]byte(fmt.Sprintf("{\"time\":%q,\"operation\":\"ListRecentLogs\",\"outcome\":\"success\"}", now.Format(time.RFC3339Nano)))) {
+	if !retainForTest(old) || retainForTest([]byte(fmt.Sprintf("{\"time\":%q,\"operation\":\"ListRecentLogs\",\"outcome\":\"success\"}", now.Format(time.RFC3339Nano)))) {
 		t.Fatal("retention filter")
 	}
 	if err := j.write([][]byte{old}, now); err != nil {
@@ -138,7 +144,7 @@ func TestRecentLogsOpenAndWriteDoNotSweepExpiredBacklog(t *testing.T) {
 func TestRecentLogsIdleWorkerCatchesUpAndStops(t *testing.T) {
 	now := time.Now().UTC()
 	h := &hooks{}
-	tel, err := NewTelemetry(h, telemetryConfig(), io.Discard)
+	tel, err := NewTelemetry(h, telemetryConfig(), io.Discard, telemetryBuild())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +172,7 @@ func TestRecentLogsIdleWorkerCatchesUpAndStops(t *testing.T) {
 func TestRecentLogsShutdownDoesNotDrainExpiredBacklog(t *testing.T) {
 	now := time.Now().UTC()
 	h := &hooks{}
-	tel, err := NewTelemetry(h, telemetryConfig(), io.Discard)
+	tel, err := NewTelemetry(h, telemetryConfig(), io.Discard, telemetryBuild())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +182,7 @@ func TestRecentLogsShutdownDoesNotDrainExpiredBacklog(t *testing.T) {
 	// Hold maintenance at its first transaction while closing admission.
 	j.mu.Lock()
 	err = h.hook.OnStart(budget(t))
-	tel.logs.closeAdmission()
+	tel.logs.closeAdmission(budget(t))
 	j.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -189,5 +195,60 @@ func TestRecentLogsShutdownDoesNotDrainExpiredBacklog(t *testing.T) {
 	}
 	if got := journalRecordCount(t, j); got < backlog-logExpiryBatchSize {
 		t.Fatalf("shutdown swept backlog: %d records remain", got)
+	}
+}
+
+func TestProbeJournalSurvivesRestart(t *testing.T) {
+	dir := t.TempDir()
+	h := &hooks{}
+	build := telemetryBuild()
+	tel, err := NewTelemetry(h, telemetryConfig(), io.Discard, build)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.hook.OnStart(budget(t)); err != nil {
+		t.Fatal(err)
+	}
+	if err := tel.logs.journal.open(dir, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	ctx := diagnostics.New(tel.Signals().logger, operationFailureCode).Context(t.Context())
+	steps := diagnostics.StartProbe(ctx, 42)
+	steps.Next("check_underlay")
+	steps.End(fmt.Errorf("private address: %w", context.DeadlineExceeded))
+	steps.Next("probe_direct")
+	steps.End(nil)
+	if err := h.hook.OnStop(budget(t)); err != nil {
+		t.Fatal(err)
+	}
+
+	var j recentJournal
+	if err := j.open(dir, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := j.close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	logs, err := j.page(0, 10, time.Now())
+	if err != nil || len(logs) != 6 {
+		t.Fatalf("journal length %d, error %v", len(logs), err)
+	}
+	for i, want := range []string{"preflight started INFO", "preflight success INFO", "check_underlay started INFO", "check_underlay failed WARN", "probe_direct started INFO", "probe_direct success INFO"} {
+		line := logs[len(logs)-1-i].Message
+		var e struct {
+			Operation, Stage, Outcome, Level, Code string
+			Generation                             uint64
+			Resource                               map[string]string
+		}
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatal(err)
+		}
+		if e.Operation != "connection.probe" || e.Generation != 42 || e.Stage+" "+e.Outcome+" "+e.Level != want ||
+			e.Resource["service.version"] != build.Version || e.Resource["vcs.ref.head.revision"] != build.Commit ||
+			strings.Contains(line, "private address") || (e.Outcome == "failed" && e.Code != "deadline") {
+			t.Fatalf("want %s, got %s", want, line)
+		}
 	}
 }

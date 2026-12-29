@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/performance"
 	"github.com/endless-net/client/internal/state"
 
@@ -77,7 +78,7 @@ func (w *Workers) start(ctx context.Context) error {
 		return ErrLifecycle
 	}
 	w.used, w.running = true, true
-	runCtx, cancel := context.WithCancelCause(performance.WithRecorder(context.Background(), w.signals))
+	runCtx, cancel := context.WithCancelCause(performance.WithRecorder(diagnostics.New(w.signals.logger, operationFailureCode).Context(context.Background()), w.signals))
 	w.cancel, w.done = cancel, make(chan struct{})
 	var joined sync.WaitGroup
 	type workerLoop struct {
@@ -117,13 +118,16 @@ func (w *Workers) start(ctx context.Context) error {
 				if unexpected {
 					// Health/cancellation/shutdown must precede telemetry delivery.
 					// Only one worker may call Fx's concurrency-unsafe ExitCode.
-					_ = w.shutdown.Shutdown(fx.ExitCode(1))
+					shutdownErr := w.shutdown.Shutdown(fx.ExitCode(1))
+					w.signals.logger.ErrorContext(ctx, "client.worker.stopped_unexpectedly", "component", worker.component, "code", operationFailureCode(err))
+					diagnostics.Report(ctx, "worker.request_shutdown", shutdownErr)
 					if w.onFailure != nil {
 						w.onFailure(worker.component, err)
 					}
 					return ErrWorkers
 				}
 				if cleanupFailed {
+					w.signals.logger.ErrorContext(ctx, "client.worker.cleanup_failed", "component", worker.component, "code", operationFailureCode(err))
 					return ErrWorkers
 				}
 				return ctx.Err()

@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"reflect"
@@ -21,6 +22,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/endless-net/client/internal/diagnostics"
 
 	"github.com/endless-net/client/api/transport"
 	"github.com/endless-net/client/internal/connectivity"
@@ -906,6 +909,8 @@ func TestWindowsConnectionDriverRejectsBindMismatchBeforeAnnouncementOrReadiness
 
 func TestWindowsConnectionDriverQueueOverflowRevokesWithoutBlocking(t *testing.T) {
 	f := newConnectionBackendFixture(t)
+	var journal bytes.Buffer
+	f.factory.diagnostics = diagnostics.New(slog.New(slog.NewJSONHandler(&journal, nil)), operationFailureCode)
 	f.factory.config.MaxQueuedMaps = 1
 	owner, err := f.factory.newOwner(context.Background(), workerProfile, 1)
 	if err != nil {
@@ -927,6 +932,9 @@ func TestWindowsConnectionDriverQueueOverflowRevokesWithoutBlocking(t *testing.T
 	}
 	if err := d.enqueue(f.native, connectionFrame{}); !errors.Is(err, connectivity.FailureMapQueue) || !f.native.revoked.Load() {
 		t.Fatal("bounded source queue dropped frame without revoke", err)
+	}
+	if bytes.Count(journal.Bytes(), []byte("superseded")) != 2 || !bytes.Contains(journal.Bytes(), []byte("revoked")) {
+		t.Fatal(journal.String())
 	}
 }
 

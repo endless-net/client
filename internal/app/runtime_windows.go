@@ -72,7 +72,7 @@ func newWindows(c Config, build *clientv0.BuildIdentity, digest [32]byte, output
 	r := &WindowsRuntime{config: c, pipe: localipc.PipeConfig{InstanceID: instance, ServerSID: c.ServiceSID, ContractDigest: digest, HandshakeTimeout: c.HandshakeTimeout}}
 	r.App = fx.New(fx.NopLogger, fx.StartTimeout(c.StartTimeout), fx.StopTimeout(c.StopTimeout),
 		fx.Provide(func(lc fx.Lifecycle) (*Telemetry, error) {
-			t, err := NewTelemetry(lc, c.TelemetryConfig, output)
+			t, err := NewTelemetry(lc, c.TelemetryConfig, output, build)
 			if err == nil {
 				r.telemetry = t
 			}

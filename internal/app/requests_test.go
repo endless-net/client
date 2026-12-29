@@ -241,7 +241,7 @@ func TestRequestAndResponseReachJournalAtErrorLogLevel(t *testing.T) {
 	config.LogLevel = "error"
 	config.SampleRatio = 0
 	h := &hooks{}
-	tel, err := NewTelemetry(h, config, io.Discard)
+	tel, err := NewTelemetry(h, config, io.Discard, telemetryBuild())
 	if err != nil {
 		t.Fatal(err)
 	}

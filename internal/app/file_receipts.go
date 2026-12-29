@@ -5,6 +5,7 @@ import (
 	"time"
 
 	ipc "github.com/endless-net/client/api/client/v0"
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/state"
 )
 
@@ -64,6 +65,7 @@ func (w *fileReceipts) run(ctx context.Context) error {
 func (w *fileReceipts) flush(ctx context.Context) (pending bool) {
 	s, err := w.store.Load(ctx)
 	defer clearConnectionKeys(s)
+	diagnostics.Report(ctx, "file.receipts.load", err)
 	if err != nil {
 		return true
 	}
@@ -80,6 +82,7 @@ func (w *fileReceipts) flush(ctx context.Context) (pending bool) {
 				continue
 			}
 			next, err := w.reporter.ReconcileSend(ctx, profile, send)
+			diagnostics.Report(ctx, "file.send.reconcile", err)
 			if err != nil || next == send.State {
 				pending = true
 				continue
@@ -94,6 +97,7 @@ func (w *fileReceipts) flush(ctx context.Context) (pending bool) {
 				current.Profiles[id] = p
 				return nil
 			})
+			diagnostics.Report(ctx, "file.send.persist", err)
 			if err != nil || !send.Terminal() {
 				pending = true
 			}
@@ -105,6 +109,7 @@ func (w *fileReceipts) flush(ctx context.Context) (pending bool) {
 				return true
 			}
 			stale, err := w.markReported(ctx, s.OwnerSID, id, batch)
+			diagnostics.Report(ctx, "file.receipts.commit", err)
 			pending = pending || stale
 			batch = batch[:0]
 			// A failed commit can have reached disk. Reload on the next pass.
@@ -117,7 +122,12 @@ func (w *fileReceipts) flush(ctx context.Context) (pending bool) {
 			if receipt.Reported || !receipt.Reportable() {
 				continue
 			}
-			if s.ActiveProfileID != id || w.reporter.ReportReceipt(ctx, profile, receipt) != nil {
+			if s.ActiveProfileID != id {
+				pending = true
+				continue
+			}
+			if err := w.reporter.ReportReceipt(ctx, profile, receipt); err != nil {
+				diagnostics.Report(ctx, "file.receipts.report", err)
 				pending = true
 				continue
 			}

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	files "github.com/endless-net/client/api/client/files/v1"
 	"github.com/endless-net/client/internal/fileexchange"
 	"github.com/endless-net/client/internal/state"
@@ -58,7 +60,8 @@ func (f *fileTransfers) Stage(ctx context.Context, h *files.FileWriteHeader) (fi
 	w := &sharedWriteStage{f: f, k: k, m: m, header: h, leave: leave}
 	w.file, e = f.store.NewFileStage(ctx)
 	if e != nil {
-		_ = w.Abort()
+		diagnostics.Report(ctx, "file.folder.create_stage", e)
+		diagnostics.Report(ctx, "file.folder.abort", w.Abort())
 		return nil, fileexchange.ErrStorage
 	}
 	return w, nil

@@ -28,6 +28,7 @@ type recentJournal struct {
 	mu      sync.RWMutex
 	db      *bolt.DB
 	startup [][]byte
+	evicted int
 }
 
 func (t *Telemetry) bindJournal(lc fx.Lifecycle, dir string) {
@@ -35,6 +36,8 @@ func (t *Telemetry) bindJournal(lc fx.Lifecycle, dir string) {
 		if err := t.logs.journal.open(dir, time.Now()); err != nil {
 			t.logs.drop("journal_failure")
 			t.signals.logger.Warn("client.logs.archive_unavailable")
+		} else if n := t.logs.journal.evicted; n > 0 {
+			t.logs.dropN("startup_evicted", n)
 		}
 		return nil
 	}})
@@ -133,21 +136,21 @@ func appendLogs(b *bolt.Bucket, records [][]byte, now time.Time) error {
 	return nil
 }
 
-func retainedLog(data []byte) bool {
+func archivePolicy(data []byte) (retain, priority bool) {
 	var event struct {
-		Time               time.Time
-		Operation, Outcome string
+		Time                      time.Time
+		Operation, Outcome, Level string
 	}
-	if len(data) > 2048 || json.Unmarshal(data, &event) != nil || event.Time.IsZero() {
-		return false
+	if len(data) > journalRecordBytes || json.Unmarshal(data, &event) != nil || event.Time.IsZero() {
+		return false, false
 	}
 	if event.Outcome == "success" || event.Outcome == "started" {
-		switch event.Operation {
-		case "GetStatus", "GetRuntimeInfo", "WatchEvents", "ListRecentLogs":
-			return false
+		// Reading the journal must not continually create new pages.
+		if event.Operation == "ListRecentLogs" {
+			return false, false
 		}
 	}
-	return true
+	return true, event.Level == "WARN" || event.Level == "ERROR"
 }
 
 func (j *recentJournal) write(records [][]byte, now time.Time) error {
@@ -157,6 +160,7 @@ func (j *recentJournal) write(records [][]byte, now time.Time) error {
 		for _, data := range records {
 			if len(j.startup) == 256 {
 				j.startup = j.startup[1:]
+				j.evicted++
 			}
 			j.startup = append(j.startup, data)
 		}

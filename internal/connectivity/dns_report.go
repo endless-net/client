@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	"connectrpc.com/connect"
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	contract "github.com/endless-net/coordinator/api/enrollment"
@@ -34,6 +36,7 @@ type dnsReport struct {
 // DNSReportQueue belongs to a single connection intent. Closing it releases
 // all pending names. Expiry runs even when the control stream is offline.
 type DNSReportQueue struct {
+	reporter     *diagnostics.Reporter
 	mu           sync.Mutex
 	now          func() time.Time
 	capacity     int
@@ -47,11 +50,11 @@ type DNSReportQueue struct {
 	nextDelivery time.Time // owned by the single delivery worker across stream rotations
 }
 
-func NewDNSReportQueue(capacity int, now func() time.Time) *DNSReportQueue {
+func NewDNSReportQueue(capacity int, now func() time.Time, reporter *diagnostics.Reporter) *DNSReportQueue {
 	if capacity < 1 || now == nil {
 		return nil
 	}
-	return &DNSReportQueue{capacity: capacity, now: now, wake: make(chan struct{}, 1)}
+	return &DNSReportQueue{reporter: reporter, capacity: capacity, now: now, wake: make(chan struct{}, 1)}
 }
 
 func (q *DNSReportQueue) Close() {
@@ -77,8 +80,13 @@ func (q *DNSReportQueue) signalLocked() {
 }
 
 func (q *DNSReportQueue) expireLocked(now time.Time) {
+	before := len(q.blocks)
 	q.blocks = slices.DeleteFunc(q.blocks, func(r *dnsReport) bool { return now.Before(r.at) || !now.Before(r.at.Add(dnsReportRetention)) })
+	if n := before - len(q.blocks); n > 0 {
+		q.reporter.Event(context.Background(), "dns.report.blocks", "expired", diagnostics.Code("expired"), "count", n)
+	}
 	if q.status != nil && (now.Before(q.status.at) || !now.Before(q.status.at.Add(dnsReportRetention))) {
+		q.reporter.Event(context.Background(), "dns.report.status", "expired", diagnostics.Code("expired"))
 		q.status = nil
 	}
 }
@@ -120,11 +128,13 @@ func (q *DNSReportQueue) Block(s DNSFilterSource, r contract.DNSFilterRule) {
 	}
 	q.expireLocked(at)
 	if len(q.blocks) >= q.capacity {
+		q.reporter.Event(context.Background(), "dns.report.blocks", "dropped", diagnostics.Code("queue_full"), "network_revision", s.Revision)
 		return
 	}
 	id := rand.Text()
 	report := &wire.ReportDNSBlockRequest{ReportId: id, NodeId: s.Node, MapRevision: s.Revision, MapHash: s.Hash, MapIssuedAt: timestamppb.New(s.Issued), ObservedAt: timestamppb.New(at), ValidUntil: timestamppb.New(s.Until), Qname: r.QName,
 		Rule: &wire.MapDNSFilterRule{PolicyId: r.PolicyID, PolicyVersion: r.PolicyVersion, RuleId: r.RuleID, GroupId: r.GroupID, Qname: r.QName}}
+	q.reporter.Event(context.Background(), "dns.report.blocks", "queued", nil, "network_revision", s.Revision)
 	q.blocks = append(q.blocks, &dnsReport{source: s, id: id, at: at, block: report})
 	q.armLocked(at)
 	q.signalLocked()
@@ -169,6 +179,7 @@ func (q *DNSReportQueue) Application(s DNSFilterSource, local *clientv0.DnsAppli
 		receipt.ValidUntil = timestamppb.New(s.Until)
 	}
 	q.expireLocked(at)
+	q.reporter.Event(context.Background(), "dns.report.status", "queued", applyErr, "network_revision", s.Revision, "state", state.String(), "replaced", q.status != nil)
 	q.status = &dnsReport{source: s, id: id, at: at, application: receipt}
 	q.armLocked(at)
 	q.signalLocked()
@@ -233,6 +244,7 @@ func (q *DNSReportQueue) deliver(ctx context.Context, retry time.Duration, sendR
 		}
 		send, cancel := context.WithTimeout(ctx, left)
 		err := sendReport(send, r)
+		diagnostics.Report(ctx, "dns.report.delivery", err)
 		cancel()
 		if err != nil {
 			q.nextDelivery = time.Now().Add(retry)

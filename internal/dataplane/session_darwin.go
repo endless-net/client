@@ -12,6 +12,7 @@ import (
 
 	"github.com/endless-net/client/internal/androidvpn"
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/state"
 	coordinator "github.com/endless-net/coordinator/api/enrollment"
 	"google.golang.org/protobuf/proto"
@@ -88,12 +89,15 @@ func (s *DarwinSession) Refresh(ctx context.Context, value connectivity.Map) err
 }
 
 func (s *DarwinSession) apply(ctx context.Context, value connectivity.Map, first bool) (retErr error) {
+	steps := diagnostics.Start(ctx, "map.apply", "preflight", "generation", s.generation, "network_revision", value.Cursor().Revision.Network, "first", first)
+	defer func() { steps.End(retErr) }()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.stopped || first != (s.engine == nil) {
 		return ErrClosed
 	}
 	if first {
+		steps.Next("guard_operation")
 		operation, err := connectivity.OperationFromContext(ctx)
 		if err != nil {
 			return err
@@ -105,10 +109,12 @@ func (s *DarwinSession) apply(ctx context.Context, value connectivity.Map, first
 	}
 	if value.CandidateSerial() != 0 {
 		if !first && s.current.Cursor() == value.Cursor() && s.supervisor != nil {
+			steps.Next("update_supervisor")
 			s.supervisor.Update(value)
 		}
 		return nil
 	}
+	steps.Next("validate_map")
 	if !first && s.current.Cursor() == value.Cursor() {
 		return connectivity.ErrReplay
 	}
@@ -122,50 +128,65 @@ func (s *DarwinSession) apply(ctx context.Context, value connectivity.Map, first
 		return connectivity.ErrDenied
 	}
 
+	steps.Next("profile")
 	profile, err := s.profileForMap(ctx, value, false)
 	if err != nil {
 		return err
 	}
 	defer clear(profile.Keys.WireGuardPrivate)
+	steps.Next("snapshot")
 	snapshot, err := value.Snapshot()
 	if err != nil || len(snapshot.Peers) > s.config.MaxPeers {
 		return ErrConfiguration
 	}
+	steps.Next("persist_cursor")
 	if err = connectivity.PersistCursor(ctx, s.store, s.generation, value); err != nil {
 		return err
 	}
+	steps.Next("confirm_lease")
 	if err = s.lease.Confirm(value); err != nil {
 		return err
 	}
 	if first {
+		steps.Next("open_link")
 		s.link, err = openDarwinLink(ctx, snapshot.Node.AssignedIP, s.config.MTU)
 		if err != nil {
 			return err
 		}
+		steps.Next("prepare_filter")
 		s.filtered, err = androidvpn.NewFilteredTunnel(s.link, value, s.lease, s.clock)
 		if err != nil {
 			return err
 		}
+		steps.Next("activate_filter")
 		if err = s.filtered.BindPolicy(&s.inbound, value); err != nil {
 			return err
 		}
-	} else if err = s.filtered.UpdateMap(value, s.lease); err != nil {
-		return err
+	} else {
+		steps.Next("update_filter")
+		if err = s.filtered.UpdateMap(value, s.lease); err != nil {
+			return err
+		}
 	}
+	steps.Next("configure_addresses_and_routes")
 	if err = s.link.apply(ctx, value.WithOfflineRouteGuards(snapshot)); err != nil {
 		return err
 	}
 	if first {
+		steps.Next("start_transport")
 		if err = s.startTransport(ctx, value, profile, nil); err != nil {
 			return err
 		}
 	} else {
+		steps.Next("update_packet_paths")
 		if err = s.packets.Update(value); err != nil {
 			return err
 		}
+		steps.Next("update_supervisor")
 		s.supervisor.Update(value)
 	}
 	if connectivity.MapDNSConfig(snapshot) != nil || s.dns.proxy != nil {
+		steps.Next("apply_dns")
 		pending := s.beginDNS(snapshot)
 		err = s.setDNS(ctx, value, snapshot)
 		s.finishDNS(pending, connectivity.MapDNSConfig(snapshot) == nil, err)
@@ -173,11 +194,13 @@ func (s *DarwinSession) apply(ctx context.Context, value connectivity.Map, first
 			return err
 		}
 	}
+	steps.Next("check_profile")
 	fenced, err := s.profileForMap(ctx, value, true)
 	clear(fenced.Keys.WireGuardPrivate)
 	if err != nil {
 		return err
 	}
+	steps.Next("activation_fence")
 	s.current = value
 	s.observed.Store(&appliedView{value, s.engine, s.packets, s.supervisor})
 	expected, ok := ctx.Value(sourceEpochKey{}).(uint64)
@@ -185,6 +208,7 @@ func (s *DarwinSession) apply(ctx context.Context, value connectivity.Map, first
 		expected, _ = s.lease.SourceSignal()
 	}
 	if err := s.lease.EndSourceTransition(expected); errors.Is(err, connectivity.ErrSourceChanged) {
+		steps.End(err)
 		return nil
 	} else if err != nil {
 		return err
@@ -194,6 +218,7 @@ func (s *DarwinSession) apply(ctx context.Context, value connectivity.Map, first
 		return connectivity.ErrExpired
 	}
 
+	steps.Next("record_applied")
 	return connectivity.RecordAppliedMap(ctx, s.store, s.generation, value)
 }
 func (s *DarwinSession) startTransport(ctx context.Context, value connectivity.Map, profile state.Profile, paths []connectivity.ResourcePath) error {
@@ -275,8 +300,10 @@ func (s *DarwinSession) Offline(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (s *DarwinSession) Stop(ctx context.Context) error {
+func (s *DarwinSession) Stop(ctx context.Context) (retErr error) {
 	s.RevokeSource()
+	steps := diagnostics.Start(ctx, "connection.stop", "detach", "generation", s.generation)
+	defer func() { steps.End(retErr) }()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.stopped {
@@ -284,21 +311,27 @@ func (s *DarwinSession) Stop(ctx context.Context) error {
 	}
 	s.stopped = true
 	s.observed.Store(nil)
+	steps.Next("stop_dns")
 	s.dns.stop()
 	if s.supervisor != nil {
+		steps.Next("stop_supervisor")
 		s.supervisor.Close()
 	}
 	if s.engine != nil {
+		steps.Next("stop_engine")
 		s.engine.Close()
 		s.engine = nil
 	}
 	if s.filtered != nil {
+		steps.Next("drop_policy")
 		s.filtered.DropPolicy()
 	}
 	if s.packets != nil {
+		steps.Next("close_packets")
 		return s.packets.Close()
 	}
 	if s.link != nil {
+		steps.Next("close_link")
 		return s.link.Close()
 	}
 	return nil
@@ -348,22 +381,30 @@ func (s *DarwinSession) verify() error {
 	}
 	return s.link.verify()
 }
-func (s *DarwinSession) ProbePaths(ctx context.Context) error {
+func (s *DarwinSession) ProbePaths(ctx context.Context) (retErr error) {
+	steps := diagnostics.StartProbe(ctx, s.generation)
+	defer func() { steps.End(retErr) }()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.engine == nil {
 		return ErrClosed
 	}
+	steps.Next("verify_link")
 	if err := s.verify(); err != nil {
 		s.lease.Revoke()
 		return err
 	}
-	if addr, err := DarwinUnderlay(ctx); err == nil && len(s.lanAddresses) > 0 && s.lanAddresses[0] != addr {
+	steps.Next("check_underlay")
+	addr, err := DarwinUnderlay(ctx)
+	if err != nil {
+		steps.End(err)
+	} else if len(s.lanAddresses) > 0 && s.lanAddresses[0] != addr {
 		select {
 		case s.advertisements <- struct{}{}:
 		default:
 		}
 	}
+	steps.Next("probe_direct")
 	return s.engine.ProbeDirect(ctx)
 }
 

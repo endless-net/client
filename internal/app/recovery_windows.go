@@ -14,6 +14,8 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/dataplane"
 	"github.com/endless-net/client/internal/state"
@@ -195,10 +197,15 @@ func (w *ConnectionWorker) RunWindows(ctx context.Context, maxRows, maxInterface
 	var handle windows.Handle
 	result, _, _ := register.Call(2, uintptr(unsafe.Pointer(&parameters)), uintptr(unsafe.Pointer(&handle)))
 	if result != 0 || handle == 0 {
+		if result != 0 {
+			diagnostics.Report(ctx, "power.subscribe", windows.Errno(result))
+		}
 		return ErrConnectionWorker
 	}
 	defer func() {
-		_, _, _ = unregister.Call(uintptr(handle))
+		if result, _, _ := unregister.Call(uintptr(handle)); result != 0 {
+			diagnostics.Report(ctx, "power.unsubscribe", windows.Errno(result))
+		}
 		runtime.KeepAlive(parameters)
 	}()
 	previous, err := underlaySnapshot(maxRows, maxInterfaces)
@@ -218,10 +225,14 @@ func (w *ConnectionWorker) RunWindows(ctx context.Context, maxRows, maxInterface
 		case <-poll.C:
 			current, err := underlaySnapshot(maxRows, maxInterfaces)
 			if err != nil {
+				diagnostics.Report(ctx, "underlay.snapshot", err)
 				// A changing native table is unknown, never a fabricated event.
 				continue
 			}
 			if current != previous {
+				if w.config.Logger != nil {
+					w.config.Logger.InfoContext(ctx, "client.connection.underlay_changed")
+				}
 				previous = current
 				v := w.Observe()
 				if v.Intent == state.IntentConnected {

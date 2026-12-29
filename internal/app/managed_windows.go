@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	api "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/dataplane"
 	"github.com/endless-net/client/internal/localapi"
@@ -48,17 +50,22 @@ func runWithMachinePolicy(ctx context.Context, controller *localapi.Controller, 
 	if err := state.RetryScan(ctx, logger, "machine_policy.initial", retry, controller.RefreshMachine); err != nil {
 		return err
 	}
+	refresh := func(ctx context.Context) {
+		steps := diagnostics.Start(ctx, "machine_policy", "refresh")
+		steps.End(controller.RefreshMachine(ctx))
+	}
 	group, ctx := errgroup.WithContext(ctx)
 	group.Go(func() error { return run(ctx) })
 	group.Go(func() error {
 		for ctx.Err() == nil {
-			err := ms.WatchMachine(ctx, func(ctx context.Context) { _ = controller.RefreshMachine(ctx) })
+			err := ms.WatchMachine(ctx, refresh)
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
 			if err != nil {
 				// A missing notification subscription must not remove the last policy.
-				_ = controller.RefreshMachine(ctx)
+				diagnostics.Report(ctx, "machine_policy.watch", err)
+				refresh(ctx)
 				select {
 				case <-ctx.Done():
 					return ctx.Err()

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -28,13 +29,13 @@ func TestDNSReportQueueAfterPlainHTTPFailure(t *testing.T) {
 				m := publicFilterMap()
 				s := DNSFilterSourceFromMap(m)
 				s.Account, s.Network, s.Node = v.account, v.network, v.node
-				q := NewDNSReportQueue(2, func() time.Time { return s.Issued.Add(time.Second) })
+				q := NewDNSReportQueue(2, func() time.Time { return s.Issued.Add(time.Second) }, nil)
 				defer q.Close()
 				q.Application(s, nil, false, nil)
 				first := q.next()
-				calls := 0
+				var calls atomic.Int32
 				tr := transportFixture(t, f, func(r *http.Request) (*http.Response, error) {
-					calls++
+					calls.Add(1)
 					return &http.Response{Request: r, StatusCode: status, Status: http.StatusText(status),
 						Header: http.Header{"Content-Type": {"text/plain"}}, Body: io.NopCloser(strings.NewReader(http.StatusText(status)))}, nil
 				})
@@ -47,21 +48,21 @@ func TestDNSReportQueueAfterPlainHTTPFailure(t *testing.T) {
 				stop := run()
 				stop()
 				synctest.Wait()
-				if calls != 1 || (status == http.StatusForbidden && q.next() != nil) || (status == http.StatusServiceUnavailable && q.next() != first) {
-					t.Fatal("unexpected report disposition", calls, q.next())
+				if calls.Load() != 1 || (status == http.StatusForbidden && q.next() != nil) || (status == http.StatusServiceUnavailable && q.next() != first) {
+					t.Fatal("unexpected report disposition", calls.Load(), q.next())
 				}
 				q.Block(s, m.Network.DNSConfig.PublicFilter.Rules[0])
 				stop = run()
 				defer stop()
 				time.Sleep(dnsReportFailureInterval - time.Millisecond)
 				synctest.Wait()
-				if calls != 1 {
-					t.Fatal("restarted worker bypassed pause", calls)
+				if calls.Load() != 1 {
+					t.Fatal("restarted worker bypassed pause", calls.Load())
 				}
 				time.Sleep(time.Millisecond)
 				synctest.Wait()
-				if calls != 2 {
-					t.Fatal("delivery did not resume", calls)
+				if calls.Load() != 2 {
+					t.Fatal("delivery did not resume", calls.Load())
 				}
 			})
 		})
@@ -78,7 +79,7 @@ func TestDNSReportBindsCurrentDeviceProofToHistoricalRequestAndChecksReceipt(t *
 	s := DNSFilterSourceFromMap(m)
 	s.Account, s.Network, s.Node = v.account, v.network, v.node
 	now := s.Issued.Add(time.Minute)
-	q := NewDNSReportQueue(2, func() time.Time { return now })
+	q := NewDNSReportQueue(2, func() time.Time { return now }, nil)
 	defer q.Close()
 	q.Block(s, m.Network.DNSConfig.PublicFilter.Rules[0])
 	block := q.next()

@@ -1,10 +1,14 @@
 package connectivity
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
+
+	"github.com/endless-net/client/internal/diagnostics"
 
 	clientv0 "github.com/endless-net/client/api/client/v0"
 	wire "github.com/endless-net/coordinator/api/publicquery/v1"
@@ -16,7 +20,9 @@ func TestDNSReportRetainsHistoricalCauseAndOriginalExpiry(t *testing.T) {
 	m := publicFilterMap()
 	s := DNSFilterSourceFromMap(m)
 	now := s.Issued.Add(time.Minute)
-	q := NewDNSReportQueue(1, func() time.Time { return now })
+	var logs bytes.Buffer
+	reporter := diagnostics.New(slog.New(slog.NewJSONHandler(&logs, nil)), func(e error) string { return e.Error() })
+	q := NewDNSReportQueue(1, func() time.Time { return now }, reporter)
 	defer q.Close()
 	routes, err := CompileMapDNS(m, func(time.Time) bool { return true })
 	if err != nil {
@@ -56,6 +62,9 @@ func TestDNSReportRetainsHistoricalCauseAndOriginalExpiry(t *testing.T) {
 	if q.next() != nil {
 		t.Fatal("retained decision at expiry")
 	}
+	if !bytes.Contains(logs.Bytes(), []byte("queue_full")) || !bytes.Contains(logs.Bytes(), []byte("expired")) || bytes.Contains(logs.Bytes(), []byte("blocked.example")) {
+		t.Fatal(logs.String())
+	}
 	q.Block(s, rule)
 	if q.next() != nil {
 		t.Fatal("late delivery recreated expired report")
@@ -74,7 +83,7 @@ func TestDNSApplicationRequiresActualPathAndUsesSignedDeadline(t *testing.T) {
 	m := publicFilterMap()
 	s := DNSFilterSourceFromMap(m)
 	now := s.Issued.Add(time.Minute)
-	q := NewDNSReportQueue(1, func() time.Time { return now })
+	q := NewDNSReportQueue(1, func() time.Time { return now }, nil)
 	defer q.Close()
 	confirmed := &clientv0.DnsApplication{AccountId: s.Account, NetworkId: s.Network, NodeId: s.Node, TargetMapRevision: s.Revision, LastAppliedMapRevision: proto.Uint64(s.Revision), State: clientv0.DnsApplyState_DNS_APPLY_STATE_APPLIED}
 	check := func(src DNSFilterSource, local *clientv0.DnsApplication, active bool, err error, want wire.DNSFilterApplicationState) {

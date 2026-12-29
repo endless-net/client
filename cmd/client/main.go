@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"runtime"
 	"time"
+
+	"github.com/endless-net/client/internal/diagnostics"
 )
 
 // Packaging verifies these opaque pins against the resolved immutable SDK.
@@ -18,9 +20,18 @@ const clientContractSHA256 = "9bb77d9a404c339180f5a76988d3e6dad40df0ffdb8063adfc
 // Set only by the owner build helper from the selected clean commit/tag.
 var version, commit, buildDate string
 var defaultMode string
+var versionPattern = regexp.MustCompile(`^(v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)|[0-9a-f]{12})$`)
+var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 func commandLogger(output io.Writer) *slog.Logger {
-	return slog.New(slog.NewJSONHandler(output, nil)).With("service", "client", "component", "app", "client_api_revision", clientAPIRevision)
+	v, revision := version, commit
+	if !versionPattern.MatchString(v) {
+		v = "unknown"
+	}
+	if !commitPattern.MatchString(revision) {
+		revision = "unknown"
+	}
+	return diagnostics.WithBuild(slog.New(slog.NewJSONHandler(output, nil)), v, revision).With("service", "client", "component", "app", "client_api_revision", clientAPIRevision)
 }
 
 func main() {
@@ -40,7 +51,7 @@ func main() {
 	}
 	date, dateErr := time.Parse(time.RFC3339, buildDate)
 	digest, digestErr := hex.DecodeString(clientContractSHA256)
-	if !regexp.MustCompile(`^(v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)|[0-9a-f]{12})$`).MatchString(version) || !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(commit) || dateErr != nil || date.IsZero() || digestErr != nil || len(digest) != 32 {
+	if !versionPattern.MatchString(version) || !commitPattern.MatchString(commit) || dateErr != nil || date.IsZero() || digestErr != nil || len(digest) != 32 {
 		logger.Error("client build identity rejected")
 		os.Exit(1)
 	}

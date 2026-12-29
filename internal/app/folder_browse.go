@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	"connectrpc.com/connect"
 	files "github.com/endless-net/client/api/client/files/v1"
 	rpc "github.com/endless-net/client/api/client/files/v1/filesv1connect"
@@ -174,7 +176,7 @@ func (f *fileTransfers) browseFolder(parent context.Context, original state.Prof
 			return nil
 		})
 	if err != nil && admitted.Operation != "" && !finishing {
-		_ = f.control.ReportFolderOutcome(context.WithoutCancel(parent), original, admitted, false)
+		diagnostics.Report(parent, "file.folder_browse.outcome", f.control.ReportFolderOutcome(context.WithoutCancel(parent), original, admitted, false))
 	}
 	return out, err
 }

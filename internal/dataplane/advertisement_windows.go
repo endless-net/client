@@ -97,7 +97,7 @@ func LANIPv4Interfaces() (map[netip.Addr]uint32, error) {
 
 // Check secondary LANs on the existing probe tick. A changed inventory only
 // requests a new announcement; it does not restart the session or drop Relay.
-func (s *WindowsSession) checkLANChanges() {
+func (s *WindowsSession) checkLANChanges() error {
 	interfaces, err := LANIPv4Interfaces()
 	if err == nil && !maps.Equal(interfaces, s.lanInterfaces) {
 		if socket := s.supervisor.config.sessionUDP; socket != nil {
@@ -110,6 +110,7 @@ func (s *WindowsSession) checkLANChanges() {
 		default:
 		}
 	}
+	return err
 }
 
 func lanAdvertisement(generation uint64, listeners []preparedListener, addresses []netip.Addr) (coordinator.TransportAdvertisement, error) {

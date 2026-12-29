@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/endless-net/client/internal/connectivity"
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/localipc"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -129,6 +130,7 @@ func (s *Signals) request(ctx context.Context, transport, operation string, kind
 		}
 		logger.InfoContext(ctx, event, fields...)
 	case "ipc":
+		ctx = diagnostics.New(logger, operationFailureCode).Context(ctx)
 		logger.InfoContext(ctx, "client.ipc.request_started", append(fields, "outcome", "started")...)
 	}
 	return ctx, func(code, outcome string, details ...any) {

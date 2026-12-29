@@ -8,6 +8,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	"github.com/miekg/dns"
 	"gvisor.dev/gvisor/pkg/buffer"
 	"gvisor.dev/gvisor/pkg/tcpip"
@@ -87,8 +89,8 @@ func (s *packetSwitch) dnsLinkLocked(b packetBinding) (*dnsLink, error) {
 	s.dns.links[b] = l
 	us := &dns.Server{PacketConn: u, Handler: l, UDPSize: l.mtu, ReadTimeout: peerLookupTimeout, WriteTimeout: peerLookupTimeout}
 	ts := &dns.Server{Listener: listener, Handler: l, ReadTimeout: peerLookupTimeout, WriteTimeout: peerLookupTimeout}
-	go func() { _ = us.ActivateAndServe() }()
-	go func() { _ = ts.ActivateAndServe() }()
+	go func() { diagnostics.Report(ctx, "dns.peer.udp_serve", us.ActivateAndServe()) }()
+	go func() { diagnostics.Report(ctx, "dns.peer.tcp_serve", ts.ActivateAndServe()) }()
 	go func() {
 		defer cleanup()
 		defer func() { _ = listener.Close() }()
@@ -137,9 +139,9 @@ func (s *packetSwitch) sendDNS(l *dnsLink, raw []byte) {
 	}
 	current := func() bool { return l.ctx.Err() == nil && s.routeCurrent(b, route, epoch) }
 	if route != nil {
-		_ = route.sendChecked(raw, current)
+		diagnostics.Report(l.ctx, "dns.peer.send_route", route.sendChecked(raw, current))
 	} else {
-		_ = s.primary.enqueueChecked(raw, false, current)
+		diagnostics.Report(l.ctx, "dns.peer.enqueue", s.primary.enqueueChecked(raw, false, current))
 	}
 }
 

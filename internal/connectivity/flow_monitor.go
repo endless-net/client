@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/endless-net/client/internal/diagnostics"
+
 	"github.com/endless-net/client/internal/state"
 
 	wire "github.com/endless-net/coordinator/api/public/v1"
@@ -537,6 +539,7 @@ func (m *FlowMonitor) flush(ctx context.Context, t *Transport, v *Verifier, inte
 			break
 		}
 		err := t.reportCoverage(ctx, v, p, report)
+		diagnostics.Report(ctx, "flow.coverage", err)
 		m.mu.Lock()
 		if p == m.policy && m.sendingCoverage == report {
 			if err == nil {
@@ -556,6 +559,7 @@ func (m *FlowMonitor) flush(ctx context.Context, t *Transport, v *Verifier, inte
 			break
 		}
 		err := t.ReportFlowWindow(ctx, v, p, w)
+		diagnostics.Report(ctx, "flow.window", err)
 		if err != nil {
 			if terminalFlowError(err) {
 				m.mu.Lock()

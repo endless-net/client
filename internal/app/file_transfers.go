@@ -4,8 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"io"
-	"log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -19,6 +17,7 @@ import (
 	ipc "github.com/endless-net/client/api/client/v0"
 	"github.com/endless-net/client/internal/connectivity"
 	"github.com/endless-net/client/internal/control"
+	"github.com/endless-net/client/internal/diagnostics"
 	"github.com/endless-net/client/internal/fileexchange"
 	"github.com/endless-net/client/internal/state"
 	wire "github.com/endless-net/coordinator/api/publicquery/v1"
@@ -166,16 +165,22 @@ func (f *fileTransfers) listen(ctx context.Context, local netip.Addr) error {
 	path, handler := filesv1connect.NewFileExchangeServiceHandler(f.handler, connect.WithReadMaxBytes(2*fileexchange.ChunkSize), connect.WithSendMaxBytes(2*fileexchange.ChunkSize))
 	mux.Handle(path, handler)
 	s := &http.Server{Handler: fileexchange.BindPeer(mux, f.channel, f.now, f.enter), TLSConfig: fileexchange.PeerServerTLS(f.channel, f.now), ReadHeaderTimeout: f.retry, MaxHeaderBytes: 16384,
-		ErrorLog: log.New(io.Discard, "", 0), BaseContext: func(net.Listener) context.Context { return ctx }}
+		ErrorLog: diagnostics.HTTPErrorLog(ctx, "file.server"), BaseContext: func(net.Listener) context.Context { return ctx }}
 	s.HTTP2 = &http.HTTP2Config{MaxConcurrentStreams: 1}
 	done := make(chan struct{})
 	f.server, f.address, f.stopped = s, local, done
-	f.jobs.Go(func() { defer close(done); _ = s.ServeTLS(netutil.LimitListener(l, f.maxActive), "", "") })
+	f.jobs.Go(func() {
+		defer close(done)
+		if err := s.ServeTLS(netutil.LimitListener(l, f.maxActive), "", ""); err != http.ErrServerClosed {
+			diagnostics.Report(ctx, "file.server.serve", err)
+		}
+	})
 	return nil
 }
 
 func (f *fileTransfers) sync(ctx context.Context) {
 	s, err := f.store.Load(ctx)
+	diagnostics.Report(ctx, "file.transfer.load", err)
 	defer clearConnectionKeys(s)
 	p := s.Profiles[s.ActiveProfileID]
 	if err == nil {
@@ -193,8 +198,10 @@ func (f *fileTransfers) sync(ctx context.Context) {
 				f.destinations.Release(p.ID, op)
 				continue
 			}
-			if f.destinations.Reconcile(ctx, p.ID, r, f.inspect) == nil {
+			if err := f.destinations.Reconcile(ctx, p.ID, r, f.inspect); err == nil {
 				f.notifyReceipt()
+			} else {
+				diagnostics.Report(ctx, "file.destination.reconcile", err)
 			}
 		}
 	}
@@ -206,6 +213,7 @@ func (f *fileTransfers) sync(ctx context.Context) {
 	var work control.FileWork
 	if err == nil && ready {
 		work, err = f.control.IncomingFileWork(ctx, p, f.maxPages)
+		diagnostics.Report(ctx, "file.transfer.incoming", err)
 		if err != nil {
 			work = control.FileWork{}
 		}
@@ -213,8 +221,10 @@ func (f *fileTransfers) sync(ctx context.Context) {
 	incoming := work.Transfers
 	if len(incoming) > 0 || len(work.Folders) > 0 || len(p.OutgoingFiles) > 0 {
 		if len(p.FileTLSSeed) == 0 {
-			if f.store.EnsureFileKey(ctx, p.ID) == nil {
+			if err := f.store.EnsureFileKey(ctx, p.ID); err == nil {
 				f.notify()
+			} else {
+				diagnostics.Report(ctx, "file.transfer.ensure_key", err)
 			}
 			return
 		}
@@ -229,14 +239,22 @@ func (f *fileTransfers) sync(ctx context.Context) {
 				continue
 			}
 			remote, e := f.control.TransferResult(ctx, p, r.Offer)
+			diagnostics.Report(ctx, "file.transfer.result", e)
 			if e == nil && remote == wire.FileOperationState_FILE_OPERATION_STATE_RESTRICTED {
-				_ = f.stopReceipt(ctx, p.ID, r)
+				diagnostics.Report(ctx, "file.transfer.stop_receipt", f.stopReceipt(ctx, p.ID, r))
 			}
 		}
 	}
-	if (len(incoming) > 0 || len(work.Folders) > 0) && f.listen(ctx, local) == nil {
+	serve := len(incoming) > 0 || len(work.Folders) > 0
+	if serve {
+		listenErr := f.listen(ctx, local)
+		diagnostics.Report(ctx, "file.server.listen", listenErr)
+		serve = listenErr == nil
+	}
+	if serve {
 		for _, a := range work.Folders {
-			key, _, _ := f.folderAuthority(ctx, p, a)
+			key, _, err := f.folderAuthority(ctx, p, a)
+			diagnostics.Report(ctx, "file.folder.authority", err)
 			clear(key)
 		}
 		for _, offer := range incoming {
@@ -244,7 +262,8 @@ func (f *fileTransfers) sync(ctx context.Context) {
 				return
 			}
 			// Both keys must be registered before the sender learns the peer pin.
-			key, _, _ := f.authority(ctx, p, offer)
+			key, _, err := f.authority(ctx, p, offer)
+			diagnostics.Report(ctx, "file.transfer.authority", err)
 			clear(key)
 		}
 	} else {
@@ -260,7 +279,7 @@ func (f *fileTransfers) sync(ctx context.Context) {
 		if send.State == ipc.FileDeliveryState_FILE_DELIVERY_STATE_TRANSFERRING {
 			unknown := send
 			unknown.State = ipc.FileDeliveryState_FILE_DELIVERY_STATE_UNCONFIRMED
-			_ = f.saveSend(ctx, p.ID, send, unknown)
+			diagnostics.Report(ctx, "file.send.unconfirmed", f.saveSend(ctx, p.ID, send, unknown))
 			f.notifyReceipt()
 		}
 		if send.Terminal() || send.CancelCommand != "" || send.State == ipc.FileDeliveryState_FILE_DELIVERY_STATE_UNCONFIRMED || send.State == ipc.FileDeliveryState_FILE_DELIVERY_STATE_TRANSFERRING {
