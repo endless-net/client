@@ -104,6 +104,8 @@ github.com/endless-net/identity/api v0.24.2 h1:rt5AeDnpo3lBmspT8v4x7dCBKWrKCt9o6
 github.com/endless-net/identity/api v0.24.2/go.mod h1:8EwRPEpIc73IYRJfHA2mvQz1eZ3gseUfe5N3OnHCO3A=
 github.com/endless-net/management/api v0.55.0 h1:q3XKmDQI3VZelNk1EVPcGZc4N26K/zj7nmocPO7QRoI=
 github.com/endless-net/management/api v0.55.0/go.mod h1:680vmTciYdVhlFweLhdyPoUKPYVcbLzbWvgUVP9sT2I=
+github.com/endless-net/msibuild v0.1.0 h1:JJdG+N4gOIsArsE9HF8ZW8If/72rElwBY/WUCKIBhlE=
+github.com/endless-net/msibuild v0.1.0/go.mod h1:S6tW9LIFSdmKnSh9kt2v07PH/3W+O81PZaT/tsyfFTI=
 github.com/endless-net/relay/api v0.7.0 h1:Y/fTdSiop/dZ0XWa2nxpsmXA3lacV4MNBmKzbOFbDyw=
 github.com/endless-net/relay/api v0.7.0/go.mod h1:YoGN/06mnvxoUkv3Bojnblh13zym0rg8AyW/MYkC9Xc=
 github.com/endless-net/signing/api v0.8.0 h1:P0PjwU9aGiMjjfBpNKV/XqqYxEzHpr93I0ficlVrW2U=

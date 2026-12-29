@@ -555,8 +555,8 @@ UI получает активный профиль из локального Cl
 
 ## Самостоятельный Windows Client без UI
 
-`scripts/build-windows-installer.ps1` собирает MSI службы и консольного
-`endlessnet.exe` без Flutter/Client UI. Нужны Windows, CMake/MSVC, Go 1.27.5 и WiX 7,
+`scripts/build-windows-installer.ps1` использует [msibuild](https://github.com/endless-net/msibuild) для сборки MSI службы и консольного
+`endlessnet.exe` без Flutter/Client UI. Нужны Windows, CMake/MSVC, Go 1.27.5 и системный makecab.exe,
 готовый Windows x64 runtime bundle и собранный CLI:
 
 ```powershell

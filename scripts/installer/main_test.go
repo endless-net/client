@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"encoding/xml"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/endless-net/msibuild"
 )
 
 func putFile(t *testing.T, path string, data []byte) {
@@ -72,7 +76,7 @@ func (n node) find(tag, key, value string) *node {
 	return nil
 }
 
-func TestWiXTransactions(t *testing.T) {
+func TestInstallerTransactions(t *testing.T) {
 	for _, ui := range []bool{false, true} {
 		name := "standalone"
 		if ui {
@@ -91,9 +95,9 @@ func TestWiXTransactions(t *testing.T) {
 				putFile(t, filepath.Join(o.bundle, f), []byte("payload"))
 			}
 			putFile(t, o.actions, []byte("actions"))
-			file, code := "EndlessNetClient.wxs", standalone
+			code := standalone
 			if ui {
-				file, code = "EndlessNet.wxs", combined
+				code = combined
 				o.ui = filepath.Join(tmp, "ui")
 				if err := os.Mkdir(o.ui, 0o755); err != nil {
 					t.Fatal(err)
@@ -108,12 +112,27 @@ func TestWiXTransactions(t *testing.T) {
 				o.cli = filepath.Join(o.bundle, "endlessnet.exe")
 				putFile(t, filepath.Join(o.bundle, "private.log"), []byte("should not ship"))
 			}
-			if err := o.render(); err != nil {
+			var manifest bytes.Buffer
+			if err := o.render(&manifest); err != nil {
 				t.Fatal(err)
 			}
-			data, err := os.ReadFile(filepath.Join(o.output, file))
-			if err != nil {
-				t.Fatal(err)
+			data := manifest.Bytes()
+			if runtime.GOOS == "windows" {
+				out := filepath.Join(tmp, "test.msi")
+				if err := msibuild.Build(data, o.output, out); err != nil {
+					t.Fatal(err)
+				}
+				tables, err := msibuild.Inspect(out, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				services := 1
+				if ui {
+					services++
+				}
+				if len(tables["ServiceInstall"]) != services || len(tables["ServiceControl"]) != services {
+					t.Fatal("missing MSI service records")
+				}
 			}
 			var tree node
 			if err := xml.Unmarshal(data, &tree); err != nil {
@@ -147,7 +166,8 @@ func TestWiXTransactions(t *testing.T) {
 				expect("Custom", "Action", "InitializeState", "After", "WriteRegistryValues")
 				expect("Component", "Guid", uuid5(code, "machine-id"), "NeverOverwrite", "yes")
 				putFile(t, filepath.Join(o.bundle, "INSTALL-UPDATE.PS1"), []byte("conflict"))
-				if err := o.render(); err == nil {
+				manifest.Reset()
+				if err := o.render(&manifest); err == nil {
 					t.Fatal("accepted collision between bundle paths")
 				}
 			} else {

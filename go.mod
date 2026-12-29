@@ -12,6 +12,7 @@ require (
 	github.com/endless-net/coordinator/api v0.85.0
 	github.com/endless-net/identity/api v0.24.2
 	github.com/endless-net/management/api v0.55.0
+	github.com/endless-net/msibuild v0.1.0
 	github.com/endless-net/relay/api v0.7.0
 	github.com/endless-net/signing/api v0.8.0
 	github.com/endless-net/tunnel-go v0.3.4

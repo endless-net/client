@@ -67,10 +67,8 @@ try {
     & cmake --build (Join-Path $work 'native') --config Release
     if ($LASTEXITCODE) { throw 'Native installer build failed' }
     $actions = Join-Path $work 'native/Release/endlessnet_client_installer_actions.dll'
-    & go -C $repo run ./scripts/installer render --bundle $ClientBundle --cli $Cli --service-profile $profile --actions $actions --version $Version --output $work
-    if ($LASTEXITCODE) { throw 'Client MSI source generation failed' }
     $msi = Join-Path $output ('EndlessNetClient-v' + $Version.TrimStart('v') + '-windows-amd64.msi')
-    & wix build (Join-Path $work 'EndlessNetClient.wxs') -arch x64 -o $msi -acceptEula wix7
+    & go -C $repo run ./scripts/installer build --msi $msi --bundle $ClientBundle --cli $Cli --service-profile $profile --actions $actions --version $Version --output $work
     if ($LASTEXITCODE) { throw 'Client MSI compilation failed' }
     if ($Sign) {
         if (-not $CertificateThumbprint) { throw 'CertificateThumbprint is required for signing' }

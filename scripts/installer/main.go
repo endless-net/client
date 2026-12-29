@@ -1,7 +1,8 @@
-// The build scripts use this command to prepare validation settings and WiX input.
+// The build scripts use this command to prepare validation settings and the package manifest.
 package main
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -22,6 +23,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/endless-net/msibuild"
 )
 
 const standalone = "{9B78E1DF-849D-588C-B5D6-DC393A1B033B}"
@@ -150,17 +153,6 @@ func (e *element) encode(output *xml.Encoder) error {
 	return output.EncodeToken(e.name.End())
 }
 
-func writeWiX(path string, root *element) error {
-	file, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	_, headerErr := io.WriteString(file, xml.Header)
-	encoder := xml.NewEncoder(file)
-	encoder.Indent("", "  ")
-	return errors.Join(headerErr, root.encode(encoder), encoder.Close(), file.Close())
-}
-
 func identifier(prefix, value string) string {
 	hash := sha256.Sum256([]byte(value))
 	return prefix + hex.EncodeToString(hash[:12])
@@ -234,7 +226,7 @@ type renderOptions struct {
 	policy                                          map[string]any
 }
 
-func (o renderOptions) render() error {
+func (o renderOptions) render(out io.Writer) error {
 	version := strings.TrimPrefix(o.version, "v")
 	if !versionPattern.MatchString(o.version) {
 		return errors.New("expected v0.MINOR.PATCH")
@@ -261,9 +253,9 @@ func (o renderOptions) render() error {
 	}
 
 	isUI := o.ui != ""
-	code, product, filename := standalone, "EndlessNet Client", "EndlessNetClient.wxs"
+	code, product := standalone, "EndlessNet Client"
 	if isUI {
-		code, product, filename = combined, "EndlessNet", "EndlessNet.wxs"
+		code, product = combined, "EndlessNet"
 		if o.policy["schema"] != float64(1) {
 			return errors.New("UI policy requires schema 1")
 		}
@@ -282,7 +274,7 @@ func (o renderOptions) render() error {
 		}
 	}
 	document := &element{}
-	root := document.add("Wix", "xmlns", "http://wixtoolset.org/schemas/v4/wxs")
+	root := document.add("Installer")
 	pkg := root.add("Package", "Name", product, "Manufacturer", "EndlessNet", "Version", version, "UpgradeCode", code,
 		"Scope", "perMachine", "InstallerVersion", "500", "Compressed", "yes")
 	pkg.add("MajorUpgrade", "Schedule", "afterInstallInitialize", "DowngradeErrorMessage", "Установлена более новая версия "+product+".")
@@ -417,7 +409,8 @@ func (o renderOptions) render() error {
 	sequence.add("Custom", "Action", "PrepareMachine", "After", "CostFinalize", "Condition", "NOT REMOVE")
 	sequence.add("WriteRegistryValues", "Sequence", "5810")
 	sequence.add("Custom", "Action", "InitializeState", "After", "WriteRegistryValues", "Condition", "NOT Installed AND NOT ENDLESSNET_EXISTING_INSTALLATION AND NOT REMOVE")
-	return writeWiX(filepath.Join(o.output, filename), root)
+	encoder := xml.NewEncoder(out)
+	return errors.Join(root.encode(encoder), encoder.Close())
 }
 
 func readJSON(path string, value any) error {
@@ -453,7 +446,7 @@ func writeJSON(path string, value any) error {
 
 func execute(args []string) error {
 	if len(args) == 0 {
-		return errors.New("expected configure or render")
+		return errors.New("expected configure or build")
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	output := flags.String("output", "", "output path")
@@ -485,7 +478,8 @@ func execute(args []string) error {
 			"server_sid": "S-1-5-18", "connect_timeout_ms": 2000, "write_timeout_ms": 2000, "rpc_timeout_ms": 30000,
 			"poll_interval_seconds": 2, "journal_max_bytes": 65536, "pending_write_max_bytes": 262144, "failure_max_bytes": 16384,
 		})
-	case "render":
+	case "build":
+		msi := flags.String("msi", "", "destination MSI path")
 		o := renderOptions{}
 		flags.StringVar(&o.bundle, "bundle", "", "Client bundle")
 		flags.StringVar(&o.cli, "cli", "", "standalone CLI")
@@ -499,7 +493,7 @@ func execute(args []string) error {
 			return err
 		}
 		o.output = *output
-		if o.bundle == "" || o.output == "" || (o.ui == "" && o.cli == "") {
+		if *msi == "" || o.bundle == "" || o.output == "" || (o.ui == "" && o.cli == "") {
 			return errors.New("missing installer input")
 		}
 		var err error
@@ -512,9 +506,13 @@ func execute(args []string) error {
 				return err
 			}
 		}
-		return o.render()
+		var manifest bytes.Buffer
+		if err := o.render(&manifest); err != nil {
+			return err
+		}
+		return msibuild.Build(manifest.Bytes(), o.output, *msi)
 	default:
-		return errors.New("expected configure or render")
+		return errors.New("expected configure or build")
 	}
 }
 
